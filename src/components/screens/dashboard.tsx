@@ -1,10 +1,20 @@
 "use client";
-import { AlertTriangle, CalendarCheck2, CheckCircle2, ChevronRight, Plus } from "lucide-react";
+import {
+  CalendarCheckIcon,
+  CaretRightIcon,
+  CheckCircleIcon,
+  CurrencyInrIcon,
+  HandCoinsIcon,
+  type Icon,
+  PlusIcon,
+  StackIcon,
+  TruckIcon,
+  WarningIcon,
+} from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import type * as React from "react";
 import { toast } from "sonner";
-import { PaymentChip, StatusPill, TripRow } from "@/components/trip-bits";
-import { Badge } from "@/components/ui/badge";
+import { AttentionPill, PaymentChip, StatusPill, TripRow } from "@/components/trip-bits";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle, Panel } from "@/components/ui/card";
 import { useCountUp } from "@/hooks/use-count-up";
@@ -37,19 +47,26 @@ function Stat({
   format,
   prev,
   sub,
+  icon: StatIcon,
 }: {
   label: string;
   value: number;
   format: Fmt;
   prev?: number;
   sub?: string;
+  icon: Icon;
 }) {
   const v = useCountUp(value, 600);
   const pct = prev !== undefined ? pctChange(value, prev) : null;
   return (
-    <div className="flex min-w-0 flex-col rounded-3xl bg-surface p-4 md:p-5">
-      <span className="truncate text-[15px] font-semibold text-body">{label}</span>
-      <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
+    <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] md:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="truncate text-[15px] font-semibold text-body">{label}</span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary">
+          <StatIcon weight="duotone" className="size-5" />
+        </span>
+      </div>
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
         <span className="tnum truncate text-[26px] leading-tight font-bold tracking-[-0.02em] md:text-[30px]">
           {fmt(v, format)}
         </span>
@@ -79,7 +96,7 @@ function MoneyRow({
   dot?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3">
+    <div className="flex items-center justify-between gap-3 px-5 py-3">
       <span className={cn("flex items-center gap-2.5 text-[15px]", strong ? "font-bold" : "text-body")}>
         {dot && <span className={cn("size-2.5 rounded-full", dot)} />}
         {label}
@@ -99,7 +116,7 @@ function LinkButton({ children, onClick }: { children: React.ReactNode; onClick:
       className="inline-flex shrink-0 items-center gap-0.5 text-[15px] font-semibold text-primary hover:text-primary-hover"
     >
       {children}
-      <ChevronRight className="size-4" />
+      <CaretRightIcon weight="bold" className="size-3.5" />
     </button>
   );
 }
@@ -142,15 +159,15 @@ function OwnerDashboard() {
         title={t("nav.dashboard")}
         right={
           <Button variant="outline" className="hidden sm:inline-flex" onClick={soon(t("nav.dayClosing"))}>
-            <CalendarCheck2 />
+            <CalendarCheckIcon className="size-5 text-primary" />
             {t("dashboard.dayClosing")}
           </Button>
         }
       />
 
       {royalty.balance < 100 && (
-        <div className="flex items-center gap-3 rounded-2xl bg-warning-soft px-4 py-3.5">
-          <AlertTriangle className="size-5 shrink-0 text-warning" />
+        <div className="flex items-center gap-3 rounded-2xl border border-[#f7dfa6] bg-warning-soft px-4 py-3.5">
+          <WarningIcon weight="fill" className="size-5 shrink-0 text-warning" />
           <p className="flex-1 text-[15px] leading-snug">
             <span className="font-semibold">Royalty balance is low.</span>{" "}
             <span className="text-body">
@@ -163,20 +180,33 @@ function OwnerDashboard() {
 
       {/* Key numbers */}
       <section className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
-        <Stat label={t("dashboard.tripsToday")} value={d.today.count} format="int" prev={d.yesterday.count} />
-        <Stat label={t("dashboard.brassSold")} value={d.today.brass} format="qty" prev={d.yesterday.brass} />
-        <Stat label="Sales today" value={d.today.sales} format="inr" prev={d.yesterday.sales} />
+        <Stat
+          label={t("dashboard.tripsToday")}
+          value={d.today.count}
+          format="int"
+          prev={d.yesterday.count}
+          icon={TruckIcon}
+        />
+        <Stat
+          label={t("dashboard.brassSold")}
+          value={d.today.brass}
+          format="qty"
+          prev={d.yesterday.brass}
+          icon={StackIcon}
+        />
+        <Stat icon={CurrencyInrIcon} label="Sales today" value={d.today.sales} format="inr" prev={d.yesterday.sales} />
         <Stat
           label={t("dashboard.totalUdhari")}
           value={d.totalUdhari}
           format="inr"
+          icon={HandCoinsIcon}
           sub={`${d.owingCount} customers owe`}
         />
       </section>
 
       <section className="grid gap-5 md:gap-6 lg:grid-cols-5">
         {/* Today's money */}
-        <Card className="lg:order-2 lg:col-span-2">
+        <Card className="flex flex-col lg:order-2 lg:col-span-2">
           <CardHeader>
             <div>
               <CardTitle>Today's money</CardTitle>
@@ -187,12 +217,13 @@ function OwnerDashboard() {
             <MoneyRow label="Cash received" value={d.today.cash + d.duesCash} dot="bg-success" />
             <MoneyRow label="UPI received" value={d.today.upi + d.duesUpi} dot="bg-info" />
             <MoneyRow label="Given on credit" value={d.today.credit} dot="bg-warning" />
-          </Panel>
-          <Panel className="mt-3 divide-y">
             <MoneyRow label="Opening cash" value={d.openingCash} />
             <MoneyRow label="Expenses" value={d.todayExpenses} negative />
-            <MoneyRow label={t("dashboard.cashInHand")} value={d.cashInHand} strong />
           </Panel>
+          <div className="mt-auto flex items-center justify-between gap-3 border-t bg-primary-soft px-5 py-4">
+            <span className="text-[15px] font-bold">{t("dashboard.cashInHand")}</span>
+            <span className="tnum text-xl font-bold">{formatINR(d.cashInHand)}</span>
+          </div>
         </Card>
 
         {/* 7 day chart */}
@@ -203,7 +234,7 @@ function OwnerDashboard() {
               <CardDescription className="tnum">Total {formatINR(weekTotal)} this week</CardDescription>
             </div>
           </CardHeader>
-          <Panel className="px-2 pt-4 pb-2 md:px-4">
+          <Panel className="px-3 pt-5 pb-3 md:px-4">
             <DashboardChart data={d.days} />
           </Panel>
         </Card>
@@ -218,15 +249,15 @@ function OwnerDashboard() {
               <CardDescription>{t("dashboard.attentionSub")}</CardDescription>
             </div>
             {d.attention.length > 0 && (
-              <span className="tnum grid size-8 shrink-0 place-items-center rounded-xl bg-card text-[15px] font-bold">
+              <span className="tnum grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-primary px-2 text-sm font-bold text-white">
                 {d.attention.length}
               </span>
             )}
           </CardHeader>
           <Panel>
             {d.attention.length === 0 ? (
-              <p className="flex items-center gap-2 p-4 text-[15px] text-body">
-                <CheckCircle2 className="size-5 text-success" />
+              <p className="flex items-center gap-2 px-5 py-4 text-[15px] text-body">
+                <CheckCircleIcon weight="fill" className="size-5 text-success" />
                 {t("dashboard.noAttention")}
               </p>
             ) : (
@@ -234,11 +265,6 @@ function OwnerDashboard() {
                 {d.attention.map((a) => {
                   const c = customer(a.trip.customerId);
                   const v = vehicle(a.trip.vehicleId);
-                  const meta = {
-                    manual: { variant: "warning" as const, label: t("dashboard.manualWeight") },
-                    edited: { variant: "info" as const, label: t("dashboard.edited") },
-                    deleted: { variant: "danger" as const, label: t("dashboard.deleted") },
-                  }[a.kind];
                   const detail =
                     a.kind === "edited"
                       ? a.trip.edits[a.trip.edits.length - 1].change
@@ -252,10 +278,10 @@ function OwnerDashboard() {
                       <button
                         type="button"
                         onClick={soon(a.trip.challanNo)}
-                        className="flex w-full min-w-0 flex-col gap-1 px-4 py-3 text-left hover:bg-surface/60"
+                        className="flex w-full min-w-0 flex-col gap-1 px-5 py-3.5 text-left hover:bg-surface"
                       >
                         <span className="flex items-center gap-2">
-                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                          <AttentionPill kind={a.kind} />
                           <span className="tnum truncate text-sm text-muted-foreground">{a.trip.challanNo}</span>
                           <span className="tnum ml-auto shrink-0 text-sm text-muted-foreground">
                             {formatTime(a.at, lang)}
@@ -286,7 +312,7 @@ function OwnerDashboard() {
           <Panel>
             <ul className="divide-y">
               {d.overdue.map((a) => (
-                <li key={a.customer.id} className="flex items-center gap-3 px-4 py-3">
+                <li key={a.customer.id} className="flex items-center gap-3 px-5 py-3.5">
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-semibold">{a.customer.name}</p>
                     <p className="truncate text-sm text-muted-foreground">
@@ -330,21 +356,21 @@ function OwnerDashboard() {
           {/* desktop: table */}
           <table className="hidden w-full text-[15px] md:table">
             <thead>
-              <tr className="border-b text-left text-sm text-muted-foreground">
-                <th className="py-3 pr-3 pl-4 font-semibold">Time</th>
+              <tr className="border-b bg-[#fbfbfb] text-left text-sm text-muted-foreground">
+                <th className="py-3 pr-3 pl-5 font-semibold">Time</th>
                 <th className="py-3 pr-3 font-semibold">Challan</th>
                 <th className="py-3 pr-3 font-semibold">Vehicle</th>
                 <th className="py-3 pr-3 font-semibold">Customer</th>
                 <th className="py-3 pr-3 font-semibold">Material</th>
                 <th className="py-3 pr-3 text-right font-semibold">Amount</th>
                 <th className="py-3 pr-3 font-semibold">Payment</th>
-                <th className="py-3 pr-4 font-semibold">Status</th>
+                <th className="py-3 pr-5 font-semibold">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {d.latest.map((trip) => (
-                <tr key={trip.id} className="hover:bg-surface/60">
-                  <td className="tnum py-3 pr-3 pl-4 whitespace-nowrap text-muted-foreground">
+                <tr key={trip.id} className="hover:bg-surface">
+                  <td className="tnum py-3.5 pr-3 pl-5 whitespace-nowrap text-muted-foreground">
                     {formatTime(trip.createdAt, lang)}
                   </td>
                   <td className="tnum py-3 pr-3 whitespace-nowrap text-body">{trip.challanNo}</td>
@@ -359,7 +385,7 @@ function OwnerDashboard() {
                   <td className="py-3 pr-3">
                     <PaymentChip mode={trip.paymentMode} />
                   </td>
-                  <td className="py-3 pr-4">
+                  <td className="py-3 pr-5">
                     <StatusPill status={trip.status} />
                   </td>
                 </tr>
@@ -370,7 +396,7 @@ function OwnerDashboard() {
       </Card>
 
       <Button variant="outline" size="lg" className="sm:hidden" onClick={soon(t("nav.dayClosing"))}>
-        <CalendarCheck2 />
+        <CalendarCheckIcon className="size-5 text-primary" />
         {t("dashboard.dayClosing")}
       </Button>
     </div>
@@ -385,12 +411,12 @@ function OperatorHome() {
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 md:px-8 md:py-8">
       <PageHeader title={t("dashboard.operatorTitle")} />
       <Button size="xl" onClick={() => toast(t("nav.newTrip"), { description: t("common.comingSoon") })}>
-        <Plus className="size-5" strokeWidth={2.5} />
+        <PlusIcon weight="bold" className="size-5" />
         {t("dashboard.startNewTrip")}
       </Button>
       <div className="grid grid-cols-2 gap-3">
-        <Stat label={t("dashboard.myTrips")} value={d.today.count} format="int" prev={d.yesterday.count} />
-        <Stat label={t("dashboard.brassSold")} value={d.today.brass} format="qty" prev={d.yesterday.brass} />
+        <Stat label={t("dashboard.myTrips")} value={d.today.count} format="int" prev={d.yesterday.count} icon={TruckIcon} />
+        <Stat label={t("dashboard.brassSold")} value={d.today.brass} format="qty" prev={d.yesterday.brass} icon={StackIcon} />
       </div>
       <Card>
         <CardHeader>

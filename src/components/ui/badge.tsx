@@ -2,27 +2,39 @@ import { cva, type VariantProps } from "class-variance-authority";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
+/** Neutral white pill; colour comes only from a small dot or icon. */
 const badgeVariants = cva(
-  "inline-flex h-6 items-center gap-1 rounded-md border px-2 text-xs font-semibold whitespace-nowrap [&>svg]:size-3.5 shrink-0",
+  "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-[#e3e3e3] bg-white px-2.5 text-xs font-medium whitespace-nowrap text-[#333] [&>svg]:size-3.5",
   {
     variants: {
       variant: {
-        default: "border-transparent bg-primary text-primary-foreground",
-        secondary: "border-transparent bg-secondary text-secondary-foreground",
-        outline: "border-border text-foreground",
-        success: "border-transparent bg-success-soft text-success-strong",
-        warning: "border-transparent bg-warning-soft text-warning-strong",
-        danger: "border-transparent bg-danger-soft text-danger-strong",
-        info: "border-transparent bg-info-soft text-info-strong",
-        muted: "border-transparent bg-muted text-muted-foreground",
+        default: "[&>svg]:text-primary [--dot:var(--primary)]",
+        success: "[&>svg]:text-success [--dot:var(--success)]",
+        info: "[&>svg]:text-info [--dot:var(--info)]",
+        warning: "[&>svg]:text-warning [--dot:var(--warning)]",
+        danger: "[&>svg]:text-destructive [--dot:var(--destructive)]",
+        muted: "[&>svg]:text-muted-foreground [--dot:#a8a8a8]",
+        outline: "[--dot:#a8a8a8]",
+        secondary: "[--dot:#a8a8a8]",
       },
     },
     defaultVariants: { variant: "default" },
   },
 );
 
-function Badge({ className, variant, ...props }: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants>) {
-  return <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props} />;
+function Badge({
+  className,
+  variant,
+  dot,
+  children,
+  ...props
+}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants> & { dot?: boolean }) {
+  return (
+    <span data-slot="badge" className={cn(badgeVariants({ variant }), className)} {...props}>
+      {dot && <span className="size-1.5 rounded-full bg-[var(--dot)]" />}
+      {children}
+    </span>
+  );
 }
 
 export { Badge, badgeVariants };

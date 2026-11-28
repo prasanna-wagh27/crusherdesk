@@ -15,7 +15,7 @@ export default function DashboardChart({ data }: { data: DayPoint[] }) {
   const lang = useLang();
   const t = useT();
   return (
-    <div className="h-52 w-full md:h-60 lg:h-[300px]" role="img" aria-label={t("dashboard.chartTitle")}>
+    <div className="h-52 w-full md:h-60 lg:h-[262px]" role="img" aria-label={t("dashboard.chartTitle")}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 4, bottom: 0, left: -8 }} barCategoryGap="22%">
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="0" />

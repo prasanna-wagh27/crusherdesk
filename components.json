@@ -4,6 +4,6 @@
   "rsc": true,
   "tsx": true,
   "tailwind": { "config": "", "css": "src/app/globals.css", "baseColor": "stone", "cssVariables": true },
-  "iconLibrary": "lucide",
+  "iconLibrary": "phosphor",
   "aliases": { "components": "@/components", "utils": "@/lib/utils", "ui": "@/components/ui", "lib": "@/lib", "hooks": "@/hooks" }
 }

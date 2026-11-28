@@ -1,5 +1,5 @@
 "use client";
-import { CloudUpload, RefreshCw, WifiOff } from "lucide-react";
+import { ArrowsClockwiseIcon, CloudArrowUpIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
@@ -28,16 +28,16 @@ export function OfflineBanner() {
       <div className="no-print relative overflow-hidden bg-success text-white">
         <div className="absolute inset-y-0 left-0 w-full origin-left animate-[grow_2.2s_ease-out_forwards] bg-white/20" />
         <div className="relative flex h-9 items-center justify-center gap-2 text-sm font-semibold">
-          <RefreshCw className="size-4 animate-spin" />
+          <ArrowsClockwiseIcon weight="bold" className="size-4 animate-spin" />
           {t("demo.syncing", { n: lastPending.current })}
-          <CloudUpload className="size-4" />
+          <CloudArrowUpIcon weight="bold" className="size-4" />
         </div>
       </div>
     );
   }
   return (
     <div className="no-print flex h-9 items-center justify-center gap-2 bg-ink text-sm font-semibold text-white">
-      <WifiOff className="size-4 text-warning" />
+      <WifiSlashIcon weight="bold" className="size-4 text-warning" />
       {t("demo.offlineBanner", { n: pending + BASE_PENDING })}
     </div>
   );

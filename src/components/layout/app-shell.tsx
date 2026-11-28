@@ -1,5 +1,5 @@
 "use client";
-import { ChevronRight, Home, LogOut, MoreHorizontal, Plus, Truck, Users } from "lucide-react";
+import { CaretRightIcon, DotsThreeIcon, HouseIcon, PlusIcon, SignOutIcon, TruckIcon, UsersIcon } from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type * as React from "react";
@@ -34,7 +34,7 @@ const FOCUS_ROUTES = ["/trips/new", "/trips/challan", "/day-closing"];
 const NEW_TRIP: NavItem = {
   href: "/trips/new",
   key: "nav.newTrip",
-  icon: Plus,
+  icon: PlusIcon,
   roles: ["owner", "operator"],
   group: "main",
   built: false,
@@ -109,7 +109,10 @@ function Sidebar({ path }: { path: string }) {
                           active ? "bg-primary-soft font-semibold text-primary-strong" : "text-body hover:bg-surface",
                         )}
                       >
-                        <Icon className={cn("size-[18px]", active ? "text-primary" : "text-muted-foreground")} />
+                        <Icon
+                          weight={active ? "fill" : "regular"}
+                          className={cn("size-5", active ? "text-primary" : "text-muted-foreground")}
+                        />
                         {t(item.key)}
                       </NavLink>
                     </li>
@@ -153,7 +156,7 @@ function UserMenu() {
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => toast(t("common.notInDemo"))}>
-          <LogOut />
+          <SignOutIcon />
           {t("role.logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -171,7 +174,7 @@ function DesktopTopbar() {
           item={NEW_TRIP}
           className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground hover:bg-primary-hover"
         >
-          <Plus className="size-4" />
+          <PlusIcon weight="bold" className="size-4" />
           {t("nav.newTrip")}
         </NavLink>
         <div className="mx-1 h-6 w-px bg-border" />
@@ -200,10 +203,10 @@ function BottomNav({ path }: { path: string }) {
   const [more, setMore] = useState(false);
   const role = useApp((s) => s.ui.role);
   const tabs = [
-    { href: "/", key: "nav.home", icon: Home },
-    { href: "/trips", key: "nav.trips", icon: Truck },
+    { href: "/", key: "nav.home", icon: HouseIcon },
+    { href: "/trips", key: "nav.trips", icon: TruckIcon },
     null,
-    { href: "/customers", key: "nav.customers", icon: Users },
+    { href: "/customers", key: "nav.customers", icon: UsersIcon },
   ];
   const moreItems = NAV.filter((n) => n.roles.includes(role) && !["/", "/trips", "/customers"].includes(n.href));
   return (
@@ -219,7 +222,7 @@ function BottomNav({ path }: { path: string }) {
                   className="flex flex-col items-center justify-center gap-1 text-xs font-semibold text-primary"
                 >
                   <span className="grid h-9 w-12 place-items-center rounded-xl bg-primary text-primary-foreground">
-                    <Plus className="size-5" strokeWidth={2.5} />
+                    <PlusIcon weight="bold" className="size-5" />
                   </span>
                   {t("nav.newTrip")}
                 </NavLink>
@@ -237,7 +240,7 @@ function BottomNav({ path }: { path: string }) {
                   active ? "font-semibold text-primary" : "text-muted-foreground",
                 )}
               >
-                <Icon className="size-[22px]" strokeWidth={active ? 2.3 : 1.9} />
+                <Icon weight={active ? "fill" : "regular"} className="size-6" />
                 {t(tab.key)}
               </NavLink>
             );
@@ -247,7 +250,7 @@ function BottomNav({ path }: { path: string }) {
             onClick={() => setMore(true)}
             className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground"
           >
-            <MoreHorizontal className="size-[22px]" />
+            <DotsThreeIcon weight="bold" className="size-6" />
             {t("nav.more")}
           </button>
         </div>
@@ -267,9 +270,9 @@ function BottomNav({ path }: { path: string }) {
                     onNavigate={() => setMore(false)}
                     className="flex h-13 w-full items-center gap-3 rounded-xl px-3 text-base font-medium hover:bg-surface"
                   >
-                    <Icon className="size-5 text-muted-foreground" />
+                    <Icon weight="duotone" className="size-6 text-primary" />
                     <span className="flex-1 text-left">{t(item.key)}</span>
-                    <ChevronRight className="size-4 text-muted-foreground" />
+                    <CaretRightIcon weight="bold" className="size-4 text-muted-foreground" />
                   </NavLink>
                 </li>
               );

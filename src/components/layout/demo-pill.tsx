@@ -1,5 +1,5 @@
 "use client";
-import { FlaskConical, RotateCcw, UserCog, WifiOff } from "lucide-react";
+import { ArrowCounterClockwiseIcon, FlaskIcon, UserGearIcon, WifiSlashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,7 @@ export function DemoPill({ inline }: { inline?: boolean }) {
             : "fixed right-6 bottom-6 z-40 hidden h-10 px-3.5 text-sm shadow-[0_4px_12px_rgba(0,0,0,0.08)] md:inline-flex",
         )}
       >
-        <FlaskConical className={inline ? "size-5" : "size-4"} />
+        <FlaskIcon className={inline ? "size-5" : "size-4"} />
         {inline ? <span className="sr-only">{t("demo.pill")}</span> : t("demo.pill")}
         {offline && (
           <span
@@ -48,7 +48,7 @@ export function DemoPill({ inline }: { inline?: boolean }) {
           <div className="flex flex-col gap-5 overflow-y-auto px-4 pb-6 md:px-5">
             <div className="flex flex-col gap-2">
               <p className="flex items-center gap-2 text-sm font-semibold">
-                <UserCog className="size-4 text-muted-foreground" />
+                <UserGearIcon className="size-4 text-muted-foreground" />
                 {t("demo.role")}
               </p>
               <div className="grid grid-cols-2 gap-2">
@@ -69,7 +69,7 @@ export function DemoPill({ inline }: { inline?: boolean }) {
             </div>
             <label className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-surface px-4">
               <span className="flex items-center gap-3">
-                <WifiOff className="size-5 text-muted-foreground" />
+                <WifiSlashIcon className="size-5 text-muted-foreground" />
                 <span>
                   <span className="block text-sm font-semibold">{t("demo.offline")}</span>
                   <span className="block text-xs text-muted-foreground">{t("demo.offlineSub")}</span>
@@ -88,7 +88,7 @@ export function DemoPill({ inline }: { inline?: boolean }) {
                 }
               }}
             >
-              <RotateCcw />
+              <ArrowCounterClockwiseIcon />
               {t("demo.reset")}
             </Button>
           </div>

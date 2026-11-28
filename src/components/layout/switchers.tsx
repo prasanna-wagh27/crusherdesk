@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, Factory } from "lucide-react";
+import { CaretDownIcon, FactoryIcon } from "@phosphor-icons/react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -30,9 +30,9 @@ export function PlantSwitcher({ compact, className }: { compact?: boolean; class
         )}
         aria-label={t("plant.label")}
       >
-        <Factory className="size-4 shrink-0 text-primary" />
+        <FactoryIcon weight="duotone" className="size-5 shrink-0 text-primary" />
         <span className="truncate">{compact ? short(plant) : label(plant)}</span>
-        <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
+        <CaretDownIcon weight="bold" className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuLabel>{t("plant.label")}</DropdownMenuLabel>
