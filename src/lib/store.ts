@@ -4,7 +4,18 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DAY_MS, startOfDay } from "./calc";
 import { challanNumber, defaultSettings, generateSeed, passNumber, type SeedData } from "./seed";
-import type { Expense, Lang, Payment, PlantFilter, PlantId, Role, Settings, Trip, TripEdit } from "./types";
+import type {
+  Expense,
+  Lang,
+  Payment,
+  PlantFilter,
+  PlantId,
+  Role,
+  Settings,
+  Trip,
+  TripEdit,
+  TripStatus,
+} from "./types";
 
 export const STORE_KEY = "crusherdesk-demo-v1";
 
@@ -36,6 +47,7 @@ export interface AppState extends SeedData {
   deleteTrip: (id: string, reason: string) => void;
   restoreTrip: (id: string) => void;
   markPrinted: (id: string) => void;
+  setTripStatus: (id: string, status: TripStatus) => void;
   addPayment: (p: Omit<Payment, "id" | "date">) => void;
   addExpense: (e: Omit<Expense, "id" | "date">) => void;
 }
@@ -205,6 +217,9 @@ export const useApp = create<AppState>()(
         set((s) => ({
           trips: s.trips.map((t) => (t.id === id ? { ...t, printCount: t.printCount + 1 } : t)),
         })),
+
+      setTripStatus: (id, status) =>
+        set((s) => ({ trips: s.trips.map((t) => (t.id === id ? { ...t, status } : t)) })),
 
       addPayment: (p) =>
         set((s) => ({ payments: [...s.payments, { ...p, id: uid("pay"), date: new Date().toISOString() }] })),

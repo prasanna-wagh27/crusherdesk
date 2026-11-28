@@ -37,7 +37,7 @@ export const NAV: NavItem[] = [
     icon: TruckIcon,
     roles: ["owner", "operator"],
     group: "main",
-    built: false,
+    built: true,
   },
   {
     href: "/weighbridge",

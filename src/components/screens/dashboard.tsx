@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type * as React from "react";
 import { toast } from "sonner";
 import { AttentionPill, PaymentChip, StatusPill, TripRow } from "@/components/trip-bits";
@@ -154,6 +155,7 @@ function OwnerDashboard() {
   const royalty = useRoyaltyBalance();
   const { customer, vehicle, material } = useLookups();
   const weekTotal = d.days.reduce((s, x) => s + x.sales, 0);
+  const router = useRouter();
   const soon = (label: string) => () => toast(label, { description: t("common.comingSoon") });
 
   return (
@@ -286,7 +288,11 @@ function OwnerDashboard() {
                     <li key={`${a.kind}-${a.trip.id}`}>
                       <button
                         type="button"
-                        onClick={soon(a.trip.challanNo)}
+                        onClick={
+                          a.kind === "deleted"
+                            ? soon(t("nav.recycleBin"))
+                            : () => router.push(`/trips/?trip=${a.trip.id}`)
+                        }
                         className="flex w-full min-w-0 flex-col gap-1 px-5 py-3.5 text-left hover:bg-surface"
                       >
                         <span className="flex items-center gap-2">
@@ -355,7 +361,7 @@ function OwnerDashboard() {
             <CardTitle>{t("dashboard.liveTrips")}</CardTitle>
             <CardDescription>{d.today.count} trips today</CardDescription>
           </div>
-          <LinkButton onClick={soon(t("nav.trips"))}>View all</LinkButton>
+          <LinkButton onClick={() => router.push("/trips/")}>View all</LinkButton>
         </CardHeader>
         <Panel>
           {/* phone: compact list */}
