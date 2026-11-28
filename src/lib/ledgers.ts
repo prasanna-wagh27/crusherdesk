@@ -247,3 +247,33 @@ export function overdueAmount(
   }
   return due;
 }
+
+/* ------------------------------------------------------------------ */
+/* Dues ageing                                                         */
+/* ------------------------------------------------------------------ */
+export const AGE_BUCKETS = ["0–30 days", "31–60 days", "61–90 days", "Over 90 days"] as const;
+
+/** Unpaid balance split by how old each unpaid bill is (oldest bills are paid first). */
+export function ageing(customer: Customer, trips: Trip[], payments: Payment[], now: Date = new Date()) {
+  const debits: { date: string; amount: number }[] = [];
+  if (customer.openingBalance > 0)
+    debits.push({ date: customer.openingDate, amount: customer.openingBalance });
+  for (const t of trips) {
+    if (t.customerId !== customer.id || !isActive(t)) continue;
+    const c = t.total - tripPaid(t);
+    if (c > 0) debits.push({ date: t.createdAt, amount: c });
+  }
+  debits.sort((a, b) => a.date.localeCompare(b.date));
+  let credits = payments.filter((p) => p.customerId === customer.id).reduce((s, p) => s + p.amount, 0);
+  if (customer.openingBalance < 0) credits += -customer.openingBalance;
+  const buckets = [0, 0, 0, 0];
+  const today0 = startOfDay(now).getTime();
+  for (const d of debits) {
+    const left = Math.max(0, d.amount - credits);
+    credits = Math.max(0, credits - d.amount);
+    if (left <= 0) continue;
+    const age = Math.floor((today0 - startOfDay(d.date).getTime()) / DAY_MS);
+    buckets[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += left;
+  }
+  return buckets;
+}

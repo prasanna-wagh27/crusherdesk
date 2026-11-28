@@ -7,6 +7,7 @@ import { challanNumber, defaultSettings, generateSeed, passNumber, type SeedData
 import type {
   Expense,
   Lang,
+  Material,
   PartyPass,
   Payment,
   PlantFilter,
@@ -43,6 +44,7 @@ export interface AppState extends SeedData {
   setPlant: (p: PlantFilter) => void;
   setOffline: (o: boolean) => void;
   updateSettings: (s: Partial<Settings>) => void;
+  updateMaterial: (id: string, patch: Partial<Material>) => void;
 
   nextChallanNo: (plant: PlantId) => string;
   nextPassNo: () => string;
@@ -168,6 +170,8 @@ export const useApp = create<AppState>()(
         }, 2200);
       },
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
+      updateMaterial: (id, patch) =>
+        set((s) => ({ materials: s.materials.map((m) => (m.id === id ? { ...m, ...patch } : m)) })),
 
       nextChallanNo: (plant) => challanNumber(plant, get().challanCounter[plant] + 1, new Date()),
       nextPassNo: () => {

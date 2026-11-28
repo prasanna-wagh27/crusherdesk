@@ -78,9 +78,9 @@ export const NAV: NavItem[] = [
     icon: ChartBarIcon,
     roles: ["owner"],
     group: "accounts",
-    built: false,
+    built: true,
   },
-  { href: "/settings", key: "nav.settings", icon: GearIcon, roles: ["owner"], group: "system", built: false },
+  { href: "/settings", key: "nav.settings", icon: GearIcon, roles: ["owner"], group: "system", built: true },
   {
     href: "/recycle-bin",
     key: "nav.recycleBin",
