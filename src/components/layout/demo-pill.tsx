@@ -10,7 +10,7 @@ import { useApp } from "@/lib/store";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export function DemoPill({ raised }: { raised?: boolean }) {
+export function DemoPill({ inline }: { inline?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const role = useApp((s) => s.ui.role);
@@ -25,13 +25,19 @@ export function DemoPill({ raised }: { raised?: boolean }) {
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          "no-print fixed right-3 z-40 inline-flex h-8 items-center gap-1.5 rounded-md border border-input bg-card px-2.5 text-xs font-semibold text-muted-foreground shadow-sm hover:bg-muted md:right-5 md:bottom-5",
-          raised ? "bottom-[calc(96px+env(safe-area-inset-bottom))]" : "bottom-[calc(84px+env(safe-area-inset-bottom))]",
+          "no-print inline-flex items-center gap-1.5 rounded-xl border border-input bg-card font-semibold text-body hover:bg-surface",
+          inline
+            ? "relative size-11 justify-center md:hidden"
+            : "fixed right-6 bottom-6 z-40 hidden h-10 px-3.5 text-sm shadow-[0_4px_12px_rgba(0,0,0,0.08)] md:inline-flex",
         )}
       >
-        <FlaskConical className="size-3.5" />
-        {t("demo.pill")}
-        {offline && <span className="size-2 rounded-full bg-warning animate-pulse-dot" />}
+        <FlaskConical className={inline ? "size-5" : "size-4"} />
+        {inline ? <span className="sr-only">{t("demo.pill")}</span> : t("demo.pill")}
+        {offline && (
+          <span
+            className={cn("size-2 rounded-full bg-warning animate-pulse-dot", inline && "absolute top-1.5 right-1.5")}
+          />
+        )}
       </button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent side="bottom">
@@ -52,7 +58,7 @@ export function DemoPill({ raised }: { raised?: boolean }) {
                     type="button"
                     onClick={() => setRole(r)}
                     className={cn(
-                      "h-11 rounded-md border text-sm font-medium",
+                      "h-12 rounded-xl border text-[15px] font-semibold",
                       role === r ? "border-primary bg-primary-soft text-primary" : "bg-card",
                     )}
                   >
@@ -61,7 +67,7 @@ export function DemoPill({ raised }: { raised?: boolean }) {
                 ))}
               </div>
             </div>
-            <label className="flex min-h-14 items-center justify-between gap-3 rounded-md border bg-card px-4">
+            <label className="flex min-h-16 items-center justify-between gap-3 rounded-2xl bg-surface px-4">
               <span className="flex items-center gap-3">
                 <WifiOff className="size-5 text-muted-foreground" />
                 <span>

@@ -25,12 +25,12 @@ export function PlantSwitcher({ compact, className }: { compact?: boolean; class
     <DropdownMenu>
       <DropdownMenuTrigger
         className={cn(
-          "inline-flex h-9 min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-sm font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50",
+          "inline-flex h-11 min-w-0 items-center gap-2 rounded-xl border border-input bg-card px-3 text-[15px] font-semibold outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring/50",
           className,
         )}
         aria-label={t("plant.label")}
       >
-        <Factory className="size-4 shrink-0 text-muted-foreground" />
+        <Factory className="size-4 shrink-0 text-primary" />
         <span className="truncate">{compact ? short(plant) : label(plant)}</span>
         <ChevronDown className="ml-auto size-4 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>

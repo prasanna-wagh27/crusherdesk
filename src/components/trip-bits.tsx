@@ -73,17 +73,17 @@ export function TripRow({ trip, hideMoney }: { trip: Trip; hideMoney?: boolean }
   const c = customer(trip.customerId);
   const v = vehicle(trip.vehicleId);
   return (
-    <div className="flex items-center gap-3 py-3">
-      <div className="relative w-14 shrink-0">
-        <span className="tnum text-xs font-medium text-muted-foreground">{formatTime(trip.createdAt, lang)}</span>
+    <div className="flex items-center gap-3 px-4 py-3">
+      <div className="w-16 shrink-0">
+        <span className="tnum text-sm text-muted-foreground">{formatTime(trip.createdAt, lang)}</span>
         {trip.pendingSync && (
           <span className="ml-1 inline-block size-2 rounded-full bg-warning animate-pulse-dot" />
         )}
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{c?.name}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          <span className="font-medium text-foreground/80">{v?.number}</span> ·{" "}
+        <p className="truncate text-[15px] font-semibold">{c?.name}</p>
+        <p className="truncate text-sm text-body">
+          <span className="font-medium text-foreground">{v?.number}</span> ·{" "}
           {trip.lines
             .map((l) => `${t(`materials.${material(l.materialId)?.key}`)} ${formatNum(l.qty)} ${t(`units.${l.unit}`)}`)
             .join(" + ")}
@@ -95,7 +95,7 @@ export function TripRow({ trip, hideMoney }: { trip: Trip; hideMoney?: boolean }
         )}
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
-        {!hideMoney && <span className="tnum text-sm font-semibold">{formatINR(trip.total)}</span>}
+        {!hideMoney && <span className="tnum text-[15px] font-bold">{formatINR(trip.total)}</span>}
         <PaymentChip mode={trip.paymentMode} />
       </div>
     </div>

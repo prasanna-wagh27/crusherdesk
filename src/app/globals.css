@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 @theme inline {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-sans-brand), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -35,42 +35,50 @@
   --color-info-soft: var(--info-soft);
   --color-info-strong: var(--info-strong);
   --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-body: var(--body);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-strong: var(--primary-strong);
   --color-chart-1: var(--primary);
   --color-chart-2: var(--ink);
 }
 
 :root {
-  /* Neutral, work-tool greys with a single orange accent */
-  --background: #f6f7f8;
-  --foreground: #172b4d;
+  /* Headout-style: white page, soft grey sections, bold near-black type, one solid orange */
+  --background: #ffffff;
+  --foreground: #141414;
+  --body: #444444;
   --card: #ffffff;
-  --secondary: #f1f2f4;
-  --muted: #f1f2f4;
-  --muted-foreground: #5e6c84;
-  --border: #dfe1e6;
-  --input: #c4c9d2;
-  --ring: #e0601a;
-  --ink: #172b4d;
+  --surface: #f6f6f6;
+  --secondary: #f2f2f2;
+  --muted: #f2f2f2;
+  --muted-foreground: #6b6b6b;
+  --border: #e8e8e8;
+  --input: #d6d6d6;
+  --ring: #cc4a0a;
+  --ink: #141414;
 
-  --primary: #c2410c;
+  --primary: #cc4a0a;
+  --primary-hover: #b03f08;
+  --primary-strong: #a83c07;
   --primary-foreground: #ffffff;
-  --primary-soft: #fff1e8;
+  --primary-soft: #fff0e6;
 
-  --destructive: #c9372c;
-  --danger-soft: #ffeceb;
-  --danger-strong: #ae2e24;
+  --destructive: #c62828;
+  --danger-soft: #fdecec;
+  --danger-strong: #a51d1d;
 
-  --success: #1f845a;
-  --success-soft: #dcfff1;
-  --success-strong: #216e4e;
+  --success: #138a3c;
+  --success-soft: #e6f6ec;
+  --success-strong: #116b31;
 
-  --warning: #e2730c;
-  --warning-soft: #fff4e5;
-  --warning-strong: #974f0c;
+  --warning: #e07b00;
+  --warning-soft: #fff4e0;
+  --warning-strong: #8f4d00;
 
-  --info: #0c66e4;
-  --info-soft: #e9f2ff;
-  --info-strong: #0055cc;
+  --info: #1f62d6;
+  --info-soft: #eaf1fd;
+  --info-strong: #1b4fae;
 
   color-scheme: light;
 }

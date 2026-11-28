@@ -57,7 +57,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {!focus && <BottomNav path={path} />}
-      <DemoPill raised={focus} />
+      <DemoPill />
     </div>
   );
 }
@@ -68,7 +68,7 @@ function UserAvatar({ role, size = "md" }: { role: Role; size?: "sm" | "md" }) {
       className={cn(
         "grid shrink-0 place-items-center rounded-full font-semibold",
         size === "sm" ? "size-8 text-xs" : "size-9 text-sm",
-        role === "owner" ? "bg-[#5e4db2] text-white" : "bg-[#1f845a] text-white",
+        role === "owner" ? "bg-ink text-white" : "bg-success text-white",
       )}
     >
       {role === "owner" ? "RP" : "SK"}
@@ -82,18 +82,18 @@ function Sidebar({ path }: { path: string }) {
   const groups = ["main", "accounts", "system"] as const;
   return (
     <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r bg-card md:flex">
-      <div className="flex h-14 items-center border-b px-4">
+      <div className="flex h-16 items-center px-5">
         <Link href="/" aria-label="CrusherDesk">
           <Logo />
         </Link>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 py-3">
+      <nav className="flex-1 overflow-y-auto px-3 py-2">
         {groups.map((g) => {
           const items = NAV.filter((n) => n.group === g && n.roles.includes(role));
           if (!items.length) return null;
           return (
             <div key={g} className="mb-4">
-              <p className="px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
+              <p className="px-3 pb-1.5 text-[13px] font-semibold text-muted-foreground">
                 {t(`nav.${g}`)}
               </p>
               <ul className="flex flex-col">
@@ -105,11 +105,10 @@ function Sidebar({ path }: { path: string }) {
                       <NavLink
                         item={item}
                         className={cn(
-                          "relative flex h-9 w-full items-center gap-3 rounded-md px-3 text-sm font-medium",
-                          active ? "bg-primary-soft text-primary" : "text-foreground hover:bg-muted",
+                          "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[15px] font-medium",
+                          active ? "bg-primary-soft font-semibold text-primary-strong" : "text-body hover:bg-surface",
                         )}
                       >
-                        {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-primary" />}
                         <Icon className={cn("size-[18px]", active ? "text-primary" : "text-muted-foreground")} />
                         {t(item.key)}
                       </NavLink>
@@ -121,8 +120,8 @@ function Sidebar({ path }: { path: string }) {
           );
         })}
       </nav>
-      <div className="border-t px-4 py-3">
-        <p className="truncate text-xs font-semibold">{COMPANY.name}</p>
+      <div className="border-t px-5 py-4">
+        <p className="truncate text-sm font-semibold">{COMPANY.name}</p>
         <p className="truncate text-xs text-muted-foreground">GSTIN {COMPANY.gstin}</p>
       </div>
     </aside>
@@ -135,10 +134,10 @@ function UserMenu() {
   const setRole = useApp((s) => s.setRole);
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-10 items-center gap-2 rounded-md px-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50">
+      <DropdownMenuTrigger className="flex h-11 items-center gap-2.5 rounded-xl px-2 outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring/50">
         <UserAvatar role={role} size="sm" />
         <span className="hidden text-left lg:block">
-          <span className="block text-sm leading-tight font-medium">
+          <span className="block text-[15px] leading-tight font-semibold">
             {role === "owner" ? t("role.ownerName") : t("role.operatorName")}
           </span>
           <span className="block text-xs leading-tight text-muted-foreground">{t(`role.${role}`)}</span>
@@ -165,12 +164,12 @@ function UserMenu() {
 function DesktopTopbar() {
   const t = useT();
   return (
-    <header className="no-print hidden h-14 items-center justify-between gap-4 border-b bg-card px-6 md:flex">
+    <header className="no-print hidden h-16 items-center justify-between gap-4 bg-card px-8 shadow-[0_2px_10px_rgba(0,0,0,0.06)] md:flex">
       <PlantSwitcher />
       <div className="flex items-center gap-2">
         <NavLink
           item={NEW_TRIP}
-          className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground hover:bg-[#a8380a]"
+          className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground hover:bg-primary-hover"
         >
           <Plus className="size-4" />
           {t("nav.newTrip")}
@@ -184,11 +183,14 @@ function DesktopTopbar() {
 
 function MobileHeader() {
   return (
-    <header className="no-print flex h-14 items-center justify-between gap-3 border-b bg-card px-4 pt-[env(safe-area-inset-top)] md:hidden">
+    <header className="no-print flex h-16 items-center justify-between gap-3 bg-card px-4 pt-[env(safe-area-inset-top)] shadow-[0_2px_10px_rgba(0,0,0,0.06)] md:hidden">
       <Link href="/" aria-label="CrusherDesk" className="shrink-0">
         <Logo />
       </Link>
-      <PlantSwitcher compact className="max-w-[48vw]" />
+      <div className="flex min-w-0 items-center gap-2">
+        <PlantSwitcher compact className="max-w-[44vw]" />
+        <DemoPill inline />
+      </div>
     </header>
   );
 }
@@ -206,17 +208,17 @@ function BottomNav({ path }: { path: string }) {
   const moreItems = NAV.filter((n) => n.roles.includes(role) && !["/", "/trips", "/customers"].includes(n.href));
   return (
     <>
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden">
-        <div className="grid h-16 grid-cols-5 items-stretch">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(0,0,0,0.06)] md:hidden">
+        <div className="grid h-[68px] grid-cols-5 items-stretch">
           {tabs.map((tab) => {
             if (!tab) {
               return (
                 <NavLink
                   key="new"
                   item={NEW_TRIP}
-                  className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-primary"
+                  className="flex flex-col items-center justify-center gap-1 text-xs font-semibold text-primary"
                 >
-                  <span className="grid h-8 w-12 place-items-center rounded-md bg-primary text-primary-foreground">
+                  <span className="grid h-9 w-12 place-items-center rounded-xl bg-primary text-primary-foreground">
                     <Plus className="size-5" strokeWidth={2.5} />
                   </span>
                   {t("nav.newTrip")}
@@ -231,8 +233,8 @@ function BottomNav({ path }: { path: string }) {
                 key={tab.href}
                 item={item}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 text-[11px] font-medium",
-                  active ? "text-primary" : "text-muted-foreground",
+                  "flex flex-col items-center justify-center gap-1 text-xs font-medium",
+                  active ? "font-semibold text-primary" : "text-muted-foreground",
                 )}
               >
                 <Icon className="size-[22px]" strokeWidth={active ? 2.3 : 1.9} />
@@ -243,7 +245,7 @@ function BottomNav({ path }: { path: string }) {
           <button
             type="button"
             onClick={() => setMore(true)}
-            className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium text-muted-foreground"
+            className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground"
           >
             <MoreHorizontal className="size-[22px]" />
             {t("nav.more")}
@@ -263,7 +265,7 @@ function BottomNav({ path }: { path: string }) {
                   <NavLink
                     item={item}
                     onNavigate={() => setMore(false)}
-                    className="flex h-12 w-full items-center gap-3 rounded-md px-3 text-sm font-medium hover:bg-muted"
+                    className="flex h-13 w-full items-center gap-3 rounded-xl px-3 text-base font-medium hover:bg-surface"
                   >
                     <Icon className="size-5 text-muted-foreground" />
                     <span className="flex-1 text-left">{t(item.key)}</span>

@@ -9,7 +9,7 @@ export function Toaster() {
       mobileOffset={{ top: 64 }}
       toastOptions={{
         classNames: {
-          toast: "!rounded-md !border-border !bg-card !text-card-foreground !shadow-md !text-sm",
+          toast: "!rounded-xl !border-border !bg-card !text-card-foreground !shadow-md !text-sm",
           description: "!text-muted-foreground",
         },
       }}
