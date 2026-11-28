@@ -18,14 +18,15 @@ import {
   TrashIcon,
   TruckIcon,
   UserIcon,
+  ScalesIcon,
   WarningIcon,
   XCircleIcon,
   XIcon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import type * as React from "react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { DemoPill } from "@/components/layout/demo-pill";
 import { Button } from "@/components/ui/button";
@@ -322,10 +323,17 @@ export function NewTripScreen() {
   const challanCounter = useApp((s) => s.challanCounter);
   const passCounter = useApp((s) => s.passCounter);
   const addTrip = useApp((s) => s.addTrip);
+  const linkWeighing = useApp((s) => s.linkWeighing);
+  const params = useSearchParams();
+  const weighingId = params.get("weighing");
+  const weighing = useApp((s) =>
+    s.weighings.find((w) => w.id === weighingId && w.grossKg !== undefined && !w.tripId),
+  );
+  const netKg = weighing ? (weighing.grossKg ?? 0) - weighing.tareKg : 0;
   const nextPassNo = useApp((s) => s.nextPassNo);
   const accounts = useAccounts();
 
-  const [plantOverride, setPlantOverride] = useState<PlantId | null>(null);
+  const [plantOverride, setPlantOverride] = useState<PlantId | null>(weighing?.plantId ?? null);
   const plant: PlantId = plantOverride ?? (globalPlant === "all" ? "p1" : globalPlant);
 
   const [vehicleId, setVehicleId] = useState<string>();
@@ -438,6 +446,13 @@ export function NewTripScreen() {
     setRoyalty((r) => (r && r.source !== "party" ? { ...r } : r));
   };
 
+  // Coming from the weighbridge: start with that truck selected
+  const weighedVehicle = vehicles.find((v) => v.id === weighing?.vehicleId);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: run once for the weighed truck
+  useEffect(() => {
+    if (weighedVehicle && !vehicleId) onPickVehicle(weighedVehicle);
+  }, [weighedVehicle?.id]);
+
   const onPickSite = (id?: string) => {
     setSiteId(id);
     const s = customer?.sites.find((x) => x.id === id);
@@ -454,7 +469,13 @@ export function NewTripScreen() {
       ls.map((l) => {
         if (l.key !== key) return l;
         const next = withRate({ ...l, materialId, rateSource: "default" }, customer, siteId, materials);
-        return { ...next, unit: next.rateUnit };
+        const m = matOf(materialId);
+        // Weighed truck: fill the first line's quantity from the net weight
+        const qty =
+          weighing && !l.qty && ls[0].key === key && m
+            ? String(round2(convertQty(netKg / 1000, "ton", next.rateUnit, m.tonsPerBrass)))
+            : next.qty;
+        return { ...next, qty, unit: next.rateUnit };
       }),
     );
   };
@@ -576,8 +597,12 @@ export function NewTripScreen() {
         paidAmount,
         paidVia,
         photo,
+        weight: weighing
+          ? { tareKg: weighing.tareKg, grossKg: weighing.grossKg ?? 0, netKg, manual: weighing.manual }
+          : undefined,
         createdBy: role,
       });
+      if (weighing) linkWeighing(weighing.id, trip.id);
       if (offline) toast(t("trip.savedOffline"));
       router.push(`/trips/challan/?id=${trip.id}`);
     }, 650);
@@ -654,6 +679,18 @@ export function NewTripScreen() {
               error={errors.has("vehicle") ? t("trip.needVehicle") : undefined}
               right={vehicle && <ChangeLink onClick={() => setPickVehicle(true)} />}
             >
+              {weighing && vehicle?.id === weighing.vehicleId && (
+                <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5 py-2.5 text-[15px]">
+                  <ScalesIcon weight="duotone" className="size-5 shrink-0 text-primary" />
+                  <span className="tnum min-w-0 flex-1">
+                    Weighbridge net <span className="font-bold">{formatNum(netKg)} kg</span>
+                    <span className="text-muted-foreground">
+                      {" "}
+                      · gross {formatNum(weighing.grossKg ?? 0)} − tare {formatNum(weighing.tareKg)}
+                    </span>
+                  </span>
+                </div>
+              )}
               {vehicle ? (
                 <div className="flex items-center gap-3">
                   <Plate number={vehicle.number} className="h-9 px-3 text-base" />

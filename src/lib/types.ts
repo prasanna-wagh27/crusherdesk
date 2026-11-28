@@ -204,3 +204,26 @@ export interface Settings {
   openingCash: Record<PlantId, number>;
   materialUnits: Record<string, Unit>;
 }
+
+/** One truck on the weighbridge: tare on the way in, gross on the way out */
+export interface Weighing {
+  id: string;
+  plantId: PlantId;
+  vehicleId: string;
+  tareKg: number;
+  tareAt: string;
+  grossKg?: number;
+  grossAt?: string;
+  manual: boolean;
+  tripId?: string;
+}
+
+/** Production added to stock, or a manual correction */
+export interface StockEntry {
+  id: string;
+  materialId: string;
+  date: string;
+  qtyBrass: number;
+  kind: "production" | "adjust";
+  note: string;
+}

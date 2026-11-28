@@ -7,14 +7,18 @@ import { challanNumber, defaultSettings, generateSeed, passNumber, type SeedData
 import type {
   Expense,
   Lang,
+  PartyPass,
   Payment,
   PlantFilter,
   PlantId,
   Role,
+  RoyaltyPurchase,
   Settings,
+  StockEntry,
   Trip,
   TripEdit,
   TripStatus,
+  Weighing,
 } from "./types";
 
 export const STORE_KEY = "crusherdesk-demo-v1";
@@ -50,6 +54,13 @@ export interface AppState extends SeedData {
   setTripStatus: (id: string, status: TripStatus) => void;
   addPayment: (p: Omit<Payment, "id" | "date">) => void;
   addExpense: (e: Omit<Expense, "id" | "date">) => void;
+  addRoyaltyPurchase: (p: Omit<RoyaltyPurchase, "id" | "date">) => void;
+  addPartyPass: (p: Omit<PartyPass, "id" | "issuedAt">) => void;
+  addStockEntry: (e: Omit<StockEntry, "id" | "date">) => void;
+  startWeighing: (w: Pick<Weighing, "plantId" | "vehicleId" | "tareKg" | "manual">) => Weighing;
+  finishWeighing: (id: string, grossKg: number, manual: boolean) => void;
+  cancelWeighing: (id: string) => void;
+  linkWeighing: (id: string, tripId: string) => void;
 }
 
 const defaultUi: UiState = { lang: "en", role: "owner", plant: "all", offline: false, syncing: false };
@@ -65,6 +76,8 @@ const empty: SeedData = {
   purchases: [],
   royaltyPurchases: [],
   partyPasses: [],
+  weighings: [],
+  stockEntries: [],
   settings: defaultSettings(),
   challanCounter: { p1: 0, p2: 0 },
   passCounter: 0,
@@ -117,6 +130,8 @@ export const useApp = create<AppState>()(
             "purchases",
             "royaltyPurchases",
             "partyPasses",
+            "weighings",
+            "stockEntries",
           ] as const;
           const patch: Partial<SeedData> = {};
           for (const k of keys) (patch as Record<string, unknown>)[k] = shiftDates(s[k], delta);
@@ -226,10 +241,44 @@ export const useApp = create<AppState>()(
 
       addExpense: (e) =>
         set((s) => ({ expenses: [...s.expenses, { ...e, id: uid("e"), date: new Date().toISOString() }] })),
+
+      addRoyaltyPurchase: (p) =>
+        set((s) => ({
+          royaltyPurchases: [...s.royaltyPurchases, { ...p, id: uid("rp"), date: new Date().toISOString() }],
+        })),
+
+      addPartyPass: (p) =>
+        set((s) => ({
+          partyPasses: [...s.partyPasses, { ...p, id: uid("pp"), issuedAt: new Date().toISOString() }],
+        })),
+
+      addStockEntry: (e) =>
+        set((s) => ({
+          stockEntries: [...s.stockEntries, { ...e, id: uid("se"), date: new Date().toISOString() }],
+        })),
+
+      startWeighing: (w) => {
+        const item: Weighing = { ...w, id: uid("w"), tareAt: new Date().toISOString() };
+        set((s) => ({ weighings: [...s.weighings, item] }));
+        return item;
+      },
+      finishWeighing: (id, grossKg, manual) =>
+        set((s) => ({
+          weighings: s.weighings.map((w) =>
+            w.id === id
+              ? { ...w, grossKg, grossAt: new Date().toISOString(), manual: w.manual || manual }
+              : w,
+          ),
+        })),
+      cancelWeighing: (id) => set((s) => ({ weighings: s.weighings.filter((w) => w.id !== id) })),
+      linkWeighing: (id, tripId) =>
+        set((s) => ({ weighings: s.weighings.map((w) => (w.id === id ? { ...w, tripId } : w)) })),
     }),
     {
       name: STORE_KEY,
-      version: 1,
+      version: 2,
+      // v1 had no weighbridge or stock data: start a fresh demo
+      migrate: () => ({}) as AppState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
       partialize: (s) => {

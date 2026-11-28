@@ -179,7 +179,7 @@ function OwnerDashboard() {
               {formatNum(royalty.balance)} brass left of {formatNum(royalty.bought)} bought.
             </span>
           </p>
-          <LinkButton onClick={soon(t("nav.royalty"))}>View</LinkButton>
+          <LinkButton onClick={() => router.push("/royalty/")}>View</LinkButton>
         </div>
       )}
 
@@ -324,29 +324,37 @@ function OwnerDashboard() {
               <CardTitle>{t("dashboard.overdueTitle")}</CardTitle>
               <CardDescription>{t("dashboard.overdueSub")}</CardDescription>
             </div>
-            <LinkButton onClick={soon(t("nav.customers"))}>{t("common.viewAll")}</LinkButton>
+            <LinkButton onClick={() => router.push("/customers/?filter=overdue")}>
+              {t("common.viewAll")}
+            </LinkButton>
           </CardHeader>
           <Panel>
             <ul className="divide-y">
               {d.overdue.map((a) => (
-                <li key={a.customer.id} className="flex items-center gap-3 px-5 py-3.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-semibold">{a.customer.name}</p>
-                    <p className="truncate text-sm text-muted-foreground">
-                      {a.customer.city} · {a.customer.creditDays}-day credit
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="tnum text-[15px] font-bold">{formatINR(a.balance)}</p>
-                    <p
-                      className={cn(
-                        "tnum text-sm font-semibold",
-                        a.overdueDays > 20 ? "text-destructive" : "text-warning-strong",
-                      )}
-                    >
-                      {a.overdueDays} days overdue
-                    </p>
-                  </div>
+                <li key={a.customer.id}>
+                  <button
+                    type="button"
+                    onClick={() => router.push(`/customers/view/?id=${a.customer.id}`)}
+                    className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-surface"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[15px] font-semibold">{a.customer.name}</p>
+                      <p className="truncate text-sm text-muted-foreground">
+                        {a.customer.city} · {a.customer.creditDays}-day credit
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="tnum text-[15px] font-bold">{formatINR(a.balance)}</p>
+                      <p
+                        className={cn(
+                          "tnum text-sm font-semibold",
+                          a.overdueDays > 20 ? "text-destructive" : "text-warning-strong",
+                        )}
+                      >
+                        {a.overdueDays} days overdue
+                      </p>
+                    </div>
+                  </button>
                 </li>
               ))}
             </ul>

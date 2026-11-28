@@ -13,11 +13,13 @@ import type {
   Purchase,
   RoyaltyPurchase,
   Settings,
+  StockEntry,
   Trip,
   TripLine,
   TripStatus,
   Vehicle,
   VehicleOwner,
+  Weighing,
 } from "./types";
 
 /* ------------------------------------------------------------------ */
@@ -83,7 +85,7 @@ export const MATERIALS: Material[] = [
     tonsPerBrass: 4.4,
     defaultRate: 4200,
     mineral: "Crushed Sand",
-    openingBrass: 260,
+    openingBrass: 30,
     producedPerDayBrass: 40,
   },
   {
@@ -243,6 +245,8 @@ export interface SeedData {
   purchases: Purchase[];
   royaltyPurchases: RoyaltyPurchase[];
   partyPasses: PartyPass[];
+  weighings: Weighing[];
+  stockEntries: StockEntry[];
   settings: Settings;
   challanCounter: Record<PlantId, number>;
   passCounter: number;
@@ -868,6 +872,43 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     },
   ];
 
+  /* Weighbridge: trucks inside right now ------------------------- */
+  const inside = vehicles.filter((v) => v.owner !== "customer").slice(2, 5);
+  const weighings: Weighing[] = inside.map((v, i) => {
+    const tareAt = iso(nowMs - (14 + i * 23) * 60 * 1000);
+    const tareKg = 7200 + ((i * 1370) % 3800);
+    const done = i === 2;
+    return {
+      id: `w${i + 1}`,
+      plantId: i === 1 ? "p2" : "p1",
+      vehicleId: v.id,
+      tareKg,
+      tareAt,
+      grossKg: done ? tareKg + 13460 : undefined,
+      grossAt: done
+        ? iso(Math.min(nowMs - 4 * 60 * 1000, new Date(tareAt).getTime() + 18 * 60 * 1000))
+        : undefined,
+      manual: false,
+    };
+  });
+
+  /* Stock: production entered each day ---------------------------- */
+  const stockEntries: StockEntry[] = [];
+  const elapsed = Math.min(1, Math.max(0.2, (nowMs - today0 - 7 * 3600 * 1000) / (11 * 3600 * 1000)));
+  for (const m of MATERIALS) {
+    for (let d = 6; d >= 0; d--) {
+      const factor = d === 0 ? elapsed : 0.85 + ((d * 7 + m.openingBrass) % 30) / 100;
+      stockEntries.push({
+        id: `se-${m.id}-${d}`,
+        materialId: m.id,
+        date: d === 0 ? iso(Math.max(today0, nowMs - 60 * 60 * 1000)) : daysAgo(d, 19),
+        qtyBrass: Math.round(m.producedPerDayBrass * factor),
+        kind: "production",
+        note: d === 0 ? "Morning shift" : "Day production",
+      });
+    }
+  }
+
   return {
     plants: PLANTS,
     materials: MATERIALS.map((m) => ({ ...m })),
@@ -879,6 +920,8 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     purchases,
     royaltyPurchases,
     partyPasses,
+    weighings,
+    stockEntries,
     settings,
     challanCounter: counter,
     passCounter,

@@ -45,7 +45,7 @@ export const NAV: NavItem[] = [
     icon: ScalesIcon,
     roles: ["owner", "operator"],
     group: "main",
-    built: false,
+    built: true,
   },
   {
     href: "/customers",
@@ -53,7 +53,7 @@ export const NAV: NavItem[] = [
     icon: UsersIcon,
     roles: ["owner", "operator"],
     group: "main",
-    built: false,
+    built: true,
   },
   {
     href: "/royalty",
@@ -61,7 +61,7 @@ export const NAV: NavItem[] = [
     icon: SealCheckIcon,
     roles: ["owner", "operator"],
     group: "main",
-    built: false,
+    built: true,
   },
   {
     href: "/cashbook",
@@ -69,9 +69,9 @@ export const NAV: NavItem[] = [
     icon: WalletIcon,
     roles: ["owner"],
     group: "accounts",
-    built: false,
+    built: true,
   },
-  { href: "/stock", key: "nav.stock", icon: PackageIcon, roles: ["owner"], group: "accounts", built: false },
+  { href: "/stock", key: "nav.stock", icon: PackageIcon, roles: ["owner"], group: "accounts", built: true },
   {
     href: "/reports",
     key: "nav.reports",

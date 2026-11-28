@@ -1,16 +1,9 @@
 "use client";
-import { CaretDownIcon, CaretRightIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
+import { CaretRightIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { PaymentChip, StatusPill, TripFlags, TripRow } from "@/components/trip-bits";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { FilterMenu } from "@/components/page-bits";
 import { Input } from "@/components/ui/input";
 import { DAY_MS, isActive, isSameDay, matchPlant, startOfDay, tripBrass } from "@/lib/calc";
 import { formatDate, formatINR, formatNum, formatTime } from "@/lib/format";
@@ -22,48 +15,6 @@ import { cn } from "@/lib/utils";
 import { TripSheet } from "./trip-sheet";
 
 type Range = "today" | "yesterday" | "week";
-
-function FilterMenu({
-  label,
-  allLabel,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  allLabel: string;
-  value: string;
-  options: { value: string; label: string }[];
-  onChange: (v: string) => void;
-}) {
-  const active = options.find((o) => o.value === value);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(
-          "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          active
-            ? "border-primary bg-primary-soft text-primary-strong"
-            : "border-input bg-card text-body hover:bg-surface",
-        )}
-      >
-        <span className="max-w-[160px] truncate">{active ? active.label : label}</span>
-        <CaretDownIcon weight="bold" className="size-3.5 opacity-60" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-60 overflow-y-auto">
-        <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-          <DropdownMenuRadioItem value="">{allLabel}</DropdownMenuRadioItem>
-          <DropdownMenuSeparator />
-          {options.map((o) => (
-            <DropdownMenuRadioItem key={o.value} value={o.value}>
-              {o.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
 
 function dayLabel(d: Date, t: (k: string) => string) {
   const now = new Date();
