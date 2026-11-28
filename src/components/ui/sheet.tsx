@@ -17,7 +17,11 @@ function SheetContent({
   hideClose,
   overlayClassName,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: Side; hideClose?: boolean; overlayClassName?: string }) {
+}: React.ComponentProps<typeof SheetPrimitive.Content> & {
+  side?: Side;
+  hideClose?: boolean;
+  overlayClassName?: string;
+}) {
   return (
     <SheetPrimitive.Portal>
       <SheetPrimitive.Overlay
@@ -35,12 +39,15 @@ function SheetContent({
             "inset-y-0 right-0 h-full w-[88%] max-w-sm border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           side === "left" &&
             "inset-y-0 left-0 h-full w-[88%] max-w-sm border-r data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left",
-          side === "full" && "inset-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+          side === "full" &&
+            "inset-0 data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
           className,
         )}
         {...props}
       >
-        {side === "bottom" && <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-muted md:hidden" />}
+        {side === "bottom" && (
+          <div className="mx-auto mt-2.5 h-1.5 w-10 shrink-0 rounded-full bg-muted md:hidden" />
+        )}
         {children}
         {!hideClose && (
           <SheetPrimitive.Close className="absolute top-3 right-3 grid size-10 place-items-center rounded-md text-muted-foreground hover:bg-muted">
@@ -54,7 +61,9 @@ function SheetContent({
 }
 
 function SheetHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex flex-col gap-0.5 px-4 pt-3 pb-3 pr-14 md:px-5 md:pt-5", className)} {...props} />;
+  return (
+    <div className={cn("flex flex-col gap-0.5 px-4 pt-3 pb-3 pr-14 md:px-5 md:pt-5", className)} {...props} />
+  );
 }
 function SheetTitle({ className, ...props }: React.ComponentProps<typeof SheetPrimitive.Title>) {
   return <SheetPrimitive.Title className={cn("text-lg font-semibold", className)} {...props} />;

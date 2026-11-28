@@ -35,7 +35,10 @@ export function DemoPill({ inline }: { inline?: boolean }) {
         {inline ? <span className="sr-only">{t("demo.pill")}</span> : t("demo.pill")}
         {offline && (
           <span
-            className={cn("size-2 rounded-full bg-warning animate-pulse-dot", inline && "absolute top-1.5 right-1.5")}
+            className={cn(
+              "size-2 rounded-full bg-warning animate-pulse-dot",
+              inline && "absolute top-1.5 right-1.5",
+            )}
           />
         )}
       </button>

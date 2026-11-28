@@ -162,6 +162,18 @@
 .animate-scanline {
   animation: scanline 1.6s ease-in-out infinite alternate;
 }
+@keyframes scan-y {
+  from {
+    top: 0;
+  }
+  to {
+    top: calc(100% - 4px);
+  }
+}
+.animate-scan-y {
+  position: absolute;
+  animation: scan-y 0.9s ease-in-out infinite alternate;
+}
 .animate-pop-in {
   animation: pop-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }

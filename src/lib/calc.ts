@@ -1,13 +1,4 @@
-import type {
-  Customer,
-  Material,
-  Payment,
-  PlantFilter,
-  RoyaltyInfo,
-  Trip,
-  TripLine,
-  Unit,
-} from "./types";
+import type { Customer, Material, Payment, PlantFilter, RoyaltyInfo, Trip, TripLine, Unit } from "./types";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -129,7 +120,8 @@ export function customerAccount(
   const myPayments = payments.filter((p) => p.customerId === customer.id);
 
   const debits: { date: string; amount: number }[] = [];
-  if (customer.openingBalance > 0) debits.push({ date: customer.openingDate, amount: customer.openingBalance });
+  if (customer.openingBalance > 0)
+    debits.push({ date: customer.openingDate, amount: customer.openingBalance });
   for (const t of myTrips) {
     const c = tripCredit(t);
     if (c > 0) debits.push({ date: t.createdAt, amount: c });
@@ -171,9 +163,21 @@ export function findRate(customer: Customer | undefined, siteId: string | undefi
       .filter((r) => r.materialId === material.id)
       .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
     const site = siteId ? candidates.find((r) => r.siteId === siteId) : undefined;
-    if (site) return { rate: site.rate, unit: site.unit, source: "site" as const, effectiveFrom: site.effectiveFrom };
+    if (site)
+      return { rate: site.rate, unit: site.unit, source: "site" as const, effectiveFrom: site.effectiveFrom };
     const base = candidates.find((r) => !r.siteId);
-    if (base) return { rate: base.rate, unit: base.unit, source: "customer" as const, effectiveFrom: base.effectiveFrom };
+    if (base)
+      return {
+        rate: base.rate,
+        unit: base.unit,
+        source: "customer" as const,
+        effectiveFrom: base.effectiveFrom,
+      };
   }
-  return { rate: material.defaultRate, unit: "brass" as Unit, source: "default" as const, effectiveFrom: undefined };
+  return {
+    rate: material.defaultRate,
+    unit: "brass" as Unit,
+    source: "default" as const,
+    effectiveFrom: undefined,
+  };
 }

@@ -4,17 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { DAY_MS, startOfDay } from "./calc";
 import { challanNumber, defaultSettings, generateSeed, passNumber, type SeedData } from "./seed";
-import type {
-  Expense,
-  Lang,
-  Payment,
-  PlantFilter,
-  PlantId,
-  Role,
-  Settings,
-  Trip,
-  TripEdit,
-} from "./types";
+import type { Expense, Lang, Payment, PlantFilter, PlantId, Role, Settings, Trip, TripEdit } from "./types";
 
 export const STORE_KEY = "crusherdesk-demo-v1";
 
@@ -176,7 +166,9 @@ export const useApp = create<AppState>()(
         set({
           trips: [...s.trips, trip],
           challanCounter: { ...s.challanCounter, [input.plantId]: n },
-          vehicles: s.vehicles.map((v) => (v.id === input.vehicleId ? { ...v, lastUsedAt: trip.createdAt } : v)),
+          vehicles: s.vehicles.map((v) =>
+            v.id === input.vehicleId ? { ...v, lastUsedAt: trip.createdAt } : v,
+          ),
         });
         return trip;
       },
@@ -204,11 +196,15 @@ export const useApp = create<AppState>()(
 
       restoreTrip: (id) =>
         set((s) => ({
-          trips: s.trips.map((t) => (t.id === id ? { ...t, deletedAt: undefined, deleteReason: undefined } : t)),
+          trips: s.trips.map((t) =>
+            t.id === id ? { ...t, deletedAt: undefined, deleteReason: undefined } : t,
+          ),
         })),
 
       markPrinted: (id) =>
-        set((s) => ({ trips: s.trips.map((t) => (t.id === id ? { ...t, printCount: t.printCount + 1 } : t)) })),
+        set((s) => ({
+          trips: s.trips.map((t) => (t.id === id ? { ...t, printCount: t.printCount + 1 } : t)),
+        })),
 
       addPayment: (p) =>
         set((s) => ({ payments: [...s.payments, { ...p, id: uid("pay"), date: new Date().toISOString() }] })),

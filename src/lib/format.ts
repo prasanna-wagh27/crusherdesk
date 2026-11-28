@@ -42,7 +42,9 @@ export function formatTime(d: string | Date, lang: Lang) {
 }
 
 export function formatDate(d: string | Date, lang: Lang, opts: Intl.DateTimeFormatOptions = {}) {
-  return new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", ...opts }).format(new Date(d));
+  return new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", ...opts }).format(
+    new Date(d),
+  );
 }
 
 export function formatDateLong(d: string | Date, lang: Lang) {

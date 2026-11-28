@@ -1,5 +1,13 @@
 "use client";
-import { CaretRightIcon, DotsThreeIcon, HouseIcon, PlusIcon, SignOutIcon, TruckIcon, UsersIcon } from "@phosphor-icons/react";
+import {
+  CaretRightIcon,
+  DotsThreeIcon,
+  HouseIcon,
+  PlusIcon,
+  SignOutIcon,
+  TruckIcon,
+  UsersIcon,
+} from "@phosphor-icons/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type * as React from "react";
@@ -37,7 +45,7 @@ const NEW_TRIP: NavItem = {
   icon: PlusIcon,
   roles: ["owner", "operator"],
   group: "main",
-  built: false,
+  built: true,
 };
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -50,7 +58,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="sticky top-0 z-30">
           <OfflineBanner />
           {!focus && <MobileHeader />}
-          <DesktopTopbar />
+          <DesktopTopbar focus={focus} />
         </div>
         <main className={cn("flex-1", !focus && "pb-[calc(84px+env(safe-area-inset-bottom))] md:pb-10")}>
           {children}
@@ -93,9 +101,7 @@ function Sidebar({ path }: { path: string }) {
           if (!items.length) return null;
           return (
             <div key={g} className="mb-4">
-              <p className="px-3 pb-1.5 text-[13px] font-semibold text-muted-foreground">
-                {t(`nav.${g}`)}
-              </p>
+              <p className="px-3 pb-1.5 text-[13px] font-semibold text-muted-foreground">{t(`nav.${g}`)}</p>
               <ul className="flex flex-col">
                 {items.map((item) => {
                   const active = isActivePath(path, item.href);
@@ -106,7 +112,9 @@ function Sidebar({ path }: { path: string }) {
                         item={item}
                         className={cn(
                           "flex h-11 w-full items-center gap-3 rounded-xl px-3 text-[15px] font-medium",
-                          active ? "bg-primary-soft font-semibold text-primary-strong" : "text-body hover:bg-surface",
+                          active
+                            ? "bg-primary-soft font-semibold text-primary-strong"
+                            : "text-body hover:bg-surface",
                         )}
                       >
                         <Icon
@@ -164,20 +172,22 @@ function UserMenu() {
   );
 }
 
-function DesktopTopbar() {
+function DesktopTopbar({ focus }: { focus: boolean }) {
   const t = useT();
   return (
     <header className="no-print hidden h-16 items-center justify-between gap-4 bg-card px-8 shadow-[0_2px_10px_rgba(0,0,0,0.06)] md:flex">
       <PlantSwitcher />
       <div className="flex items-center gap-2">
-        <NavLink
-          item={NEW_TRIP}
-          className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground hover:bg-primary-hover"
-        >
-          <PlusIcon weight="bold" className="size-4" />
-          {t("nav.newTrip")}
-        </NavLink>
-        <div className="mx-1 h-6 w-px bg-border" />
+        {!focus && (
+          <NavLink
+            item={NEW_TRIP}
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground hover:bg-primary-hover"
+          >
+            <PlusIcon weight="bold" className="size-4" />
+            {t("nav.newTrip")}
+          </NavLink>
+        )}
+        {!focus && <div className="mx-1 h-6 w-px bg-border" />}
         <UserMenu />
       </div>
     </header>
@@ -208,7 +218,9 @@ function BottomNav({ path }: { path: string }) {
     null,
     { href: "/customers", key: "nav.customers", icon: UsersIcon },
   ];
-  const moreItems = NAV.filter((n) => n.roles.includes(role) && !["/", "/trips", "/customers"].includes(n.href));
+  const moreItems = NAV.filter(
+    (n) => n.roles.includes(role) && !["/", "/trips", "/customers"].includes(n.href),
+  );
   return (
     <>
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 bg-card pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(0,0,0,0.06)] md:hidden">

@@ -108,7 +108,13 @@ export function useDashboard(plant: PlantFilter) {
       const d = new Date(today0 - (6 - i) * DAY_MS);
       const dayTrips = active.filter((t) => isSameDay(t.createdAt, d));
       const sum = summarizeDay(dayTrips, materials);
-      return { date: d.toISOString(), sales: sum.sales, brass: sum.brass, trips: sum.count, isToday: i === 6 };
+      return {
+        date: d.toISOString(),
+        sales: sum.sales,
+        brass: sum.brass,
+        trips: sum.count,
+        isToday: i === 6,
+      };
     });
 
     const manual = inPlant.filter((t) => isActive(t) && isSameDay(t.createdAt, now) && t.weight?.manual);

@@ -24,7 +24,9 @@ export default function DashboardChart({ data }: { data: DayPoint[] }) {
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 13, fill: "var(--muted-foreground)" }}
-            tickFormatter={(d: string, i: number) => (i === data.length - 1 ? t("common.today") : formatWeekday(d, lang))}
+            tickFormatter={(d: string, i: number) =>
+              i === data.length - 1 ? t("common.today") : formatWeekday(d, lang)
+            }
             interval={0}
           />
           <YAxis

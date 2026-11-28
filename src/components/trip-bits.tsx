@@ -1,5 +1,11 @@
 "use client";
-import { CloudSlashIcon, LockSimpleIcon, PencilSimpleIcon, ScalesIcon, TrashIcon } from "@phosphor-icons/react";
+import {
+  CloudSlashIcon,
+  LockSimpleIcon,
+  PencilSimpleIcon,
+  ScalesIcon,
+  TrashIcon,
+} from "@phosphor-icons/react";
 import { Badge } from "@/components/ui/badge";
 import { formatINR, formatNum, formatTime } from "@/lib/format";
 import { useLang, useT } from "@/lib/i18n";
@@ -101,12 +107,17 @@ export function TripRow({ trip, hideMoney }: { trip: Trip; hideMoney?: boolean }
         <p className="truncate text-sm text-body">
           <span className="font-medium text-foreground">{v?.number}</span> ·{" "}
           {trip.lines
-            .map((l) => `${t(`materials.${material(l.materialId)?.key}`)} ${formatNum(l.qty)} ${t(`units.${l.unit}`)}`)
+            .map(
+              (l) =>
+                `${t(`materials.${material(l.materialId)?.key}`)} ${formatNum(l.qty)} ${t(`units.${l.unit}`)}`,
+            )
             .join(" + ")}
         </p>
         <p className="tnum mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
           {formatTime(trip.createdAt, lang)} · {trip.challanNo}
-          {trip.pendingSync && <span className="inline-block size-2 rounded-full bg-warning animate-pulse-dot" />}
+          {trip.pendingSync && (
+            <span className="inline-block size-2 rounded-full bg-warning animate-pulse-dot" />
+          )}
         </p>
         {(trip.weight?.manual || trip.edits.length > 0 || trip.pendingSync) && (
           <div className="mt-1.5 flex flex-wrap gap-1">

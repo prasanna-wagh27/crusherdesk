@@ -207,7 +207,12 @@ const CUSTOMER_MIX: Record<string, string[]> = {
   "Chavan Infra Projects": ["gsb", "m20", "m40"],
 };
 
-const TRANSPORTERS = ["Om Sai Transport", "Balaji Roadlines", "Jai Malhar Carriers", "Siddhivinayak Logistics"];
+const TRANSPORTERS = [
+  "Om Sai Transport",
+  "Balaji Roadlines",
+  "Jai Malhar Carriers",
+  "Siddhivinayak Logistics",
+];
 const DRIVERS = [
   "Santosh",
   "Ramesh",
@@ -298,7 +303,9 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
       phone: `+91 9${Math.floor(between(100000000, 899999999))}`.replace(/(\+91 \d{5})(\d{5})/, "$1 $2"),
       city,
       gstin:
-        type === "cash" ? undefined : `27${["AAB", "AAC", "ABF", "AAF"][i % 4]}${name[0]}${1200 + i * 37}${"PQRS"[i % 4]}1Z${i % 9}`,
+        type === "cash"
+          ? undefined
+          : `27${["AAB", "AAC", "ABF", "AAF"][i % 4]}${name[0]}${1200 + i * 37}${"PQRS"[i % 4]}1Z${i % 9}`,
       creditLimit: limit,
       creditDays: days,
       openingBalance: opening,
@@ -344,7 +351,13 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
       freightAmount: 2200,
     },
   ];
-  jadhav.rates.push({ materialId: "csand", siteId: "s3", rate: 4300, unit: "brass", effectiveFrom: daysAgo(20) });
+  jadhav.rates.push({
+    materialId: "csand",
+    siteId: "s3",
+    rate: 4300,
+    unit: "brass",
+    effectiveFrom: daysAgo(20),
+  });
   const shinde = byName("Shinde Infra");
   shinde.sites = [
     {
@@ -364,7 +377,13 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
       freightAmount: 1200,
     },
   ];
-  shinde.rates.push({ materialId: "gsb", siteId: "s4", rate: 2300, unit: "brass", effectiveFrom: daysAgo(35) });
+  shinde.rates.push({
+    materialId: "gsb",
+    siteId: "s4",
+    rate: 2300,
+    unit: "brass",
+    effectiveFrom: daysAgo(35),
+  });
 
   /* Vehicles ------------------------------------------------------- */
   const vehicles: Vehicle[] = [];
@@ -452,7 +471,12 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
 
   const weightedCustomers: Customer[] = [];
   for (const c of customers) {
-    const w = c.type === "cash" ? 3 : ["Patil Constructions", "Shinde Infra", "Kale RMC", "Jadhav Builders"].includes(c.name) ? 4 : 1;
+    const w =
+      c.type === "cash"
+        ? 3
+        : ["Patil Constructions", "Shinde Infra", "Kale RMC", "Jadhav Builders"].includes(c.name)
+          ? 4
+          : 1;
     for (let i = 0; i < w; i++) weightedCustomers.push(c);
   }
 
@@ -464,13 +488,19 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     const customer = pick(weightedCustomers);
     const ownVehicles = vehicles.filter((v) => v.customerId === customer.id);
     const vehicle =
-      ownVehicles.length && rnd() < 0.7 ? pick(ownVehicles) : pick(vehicles.filter((v) => v.owner !== "customer"));
+      ownVehicles.length && rnd() < 0.7
+        ? pick(ownVehicles)
+        : pick(vehicles.filter((v) => v.owner !== "customer"));
     const site = customer.sites.length && rnd() < 0.75 ? pick(customer.sites) : undefined;
-    const mix = customer.rates.length ? [...new Set(customer.rates.map((r) => r.materialId))] : ["csand", "m20", "dust", "m10"];
+    const mix = customer.rates.length
+      ? [...new Set(customer.rates.map((r) => r.materialId))]
+      : ["csand", "m20", "dust", "m10"];
     const matId = pick(mix);
     const mat = MATERIALS.find((m) => m.id === matId)!;
     const rateInfo = (() => {
-      const site_ = site ? customer.rates.find((r) => r.materialId === mat.id && r.siteId === site.id) : undefined;
+      const site_ = site
+        ? customer.rates.find((r) => r.materialId === mat.id && r.siteId === site.id)
+        : undefined;
       const base = customer.rates.find((r) => r.materialId === mat.id && !r.siteId);
       const r = site_ ?? base;
       if (r) return { rate: r.rate, unit: r.unit };
@@ -499,14 +529,18 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     for (const l of lines) l.amount = lineAmount(l, MATERIALS.find((m) => m.id === l.materialId)!);
 
     const freightMode = site?.freightMode ?? (rnd() < 0.25 ? "separate" : "included");
-    const freightAmount = freightMode === "separate" ? (site?.freightAmount ?? Math.round(between(8, 20)) * 100) : 0;
+    const freightAmount =
+      freightMode === "separate" ? (site?.freightAmount ?? Math.round(between(8, 20)) * 100) : 0;
     const discount = rnd() < 0.1 ? Math.round(between(1, 5)) * 100 : 0;
 
     // Royalty
     let royalty: Trip["royalty"];
     const created = new Date(t);
     const partyPass = partyPasses.find(
-      (p) => p.customerId === customer.id && new Date(p.issuedAt).getTime() < t && partyUsed[p.id] + qtyBrass <= p.qtyBrass,
+      (p) =>
+        p.customerId === customer.id &&
+        new Date(p.issuedAt).getTime() < t &&
+        partyUsed[p.id] + qtyBrass <= p.qtyBrass,
     );
     if (partyPass && rnd() < 0.85) {
       partyUsed[partyPass.id] += qtyBrass;
@@ -541,7 +575,8 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     const r = rnd();
     if (customer.type === "cash" && customer.creditLimit === 0) paymentMode = r < 0.6 ? "cash" : "upi";
     else paymentMode = r < 0.2 ? "cash" : r < 0.35 ? "upi" : r < 0.88 ? "credit" : "partial";
-    const paidAmount = paymentMode === "partial" ? Math.round((totals.total * between(0.3, 0.6)) / 1000) * 1000 : 0;
+    const paidAmount =
+      paymentMode === "partial" ? Math.round((totals.total * between(0.3, 0.6)) / 1000) * 1000 : 0;
 
     // Weight: weighbridge reading on ~65% trips
     const hasWeight = rnd() < 0.65;
@@ -551,11 +586,24 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     }, 0);
     const tareKg = Math.round(between(6800, 11500) / 10) * 10;
     const weight = hasWeight
-      ? { tareKg, grossKg: tareKg + Math.round((tons * 1000) / 10) * 10, netKg: Math.round((tons * 1000) / 10) * 10, manual: false }
+      ? {
+          tareKg,
+          grossKg: tareKg + Math.round((tons * 1000) / 10) * 10,
+          netKg: Math.round((tons * 1000) / 10) * 10,
+          manual: false,
+        }
       : undefined;
 
     const status: TripStatus =
-      day >= 3 ? "ledgered" : day >= 1 ? (rnd() < 0.7 ? "invoiced" : "ledgered") : rnd() < 0.6 ? "checked" : "open";
+      day >= 3
+        ? "ledgered"
+        : day >= 1
+          ? rnd() < 0.7
+            ? "invoiced"
+            : "ledgered"
+          : rnd() < 0.6
+            ? "checked"
+            : "open";
 
     counter[plantId]++;
     const trip: Trip = {
@@ -598,7 +646,14 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
         const old = trip.lines[0].rate;
         trip.lines[0].rate = old - 200;
         trip.lines[0].amount = lineAmount(trip.lines[0], mat);
-        const tt = computeTotals({ lines: trip.lines, freightMode, freightAmount, discount, royalty, gstRate: 0 });
+        const tt = computeTotals({
+          lines: trip.lines,
+          freightMode,
+          freightAmount,
+          discount,
+          royalty,
+          gstRate: 0,
+        });
         trip.subtotal = tt.subtotal;
         trip.total = tt.total;
         trip.edits.push({
@@ -612,7 +667,14 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
         const oldQty = trip.lines[0].qty;
         trip.lines[0].qty = Math.round(oldQty * 0.875 * 100) / 100;
         trip.lines[0].amount = lineAmount(trip.lines[0], mat);
-        const tt = computeTotals({ lines: trip.lines, freightMode, freightAmount, discount, royalty, gstRate: 0 });
+        const tt = computeTotals({
+          lines: trip.lines,
+          freightMode,
+          freightAmount,
+          discount,
+          royalty,
+          gstRate: 0,
+        });
         trip.subtotal = tt.subtotal;
         trip.total = tt.total;
         trip.edits.push({
@@ -655,10 +717,16 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
       id: `pay${i + 1}`,
       customerId: byName(name).id,
       plantId,
-      date: d === 0 ? iso(Math.max(todayStart, nowMs - (i + 1) * 47 * 60 * 1000)) : daysAgo(d, 11 + (i % 6), 15),
+      date:
+        d === 0 ? iso(Math.max(todayStart, nowMs - (i + 1) * 47 * 60 * 1000)) : daysAgo(d, 11 + (i % 6), 15),
       amount,
       mode,
-      reference: mode === "cheque" ? `Chq ${400100 + i * 17} · SBI` : mode === "upi" ? `UPI ${612000 + i * 311}` : undefined,
+      reference:
+        mode === "cheque"
+          ? `Chq ${400100 + i * 17} · SBI`
+          : mode === "upi"
+            ? `UPI ${612000 + i * 311}`
+            : undefined,
     });
   });
   payments.push({
@@ -679,28 +747,109 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
     return iso(Math.min(d.getTime(), nowMs - 10 * 60 * 1000));
   };
   const expenses: Expense[] = [
-    { id: "e1", plantId: "p1", date: todayAt(8, 10), category: "diesel", amount: 8500, note: "Loader (JCB 3DX) – 90 L", billPhoto: "seed" },
-    { id: "e2", plantId: "p1", date: todayAt(10, 30), category: "tea", amount: 350, note: "Tea & snacks – drivers" },
-    { id: "e3", plantId: "p2", date: todayAt(9, 0), category: "labour", amount: 4800, note: "Daily wages – 8 workers" },
-    { id: "e4", plantId: "p2", date: todayAt(11, 45), category: "repairs", amount: 3750, note: "Conveyor belt joint" },
-    { id: "e5", plantId: "p1", date: daysAgo(1, 17), category: "labour", amount: 6000, note: "Daily wages – 10 workers" },
-    { id: "e6", plantId: "p1", date: daysAgo(2, 15), category: "repairs", amount: 2400, note: "Jaw plate bolt welding", billPhoto: "seed" },
+    {
+      id: "e1",
+      plantId: "p1",
+      date: todayAt(8, 10),
+      category: "diesel",
+      amount: 8500,
+      note: "Loader (JCB 3DX) – 90 L",
+      billPhoto: "seed",
+    },
+    {
+      id: "e2",
+      plantId: "p1",
+      date: todayAt(10, 30),
+      category: "tea",
+      amount: 350,
+      note: "Tea & snacks – drivers",
+    },
+    {
+      id: "e3",
+      plantId: "p2",
+      date: todayAt(9, 0),
+      category: "labour",
+      amount: 4800,
+      note: "Daily wages – 8 workers",
+    },
+    {
+      id: "e4",
+      plantId: "p2",
+      date: todayAt(11, 45),
+      category: "repairs",
+      amount: 3750,
+      note: "Conveyor belt joint",
+    },
+    {
+      id: "e5",
+      plantId: "p1",
+      date: daysAgo(1, 17),
+      category: "labour",
+      amount: 6000,
+      note: "Daily wages – 10 workers",
+    },
+    {
+      id: "e6",
+      plantId: "p1",
+      date: daysAgo(2, 15),
+      category: "repairs",
+      amount: 2400,
+      note: "Jaw plate bolt welding",
+      billPhoto: "seed",
+    },
     { id: "e7", plantId: "p2", date: daysAgo(1, 9), category: "diesel", amount: 5200, note: "Genset – 55 L" },
     { id: "e8", plantId: "p2", date: daysAgo(3, 16), category: "tea", amount: 280, note: "Tea – staff" },
   ];
 
   /* Purchases (boulders) ----------------------------------------- */
   const purchases: Purchase[] = [
-    { id: "pu1", plantId: "p1", date: daysAgo(6, 10), supplier: "Balaji Quarry, Kadus", item: "Boulder", qtyTon: 180, rate: 520, amount: 93600 },
-    { id: "pu2", plantId: "p2", date: daysAgo(5, 12), supplier: "Mhaske Stone Suppliers", item: "Boulder", qtyTon: 140, rate: 540, amount: 75600 },
-    { id: "pu3", plantId: "p1", date: daysAgo(3, 11), supplier: "Balaji Quarry, Kadus", item: "Boulder", qtyTon: 200, rate: 520, amount: 104000 },
-    { id: "pu4", plantId: "p2", date: daysAgo(1, 14), supplier: "Kanifnath Minerals", item: "Boulder", qtyTon: 120, rate: 560, amount: 67200 },
+    {
+      id: "pu1",
+      plantId: "p1",
+      date: daysAgo(6, 10),
+      supplier: "Balaji Quarry, Kadus",
+      item: "Boulder",
+      qtyTon: 180,
+      rate: 520,
+      amount: 93600,
+    },
+    {
+      id: "pu2",
+      plantId: "p2",
+      date: daysAgo(5, 12),
+      supplier: "Mhaske Stone Suppliers",
+      item: "Boulder",
+      qtyTon: 140,
+      rate: 540,
+      amount: 75600,
+    },
+    {
+      id: "pu3",
+      plantId: "p1",
+      date: daysAgo(3, 11),
+      supplier: "Balaji Quarry, Kadus",
+      item: "Boulder",
+      qtyTon: 200,
+      rate: 520,
+      amount: 104000,
+    },
+    {
+      id: "pu4",
+      plantId: "p2",
+      date: daysAgo(1, 14),
+      supplier: "Kanifnath Minerals",
+      item: "Boulder",
+      qtyTon: 120,
+      rate: 560,
+      amount: 67200,
+    },
   ];
 
   /* Royalty bought ------------------------------------------------ */
   const used =
-    trips.filter((t) => !t.deletedAt && t.royalty && t.royalty.source !== "party").reduce((s, t) => s + t.royalty!.qtyBrass, 0) +
-    partyPasses.reduce((s, p) => s + p.qtyBrass, 0);
+    trips
+      .filter((t) => !t.deletedAt && t.royalty && t.royalty.source !== "party")
+      .reduce((s, t) => s + t.royalty!.qtyBrass, 0) + partyPasses.reduce((s, p) => s + p.qtyBrass, 0);
   const balanceTarget = 72;
   const royaltyPurchases: RoyaltyPurchase[] = [
     {

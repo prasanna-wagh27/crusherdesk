@@ -12,6 +12,7 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import type * as React from "react";
 import { toast } from "sonner";
 import { AttentionPill, PaymentChip, StatusPill, TripRow } from "@/components/trip-bits";
@@ -77,7 +78,9 @@ function Stat({
           </span>
         )}
       </div>
-      <span className="mt-0.5 truncate text-sm text-muted-foreground">{pct !== null ? "vs yesterday" : sub}</span>
+      <span className="mt-0.5 truncate text-sm text-muted-foreground">
+        {pct !== null ? "vs yesterday" : sub}
+      </span>
     </div>
   );
 }
@@ -194,7 +197,13 @@ function OwnerDashboard() {
           prev={d.yesterday.brass}
           icon={StackIcon}
         />
-        <Stat icon={CurrencyInrIcon} label="Sales today" value={d.today.sales} format="inr" prev={d.yesterday.sales} />
+        <Stat
+          icon={CurrencyInrIcon}
+          label="Sales today"
+          value={d.today.sales}
+          format="inr"
+          prev={d.yesterday.sales}
+        />
         <Stat
           label={t("dashboard.totalUdhari")}
           value={d.totalUdhari}
@@ -282,7 +291,9 @@ function OwnerDashboard() {
                       >
                         <span className="flex items-center gap-2">
                           <AttentionPill kind={a.kind} />
-                          <span className="tnum truncate text-sm text-muted-foreground">{a.trip.challanNo}</span>
+                          <span className="tnum truncate text-sm text-muted-foreground">
+                            {a.trip.challanNo}
+                          </span>
                           <span className="tnum ml-auto shrink-0 text-sm text-muted-foreground">
                             {formatTime(a.at, lang)}
                           </span>
@@ -374,14 +385,21 @@ function OwnerDashboard() {
                     {formatTime(trip.createdAt, lang)}
                   </td>
                   <td className="tnum py-3 pr-3 whitespace-nowrap text-body">{trip.challanNo}</td>
-                  <td className="py-3 pr-3 font-semibold whitespace-nowrap">{vehicle(trip.vehicleId)?.number}</td>
+                  <td className="py-3 pr-3 font-semibold whitespace-nowrap">
+                    {vehicle(trip.vehicleId)?.number}
+                  </td>
                   <td className="max-w-[200px] truncate py-3 pr-3">{customer(trip.customerId)?.name}</td>
                   <td className="py-3 pr-3 whitespace-nowrap text-body">
                     {trip.lines
-                      .map((l) => `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${l.unit}`)
+                      .map(
+                        (l) =>
+                          `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${l.unit}`,
+                      )
                       .join(", ")}
                   </td>
-                  <td className="tnum py-3 pr-3 text-right font-bold whitespace-nowrap">{formatINR(trip.total)}</td>
+                  <td className="tnum py-3 pr-3 text-right font-bold whitespace-nowrap">
+                    {formatINR(trip.total)}
+                  </td>
                   <td className="py-3 pr-3">
                     <PaymentChip mode={trip.paymentMode} />
                   </td>
@@ -410,13 +428,27 @@ function OperatorHome() {
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 md:px-8 md:py-8">
       <PageHeader title={t("dashboard.operatorTitle")} />
-      <Button size="xl" onClick={() => toast(t("nav.newTrip"), { description: t("common.comingSoon") })}>
-        <PlusIcon weight="bold" className="size-5" />
-        {t("dashboard.startNewTrip")}
+      <Button size="xl" asChild>
+        <Link href="/trips/new/">
+          <PlusIcon weight="bold" className="size-5" />
+          {t("dashboard.startNewTrip")}
+        </Link>
       </Button>
       <div className="grid grid-cols-2 gap-3">
-        <Stat label={t("dashboard.myTrips")} value={d.today.count} format="int" prev={d.yesterday.count} icon={TruckIcon} />
-        <Stat label={t("dashboard.brassSold")} value={d.today.brass} format="qty" prev={d.yesterday.brass} icon={StackIcon} />
+        <Stat
+          label={t("dashboard.myTrips")}
+          value={d.today.count}
+          format="int"
+          prev={d.yesterday.count}
+          icon={TruckIcon}
+        />
+        <Stat
+          label={t("dashboard.brassSold")}
+          value={d.today.brass}
+          format="qty"
+          prev={d.yesterday.brass}
+          icon={StackIcon}
+        />
       </div>
       <Card>
         <CardHeader>
