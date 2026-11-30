@@ -2,6 +2,7 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { XIcon } from "@phosphor-icons/react";
 import type * as React from "react";
+import { translate } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -28,7 +29,7 @@ function DialogContent({
         {!hideClose && (
           <DialogPrimitive.Close className="absolute top-3 right-3 grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted">
             <XIcon className="size-5" />
-            <span className="sr-only">Close</span>
+            <span className="sr-only">{translate("common.close")}</span>
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

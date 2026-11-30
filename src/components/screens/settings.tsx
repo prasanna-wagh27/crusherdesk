@@ -189,9 +189,9 @@ function SettingsPage() {
   const updateMaterial = useApp((s) => s.updateMaterial);
   const [active, setActive] = useState(SECTIONS[0].id);
 
-  const save = (patch: Partial<Settings>, msg = "Saved") => {
+  const save = (patch: Partial<Settings>, msg?: string) => {
     updateSettings(patch);
-    toast.success(msg);
+    toast.success(msg ?? t("Saved"));
   };
 
   useEffect(() => {
@@ -219,10 +219,10 @@ function SettingsPage() {
 
   return (
     <Page>
-      <PageHeader title={t("nav.settings")} sub="Changes save as you make them" />
+      <PageHeader title={t("nav.settings")} sub={t("Changes save as you make them")} />
 
       <div className="grid items-start gap-6 lg:grid-cols-[220px_1fr]">
-        <nav className="sticky top-24 hidden flex-col gap-0.5 lg:flex" aria-label="Settings sections">
+        <nav className="sticky top-24 hidden flex-col gap-0.5 lg:flex" aria-label={t("Settings sections")}>
           {SECTIONS.map((s) => {
             const SIcon = s.icon;
             const on = active === s.id;
@@ -242,7 +242,7 @@ function SettingsPage() {
                   weight={on ? "fill" : "regular"}
                   className={cn("size-4.5", on ? "text-primary" : "text-muted-foreground")}
                 />
-                {s.label}
+                {t(s.label)}
               </a>
             );
           })}
@@ -251,20 +251,23 @@ function SettingsPage() {
         <div className="flex min-w-0 flex-col gap-5 md:gap-6">
           <Section
             id="plants"
-            title="Plants & cash"
-            desc="Opening cash is what was in the box when the day started"
+            title={t("Plants & cash")}
+            desc={t("Opening cash is what was in the box when the day started")}
           >
             {plants.map((p) => (
-              <Row key={p.id} title={t(`plant.${p.id}`)} desc={p.place}>
+              <Row key={p.id} title={t(`plant.${p.id}`)} desc={t(p.place)}>
                 <CommitNumber
                   className="w-full sm:w-48"
-                  label={`Opening cash at ${p.short}`}
+                  label={t("Opening cash at {plant}", { plant: t(`plant.${p.id}Short`) })}
                   prefix="₹"
                   value={settings.openingCash[p.id]}
                   onCommit={(n) =>
                     save(
                       { openingCash: { ...settings.openingCash, [p.id]: Math.round(n) } },
-                      `Opening cash at ${p.short} set to ${formatINR(n)}`,
+                      t("Opening cash at {plant} set to {amount}", {
+                        plant: t(`plant.${p.id}Short`),
+                        amount: formatINR(n),
+                      }),
                     )
                   }
                 />
@@ -274,8 +277,8 @@ function SettingsPage() {
 
           <Section
             id="materials"
-            title="Materials & rates"
-            desc="Default rate for walk-in customers. Rates agreed with a customer are on their page."
+            title={t("Materials & rates")}
+            desc={t("Default rate for walk-in customers. Rates agreed with a customer are on their page.")}
           >
             <ul className="divide-y md:hidden">
               {materials.map((m) => (
@@ -289,25 +292,30 @@ function SettingsPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <CommitNumber
-                      label={`${t(`materials.${m.key}`)} rate per brass`}
+                      label={t("{material} rate per brass", { material: t(`materials.${m.key}`) })}
                       prefix="₹"
-                      suffix="/brass"
+                      suffix={t("units.perBrass")}
                       value={m.defaultRate}
                       min={1}
                       onCommit={(n) => {
                         updateMaterial(m.id, { defaultRate: Math.round(n) });
-                        toast.success(`${t(`materials.${m.key}`)} now ${formatINR(n)} per brass`);
+                        toast.success(
+                          t("{material} now {amount} per brass", {
+                            material: t(`materials.${m.key}`),
+                            amount: formatINR(n),
+                          }),
+                        );
                       }}
                     />
                     <CommitNumber
-                      label={`${t(`materials.${m.key}`)} tons per brass`}
-                      suffix="t/brass"
+                      label={t("{material} tons per brass", { material: t(`materials.${m.key}`) })}
+                      suffix={t("t/brass")}
                       decimal
                       value={m.tonsPerBrass}
                       min={0.1}
                       onCommit={(n) => {
                         updateMaterial(m.id, { tonsPerBrass: Math.round(n * 100) / 100 });
-                        toast.success("Saved");
+                        toast.success(t("Saved"));
                       }}
                     />
                   </div>
@@ -316,10 +324,10 @@ function SettingsPage() {
             </ul>
             <table className="hidden w-full text-[15px] md:table">
               <TableHead>
-                <th>Material</th>
-                <th className="w-[200px]">Rate per brass</th>
-                <th className="w-[160px]">Tons in 1 brass</th>
-                <th className="w-[150px]">Sell in</th>
+                <th>{t("Material")}</th>
+                <th className="w-[200px]">{t("Rate per brass")}</th>
+                <th className="w-[160px]">{t("Tons in 1 brass")}</th>
+                <th className="w-[150px]">{t("Sell in")}</th>
               </TableHead>
               <tbody className="divide-y">
                 {materials.map((m) => (
@@ -327,26 +335,31 @@ function SettingsPage() {
                     <td className="py-2.5 pr-3 pl-5 font-semibold">{t(`materials.${m.key}`)}</td>
                     <td className="py-2.5 pr-3">
                       <CommitNumber
-                        label={`${t(`materials.${m.key}`)} rate per brass`}
+                        label={t("{material} rate per brass", { material: t(`materials.${m.key}`) })}
                         prefix="₹"
                         value={m.defaultRate}
                         min={1}
                         onCommit={(n) => {
                           updateMaterial(m.id, { defaultRate: Math.round(n) });
-                          toast.success(`${t(`materials.${m.key}`)} now ${formatINR(n)} per brass`);
+                          toast.success(
+                            t("{material} now {amount} per brass", {
+                              material: t(`materials.${m.key}`),
+                              amount: formatINR(n),
+                            }),
+                          );
                         }}
                       />
                     </td>
                     <td className="py-2.5 pr-3">
                       <CommitNumber
-                        label={`${t(`materials.${m.key}`)} tons per brass`}
-                        suffix="ton"
+                        label={t("{material} tons per brass", { material: t(`materials.${m.key}`) })}
+                        suffix={t("units.ton")}
                         decimal
                         value={m.tonsPerBrass}
                         min={0.1}
                         onCommit={(n) => {
                           updateMaterial(m.id, { tonsPerBrass: Math.round(n * 100) / 100 });
-                          toast.success("Saved");
+                          toast.success(t("Saved"));
                         }}
                       />
                     </td>
@@ -364,57 +377,60 @@ function SettingsPage() {
 
           <Section
             id="royalty"
-            title="Royalty"
-            desc="How mining royalty (DigiTP pass) is handled on a challan"
+            title={t("Royalty")}
+            desc={t("How mining royalty (DigiTP pass) is handled on a challan")}
           >
             <div className="px-5 py-4">
-              <p className="mb-2.5 text-[15px] font-semibold">Pass is needed</p>
+              <p className="mb-2.5 text-[15px] font-semibold">{t("Pass is needed")}</p>
               <ChoiceGrid
                 value={settings.royaltyMode}
                 onChange={(v) => save({ royaltyMode: v })}
                 options={[
-                  { value: "per_trip", label: "Every trip" },
-                  { value: "per_customer", label: "Party pass" },
-                  { value: "off", label: "Not needed" },
+                  { value: "per_trip", label: t("Every trip") },
+                  { value: "per_customer", label: t("Party pass") },
+                  { value: "off", label: t("Not needed") },
                 ]}
               />
             </div>
-            <Row title="Royalty rate" desc="Charged per brass when added to the bill">
+            <Row title={t("Royalty rate")} desc={t("Charged per brass when added to the bill")}>
               <CommitNumber
                 className="w-full sm:w-48"
-                label="Royalty rate per brass"
+                label={t("Royalty rate per brass")}
                 prefix="₹"
-                suffix="/brass"
+                suffix={t("units.perBrass")}
                 value={settings.royaltyRatePerBrass}
                 onCommit={(n) =>
-                  save({ royaltyRatePerBrass: Math.round(n) }, `Royalty set to ${formatINR(n)} per brass`)
+                  save(
+                    { royaltyRatePerBrass: Math.round(n) },
+                    t("Royalty set to {amount} per brass", { amount: formatINR(n) }),
+                  )
                 }
               />
             </Row>
             <SwitchRow
-              title="Add royalty to the bill"
-              desc="Turned on for every new challan. Can be changed on the challan."
+              title={t("Add royalty to the bill")}
+              desc={t("Turned on for every new challan. Can be changed on the challan.")}
               checked={settings.royaltyOnBillDefault}
               onChange={(v) => save({ royaltyOnBillDefault: v })}
               disabled={settings.royaltyMode === "off"}
             />
           </Section>
 
-          <Section id="gst" title="GST" desc="Turn on only for a plant that bills with GST">
+          <Section id="gst" title={t("GST")} desc={t("Turn on only for a plant that bills with GST")}>
             {plants.map((p) => (
               <SwitchRow
                 key={p.id}
-                title={`GST bills at ${p.short}`}
+                title={t("GST bills at {plant}", { plant: t(`plant.${p.id}Short`) })}
                 desc={
                   settings.gstByPlant[p.id]
-                    ? `${settings.gstRate}% added to every challan`
-                    : "Challans are without GST"
+                    ? t("{rate}% added to every challan", { rate: settings.gstRate })
+                    : t("Challans are without GST")
                 }
                 checked={settings.gstByPlant[p.id]}
                 onChange={(v) => save({ gstByPlant: { ...settings.gstByPlant, [p.id as PlantId]: v } })}
               />
             ))}
-            <Row title="GST rate" desc="Crushed stone and sand are 5%">
+            <Row title={t("GST rate")} desc={t("Crushed stone and sand are 5%")}>
               <Segmented
                 value={String(settings.gstRate)}
                 onChange={(v) => save({ gstRate: Number(v) })}
@@ -427,44 +443,48 @@ function SettingsPage() {
             </Row>
           </Section>
 
-          <Section id="challan" title="Challan printing" desc="What the printer at the gate uses">
+          <Section id="challan" title={t("Challan printing")} desc={t("What the printer at the gate uses")}>
             <div className="px-5 py-4">
               <ChoiceGrid
                 cols={2}
                 value={settings.challanFormat}
                 onChange={(v) => save({ challanFormat: v })}
                 options={[
-                  { value: "thermal", label: "80 mm slip", icon: PrinterIcon },
-                  { value: "a4", label: "A4 page", icon: PrinterIcon },
+                  { value: "thermal", label: t("80 mm slip"), icon: PrinterIcon },
+                  { value: "a4", label: t("A4 page"), icon: PrinterIcon },
                 ]}
               />
             </div>
           </Section>
 
-          <Section id="whatsapp" title="WhatsApp" desc="Messages are sent from the plant's business number">
+          <Section
+            id="whatsapp"
+            title={t("WhatsApp")}
+            desc={t("Messages are sent from the plant's business number")}
+          >
             <SwitchRow
-              title="WhatsApp add-on"
-              desc={wa ? "Active · ₹299 a month" : "Off. Challans can still be shared by hand."}
+              title={t("WhatsApp add-on")}
+              desc={wa ? t("Active · ₹299 a month") : t("Off. Challans can still be shared by hand.")}
               checked={wa}
               onChange={(v) => save({ whatsappAddon: v })}
             />
             <SwitchRow
-              title="Send challan to customer"
-              desc="As soon as the challan is saved"
+              title={t("Send challan to customer")}
+              desc={t("As soon as the challan is saved")}
               checked={settings.whatsappAutoSend}
               onChange={(v) => save({ whatsappAutoSend: v })}
               disabled={!wa}
             />
             <SwitchRow
-              title="Day summary to owner"
-              desc="Trips, sales and cash at 8 pm"
+              title={t("Day summary to owner")}
+              desc={t("Trips, sales and cash at 8 pm")}
               checked={settings.whatsappDailySummary}
               onChange={(v) => save({ whatsappDailySummary: v })}
               disabled={!wa}
             />
             <SwitchRow
-              title="Payment reminders"
-              desc="To customers past their credit days, every Monday"
+              title={t("Payment reminders")}
+              desc={t("To customers past their credit days, every Monday")}
               checked={settings.whatsappDueReminders}
               onChange={(v) => save({ whatsappDueReminders: v })}
               disabled={!wa}
@@ -473,8 +493,8 @@ function SettingsPage() {
 
           <Section
             id="users"
-            title="Users & permissions"
-            desc="What each kind of user can do. The owner can do everything."
+            title={t("Users & permissions")}
+            desc={t("What each kind of user can do. The owner can do everything.")}
           >
             <div className="md:hidden">
               <div className="px-5 py-3">
@@ -491,7 +511,7 @@ function SettingsPage() {
                 {PERMS.map((p) => (
                   <SwitchRow
                     key={p.key}
-                    title={p.label}
+                    title={t(p.label)}
                     checked={!!perms[permRole]?.[p.key]}
                     onChange={() => togglePerm(permRole, p.key)}
                   />
@@ -501,7 +521,7 @@ function SettingsPage() {
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[480px] text-[15px]">
                 <TableHead>
-                  <th>Can</th>
+                  <th>{t("Can")}</th>
                   {ROLES.map((r) => (
                     <th key={r} className="w-[72px] text-center md:w-[96px]">
                       {t(`role.${r}`)}
@@ -511,7 +531,7 @@ function SettingsPage() {
                 <tbody className="divide-y">
                   {PERMS.map((p) => (
                     <tr key={p.key}>
-                      <td className="py-2.5 pr-3 pl-5">{p.label}</td>
+                      <td className="py-2.5 pr-3 pl-5">{t(p.label)}</td>
                       {ROLES.map((r) => {
                         const on = r === "owner" || !!perms[r]?.[p.key];
                         const locked = r === "owner";
@@ -521,7 +541,7 @@ function SettingsPage() {
                               type="button"
                               role="checkbox"
                               aria-checked={on}
-                              aria-label={`${t(`role.${r}`)}: ${p.label}`}
+                              aria-label={`${t(`role.${r}`)}: ${t(p.label)}`}
                               disabled={locked}
                               onClick={() => togglePerm(r, p.key)}
                               className={cn(
@@ -554,13 +574,14 @@ function SettingsPage() {
 }
 
 function UnitSwitch({ value, onChange }: { value: Unit; onChange: (u: Unit) => void }) {
+  const t = useT();
   return (
     <Segmented
       value={value}
       onChange={onChange}
       options={[
-        { value: "brass", label: "Brass" },
-        { value: "ton", label: "Ton" },
+        { value: "brass", label: t("units.Brass") },
+        { value: "ton", label: t("units.Ton") },
       ]}
     />
   );

@@ -1,9 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Hanken_Grotesk } from "next/font/google";
+import { Hanken_Grotesk, Noto_Sans_Devanagari } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
 const sans = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-sans-brand", display: "swap" });
+
+// Hanken Grotesk has no Devanagari glyphs; Noto Sans Devanagari covers Marathi text.
+const deva = Noto_Sans_Devanagari({
+  subsets: ["devanagari"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-deva",
+  display: "swap",
+});
 
 const BASE = "/demo";
 
@@ -33,7 +41,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={sans.variable}>
+    <html lang="en-IN" className={`${sans.variable} ${deva.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -65,6 +66,7 @@ function minsSince(iso: string) {
 }
 
 export function WeighbridgeScreen() {
+  const t = useT();
   const router = useRouter();
   const globalPlant = useApp((s) => s.ui.plant);
   const weighings = useApp((s) => s.weighings);
@@ -151,14 +153,20 @@ export function WeighbridgeScreen() {
     if (!onScale) return;
     if (onScale.mode === "tare") {
       startWeighing({ plantId: plant, vehicleId: onScale.vehicle.id, tareKg: kg, manual });
-      toast.success(`Tare saved for ${onScale.vehicle.number}`, {
-        description: `${formatInt(kg)} kg · send the truck for loading`,
+      toast.success(t("Tare saved for {no}", { no: onScale.vehicle.number }), {
+        description: t("{kg} kg · send the truck for loading", { kg: formatInt(kg) }),
       });
     } else if (onScale.weighing) {
       finishWeighing(onScale.weighing.id, kg, manual);
-      toast.success(`Net ${formatInt(kg - onScale.weighing.tareKg)} kg for ${onScale.vehicle.number}`, {
-        description: "Ready for challan",
-      });
+      toast.success(
+        t("Net {kg} kg for {no}", {
+          kg: formatInt(kg - onScale.weighing.tareKg),
+          no: onScale.vehicle.number,
+        }),
+        {
+          description: t("Ready for challan"),
+        },
+      );
     }
     setOnScale(null);
   };
@@ -168,8 +176,11 @@ export function WeighbridgeScreen() {
   return (
     <Page>
       <PageHeader
-        title="Weighbridge"
-        sub={`${weighedToday.length} trucks weighed today · ${formatNum(Math.round(netToday / 100) / 10)} t net`}
+        title={t("Weighbridge")}
+        sub={t("{n} trucks weighed today · {tons} t net", {
+          n: weighedToday.length,
+          tons: formatNum(Math.round(netToday / 100) / 10),
+        })}
         actions={
           globalPlant === "all" ? (
             <Segmented
@@ -179,8 +190,8 @@ export function WeighbridgeScreen() {
                 setOnScale(null);
               }}
               options={[
-                { value: "p1", label: "Chakan" },
-                { value: "p2", label: "Shikrapur" },
+                { value: "p1", label: t("plant.p1Short") },
+                { value: "p2", label: t("plant.p2Short") },
               ]}
             />
           ) : undefined
@@ -192,15 +203,15 @@ export function WeighbridgeScreen() {
         <Card className="lg:col-span-3">
           <CardHeader className="pb-3">
             <div>
-              <CardTitle>Scale reading</CardTitle>
+              <CardTitle>{t("Scale reading")}</CardTitle>
               <CardDescription className="flex items-center gap-1.5">
                 <PlugsConnectedIcon weight="bold" className="size-4 text-success" />
-                Connected · {SCALE[plant]}
+                {t("Connected ·")} {SCALE[plant]}
               </CardDescription>
             </div>
             {onScale && (
               <Badge variant={stable ? "success" : "warning"} dot>
-                {stable ? "Stable" : "Settling…"}
+                {stable ? t("Stable") : t("Settling…")}
               </Badge>
             )}
           </CardHeader>
@@ -214,7 +225,7 @@ export function WeighbridgeScreen() {
               >
                 {formatInt(reading)}
               </span>
-              <span className="pb-2 text-xl font-semibold text-muted-foreground">kg</span>
+              <span className="pb-2 text-xl font-semibold text-muted-foreground">{t("kg")}</span>
             </div>
 
             {onScale ? (
@@ -223,28 +234,31 @@ export function WeighbridgeScreen() {
                   <Plate number={onScale.vehicle.number} className="h-9 px-3 text-base" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[15px] font-semibold">
-                      {onScale.mode === "tare" ? "Empty truck coming in" : "Loaded truck going out"}
+                      {onScale.mode === "tare" ? t("Empty truck coming in") : t("Loaded truck going out")}
                     </p>
                     <p className="tnum text-sm text-muted-foreground">
                       {onScale.mode === "tare"
-                        ? `${onScale.vehicle.kind} · ${onScale.vehicle.driver}`
-                        : `Tare ${formatInt(onScale.weighing?.tareKg ?? 0)} kg at ${formatTime(onScale.weighing?.tareAt ?? "", "en")}`}
+                        ? `${t(onScale.vehicle.kind)} · ${onScale.vehicle.driver}`
+                        : t("Tare {kg} kg at {time}", {
+                            kg: formatInt(onScale.weighing?.tareKg ?? 0),
+                            time: formatTime(onScale.weighing?.tareAt ?? "", "en"),
+                          })}
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setOnScale(null)}
                     className="grid size-10 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
-                    aria-label="Cancel"
+                    aria-label={t("Cancel")}
                   >
                     <XIcon className="size-5" />
                   </button>
                 </div>
                 {onScale.mode === "gross" && onScale.weighing && stable && (
                   <div className="tnum flex items-center justify-between rounded-xl bg-primary-soft px-4 py-3 text-[15px]">
-                    <span className="font-semibold">Net load</span>
+                    <span className="font-semibold">{t("Net load")}</span>
                     <span className="text-lg font-bold">
-                      {formatInt(reading - onScale.weighing.tareKg)} kg
+                      {formatInt(reading - onScale.weighing.tareKg)} {t("kg")}
                       <span className="text-sm font-semibold text-muted-foreground">
                         {" "}
                         · {formatNum(Math.round((reading - onScale.weighing.tareKg) / 10) / 100)} t
@@ -255,23 +269,27 @@ export function WeighbridgeScreen() {
                 <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
                   <Button size="xl" disabled={!stable} onClick={() => save(reading, false)}>
                     <CheckCircleIcon weight="bold" className="size-5" />
-                    {onScale.mode === "tare" ? "Save tare" : "Save gross"}
-                    {stable && <span className="tnum">· {formatInt(reading)} kg</span>}
+                    {onScale.mode === "tare" ? t("Save tare") : t("Save gross")}
+                    {stable && (
+                      <span className="tnum">
+                        · {formatInt(reading)} {t("kg")}
+                      </span>
+                    )}
                   </Button>
                   <Button size="xl" variant="outline" onClick={() => setManualOpen(true)}>
                     <KeyboardIcon className="size-5" />
-                    Type weight
+                    {t("Type weight")}
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="mt-5 flex flex-col items-center gap-3 text-center">
                 <p className="text-[15px] text-body">
-                  Scale is empty. Pick the truck that is on the platform.
+                  {t("Scale is empty. Pick the truck that is on the platform.")}
                 </p>
                 <Button size="xl" className="w-full sm:w-auto" onClick={() => setPickOpen(true)}>
                   <TruckIcon weight="bold" className="size-5" />
-                  Truck on scale
+                  {t("Truck on scale")}
                 </Button>
               </div>
             )}
@@ -284,8 +302,8 @@ export function WeighbridgeScreen() {
             <Card>
               <CardHeader>
                 <div>
-                  <CardTitle>Ready for challan</CardTitle>
-                  <CardDescription>Weighed out, challan not made yet</CardDescription>
+                  <CardTitle>{t("Ready for challan")}</CardTitle>
+                  <CardDescription>{t("Weighed out, challan not made yet")}</CardDescription>
                 </div>
               </CardHeader>
               <Panel>
@@ -296,10 +314,10 @@ export function WeighbridgeScreen() {
                       <li key={w.id} className="flex items-center gap-3 px-5 py-3">
                         <Plate number={v?.number ?? ""} />
                         <span className="tnum min-w-0 flex-1 text-[15px] font-semibold whitespace-nowrap">
-                          {formatInt((w.grossKg ?? 0) - w.tareKg)} kg
+                          {formatInt((w.grossKg ?? 0) - w.tareKg)} {t("kg")}
                         </span>
                         <Button size="sm" onClick={() => makeChallan(w)}>
-                          Make challan
+                          {t("Make challan")}
                           <ArrowRightIcon weight="bold" className="size-4" />
                         </Button>
                       </li>
@@ -314,8 +332,8 @@ export function WeighbridgeScreen() {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Inside for loading</CardTitle>
-                <CardDescription>Tare taken, waiting to weigh out</CardDescription>
+                <CardTitle>{t("Inside for loading")}</CardTitle>
+                <CardDescription>{t("Tare taken, waiting to weigh out")}</CardDescription>
               </div>
               <span className="tnum grid h-7 min-w-7 shrink-0 place-items-center rounded-full bg-muted px-2 text-sm font-bold">
                 {inside.length}
@@ -323,7 +341,7 @@ export function WeighbridgeScreen() {
             </CardHeader>
             <Panel>
               {inside.length === 0 ? (
-                <EmptyState>No trucks inside.</EmptyState>
+                <EmptyState>{t("No trucks inside.")}</EmptyState>
               ) : (
                 <ul className="divide-y">
                   {inside.map((w) => {
@@ -334,8 +352,13 @@ export function WeighbridgeScreen() {
                         <div className="min-w-0 flex-1">
                           <Plate number={v?.number ?? ""} />
                           <p className="tnum mt-1 text-sm text-muted-foreground">
-                            Tare {formatInt(w.tareKg)} kg · in{" "}
-                            {mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h`}
+                            {t("Tare {kg} kg · in {time}", {
+                              kg: formatInt(w.tareKg),
+                              time:
+                                mins < 60
+                                  ? t("{n} min", { n: mins })
+                                  : t("{n} h", { n: Math.floor(mins / 60) }),
+                            })}
                           </p>
                         </div>
                         <Button
@@ -345,14 +368,14 @@ export function WeighbridgeScreen() {
                           onClick={() => v && putOnScale(v)}
                         >
                           <ScalesIcon className="size-4" />
-                          Weigh out
+                          {t("Weigh out")}
                         </Button>
                         <button
                           type="button"
-                          aria-label="Remove"
+                          aria-label={t("Remove")}
                           onClick={() => {
                             cancelWeighing(w.id);
-                            toast(`${v?.number} removed from the list`);
+                            toast(t("{no} removed from the list", { no: v?.number ?? "" }));
                           }}
                           className="grid size-9 place-items-center rounded-lg text-muted-foreground hover:bg-muted"
                         >
@@ -372,13 +395,13 @@ export function WeighbridgeScreen() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Weighed today</CardTitle>
-            <CardDescription>Every slip linked to its challan</CardDescription>
+            <CardTitle>{t("Weighed today")}</CardTitle>
+            <CardDescription>{t("Every slip linked to its challan")}</CardDescription>
           </div>
         </CardHeader>
         <Panel>
           {weighedToday.length === 0 ? (
-            <EmptyState>No weighments yet today.</EmptyState>
+            <EmptyState>{t("No weighments yet today.")}</EmptyState>
           ) : (
             <>
               <ul className="divide-y md:hidden">
@@ -404,7 +427,7 @@ export function WeighbridgeScreen() {
                         )}
                       </div>
                       <span className="tnum shrink-0 text-[15px] font-bold">
-                        {formatInt(x.weight!.netKg)} kg
+                        {formatInt(x.weight!.netKg)} {t("kg")}
                       </span>
                     </button>
                   </li>
@@ -412,13 +435,13 @@ export function WeighbridgeScreen() {
               </ul>
               <table className="hidden w-full text-[15px] md:table">
                 <TableHead>
-                  <th>Time</th>
-                  <th>Challan</th>
-                  <th>Vehicle</th>
-                  <th>Customer</th>
-                  <th className="text-right">Gross</th>
-                  <th className="text-right">Tare</th>
-                  <th className="text-right">Net</th>
+                  <th>{t("Time")}</th>
+                  <th>{t("Challan")}</th>
+                  <th>{t("Vehicle")}</th>
+                  <th>{t("Customer")}</th>
+                  <th className="text-right">{t("Gross")}</th>
+                  <th className="text-right">{t("Tare")}</th>
+                  <th className="text-right">{t("Net")}</th>
                   <th />
                 </TableHead>
                 <tbody className="divide-y">
@@ -438,7 +461,9 @@ export function WeighbridgeScreen() {
                       <td className="max-w-[200px] truncate py-3 pr-3">{customer(x.customerId)?.name}</td>
                       <td className="tnum py-3 pr-3 text-right text-body">{formatInt(x.weight!.grossKg)}</td>
                       <td className="tnum py-3 pr-3 text-right text-body">{formatInt(x.weight!.tareKg)}</td>
-                      <td className="tnum py-3 pr-3 text-right font-bold">{formatInt(x.weight!.netKg)} kg</td>
+                      <td className="tnum py-3 pr-3 text-right font-bold">
+                        {formatInt(x.weight!.netKg)} {t("kg")}
+                      </td>
                       <td className="py-3 pr-5">{x.weight?.manual && <AttentionPill kind="manual" />}</td>
                     </tr>
                   ))}
@@ -474,6 +499,7 @@ function ManualDialog({
   mode: "tare" | "gross";
   onSave: (kg: number) => void;
 }) {
+  const t = useT();
   const [kg, setKg] = useState("");
   const [err, setErr] = useState(false);
   return (
@@ -489,12 +515,12 @@ function ManualDialog({
     >
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Type {mode} weight</DialogTitle>
+          <DialogTitle>{mode === "tare" ? t("Type tare weight") : t("Type gross weight")}</DialogTitle>
           <DialogDescription className="text-[15px]">
-            Use only when the scale is not reading. The owner sees every typed weight.
+            {t("Use only when the scale is not reading. The owner sees every typed weight.")}
           </DialogDescription>
         </DialogHeader>
-        <Field label={mode === "tare" ? "Empty truck" : "Loaded truck"} htmlFor="mw-kg">
+        <Field label={mode === "tare" ? t("Empty truck") : t("Loaded truck")} htmlFor="mw-kg">
           <NumberInput
             id="mw-kg"
             value={kg}
@@ -508,10 +534,12 @@ function ManualDialog({
             autoFocus
           />
         </Field>
-        {err && <p className="-mt-2 text-sm font-semibold text-destructive">Enter a weight above 1,000 kg</p>}
+        {err && (
+          <p className="-mt-2 text-sm font-semibold text-destructive">{t("Enter a weight above 1,000 kg")}</p>
+        )}
         <DialogFooter>
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             size="lg"
@@ -525,7 +553,7 @@ function ManualDialog({
               onSave(Math.round(n));
             }}
           >
-            Save {mode}
+            {t("Save")} {mode}
           </Button>
         </DialogFooter>
       </DialogContent>

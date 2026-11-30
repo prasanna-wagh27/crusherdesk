@@ -91,7 +91,7 @@ function Sidebar({ path }: { path: string }) {
   return (
     <aside className="no-print fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r bg-card md:flex">
       <div className="flex h-16 items-center px-5">
-        <Link href="/" aria-label="CrusherDesk">
+        <Link href="/" aria-label={t("CrusherDesk")}>
           <Logo />
         </Link>
       </div>
@@ -133,7 +133,9 @@ function Sidebar({ path }: { path: string }) {
       </nav>
       <div className="border-t px-5 py-4">
         <p className="truncate text-sm font-semibold">{COMPANY.name}</p>
-        <p className="truncate text-xs text-muted-foreground">GSTIN {COMPANY.gstin}</p>
+        <p className="truncate text-xs text-muted-foreground">
+          {t("GSTIN")} {COMPANY.gstin}
+        </p>
       </div>
     </aside>
   );
@@ -195,9 +197,10 @@ function DesktopTopbar({ focus }: { focus: boolean }) {
 }
 
 function MobileHeader() {
+  const t = useT();
   return (
     <header className="no-print flex h-16 items-center justify-between gap-3 bg-card px-4 pt-[env(safe-area-inset-top)] shadow-[0_2px_10px_rgba(0,0,0,0.06)] md:hidden">
-      <Link href="/" aria-label="CrusherDesk" className="shrink-0">
+      <Link href="/" aria-label={t("CrusherDesk")} className="shrink-0">
         <Logo />
       </Link>
       <div className="flex min-w-0 items-center gap-2">

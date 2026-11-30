@@ -79,54 +79,59 @@ export function CustomersScreen() {
     <Page>
       <PageHeader
         title={t("nav.customers")}
-        sub={`${accounts.length} customers · ${formatINR(totalUdhari)} to collect`}
+        sub={t("{n} customers · {amount} to collect", { n: accounts.length, amount: formatINR(totalUdhari) })}
         actions={
           <Button variant="outline" onClick={() => toast(t("common.notInDemo"))}>
             <PlusIcon weight="bold" className="size-4" />
-            Add customer
+            {t("Add customer")}
           </Button>
         }
       />
 
       <section className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatTile
-          label="To collect"
+          label={t("To collect")}
           value={formatINR(totalUdhari)}
-          sub={`${owe.length} customers owe`}
+          sub={t("{n} customers owe", { n: owe.length })}
           icon={HandCoinsIcon}
         />
         <StatTile
-          label="Overdue"
+          label={t("Overdue")}
           value={formatINR(overdueAmt)}
-          sub={`${overdue.length} past credit days`}
+          sub={t("{n} past credit days", { n: overdue.length })}
           icon={WarningIcon}
           tone={overdue.length ? "warning" : undefined}
         />
         <StatTile
-          label="Over credit limit"
+          label={t("Over credit limit")}
           value={over.length}
-          sub={over.length ? over.map((a) => a.customer.name).join(", ") : "None"}
+          sub={over.length ? over.map((a) => a.customer.name).join(", ") : t("None")}
           icon={WarningCircleIcon}
           tone={over.length ? "danger" : undefined}
         />
         <StatTile
-          label="Received today"
+          label={t("Received today")}
           value={formatINR(receivedToday)}
-          sub="Cash, UPI and cheque"
+          sub={t("Cash, UPI and cheque")}
           icon={ReceiptIcon}
         />
       </section>
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <SearchField value={q} onChange={setQ} placeholder="Search name, town or phone" className="md:w-80" />
+        <SearchField
+          value={q}
+          onChange={setQ}
+          placeholder={t("Search name, town or phone")}
+          className="md:w-80"
+        />
         <ChipFilter
           value={filter}
           onChange={setFilter}
           options={[
-            { value: "all", label: "All", count: accounts.length },
-            { value: "owe", label: "Owe money", count: owe.length },
-            { value: "overdue", label: "Overdue", count: overdue.length },
-            { value: "over", label: "Over limit", count: over.length },
+            { value: "all", label: t("All"), count: accounts.length },
+            { value: "owe", label: t("Owe money"), count: owe.length },
+            { value: "overdue", label: t("Overdue"), count: overdue.length },
+            { value: "over", label: t("Over limit"), count: over.length },
           ]}
         />
       </div>
@@ -147,7 +152,7 @@ export function CustomersScreen() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-semibold">{c.name}</p>
                       <p className="truncate text-sm text-muted-foreground">
-                        {TYPE_LABEL[c.type]} · {c.city}
+                        {t(TYPE_LABEL[c.type])} · {c.city}
                       </p>
                       {c.creditLimit > 0 && (
                         <div className="mt-2 flex items-center gap-2">
@@ -155,14 +160,21 @@ export function CustomersScreen() {
                             <LimitBar balance={balance} limit={c.creditLimit} pct={limitUsedPct} compact />
                           </div>
                           <span className="tnum text-xs text-muted-foreground">
-                            {Math.round(limitUsedPct)}% of {formatINRShort(c.creditLimit)}
+                            {t("{pct}% of {limit}", {
+                              pct: Math.round(limitUsedPct),
+                              limit: formatINRShort(c.creditLimit),
+                            })}
                           </span>
                         </div>
                       )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-0.5">
                       <span className="tnum text-[15px] font-bold">
-                        {balance > 0 ? formatINR(balance) : balance < 0 ? `${formatINR(-balance)} adv.` : "—"}
+                        {balance > 0
+                          ? formatINR(balance)
+                          : balance < 0
+                            ? t("{amount} adv.", { amount: formatINR(-balance) })
+                            : "—"}
                       </span>
                       <OverdueText days={overdueDays} className="text-xs" />
                     </div>
@@ -173,11 +185,11 @@ export function CustomersScreen() {
 
             <table className="hidden w-full text-[15px] md:table">
               <TableHead>
-                <th>Customer</th>
-                <th className="text-right">Balance</th>
-                <th className="w-[200px]">Credit limit used</th>
-                <th>Overdue</th>
-                <th>Last trip</th>
+                <th>{t("Customer")}</th>
+                <th className="text-right">{t("Balance")}</th>
+                <th className="w-[200px]">{t("Credit limit used")}</th>
+                <th>{t("Overdue")}</th>
+                <th>{t("Last trip")}</th>
                 <th className="w-10" />
               </TableHead>
               <tbody className="divide-y">
@@ -186,7 +198,7 @@ export function CustomersScreen() {
                     <td className="max-w-[280px] py-3 pr-3 pl-5">
                       <span className="block truncate font-semibold">{c.name}</span>
                       <span className="block truncate text-sm text-muted-foreground">
-                        {TYPE_LABEL[c.type]} · {c.city}
+                        {t(TYPE_LABEL[c.type])} · {c.city}
                       </span>
                     </td>
                     <td className="tnum py-3 pr-3 text-right font-bold whitespace-nowrap">
@@ -194,10 +206,10 @@ export function CustomersScreen() {
                         formatINR(balance)
                       ) : balance < 0 ? (
                         <span className="font-semibold text-success-strong">
-                          {formatINR(-balance)} advance
+                          {t("{amount} advance", { amount: formatINR(-balance) })}
                         </span>
                       ) : (
-                        <span className="font-normal text-muted-foreground">Settled</span>
+                        <span className="font-normal text-muted-foreground">{t("Settled")}</span>
                       )}
                     </td>
                     <td className="py-3 pr-6">
@@ -208,7 +220,7 @@ export function CustomersScreen() {
                         <OverdueText days={overdueDays} />
                       ) : (
                         <span className="text-sm text-muted-foreground">
-                          {c.creditDays > 0 ? `${c.creditDays}-day credit` : "—"}
+                          {c.creditDays > 0 ? t("{n}-day credit", { n: c.creditDays }) : "—"}
                         </span>
                       )}
                     </td>

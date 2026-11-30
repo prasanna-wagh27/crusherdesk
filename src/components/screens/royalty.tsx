@@ -51,30 +51,25 @@ type Tab = "passes" | "party" | "purchases";
 type Range = "today" | "yesterday" | "week";
 type Kind = "all" | "scan" | "manual" | "party" | "none";
 
-const SOURCE_LABEL: Record<RoyaltyInfo["source"], string> = {
-  scan: "Scanned",
-  manual: "Typed",
-  party: "Party pass",
-};
-
 function SourcePill({ source }: { source: RoyaltyInfo["source"] }) {
+  const t = useT();
   if (source === "scan")
     return (
       <Badge variant="success">
         <ScanIcon weight="bold" />
-        {SOURCE_LABEL.scan}
+        {t("Scanned")}
       </Badge>
     );
   if (source === "party")
     return (
       <Badge variant="info">
         <UsersThreeIcon weight="bold" />
-        {SOURCE_LABEL.party}
+        {t("Party pass")}
       </Badge>
     );
   return (
     <Badge variant="warning" dot>
-      {SOURCE_LABEL.manual}
+      {t("Typed")}
     </Badge>
   );
 }
@@ -188,18 +183,20 @@ export function RoyaltyScreen() {
   return (
     <Page>
       <PageHeader
-        title="Royalty register"
-        sub={`Mahakhanij transit passes · ${formatINR(settings.royaltyRatePerBrass)} per brass`}
+        title={t("Royalty register")}
+        sub={t("Mahakhanij transit passes · {amount} per brass", {
+          amount: formatINR(settings.royaltyRatePerBrass),
+        })}
         actions={
           <>
             <Button variant="outline" onClick={() => toast.success(t("common.exported"))}>
               <DownloadSimpleIcon className="size-5" />
-              Export register
+              {t("Export register")}
             </Button>
             {isOwner && (
               <Button onClick={() => setBuyOpen(true)}>
                 <PlusIcon weight="bold" className="size-4" />
-                Record purchase
+                {t("Record purchase")}
               </Button>
             )}
           </>
@@ -215,21 +212,21 @@ export function RoyaltyScreen() {
           )}
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[15px] font-semibold text-body">Royalty balance</span>
+            <span className="text-[15px] font-semibold text-body">{t("Royalty balance")}</span>
             {low ? (
               <Badge variant="warning">
                 <WarningIcon weight="fill" />
-                Running low
+                {t("Running low")}
               </Badge>
             ) : (
               <Badge variant="success" dot>
-                Enough
+                {t("Enough")}
               </Badge>
             )}
           </div>
           <p className="tnum mt-1 text-[30px] leading-tight font-bold tracking-[-0.02em]">
             {formatNum(round2(balance.balance))}{" "}
-            <span className="text-lg font-semibold text-muted-foreground">brass left</span>
+            <span className="text-lg font-semibold text-muted-foreground">{t("brass left")}</span>
           </p>
           <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
             <div
@@ -238,23 +235,26 @@ export function RoyaltyScreen() {
             />
           </div>
           <p className="tnum mt-2 text-sm text-muted-foreground">
-            {formatNum(round2(balance.used))} used of {formatNum(balance.bought)} bought
+            {t("{used} used of {bought} bought", {
+              used: formatNum(round2(balance.used)),
+              bought: formatNum(balance.bought),
+            })}
             {daysLeft !== null &&
               (daysLeft < 1
-                ? " · not enough for a full day at this pace"
-                : ` · lasts about ${daysLeft} days at this pace`)}
+                ? ` · ${t("not enough for a full day at this pace")}`
+                : ` · ${t("lasts about {n} days at this pace", { n: daysLeft })}`)}
           </p>
         </div>
         <StatTile
-          label="Passes today"
+          label={t("Passes today")}
           value={todayPasses.length}
-          sub={`${formatNum(round2(todayBrass))} brass on passes`}
+          sub={t("{n} brass on passes", { n: formatNum(round2(todayBrass)) })}
           icon={SealCheckIcon}
         />
         <StatTile
-          label="Trips without pass"
+          label={t("Trips without pass")}
           value={todayNoPass.length}
-          sub={todayNoPass.length ? "Today – check before audit" : "All trips covered today"}
+          sub={todayNoPass.length ? t("Today – check before audit") : t("All trips covered today")}
           icon={WarningIcon}
           tone={todayNoPass.length ? "warning" : undefined}
         />
@@ -265,9 +265,9 @@ export function RoyaltyScreen() {
         onChange={setTab}
         className="w-full md:w-auto"
         options={[
-          { value: "passes", label: "Passes" },
-          { value: "party", label: `Party passes ${activeParty.length}` },
-          { value: "purchases", label: "Purchases" },
+          { value: "passes", label: t("Passes") },
+          { value: "party", label: `${t("Party passes")} ${activeParty.length}` },
+          { value: "purchases", label: t("Purchases") },
         ]}
       />
 
@@ -287,7 +287,7 @@ export function RoyaltyScreen() {
               <SearchField
                 value={q}
                 onChange={setQ}
-                placeholder="Search pass no., vehicle or customer"
+                placeholder={t("Search pass no., vehicle or customer")}
                 className="md:max-w-sm md:flex-1"
               />
             </div>
@@ -295,18 +295,18 @@ export function RoyaltyScreen() {
               value={kind}
               onChange={setKind}
               options={[
-                { value: "all", label: "All passes", count: counts.all },
-                { value: "scan", label: "Scanned", count: counts.scan },
-                { value: "manual", label: "Typed", count: counts.manual },
-                { value: "party", label: "Party pass", count: counts.party },
-                { value: "none", label: "No pass", count: counts.none },
+                { value: "all", label: t("All passes"), count: counts.all },
+                { value: "scan", label: t("Scanned"), count: counts.scan },
+                { value: "manual", label: t("Typed"), count: counts.manual },
+                { value: "party", label: t("Party pass"), count: counts.party },
+                { value: "none", label: t("No pass"), count: counts.none },
               ]}
             />
           </div>
 
           <Card>
             {rows.length === 0 ? (
-              <EmptyState>No passes match.</EmptyState>
+              <EmptyState>{t("No passes match.")}</EmptyState>
             ) : (
               <>
                 <ul className="divide-y md:hidden">
@@ -323,7 +323,7 @@ export function RoyaltyScreen() {
                           ) : (
                             <p className="flex items-center gap-1.5 text-[15px] font-semibold text-warning-strong">
                               <WarningIcon weight="fill" className="size-4 text-warning" />
-                              No pass
+                              {t("No pass")}
                             </p>
                           )}
                           <p className="truncate text-sm text-body">
@@ -339,7 +339,7 @@ export function RoyaltyScreen() {
                         <div className="flex shrink-0 flex-col items-end gap-1.5">
                           {x.royalty && (
                             <span className="tnum text-[15px] font-bold">
-                              {formatNum(x.royalty.qtyBrass)} br
+                              {formatNum(x.royalty.qtyBrass)} {t("br")}
                             </span>
                           )}
                           {x.royalty && <SourcePill source={x.royalty.source} />}
@@ -350,14 +350,14 @@ export function RoyaltyScreen() {
                 </ul>
                 <table className="hidden w-full text-[15px] md:table">
                   <TableHead>
-                    <th>Time</th>
-                    <th>Pass no.</th>
-                    <th>Vehicle</th>
-                    <th>Customer</th>
-                    <th>Mineral</th>
-                    <th className="pr-6! text-right">Brass</th>
-                    <th>Valid till</th>
-                    <th>Source</th>
+                    <th>{t("Time")}</th>
+                    <th>{t("Pass no.")}</th>
+                    <th>{t("Vehicle")}</th>
+                    <th>{t("Customer")}</th>
+                    <th>{t("Mineral")}</th>
+                    <th className="pr-6! text-right">{t("Brass")}</th>
+                    <th>{t("Valid till")}</th>
+                    <th>{t("Source")}</th>
                     <th className="w-10" />
                   </TableHead>
                   <tbody className="divide-y">
@@ -377,7 +377,7 @@ export function RoyaltyScreen() {
                           ) : (
                             <span className="inline-flex items-center gap-1.5 font-sans text-[15px] font-semibold text-warning-strong">
                               <WarningIcon weight="fill" className="size-4 text-warning" />
-                              No pass
+                              {t("No pass")}
                             </span>
                           )}
                         </td>
@@ -385,7 +385,9 @@ export function RoyaltyScreen() {
                           {vehicle(x.vehicleId)?.number}
                         </td>
                         <td className="max-w-[200px] truncate py-3 pr-3">{customer(x.customerId)?.name}</td>
-                        <td className="py-3 pr-3 whitespace-nowrap text-body">{x.royalty?.mineral ?? "—"}</td>
+                        <td className="py-3 pr-3 whitespace-nowrap text-body">
+                          {x.royalty?.mineral ? t(x.royalty.mineral) : "—"}
+                        </td>
                         <td className="tnum py-3 pr-6 text-right font-bold">
                           {x.royalty ? formatNum(x.royalty.qtyBrass) : "—"}
                         </td>
@@ -414,19 +416,20 @@ export function RoyaltyScreen() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-[15px] text-body">
-              Passes a customer buys in their own name. Trucks for that customer use it until the brass runs
-              out.
+              {t(
+                "Passes a customer buys in their own name. Trucks for that customer use it until the brass runs out.",
+              )}
             </p>
             {isOwner && (
               <Button variant="outline" onClick={() => setPartyOpen(true)}>
                 <PlusIcon weight="bold" className="size-4" />
-                Add party pass
+                {t("Add party pass")}
               </Button>
             )}
           </div>
           {partyRows.length === 0 ? (
             <Card>
-              <EmptyState>No party passes yet.</EmptyState>
+              <EmptyState>{t("No party passes yet.")}</EmptyState>
             </Card>
           ) : (
             <div className="grid gap-3 md:grid-cols-2 md:gap-4">
@@ -442,15 +445,15 @@ export function RoyaltyScreen() {
                       </div>
                       {r.expired ? (
                         <Badge variant="muted" dot>
-                          Expired
+                          {t("Expired")}
                         </Badge>
                       ) : r.left <= 0 ? (
                         <Badge variant="muted" dot>
-                          Used up
+                          {t("Used up")}
                         </Badge>
                       ) : (
                         <Badge variant="success" dot>
-                          Active
+                          {t("Active")}
                         </Badge>
                       )}
                     </div>
@@ -458,7 +461,7 @@ export function RoyaltyScreen() {
                       {formatNum(Math.max(0, r.left))}
                       <span className="text-base font-semibold text-muted-foreground">
                         {" "}
-                        of {formatNum(r.pass.qtyBrass)} brass left
+                        {t("of {qty} brass left", { qty: formatNum(r.pass.qtyBrass) })}
                       </span>
                     </p>
                     <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-muted">
@@ -468,7 +471,11 @@ export function RoyaltyScreen() {
                       />
                     </div>
                     <p className="tnum mt-2 text-sm text-muted-foreground">
-                      {r.trucks} trucks · {r.pass.mineral} · valid till {formatDate(r.pass.validTill, "en")}
+                      {t("{n} trucks · {mineral} · valid till {date}", {
+                        n: r.trucks,
+                        mineral: t(r.pass.mineral),
+                        date: formatDate(r.pass.validTill, "en"),
+                      })}
                     </p>
                   </Card>
                 );
@@ -495,7 +502,9 @@ export function RoyaltyScreen() {
                     </p>
                   </div>
                   <div className="shrink-0 text-right">
-                    <p className="tnum text-[15px] font-bold">+{formatNum(p.qtyBrass)} brass</p>
+                    <p className="tnum text-[15px] font-bold">
+                      +{formatNum(p.qtyBrass)} {t("brass")}
+                    </p>
                     <p className="tnum text-sm text-muted-foreground">{formatINR(p.amount)}</p>
                   </div>
                 </li>
@@ -519,6 +528,7 @@ function BuyDialog({
   onOpenChange: (o: boolean) => void;
   rate: number;
 }) {
+  const t = useT();
   const add = useApp((s) => s.addRoyaltyPurchase);
   const [qty, setQty] = useState("");
   const [amount, setAmount] = useState("");
@@ -532,8 +542,8 @@ function BuyDialog({
       setErr(true);
       return;
     }
-    add({ qtyBrass: q, amount: Math.round(amt), reference: ref.trim() || "Mahakhanij challan" });
-    toast.success(`${formatNum(q)} brass added to royalty balance`);
+    add({ qtyBrass: q, amount: Math.round(amt), reference: ref.trim() || t("Mahakhanij challan") });
+    toast.success(t("{n} brass added to royalty balance", { n: formatNum(q) }));
     setQty("");
     setAmount("");
     setRef("");
@@ -544,13 +554,13 @@ function BuyDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Record royalty purchase</DialogTitle>
+          <DialogTitle>{t("Record royalty purchase")}</DialogTitle>
           <DialogDescription className="text-[15px]">
-            Brass bought from Mahakhanij for this lease.
+            {t("Brass bought from Mahakhanij for this lease.")}
           </DialogDescription>
         </DialogHeader>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Brass bought" htmlFor="rb-qty">
+          <Field label={t("Brass bought")} htmlFor="rb-qty">
             <NumberInput
               id="rb-qty"
               decimal
@@ -564,7 +574,7 @@ function BuyDialog({
               autoFocus
             />
           </Field>
-          <Field label="Amount paid" htmlFor="rb-amt">
+          <Field label={t("Amount paid")} htmlFor="rb-amt">
             <NumberInput
               id="rb-amt"
               prefix="₹"
@@ -575,22 +585,24 @@ function BuyDialog({
           </Field>
         </div>
         {err && (
-          <p className="-mt-2 text-sm font-semibold text-destructive">Enter how much brass was bought</p>
+          <p className="-mt-2 text-sm font-semibold text-destructive">
+            {t("Enter how much brass was bought")}
+          </p>
         )}
-        <Field label="GRN / challan reference" htmlFor="rb-ref">
+        <Field label={t("GRN / challan reference")} htmlFor="rb-ref">
           <Input
             id="rb-ref"
             value={ref}
             onChange={(e) => setRef(e.target.value)}
-            placeholder="e.g. GRN 26110512"
+            placeholder={t("e.g. GRN 26110512")}
           />
         </Field>
         <DialogFooter className="mt-1">
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button size="lg" onClick={save}>
-            Add to balance
+            {t("Add to balance")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -599,6 +611,7 @@ function BuyDialog({
 }
 
 function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+  const t = useT();
   const add = useApp((s) => s.addPartyPass);
   const passCounter = useApp((s) => s.passCounter);
   const [customer, setCustomer] = useState<Customer>();
@@ -620,7 +633,7 @@ function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       qtyBrass: num(qty),
       validTill: new Date(startOfDay(new Date()).getTime() + (days + 1) * DAY_MS - 60000).toISOString(),
     });
-    toast.success(`Party pass added for ${customer.name}`);
+    toast.success(t("Party pass added for {name}", { name: customer.name }));
     setCustomer(undefined);
     setPassNo("");
     setQty("");
@@ -633,12 +646,12 @@ function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       <Dialog open={open && !pick} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Add party pass</DialogTitle>
+            <DialogTitle>{t("Add party pass")}</DialogTitle>
             <DialogDescription className="text-[15px]">
-              The customer's own pass. Their trucks use it before your balance.
+              {t("The customer's own pass. Their trucks use it before your balance.")}
             </DialogDescription>
           </DialogHeader>
-          <Field label="Customer">
+          <Field label={t("Customer")}>
             <button
               type="button"
               onClick={() => setPick(true)}
@@ -648,22 +661,22 @@ function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
               )}
             >
               <span className={cn(!customer && "text-muted-foreground")}>
-                {customer?.name ?? "Choose customer"}
+                {customer?.name ?? t("Choose customer")}
               </span>
               <CaretRightIcon weight="bold" className="size-4 text-muted-foreground" />
             </button>
           </Field>
-          <Field label="Pass no." htmlFor="pp-no">
+          <Field label={t("Pass no.")} htmlFor="pp-no">
             <Input
               id="pp-no"
               value={passNo}
               onChange={(e) => setPassNo(e.target.value)}
-              placeholder="TP2611PUN00…"
+              placeholder={t("TP2611PUN00…")}
               className="font-mono uppercase"
             />
           </Field>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Brass on pass" htmlFor="pp-qty">
+            <Field label={t("Brass on pass")} htmlFor="pp-qty">
               <NumberInput
                 id="pp-qty"
                 decimal
@@ -673,7 +686,7 @@ function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
                 aria-invalid={(err && num(qty) <= 0) || undefined}
               />
             </Field>
-            <Field label="Valid for">
+            <Field label={t("Valid for")}>
               <Segmented
                 size="lg"
                 className="w-full"
@@ -689,10 +702,10 @@ function PartyPassDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
           </div>
           <DialogFooter className="mt-1">
             <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button size="lg" onClick={save}>
-              Save pass
+              {t("Save pass")}
             </Button>
           </DialogFooter>
         </DialogContent>

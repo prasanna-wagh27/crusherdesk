@@ -170,7 +170,9 @@ export function ChallanPaper({ trip }: { trip: Trip }) {
         <p className="text-[14px] font-bold">{COMPANY.name}</p>
         <p>{plant?.name}</p>
         <p className="text-[11px]">{COMPANY.phone}</p>
-        <p className="text-[11px]">GSTIN {COMPANY.gstin}</p>
+        <p className="text-[11px]">
+          {t("GSTIN")} {COMPANY.gstin}
+        </p>
         <p className="mt-2 font-bold tracking-wide uppercase">{t("challan.delivery")}</p>
         {trip.printCount > 1 && <p className="text-[11px]">({t("challan.duplicate")})</p>}
       </div>
@@ -232,7 +234,7 @@ export function ChallanPaper({ trip }: { trip: Trip }) {
       {trip.weight && (
         <>
           <Rule />
-          <Row k={t("challan.gross")} v={`${formatNum(trip.weight.grossKg)} kg`} />
+          <Row k={t("challan.gross")} v={`${formatNum(trip.weight.grossKg)} {t("kg")}`} />
           <Row k={t("challan.tare")} v={`${formatNum(trip.weight.tareKg)} kg`} />
           <Row k={t("challan.net")} v={`${formatNum(trip.weight.netKg)} kg`} bold />
         </>

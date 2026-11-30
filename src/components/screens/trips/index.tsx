@@ -235,7 +235,7 @@ export function TripsScreen() {
               <thead>
                 <tr className="border-b bg-[#fbfbfb] text-left text-sm text-muted-foreground">
                   <th className="py-3 pr-3 pl-5 font-semibold">{t("common.time")}</th>
-                  <th className="py-3 pr-3 font-semibold">Challan</th>
+                  <th className="py-3 pr-3 font-semibold">{t("Challan")}</th>
                   <th className="py-3 pr-3 font-semibold">{t("common.vehicle")}</th>
                   <th className="py-3 pr-3 font-semibold">{t("common.customer")}</th>
                   <th className="py-3 pr-3 font-semibold">{t("common.material")}</th>
@@ -280,7 +280,7 @@ export function TripsScreen() {
                         {x.lines
                           .map(
                             (l) =>
-                              `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${l.unit}`,
+                              `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${t(`units.${l.unit}`)}`,
                           )
                           .join(", ")}
                       </td>

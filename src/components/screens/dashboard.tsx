@@ -58,6 +58,7 @@ function Stat({
   sub?: string;
   icon: Icon;
 }) {
+  const t = useT();
   const v = useCountUp(value, 600);
   const pct = prev !== undefined ? pctChange(value, prev) : null;
   return (
@@ -80,7 +81,7 @@ function Stat({
         )}
       </div>
       <span className="mt-0.5 truncate text-sm text-muted-foreground">
-        {pct !== null ? "vs yesterday" : sub}
+        {pct !== null ? t("vs yesterday") : sub}
       </span>
     </div>
   );
@@ -174,12 +175,15 @@ function OwnerDashboard() {
         <div className="flex items-center gap-3 rounded-2xl border border-[#f7dfa6] bg-warning-soft px-4 py-3.5">
           <WarningIcon weight="fill" className="size-5 shrink-0 text-warning" />
           <p className="flex-1 text-[15px] leading-snug">
-            <span className="font-semibold">Royalty balance is low.</span>{" "}
+            <span className="font-semibold">{t("Royalty balance is low.")}</span>{" "}
             <span className="text-body">
-              {formatNum(royalty.balance)} brass left of {formatNum(royalty.bought)} bought.
+              {t("{n} brass left of {total} bought.", {
+                n: formatNum(royalty.balance),
+                total: formatNum(royalty.bought),
+              })}
             </span>
           </p>
-          <LinkButton onClick={() => router.push("/royalty/")}>View</LinkButton>
+          <LinkButton onClick={() => router.push("/royalty/")}>{t("View")}</LinkButton>
         </div>
       )}
 
@@ -201,7 +205,7 @@ function OwnerDashboard() {
         />
         <Stat
           icon={CurrencyInrIcon}
-          label="Sales today"
+          label={t("Sales today")}
           value={d.today.sales}
           format="inr"
           prev={d.yesterday.sales}
@@ -211,7 +215,7 @@ function OwnerDashboard() {
           value={d.totalUdhari}
           format="inr"
           icon={HandCoinsIcon}
-          sub={`${d.owingCount} customers owe`}
+          sub={t("{n} customers owe", { n: d.owingCount })}
         />
       </section>
 
@@ -220,16 +224,16 @@ function OwnerDashboard() {
         <Card className="flex flex-col lg:order-2 lg:col-span-2">
           <CardHeader>
             <div>
-              <CardTitle>Today's money</CardTitle>
-              <CardDescription>Cash, UPI and credit for the day</CardDescription>
+              <CardTitle>{t("Today's money")}</CardTitle>
+              <CardDescription>{t("Cash, UPI and credit for the day")}</CardDescription>
             </div>
           </CardHeader>
           <Panel className="divide-y">
-            <MoneyRow label="Cash received" value={d.today.cash + d.duesCash} dot="bg-success" />
-            <MoneyRow label="UPI received" value={d.today.upi + d.duesUpi} dot="bg-info" />
-            <MoneyRow label="Given on credit" value={d.today.credit} dot="bg-warning" />
-            <MoneyRow label="Opening cash" value={d.openingCash} />
-            <MoneyRow label="Expenses" value={d.todayExpenses} negative />
+            <MoneyRow label={t("Cash received")} value={d.today.cash + d.duesCash} dot="bg-success" />
+            <MoneyRow label={t("UPI received")} value={d.today.upi + d.duesUpi} dot="bg-info" />
+            <MoneyRow label={t("Given on credit")} value={d.today.credit} dot="bg-warning" />
+            <MoneyRow label={t("Opening cash")} value={d.openingCash} />
+            <MoneyRow label={t("Expenses")} value={d.todayExpenses} negative />
           </Panel>
           <div className="mt-auto flex items-center justify-between gap-3 border-t bg-primary-soft px-5 py-4">
             <span className="text-[15px] font-bold">{t("dashboard.cashInHand")}</span>
@@ -242,7 +246,9 @@ function OwnerDashboard() {
           <CardHeader>
             <div>
               <CardTitle>{t("dashboard.chartTitle")}</CardTitle>
-              <CardDescription className="tnum">Total {formatINR(weekTotal)} this week</CardDescription>
+              <CardDescription className="tnum">
+                {t("Total {amount} this week", { amount: formatINR(weekTotal) })}
+              </CardDescription>
             </div>
           </CardHeader>
           <Panel className="px-3 pt-5 pb-3 md:px-4">
@@ -282,7 +288,7 @@ function OwnerDashboard() {
                       : a.kind === "deleted"
                         ? a.trip.deleteReason
                         : a.trip.weight
-                          ? `Net ${formatInt(a.trip.weight.netKg)} kg typed by hand`
+                          ? t("Net {kg} kg typed by hand", { kg: formatInt(a.trip.weight.netKg) })
                           : "";
                   return (
                     <li key={`${a.kind}-${a.trip.id}`}>
@@ -340,7 +346,7 @@ function OwnerDashboard() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-semibold">{a.customer.name}</p>
                       <p className="truncate text-sm text-muted-foreground">
-                        {a.customer.city} · {a.customer.creditDays}-day credit
+                        {a.customer.city} · {t("{n}-day credit", { n: a.customer.creditDays })}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -351,7 +357,7 @@ function OwnerDashboard() {
                           a.overdueDays > 20 ? "text-destructive" : "text-warning-strong",
                         )}
                       >
-                        {a.overdueDays} days overdue
+                        {t("{n} days overdue", { n: a.overdueDays })}
                       </p>
                     </div>
                   </button>
@@ -367,9 +373,9 @@ function OwnerDashboard() {
         <CardHeader>
           <div>
             <CardTitle>{t("dashboard.liveTrips")}</CardTitle>
-            <CardDescription>{d.today.count} trips today</CardDescription>
+            <CardDescription>{t("{n} trips today", { n: d.today.count })}</CardDescription>
           </div>
-          <LinkButton onClick={() => router.push("/trips/")}>View all</LinkButton>
+          <LinkButton onClick={() => router.push("/trips/")}>{t("View all")}</LinkButton>
         </CardHeader>
         <Panel>
           {/* phone: compact list */}
@@ -382,14 +388,14 @@ function OwnerDashboard() {
           <table className="hidden w-full text-[15px] md:table">
             <thead>
               <tr className="border-b bg-[#fbfbfb] text-left text-sm text-muted-foreground">
-                <th className="py-3 pr-3 pl-5 font-semibold">Time</th>
-                <th className="py-3 pr-3 font-semibold">Challan</th>
-                <th className="py-3 pr-3 font-semibold">Vehicle</th>
-                <th className="py-3 pr-3 font-semibold">Customer</th>
-                <th className="py-3 pr-3 font-semibold">Material</th>
-                <th className="py-3 pr-3 text-right font-semibold">Amount</th>
-                <th className="py-3 pr-3 font-semibold">Payment</th>
-                <th className="py-3 pr-5 font-semibold">Status</th>
+                <th className="py-3 pr-3 pl-5 font-semibold">{t("Time")}</th>
+                <th className="py-3 pr-3 font-semibold">{t("Challan")}</th>
+                <th className="py-3 pr-3 font-semibold">{t("Vehicle")}</th>
+                <th className="py-3 pr-3 font-semibold">{t("Customer")}</th>
+                <th className="py-3 pr-3 font-semibold">{t("Material")}</th>
+                <th className="py-3 pr-3 text-right font-semibold">{t("Amount")}</th>
+                <th className="py-3 pr-3 font-semibold">{t("Payment")}</th>
+                <th className="py-3 pr-5 font-semibold">{t("Status")}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -407,7 +413,7 @@ function OwnerDashboard() {
                     {trip.lines
                       .map(
                         (l) =>
-                          `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${l.unit}`,
+                          `${t(`materials.${material(l.materialId)?.key}`)} · ${formatNum(l.qty)} ${t(`units.${l.unit}`)}`,
                       )
                       .join(", ")}
                   </td>

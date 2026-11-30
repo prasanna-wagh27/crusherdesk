@@ -3,10 +3,12 @@ import type * as React from "react";
 import { useEffect } from "react";
 import { Logo } from "@/components/logo";
 import { Toaster } from "@/components/ui/sonner";
-import { useT } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import { BASE_PATH } from "@/lib/utils";
 import { AppShell } from "./layout/app-shell";
+import { DataLocalizer } from "./layout/data-localizer";
+import { LanguagePicker } from "./layout/language-picker";
 
 function Splash() {
   return (
@@ -22,11 +24,19 @@ function Splash() {
 }
 
 function LangEffect() {
-  const lang = useApp((s) => s.ui.lang);
+  const lang = useLang();
   const t = useT();
   useEffect(() => {
-    document.documentElement.lang = lang === "en" ? "en-IN" : lang;
-    document.title = `${t("app.name")} – ${t("app.tagline")}`;
+    document.documentElement.lang = lang === "en" ? "en-IN" : "mr-IN";
+    // Next streams its own <title> in after hydration, so keep ours in place.
+    const apply = () => {
+      const title = `${t("app.name")} – ${t("app.tagline")}`;
+      if (document.title !== title) document.title = title;
+    };
+    apply();
+    const mo = new MutationObserver(apply);
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
   }, [lang, t]);
   return null;
 }
@@ -48,6 +58,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <LangEffect />
       <AppShell>{children}</AppShell>
       <Toaster />
+      <LanguagePicker />
+      <DataLocalizer />
     </>
   );
 }

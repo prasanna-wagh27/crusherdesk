@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 @theme inline {
-  --font-sans: var(--font-sans-brand), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-sans-brand), var(--font-deva), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -223,4 +223,9 @@
   to {
     transform: scaleX(1);
   }
+}
+
+/* Devanagari needs more line height than Latin so matras above the line are not clipped. */
+:lang(mr) :is(.leading-none, .leading-tight, .leading-snug) {
+  line-height: 1.45;
 }

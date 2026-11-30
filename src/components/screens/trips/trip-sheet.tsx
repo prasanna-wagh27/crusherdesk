@@ -194,7 +194,9 @@ export function TripSheet({ trip, onOpenChange }: { trip?: Trip; onOpenChange: (
               <Fact label={t("trip.payment")}>
                 <span className="flex items-center justify-end gap-2">
                   {trip.paymentMode === "partial" && (
-                    <span className="tnum text-sm text-muted-foreground">{formatINR(paid)} paid</span>
+                    <span className="tnum text-sm text-muted-foreground">
+                      {formatINR(paid)} {t("paid")}
+                    </span>
                   )}
                   <PaymentChip mode={trip.paymentMode} />
                 </span>
@@ -429,8 +431,8 @@ function EditDialog({ trip, onClose }: { trip: Trip; onClose: () => void }) {
   const r = Number.parseFloat(rate) || 0;
   const changes: string[] = [];
   if (round2(q) !== line.qty)
-    changes.push(`Qty ${formatNum(line.qty)} → ${formatNum(q)} ${t(`units.${line.unit}`)}`);
-  if (r !== line.rate) changes.push(`Rate ${formatINR(line.rate)} → ${formatINR(r)}`);
+    changes.push(`${t("Qty")} ${formatNum(line.qty)} → ${formatNum(q)} ${t(`units.${line.unit}`)}`);
+  if (r !== line.rate) changes.push(`${t("Rate")} ${formatINR(line.rate)} → ${formatINR(r)}`);
   const origPay = trip.paymentMode === "partial" ? "credit" : trip.paymentMode;
   if (pay !== origPay) changes.push(`${t(`payment.${trip.paymentMode}`)} → ${t(`payment.${pay}`)}`);
   const reasons = ["qty", "rate", "payment", "other"].map((k) => ({

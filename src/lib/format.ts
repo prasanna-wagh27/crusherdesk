@@ -1,3 +1,4 @@
+import { getLang } from "./lang";
 import type { Lang } from "./types";
 
 const LOCALE: Record<Lang, string> = {
@@ -37,18 +38,27 @@ export function formatInt(n: number) {
   return inr.format(Math.round(n));
 }
 
-export function formatTime(d: string | Date, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], { hour: "numeric", minute: "2-digit" }).format(new Date(d));
+export function formatTime(d: string | Date, _lang?: Lang) {
+  const date = new Date(d);
+  if (getLang() === "mr") {
+    // Marathi clock words: सकाळी / दुपारी / संध्याकाळी / रात्री
+    const h = date.getHours();
+    const part =
+      h >= 4 && h < 12 ? "सकाळी" : h >= 12 && h < 16 ? "दुपारी" : h >= 16 && h < 20 ? "संध्याकाळी" : "रात्री";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${part} ${h12}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+  return new Intl.DateTimeFormat(LOCALE[getLang()], { hour: "numeric", minute: "2-digit" }).format(date);
 }
 
-export function formatDate(d: string | Date, lang: Lang, opts: Intl.DateTimeFormatOptions = {}) {
-  return new Intl.DateTimeFormat(LOCALE[lang], { day: "numeric", month: "short", ...opts }).format(
+export function formatDate(d: string | Date, _lang?: Lang, opts: Intl.DateTimeFormatOptions = {}) {
+  return new Intl.DateTimeFormat(LOCALE[getLang()], { day: "numeric", month: "short", ...opts }).format(
     new Date(d),
   );
 }
 
-export function formatDateLong(d: string | Date, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], {
+export function formatDateLong(d: string | Date, _lang?: Lang) {
+  return new Intl.DateTimeFormat(LOCALE[getLang()], {
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -56,8 +66,8 @@ export function formatDateLong(d: string | Date, lang: Lang) {
   }).format(new Date(d));
 }
 
-export function formatDateTime(d: string | Date, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], {
+export function formatDateTime(d: string | Date, _lang?: Lang) {
+  return new Intl.DateTimeFormat(LOCALE[getLang()], {
     day: "numeric",
     month: "short",
     hour: "numeric",
@@ -65,8 +75,8 @@ export function formatDateTime(d: string | Date, lang: Lang) {
   }).format(new Date(d));
 }
 
-export function formatWeekday(d: string | Date, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], { weekday: "short" }).format(new Date(d));
+export function formatWeekday(d: string | Date, _lang?: Lang) {
+  return new Intl.DateTimeFormat(LOCALE[getLang()], { weekday: "short" }).format(new Date(d));
 }
 
 export function fyLabel(d: Date) {

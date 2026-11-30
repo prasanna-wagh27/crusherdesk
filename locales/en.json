@@ -369,6 +369,7 @@
     "resetDone": "Demo data reset",
     "resetConfirm": "All trips you added will be removed. Continue?",
     "role": "View as",
+    "language": "Language",
     "offline": "Offline mode",
     "offlineSub": "Simulate no network at the plant",
     "offlineBanner": "Offline – {n} entries will sync",

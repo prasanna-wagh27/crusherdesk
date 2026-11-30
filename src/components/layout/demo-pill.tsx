@@ -1,17 +1,25 @@
 "use client";
-import { ArrowCounterClockwiseIcon, FlaskIcon, UserGearIcon, WifiSlashIcon } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwiseIcon,
+  FlaskIcon,
+  TranslateIcon,
+  UserGearIcon,
+  WifiSlashIcon,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
-import { useT } from "@/lib/i18n";
+import { useLang, useT } from "@/lib/i18n";
 import { useApp } from "@/lib/store";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function DemoPill({ inline }: { inline?: boolean }) {
   const t = useT();
+  const lang = useLang();
+  const setLang = useApp((s) => s.setLang);
   const [open, setOpen] = useState(false);
   const role = useApp((s) => s.ui.role);
   const offline = useApp((s) => s.ui.offline);
@@ -66,6 +74,32 @@ export function DemoPill({ inline }: { inline?: boolean }) {
                     )}
                   >
                     {t(`role.${r}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <p className="flex items-center gap-2 text-sm font-semibold">
+                <TranslateIcon className="size-4 text-muted-foreground" />
+                {t("demo.language")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["en", "English"],
+                    ["mr", "मराठी"],
+                  ] as const
+                ).map(([l, name]) => (
+                  <button
+                    key={l}
+                    type="button"
+                    onClick={() => setLang(l)}
+                    className={cn(
+                      "h-12 rounded-xl border text-[15px] font-semibold",
+                      lang === l ? "border-primary bg-primary-soft text-primary" : "bg-card",
+                    )}
+                  >
+                    {name}
                   </button>
                 ))}
               </div>

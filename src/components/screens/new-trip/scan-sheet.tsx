@@ -171,7 +171,7 @@ function PassDrawing({ pass }: { pass: ScannedPass }) {
   const rows: [string, string][] = [
     [t("trip.passNo"), pass.passNo],
     [t("trip.passVehicle"), pass.vehicleNo],
-    [t("trip.mineral"), pass.mineral],
+    [t("trip.mineral"), t(pass.mineral)],
     [t("trip.passQty"), formatQty(pass.qtyBrass)],
     [t("trip.validTill"), `${formatDate(pass.validTill, "en")} ${formatTime(pass.validTill, "en")}`],
   ];

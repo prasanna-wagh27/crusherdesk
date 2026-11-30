@@ -1,37 +1,50 @@
 "use client";
 
 import en from "@locales/en.json";
+import mr from "@locales/mr.json";
 import { useCallback } from "react";
+import { getLang, setCurrentLang } from "./lang";
+import { useApp } from "./store";
 import type { Lang } from "./types";
 
 /*
- * English only for now. All UI strings live in /locales/en.json so more
- * languages can be added later by dropping in another dictionary file.
+ * English and Marathi. Keys are either dotted paths into en.json
+ * ("nav.trips") or the English sentence itself ("Add expense"). The English
+ * sentence is always the fallback, so a missing Marathi entry shows English
+ * rather than a blank. mr.json is flat: { "nav.trips": "ट्रिप्स", "Add expense": "खर्च नोंदवा" }.
  */
 type Dict = { [k: string]: string | Dict };
-const DICT: Dict = en;
 
-function lookup(dict: Dict, key: string): string | undefined {
-  let cur: string | Dict | undefined = dict;
-  for (const part of key.split(".")) {
-    if (cur === undefined || typeof cur === "string") return undefined;
-    cur = cur[part];
+function flatten(d: Dict, prefix = "", out: Record<string, string> = {}) {
+  for (const [k, v] of Object.entries(d)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (typeof v === "string") out[key] = v;
+    else flatten(v, key, out);
   }
-  return typeof cur === "string" ? cur : undefined;
+  return out;
 }
+
+const EN = flatten(en as Dict);
+const MR = mr as Record<string, string>;
 
 export type TFn = (key: string, vars?: Record<string, string | number>) => string;
 
 export function translate(key: string, vars?: Record<string, string | number>) {
-  let s = lookup(DICT, key) ?? key;
+  let s = (getLang() === "mr" ? MR[key] : undefined) ?? EN[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
 
+/** Current language. Also keeps the plain helpers (dates, toasts) in sync. */
 export function useLang(): Lang {
-  return "en";
+  const lang = useApp((s) => s.ui.lang);
+  const l: Lang = lang === "mr" ? "mr" : "en";
+  setCurrentLang(l);
+  return l;
 }
 
 export function useT(): TFn {
-  return useCallback((key, vars) => translate(key, vars), []);
+  const lang = useLang();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: new function identity on language change re-renders memoised children
+  return useCallback((key, vars) => translate(key, vars), [lang]);
 }

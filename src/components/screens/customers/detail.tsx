@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle, Panel } from "@/components/ui/card";
 import { DAY_MS, isActive, startOfDay } from "@/lib/calc";
 import { formatDate, formatINR, formatINRShort, formatNum, formatTime } from "@/lib/format";
-import { useT } from "@/lib/i18n";
+import { type TFn, useT } from "@/lib/i18n";
 import { customerLedger, type LedgerRow, overdueAmount } from "@/lib/ledgers";
 import { useAccounts, useLookups } from "@/lib/selectors";
 import { useApp } from "@/lib/store";
@@ -65,9 +65,9 @@ export function CustomerDetailScreen() {
     return (
       <Page>
         <EmptyState>
-          Customer not found.{" "}
+          {t("Customer not found.")}{" "}
           <Link href="/customers/" className="font-semibold text-primary">
-            Back to customers
+            {t("Back to customers")}
           </Link>
         </EmptyState>
       </Page>
@@ -84,7 +84,7 @@ export function CustomerDetailScreen() {
     setSending(true);
     setTimeout(() => {
       setSending(false);
-      toast.success(`Statement sent to ${c.name} on WhatsApp`, { description: c.phone });
+      toast.success(t("Statement sent to {name} on WhatsApp", { name: c.name }), { description: c.phone });
     }, 1000);
   };
 
@@ -104,13 +104,16 @@ export function CustomerDetailScreen() {
               {c.name}
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-base text-body">
-              <span>{TYPE_LABEL[c.type]}</span>·<span>{c.city}</span>·
+              <span>{t(TYPE_LABEL[c.type])}</span>·<span>{c.city}</span>·
               <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="tnum hover:text-foreground">
                 {c.phone}
               </a>
               {c.gstin && (
                 <>
-                  · <span className="tnum text-sm text-muted-foreground">GSTIN {c.gstin}</span>
+                  ·{" "}
+                  <span className="tnum text-sm text-muted-foreground">
+                    {t("GSTIN")} {c.gstin}
+                  </span>
                 </>
               )}
             </p>
@@ -119,17 +122,17 @@ export function CustomerDetailScreen() {
             <Button asChild variant="outline" className="">
               <a href={`tel:${c.phone.replace(/\s/g, "")}`}>
                 <PhoneIcon className="size-5" />
-                Call
+                {t("Call")}
               </a>
             </Button>
             <Button variant="outline" className="" onClick={shareStatement} disabled={sending}>
               <WhatsappLogoIcon weight="fill" className="size-5 text-[#25d366]" />
-              {sending ? "Sending…" : "Send statement"}
+              {sending ? t("Sending…") : t("Send statement")}
             </Button>
             {isOwner && (
               <Button className="order-first col-span-2 sm:order-none" onClick={() => setPayOpen(true)}>
                 <HandCoinsIcon weight="bold" className="size-5" />
-                Receive payment
+                {t("Receive payment")}
               </Button>
             )}
           </div>
@@ -141,9 +144,9 @@ export function CustomerDetailScreen() {
           <WarningIcon weight="fill" className="mt-0.5 size-5 shrink-0 text-destructive" />
           <p className="text-[15px] leading-snug">
             <span className="font-semibold text-danger-strong">
-              Over credit limit by {formatINR(acc.balance - c.creditLimit)}.
+              {t("Over credit limit by {amount}.", { amount: formatINR(acc.balance - c.creditLimit) })}
             </span>{" "}
-            <span className="text-body">New trips on credit will ask the operator to confirm.</span>
+            <span className="text-body">{t("New trips on credit will ask the operator to confirm.")}</span>
           </p>
         </div>
       )}
@@ -152,56 +155,66 @@ export function CustomerDetailScreen() {
       <Card>
         <div className="grid divide-y md:grid-cols-3 md:divide-x md:divide-y-0">
           <div className="px-5 py-4">
-            <p className="text-[15px] font-semibold text-body">Balance due</p>
+            <p className="text-[15px] font-semibold text-body">{t("Balance due")}</p>
             <p className="tnum mt-1 text-[30px] leading-tight font-bold tracking-[-0.02em]">
-              {acc.balance >= 0 ? formatINR(acc.balance) : `${formatINR(-acc.balance)} adv.`}
+              {acc.balance >= 0
+                ? formatINR(acc.balance)
+                : t("{amount} adv.", { amount: formatINR(-acc.balance) })}
             </p>
             <p className="mt-0.5 text-sm">
               {acc.overdueDays > 0 ? (
                 <>
                   <OverdueText days={acc.overdueDays} />
-                  <span className="tnum text-muted-foreground"> · {formatINR(due)} past due</span>
+                  <span className="tnum text-muted-foreground">
+                    {" "}
+                    · {t("{amount} past due", { amount: formatINR(due) })}
+                  </span>
                 </>
               ) : (
                 <span className="text-muted-foreground">
-                  {acc.balance > 0 ? `Within ${c.creditDays} credit days` : "Nothing due"}
+                  {acc.balance > 0 ? t("Within {n} credit days", { n: c.creditDays }) : t("Nothing due")}
                 </span>
               )}
             </p>
           </div>
           <div className="px-5 py-4">
-            <p className="text-[15px] font-semibold text-body">Credit limit</p>
+            <p className="text-[15px] font-semibold text-body">{t("Credit limit")}</p>
             {c.creditLimit > 0 ? (
               <>
                 <p className="tnum mt-1 text-[30px] leading-tight font-bold tracking-[-0.02em]">
                   <span className={cn(tone === "danger" && "text-destructive")}>
                     {Math.round(acc.limitUsedPct)}%
                   </span>
-                  <span className="text-lg font-semibold text-muted-foreground"> used</span>
+                  <span className="text-lg font-semibold text-muted-foreground"> {t("used")}</span>
                 </p>
                 <div className="mt-2">
                   <LimitBar balance={acc.balance} limit={c.creditLimit} pct={acc.limitUsedPct} compact />
                 </div>
                 <p className="tnum mt-1.5 text-sm text-muted-foreground">
-                  {formatINRShort(Math.max(0, acc.balance))} of {formatINRShort(c.creditLimit)} ·{" "}
-                  {c.creditDays}-day credit
+                  {t("{used} of {limit}", {
+                    used: formatINRShort(Math.max(0, acc.balance)),
+                    limit: formatINRShort(c.creditLimit),
+                  })}{" "}
+                  · {t("{n}-day credit", { n: c.creditDays })}
                 </p>
               </>
             ) : (
               <>
-                <p className="mt-1 text-[22px] leading-tight font-bold">Cash only</p>
-                <p className="mt-1 text-sm text-muted-foreground">No credit given to this customer</p>
+                <p className="mt-1 text-[22px] leading-tight font-bold">{t("Cash only")}</p>
+                <p className="mt-1 text-sm text-muted-foreground">{t("No credit given to this customer")}</p>
               </>
             )}
           </div>
           <div className="px-5 py-4">
-            <p className="text-[15px] font-semibold text-body">Last 7 days</p>
+            <p className="text-[15px] font-semibold text-body">{t("Last 7 days")}</p>
             <p className="tnum mt-1 text-[30px] leading-tight font-bold tracking-[-0.02em]">
               {formatINR(weekBilled)}
             </p>
             <p className="tnum mt-0.5 text-sm text-muted-foreground">
-              {weekTrips.length} trips ·{" "}
-              {myPayments.length ? `last paid ${formatDate(myPayments[0].date, "en")}` : "no payment yet"}
+              {t("{n} trips this week", { n: weekTrips.length })} ·{" "}
+              {myPayments.length
+                ? t("last paid {date}", { date: formatDate(myPayments[0].date, "en") })
+                : t("no payment yet")}
             </p>
           </div>
         </div>
@@ -212,8 +225,8 @@ export function CustomerDetailScreen() {
         onChange={setTab}
         className="w-full md:w-auto"
         options={[
-          { value: "statement", label: "Statement" },
-          { value: "trips", label: `Trips ${myTrips.length}` },
+          { value: "statement", label: t("Statement") },
+          { value: "trips", label: `${t("Trips")} ${myTrips.length}` },
           { value: "payments", label: "Payments" },
           { value: "rates", label: "Rates" },
         ]}
@@ -224,7 +237,7 @@ export function CustomerDetailScreen() {
       {tab === "trips" && (
         <Card>
           {myTrips.length === 0 ? (
-            <EmptyState>No trips in the last 7 days.</EmptyState>
+            <EmptyState>{t("No trips in the last 7 days.")}</EmptyState>
           ) : (
             <ul className="divide-y">
               {myTrips.map((x) => (
@@ -246,7 +259,7 @@ export function CustomerDetailScreen() {
       {tab === "payments" && (
         <Card>
           {myPayments.length === 0 ? (
-            <EmptyState>No payments received yet.</EmptyState>
+            <EmptyState>{t("No payments received yet.")}</EmptyState>
           ) : (
             <ul className="divide-y">
               {myPayments.map((p) => (
@@ -256,8 +269,8 @@ export function CustomerDetailScreen() {
                       {formatDate(p.date, "en", { weekday: "short" })}, {formatTime(p.date, "en")}
                     </p>
                     <p className="truncate text-sm text-muted-foreground">
-                      {p.reference ?? (p.mode === "cash" ? "Cash at plant" : "—")}
-                      {p.isAdvance && " · advance"}
+                      {p.reference ?? (p.mode === "cash" ? t("Cash at plant") : "—")}
+                      {p.isAdvance && ` · ${t("advance")}`}
                     </p>
                   </div>
                   <Badge variant={p.mode === "cash" ? "success" : p.mode === "upi" ? "info" : "muted"} dot>
@@ -278,13 +291,13 @@ export function CustomerDetailScreen() {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Agreed rates</CardTitle>
-                <CardDescription>Filled in automatically on new trips</CardDescription>
+                <CardTitle>{t("Agreed rates")}</CardTitle>
+                <CardDescription>{t("Filled in automatically on new trips")}</CardDescription>
               </div>
             </CardHeader>
             <Panel>
               {c.rates.length === 0 ? (
-                <EmptyState>Uses the standard rate list.</EmptyState>
+                <EmptyState>{t("Uses the standard rate list.")}</EmptyState>
               ) : (
                 <ul className="divide-y">
                   {[...c.rates]
@@ -300,7 +313,8 @@ export function CustomerDetailScreen() {
                           <div className="min-w-0 flex-1">
                             <p className="text-[15px] font-semibold">{t(`materials.${m?.key}`)}</p>
                             <p className="truncate text-sm text-muted-foreground">
-                              {site ? site.name : "All sites"} · since {formatDate(r.effectiveFrom, "en")}
+                              {site ? site.name : t("All sites")} ·{" "}
+                              {t("since {date}", { date: formatDate(r.effectiveFrom, "en") })}
                             </p>
                           </div>
                           <span className="tnum shrink-0 text-[15px] font-bold">
@@ -319,13 +333,13 @@ export function CustomerDetailScreen() {
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Sites</CardTitle>
-                <CardDescription>Where trucks deliver for this customer</CardDescription>
+                <CardTitle>{t("Sites")}</CardTitle>
+                <CardDescription>{t("Where trucks deliver for this customer")}</CardDescription>
               </div>
             </CardHeader>
             <Panel>
               {c.sites.length === 0 ? (
-                <EmptyState>Picks up from the plant.</EmptyState>
+                <EmptyState>{t("Picks up from the plant.")}</EmptyState>
               ) : (
                 <ul className="divide-y">
                   {c.sites.map((s) => (
@@ -336,11 +350,13 @@ export function CustomerDetailScreen() {
                         <p className="truncate text-sm text-muted-foreground">{s.address}</p>
                       </div>
                       <div className="shrink-0 text-right text-sm">
-                        <p className="tnum font-semibold">{formatNum(s.distanceKm)} km</p>
+                        <p className="tnum font-semibold">
+                          {formatNum(s.distanceKm)} {t("km")}
+                        </p>
                         <p className="tnum text-muted-foreground">
                           {s.freightMode === "separate"
-                            ? `Freight ${formatINR(s.freightAmount)}`
-                            : "Freight in rate"}
+                            ? t("Freight {amount}", { amount: formatINR(s.freightAmount) })
+                            : t("Freight in rate")}
                         </p>
                       </div>
                     </li>
@@ -363,16 +379,12 @@ export function CustomerDetailScreen() {
   );
 }
 
-function particulars(
-  r: LedgerRow,
-  t: (k: string) => string,
-  materialKey: (id: string) => string | undefined,
-) {
-  if (r.kind === "opening") return { title: "Opening balance", sub: "Carried from earlier" };
+function particulars(r: LedgerRow, t: TFn, materialKey: (id: string) => string | undefined) {
+  if (r.kind === "opening") return { title: t("Opening balance"), sub: t("Carried from earlier") };
   if (r.kind === "payment" && r.payment)
     return {
-      title: `Payment · ${t(`payment.${r.payment.mode}`)}`,
-      sub: r.payment.reference ?? "Cash at plant",
+      title: `${t("Payment")} · ${t(`payment.${r.payment.mode}`)}`,
+      sub: r.payment.reference ?? t("Cash at plant"),
     };
   const x = r.trip!;
   const items = x.lines
@@ -380,7 +392,7 @@ function particulars(
     .join(" + ");
   const paidNote =
     r.credit > 0
-      ? ` · paid ${formatINR(r.credit)} ${x.paymentMode === "partial" ? "part" : t(`payment.${x.paymentMode}`)}`
+      ? ` · ${t("paid {amount} {mode}", { amount: formatINR(r.credit), mode: x.paymentMode === "partial" ? t("part") : t(`payment.${x.paymentMode}`) })}`
       : "";
   return { title: x.challanNo, sub: `${items}${paidNote}` };
 }
@@ -414,7 +426,9 @@ function Statement({ rows }: { rows: LedgerRow[] }) {
                     − {formatINR(r.credit)}
                   </p>
                 )}
-                <p className="tnum text-xs text-muted-foreground">Bal {formatINR(r.balance)}</p>
+                <p className="tnum text-xs text-muted-foreground">
+                  {t("Bal {amount}", { amount: formatINR(r.balance) })}
+                </p>
               </div>
             </li>
           );
@@ -423,11 +437,11 @@ function Statement({ rows }: { rows: LedgerRow[] }) {
       {/* desktop: classic ledger */}
       <table className="hidden w-full text-[15px] md:table">
         <TableHead>
-          <th>Date</th>
-          <th>Particulars</th>
-          <th className="text-right">Debit</th>
-          <th className="text-right">Credit</th>
-          <th className="text-right">Balance</th>
+          <th>{t("Date")}</th>
+          <th>{t("Particulars")}</th>
+          <th className="text-right">{t("Debit")}</th>
+          <th className="text-right">{t("Credit")}</th>
+          <th className="text-right">{t("Balance")}</th>
         </TableHead>
         <tbody className="divide-y">
           {rows.map((r) => {
@@ -457,7 +471,7 @@ function Statement({ rows }: { rows: LedgerRow[] }) {
         <tfoot>
           <tr className="border-t bg-primary-soft text-[15px] font-bold">
             <td className="py-3.5 pr-3 pl-5" colSpan={2}>
-              Closing balance
+              {t("Closing balance")}
             </td>
             <td className="tnum py-3.5 pr-3 text-right">{formatINR(totalDr)}</td>
             <td className="tnum py-3.5 pr-3 text-right">{formatINR(totalCr)}</td>
@@ -466,7 +480,7 @@ function Statement({ rows }: { rows: LedgerRow[] }) {
         </tfoot>
       </table>
       <div className="flex items-center justify-between border-t bg-primary-soft px-5 py-3.5 md:hidden">
-        <span className="text-[15px] font-bold">Closing balance</span>
+        <span className="text-[15px] font-bold">{t("Closing balance")}</span>
         <span className="tnum text-lg font-bold">{formatINR(closing)}</span>
       </div>
     </Card>

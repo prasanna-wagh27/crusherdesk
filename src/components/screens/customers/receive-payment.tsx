@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import { BankIcon, MoneyIcon, QrCodeIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -33,6 +34,7 @@ export function ReceivePaymentDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
+  const t = useT();
   const addPayment = useApp((s) => s.addPayment);
   const globalPlant = useApp((s) => s.ui.plant);
   const [amount, setAmount] = useState("");
@@ -44,9 +46,12 @@ export function ReceivePaymentDialog({
   const amt = num(amount);
   const after = balance - amt;
   const quick = [
-    balance > 0 && { label: `Full ${formatINR(balance)}`, value: balance },
+    balance > 0 && { label: t("Full {amount}", { amount: formatINR(balance) }), value: balance },
     overdueAmount > 0 &&
-      overdueAmount < balance && { label: `Overdue ${formatINR(overdueAmount)}`, value: overdueAmount },
+      overdueAmount < balance && {
+        label: t("Overdue {amount}", { amount: formatINR(overdueAmount) }),
+        value: overdueAmount,
+      },
     balance > 50000 && { label: formatINR(50000), value: 50000 },
   ].filter(Boolean) as { label: string; value: number }[];
 
@@ -70,13 +75,13 @@ export function ReceivePaymentDialog({
       reference: ref.trim() || undefined,
       isAdvance: after < 0 || undefined,
     });
-    toast.success(`${formatINR(amt)} received from ${customer.name}`, {
+    toast.success(t("{amount} received from {name}", { amount: formatINR(amt), name: customer.name }), {
       description:
         after > 0
-          ? `Balance now ${formatINR(after)}`
+          ? t("Balance now {amount}", { amount: formatINR(after) })
           : after < 0
-            ? `${formatINR(-after)} kept as advance`
-            : "Account settled",
+            ? t("{amount} kept as advance", { amount: formatINR(-after) })
+            : t("Account settled"),
     });
     reset();
     onOpenChange(false);
@@ -92,23 +97,23 @@ export function ReceivePaymentDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Receive payment</DialogTitle>
+          <DialogTitle>{t("Receive payment")}</DialogTitle>
           <DialogDescription className="text-[15px]">
-            {customer.name} owes{" "}
+            {t("{name} owes", { name: customer.name })}{" "}
             <span className="tnum font-semibold text-foreground">{formatINR(Math.max(0, balance))}</span>
           </DialogDescription>
         </DialogHeader>
 
         <Field
-          label="Amount"
+          label={t("Amount")}
           htmlFor="rp-amt"
           hint={
             amt > 0
               ? after > 0
-                ? `Balance after this: ${formatINR(after)}`
+                ? t("Balance after this: {amount}", { amount: formatINR(after) })
                 : after < 0
-                  ? `${formatINR(-after)} more than due – kept as advance`
-                  : "This settles the account"
+                  ? t("{amount} more than due – kept as advance", { amount: formatINR(-after) })
+                  : t("This settles the account")
               : undefined
           }
         >
@@ -125,7 +130,7 @@ export function ReceivePaymentDialog({
             autoFocus
           />
           {error && (
-            <p className="mt-1.5 text-sm font-semibold text-destructive">Enter the amount received</p>
+            <p className="mt-1.5 text-sm font-semibold text-destructive">{t("Enter the amount received")}</p>
           )}
         </Field>
         {quick.length > 0 && (
@@ -151,38 +156,38 @@ export function ReceivePaymentDialog({
           </div>
         )}
 
-        <Field label="Paid by">
+        <Field label={t("Paid by")}>
           <ChoiceGrid
             value={mode}
             onChange={setMode}
             options={[
-              { value: "cash", label: "Cash", icon: MoneyIcon },
-              { value: "upi", label: "UPI", icon: QrCodeIcon },
-              { value: "cheque", label: "Cheque", icon: BankIcon },
+              { value: "cash", label: t("payment.cash"), icon: MoneyIcon },
+              { value: "upi", label: t("payment.upi"), icon: QrCodeIcon },
+              { value: "cheque", label: t("payment.cheque"), icon: BankIcon },
             ]}
           />
         </Field>
 
         {mode !== "cash" && (
-          <Field label={mode === "upi" ? "UPI reference" : "Cheque no. and bank"} htmlFor="rp-ref">
+          <Field label={mode === "upi" ? t("UPI reference") : t("Cheque no. and bank")} htmlFor="rp-ref">
             <Input
               id="rp-ref"
               value={ref}
               onChange={(e) => setRef(e.target.value)}
-              placeholder={mode === "upi" ? "e.g. 612345678901" : "e.g. 400231 · SBI Chakan"}
+              placeholder={mode === "upi" ? t("e.g. 612345678901") : t("e.g. 400231 · SBI Chakan")}
             />
           </Field>
         )}
 
         {globalPlant === "all" && (
-          <Field label="Received at">
+          <Field label={t("Received at")}>
             <ChoiceGrid
               cols={2}
               value={plant}
               onChange={setPlant}
               options={[
-                { value: "p1", label: "Chakan" },
-                { value: "p2", label: "Shikrapur" },
+                { value: "p1", label: t("plant.p1Short") },
+                { value: "p2", label: t("plant.p2Short") },
               ]}
             />
           </Field>
@@ -190,10 +195,10 @@ export function ReceivePaymentDialog({
 
         <DialogFooter className="mt-1">
           <Button variant="outline" size="lg" onClick={() => onOpenChange(false)}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button size="lg" onClick={save}>
-            Save payment
+            {t("Save payment")}
           </Button>
         </DialogFooter>
       </DialogContent>

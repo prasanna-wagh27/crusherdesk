@@ -130,7 +130,7 @@ function Reports() {
         return {
           id: d.toISOString(),
           date: isSameDay(d, now)
-            ? `Today, ${formatDate(d, "en")}`
+            ? t("Today, {date}", { date: formatDate(d, "en") })
             : formatDate(d, "en", { weekday: "short" }),
           trips: dayTrips.length,
           brass: dayTrips.reduce((s, x) => s + tripBrass(x, materials), 0),
@@ -143,39 +143,44 @@ function Reports() {
       const sum = (k: string) => rows.reduce((s, r) => s + (r[k] as number), 0);
       const collected = sum("cash") + sum("upi");
       return {
-        title: "Day-wise sales",
-        desc: "Every challan made, by the day it was made",
+        title: t("Day-wise sales"),
+        desc: t("Every challan made, by the day it was made"),
         tiles: [
-          { label: "Sales", value: formatINR(sales), sub: `${list.length} trips`, icon: ChartLineUpIcon },
-          { label: "Brass sold", value: formatNum(brass), sub: "All materials", icon: CubeIcon },
           {
-            label: "Collected",
+            label: t("Sales"),
+            value: formatINR(sales),
+            sub: t("{v1} trips", { v1: list.length }),
+            icon: ChartLineUpIcon,
+          },
+          { label: t("Brass sold"), value: formatNum(brass), sub: t("All materials"), icon: CubeIcon },
+          {
+            label: t("Collected"),
             value: formatINR(collected),
-            sub: sales ? `${Math.round((collected / sales) * 100)}% of sales` : undefined,
+            sub: sales ? t("{pct}% of sales", { pct: Math.round((collected / sales) * 100) }) : undefined,
             icon: CoinsIcon,
           },
           {
-            label: "Given on credit",
+            label: t("Given on credit"),
             value: formatINR(sum("credit")),
-            sub: "Added to udhari",
+            sub: t("Added to udhari"),
             icon: HandCoinsIcon,
           },
         ],
         cols: [
-          { key: "date", label: "Date", fmt: "text" },
-          { key: "trips", label: "Trips", fmt: "int" },
-          { key: "brass", label: "Brass", fmt: "num" },
-          { key: "sales", label: "Sales", fmt: "inr" },
-          { key: "cash", label: "Cash", fmt: "inr", wide: true },
-          { key: "upi", label: "UPI", fmt: "inr", wide: true },
-          { key: "credit", label: "Credit", fmt: "inr", wide: true },
+          { key: "date", label: t("Date"), fmt: "text" },
+          { key: "trips", label: t("Trips"), fmt: "int" },
+          { key: "brass", label: t("Brass"), fmt: "num" },
+          { key: "sales", label: t("Sales"), fmt: "inr" },
+          { key: "cash", label: t("Cash"), fmt: "inr", wide: true },
+          { key: "upi", label: t("UPI"), fmt: "inr", wide: true },
+          { key: "credit", label: t("Credit"), fmt: "inr", wide: true },
         ],
         rows,
         total:
           rows.length > 1
             ? {
                 id: "total",
-                date: "Total",
+                date: t("Total"),
                 trips: sum("trips"),
                 brass: sum("brass"),
                 sales,
@@ -215,37 +220,42 @@ function Reports() {
         }));
       const top = rows[0];
       return {
-        title: "Material-wise sales",
-        desc: "Material value only, before freight, GST and royalty",
+        title: t("Material-wise sales"),
+        desc: t("Material value only, before freight, GST and royalty"),
         tiles: [
           {
-            label: "Top seller",
+            label: t("Top seller"),
             value: top ? String(top.material) : "—",
-            sub: top ? `${Math.round(top.share as number)}% of sales` : undefined,
+            sub: top ? t("{pct}% of sales", { pct: Math.round(top.share as number) }) : undefined,
             icon: CubeIcon,
           },
-          { label: "Brass sold", value: formatNum(brass), sub: `${rows.length} materials`, icon: TruckIcon },
           {
-            label: "Average rate",
+            label: t("Brass sold"),
+            value: formatNum(brass),
+            sub: t("{v1} materials", { v1: rows.length }),
+            icon: TruckIcon,
+          },
+          {
+            label: t("Average rate"),
             value: brass ? formatINR(lineSales / brass) : "—",
-            sub: "Per brass, all materials",
+            sub: t("Per brass, all materials"),
             icon: ChartLineUpIcon,
           },
         ],
         cols: [
-          { key: "material", label: "Material", fmt: "text" },
-          { key: "trips", label: "Trips", fmt: "int", wide: true },
-          { key: "brass", label: "Brass", fmt: "num" },
-          { key: "rate", label: "Avg rate / brass", fmt: "inr", wide: true },
-          { key: "sales", label: "Sales", fmt: "inr" },
-          { key: "share", label: "Share", fmt: "share" },
+          { key: "material", label: t("Material"), fmt: "text" },
+          { key: "trips", label: t("Trips"), fmt: "int", wide: true },
+          { key: "brass", label: t("Brass"), fmt: "num" },
+          { key: "rate", label: t("Avg rate / brass"), fmt: "inr", wide: true },
+          { key: "sales", label: t("Sales"), fmt: "inr" },
+          { key: "share", label: t("Share"), fmt: "share" },
         ],
         rows,
         total:
           rows.length > 1
             ? {
                 id: "total",
-                material: "Total",
+                material: t("Total"),
                 trips: list.length,
                 brass,
                 rate: brass ? lineSales / brass : 0,
@@ -280,42 +290,42 @@ function Reports() {
       const credit = rows.reduce((s, r) => s + (r.credit as number), 0);
       const top = rows[0];
       return {
-        title: "Customer-wise sales",
-        desc: "Who bought what in this period",
+        title: t("Customer-wise sales"),
+        desc: t("Who bought what in this period"),
         tiles: [
           {
-            label: "Customers served",
+            label: t("Customers served"),
             value: formatInt(rows.length),
-            sub: `${list.length} trips`,
+            sub: t("{v1} trips", { v1: list.length }),
             icon: UserIcon,
           },
           {
-            label: "Top customer",
+            label: t("Top customer"),
             value: top ? formatINR(top.sales as number) : "—",
             sub: top ? String(top.customer) : undefined,
             icon: ChartLineUpIcon,
           },
           {
-            label: "Given on credit",
+            label: t("Given on credit"),
             value: formatINR(credit),
-            sub: sales ? `${Math.round((credit / sales) * 100)}% of sales` : undefined,
+            sub: sales ? t("{pct}% of sales", { pct: Math.round((credit / sales) * 100) }) : undefined,
             icon: HandCoinsIcon,
           },
         ],
         cols: [
-          { key: "customer", label: "Customer", fmt: "text" },
-          { key: "trips", label: "Trips", fmt: "int" },
-          { key: "brass", label: "Brass", fmt: "num", wide: true },
-          { key: "sales", label: "Sales", fmt: "inr" },
-          { key: "paid", label: "Paid at trip", fmt: "inr", wide: true },
-          { key: "credit", label: "On credit", fmt: "inr", wide: true },
+          { key: "customer", label: t("Customer"), fmt: "text" },
+          { key: "trips", label: t("Trips"), fmt: "int" },
+          { key: "brass", label: t("Brass"), fmt: "num", wide: true },
+          { key: "sales", label: t("Sales"), fmt: "inr" },
+          { key: "paid", label: t("Paid at trip"), fmt: "inr", wide: true },
+          { key: "credit", label: t("On credit"), fmt: "inr", wide: true },
         ],
         rows,
         total:
           rows.length > 1
             ? {
                 id: "total",
-                customer: "Total",
+                customer: t("Total"),
                 trips: list.length,
                 brass,
                 sales,
@@ -348,45 +358,47 @@ function Reports() {
       const sum = (k: string) => rows.reduce((s, r) => s + (r[k] as number), 0);
       const total = sum("total");
       return {
-        title: "Dues ageing",
-        desc: "Unpaid balance by how old the bill is. Oldest bills are counted as paid first.",
+        title: t("Dues ageing"),
+        desc: t("Unpaid balance by how old the bill is. Oldest bills are counted as paid first."),
         tiles: [
           {
-            label: "Total due",
+            label: t("Total due"),
             value: formatINR(total),
-            sub: `${rows.length} customers`,
+            sub: t("{v1} customers", { v1: rows.length }),
             icon: HandCoinsIcon,
           },
           {
-            label: "31–60 days",
+            label: t("31–60 days"),
             value: formatINR(sum("a1")),
-            sub: `${rows.filter((r) => (r.a1 as number) > 0).length} customers`,
+            sub: t("{v1} customers", { v1: rows.filter((r) => (r.a1 as number) > 0).length }),
             icon: WarningIcon,
             tone: sum("a1") > 0 ? "warning" : undefined,
           },
           {
-            label: "Over 60 days",
+            label: t("Over 60 days"),
             value: formatINR(sum("a2") + sum("a3")),
-            sub: `${rows.filter((r) => (r.a2 as number) + (r.a3 as number) > 0).length} customers`,
+            sub: t("{v1} customers", {
+              v1: rows.filter((r) => (r.a2 as number) + (r.a3 as number) > 0).length,
+            }),
             icon: WarningIcon,
             tone: sum("a2") + sum("a3") > 0 ? "danger" : undefined,
           },
         ],
         cols: [
-          { key: "customer", label: "Customer", fmt: "text" },
-          { key: "total", label: "Total due", fmt: "inr" },
-          { key: "a0", label: AGE_BUCKETS[0], fmt: "inr", wide: true },
-          { key: "a1", label: AGE_BUCKETS[1], fmt: "inr", wide: true },
-          { key: "a2", label: AGE_BUCKETS[2], fmt: "inr", wide: true },
-          { key: "a3", label: AGE_BUCKETS[3], fmt: "inr" },
-          { key: "old", label: "Over 60 days", fmt: "inr", phoneOnly: true },
+          { key: "customer", label: t("Customer"), fmt: "text" },
+          { key: "total", label: t("Total due"), fmt: "inr" },
+          { key: "a0", label: t(AGE_BUCKETS[0]), fmt: "inr", wide: true },
+          { key: "a1", label: t(AGE_BUCKETS[1]), fmt: "inr", wide: true },
+          { key: "a2", label: t(AGE_BUCKETS[2]), fmt: "inr", wide: true },
+          { key: "a3", label: t(AGE_BUCKETS[3]), fmt: "inr" },
+          { key: "old", label: t("Over 60 days"), fmt: "inr", phoneOnly: true },
         ],
         rows,
         total:
           rows.length > 1
             ? {
                 id: "total",
-                customer: "Total",
+                customer: t("Total"),
                 total,
                 a0: sum("a0"),
                 a1: sum("a1"),
@@ -418,33 +430,38 @@ function Reports() {
         share: spent ? (r.amt / spent) * 100 : 0,
       }));
     return {
-      title: "Expenses",
-      desc: "Cash spent at the plant, from the cash book",
+      title: t("Expenses"),
+      desc: t("Cash spent at the plant, from the cash book"),
       tiles: [
-        { label: "Spent", value: formatINR(spent), sub: `${ex.length} entries`, icon: ReceiptIcon },
         {
-          label: "Biggest head",
+          label: t("Spent"),
+          value: formatINR(spent),
+          sub: t("{v1} entries", { v1: ex.length }),
+          icon: ReceiptIcon,
+        },
+        {
+          label: t("Biggest head"),
           value: rows[0] ? String(rows[0].category) : "—",
           sub: rows[0] ? formatINR(rows[0].amount as number) : undefined,
           icon: CoinsIcon,
         },
         {
-          label: "Cost per brass",
+          label: t("Cost per brass"),
           value: brass ? formatINR(spent / brass) : "—",
-          sub: `On ${formatNum(brass)} brass sold`,
+          sub: t("On {v1} brass sold", { v1: formatNum(brass) }),
           icon: CubeIcon,
         },
       ],
       cols: [
-        { key: "category", label: "Head", fmt: "text" },
-        { key: "entries", label: "Entries", fmt: "int" },
-        { key: "amount", label: "Amount", fmt: "inr" },
-        { key: "share", label: "Share", fmt: "share" },
+        { key: "category", label: t("Head"), fmt: "text" },
+        { key: "entries", label: t("Entries"), fmt: "int" },
+        { key: "amount", label: t("Amount"), fmt: "inr" },
+        { key: "share", label: t("Share"), fmt: "share" },
       ],
       rows,
       total:
         rows.length > 1
-          ? { id: "total", category: "Total", entries: ex.length, amount: spent, share: 100 }
+          ? { id: "total", category: t("Total"), entries: ex.length, amount: spent, share: 100 }
           : undefined,
       phone: { value: "amount", sub: ["entries", "share"] },
     };
@@ -458,14 +475,14 @@ function Reports() {
         tableCols.map((c) => csvCell(r[c.key])).join(","),
       ),
     ];
-    const blob = new Blob([`${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8" });
+    const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `crusherdesk-${id}-${id === "dues" ? "today" : range}.csv`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.success("Report downloaded", { description: "Opens in Excel or Google Sheets" });
+    toast.success(t("Report downloaded"), { description: t("Opens in Excel or Google Sheets") });
   };
 
   const plantLabel = plant === "all" ? t("plant.all") : t(`plant.${plant}`);
@@ -477,11 +494,11 @@ function Reports() {
     <Page>
       <PageHeader
         title={t("nav.reports")}
-        sub={`${plantLabel} · ${id === "dues" ? "As of today" : RANGE_LABEL[range]}`}
+        sub={`${plantLabel} · ${id === "dues" ? t("As of today") : t(RANGE_LABEL[range])}`}
         actions={
           <Button variant="outline" onClick={download} disabled={report.rows.length === 0}>
             <DownloadSimpleIcon weight="bold" className="size-4" />
-            Download CSV
+            {t("Download CSV")}
           </Button>
         }
       />
@@ -491,11 +508,11 @@ function Reports() {
           value={id}
           onChange={setId}
           options={[
-            { value: "sales", label: "Sales" },
-            { value: "materials", label: "Materials" },
-            { value: "customers", label: "Customers" },
-            { value: "dues", label: "Dues ageing" },
-            { value: "expenses", label: "Expenses" },
+            { value: "sales", label: t("Sales") },
+            { value: "materials", label: t("Materials") },
+            { value: "customers", label: t("Customers") },
+            { value: "dues", label: t("Dues ageing") },
+            { value: "expenses", label: t("Expenses") },
           ]}
         />
         {id !== "dues" && (
@@ -503,9 +520,9 @@ function Reports() {
             value={range}
             onChange={setRange}
             options={[
-              { value: "today", label: "Today" },
-              { value: "yesterday", label: "Yesterday" },
-              { value: "week", label: "7 days" },
+              { value: "today", label: t("Today") },
+              { value: "yesterday", label: t("Yesterday") },
+              { value: "week", label: t("7 days") },
             ]}
           />
         )}
@@ -536,7 +553,7 @@ function Reports() {
         </CardHeader>
         <Panel>
           {report.rows.length === 0 ? (
-            <EmptyState>Nothing recorded in this period.</EmptyState>
+            <EmptyState>{t("Nothing recorded in this period.")}</EmptyState>
           ) : (
             <>
               <ul className="divide-y md:hidden">

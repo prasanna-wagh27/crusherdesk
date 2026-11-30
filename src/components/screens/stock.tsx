@@ -52,18 +52,19 @@ function level(line: StockLine) {
 }
 
 function LevelPill({ line }: { line: StockLine }) {
+  const t = useT();
   const l = level(line);
   if (l === "out")
     return (
       <Badge variant="danger" dot>
-        Out of stock
+        {t("Out of stock")}
       </Badge>
     );
   if (l === "low")
     return (
       <Badge variant="warning">
         <WarningIcon weight="fill" />
-        Low
+        {t("Low")}
       </Badge>
     );
   return null;
@@ -95,16 +96,16 @@ function Stock() {
     <Page>
       <PageHeader
         title={t("nav.stock")}
-        sub="Both plants together · in brass"
+        sub={t("Both plants together · in brass")}
         actions={
           <>
             <Button variant="outline" onClick={() => setDialog("adjust")}>
               <ArrowsDownUpIcon className="size-5" />
-              Adjust
+              {t("Adjust")}
             </Button>
             <Button onClick={() => setDialog("production")}>
               <PlusIcon weight="bold" className="size-4" />
-              Add production
+              {t("Add production")}
             </Button>
           </>
         }
@@ -112,30 +113,30 @@ function Stock() {
 
       <section className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
         <StatTile
-          label="In stock"
-          value={`${q1(total)} br`}
-          sub={`${materials.length} materials`}
+          label={t("In stock")}
+          value={`${q1(total)} ${t("br")}`}
+          sub={t("{n} materials", { n: materials.length })}
           icon={PackageIcon}
         />
         <StatTile
-          label="Made today"
-          value={`${q1(producedToday)} br`}
-          sub="Entered by the supervisor"
+          label={t("Made today")}
+          value={`${q1(producedToday)} ${t("br")}`}
+          sub={t("Entered by the supervisor")}
           icon={FactoryIcon}
         />
         <StatTile
-          label="Sold today"
-          value={`${q1(soldToday)} br`}
-          sub="From today's challans"
+          label={t("Sold today")}
+          value={`${q1(soldToday)} ${t("br")}`}
+          sub={t("From today's challans")}
           icon={TruckIcon}
         />
         <StatTile
-          label="Running low"
+          label={t("Running low")}
           value={low.length}
           sub={
             low.length
               ? low.map((l) => t(`materials.${l.material.key}`)).join(", ")
-              : `All above ${LOW_DAYS} days`
+              : t("All above {n} days", { n: LOW_DAYS })
           }
           icon={WarningIcon}
           tone={low.length ? "warning" : undefined}
@@ -145,8 +146,8 @@ function Stock() {
       <Card>
         <CardHeader>
           <div>
-            <CardTitle>Material stock</CardTitle>
-            <CardDescription>Days left at the last 6 days' selling pace</CardDescription>
+            <CardTitle>{t("Material stock")}</CardTitle>
+            <CardDescription>{t("Days left at the last 6 days' selling pace")}</CardDescription>
           </div>
         </CardHeader>
         <Panel>
@@ -159,13 +160,20 @@ function Stock() {
                     {level(l) !== "ok" && <LevelPill line={l} />}
                   </p>
                   <p className="tnum text-sm text-muted-foreground">
-                    +{q1(l.producedToday)} made · −{q1(l.soldToday)} sold today
+                    {t("+{made} made · −{sold} sold today", {
+                      made: q1(l.producedToday),
+                      sold: q1(l.soldToday),
+                    })}
                   </p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="tnum text-[17px] font-bold">{q1(l.closing)} br</p>
+                  <p className="tnum text-[17px] font-bold">
+                    {q1(l.closing)} {t("br")}
+                  </p>
                   <p className="tnum text-sm text-muted-foreground">
-                    {l.daysLeft === null ? "—" : `≈ ${Math.max(0, Math.floor(l.daysLeft))} days`}
+                    {l.daysLeft === null
+                      ? "—"
+                      : `≈ ${t("{n} days", { n: Math.max(0, Math.floor(l.daysLeft)) })}`}
                   </p>
                 </div>
               </li>
@@ -173,12 +181,12 @@ function Stock() {
           </ul>
           <table className="hidden w-full text-[15px] md:table">
             <TableHead>
-              <th>Material</th>
-              <th className="text-right">In stock</th>
-              <th className="text-right">Made today</th>
-              <th className="text-right">Sold today</th>
-              <th className="text-right">Sells per day</th>
-              <th className="w-[180px]">Days left</th>
+              <th>{t("Material")}</th>
+              <th className="text-right">{t("In stock")}</th>
+              <th className="text-right">{t("Made today")}</th>
+              <th className="text-right">{t("Sold today")}</th>
+              <th className="text-right">{t("Sells per day")}</th>
+              <th className="w-[180px]">{t("Days left")}</th>
               <th />
             </TableHead>
             <tbody className="divide-y">
@@ -188,13 +196,15 @@ function Stock() {
                 return (
                   <tr key={l.material.id}>
                     <td className="py-3 pr-3 pl-5 font-semibold">{t(`materials.${l.material.key}`)}</td>
-                    <td className="tnum py-3 pr-3 text-right font-bold">{q1(l.closing)} br</td>
+                    <td className="tnum py-3 pr-3 text-right font-bold">
+                      {q1(l.closing)} {t("br")}
+                    </td>
                     <td className="tnum py-3 pr-3 text-right text-body">+{q1(l.producedToday)}</td>
                     <td className="tnum py-3 pr-3 text-right text-body">−{q1(l.soldToday)}</td>
                     <td className="tnum py-3 pr-3 text-right text-body">{q1(l.avgDailySold)}</td>
                     <td className="py-3 pr-6">
                       {days === null ? (
-                        <span className="text-muted-foreground">No sales</span>
+                        <span className="text-muted-foreground">{t("No sales")}</span>
                       ) : (
                         <div className="flex items-center gap-2.5">
                           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
@@ -227,8 +237,8 @@ function Stock() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Stock entries</CardTitle>
-              <CardDescription>Production and corrections, newest first</CardDescription>
+              <CardTitle>{t("Stock entries")}</CardTitle>
+              <CardDescription>{t("Production and corrections, newest first")}</CardDescription>
             </div>
           </CardHeader>
           <Panel>
@@ -245,7 +255,7 @@ function Stock() {
                     </div>
                     {e.kind === "adjust" && (
                       <Badge variant="muted" dot>
-                        Correction
+                        {t("Correction")}
                       </Badge>
                     )}
                     <span
@@ -255,7 +265,7 @@ function Stock() {
                       )}
                     >
                       {e.qtyBrass > 0 ? "+" : "−"}
-                      {q1(Math.abs(e.qtyBrass))} br
+                      {q1(Math.abs(e.qtyBrass))} {t("br")}
                     </span>
                   </li>
                 );
@@ -267,8 +277,10 @@ function Stock() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Boulder bought</CardTitle>
-              <CardDescription className="tnum">{formatNum(boulderTons)} tons this week</CardDescription>
+              <CardTitle>{t("Boulder bought")}</CardTitle>
+              <CardDescription className="tnum">
+                {t("{n} tons this week", { n: formatNum(boulderTons) })}
+              </CardDescription>
             </div>
           </CardHeader>
           <Panel>
@@ -280,7 +292,8 @@ function Stock() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[15px] font-semibold">{p.supplier}</p>
                       <p className="tnum text-sm text-muted-foreground">
-                        {formatDate(p.date, "en")} · {t(`plant.${p.plantId}Short`)} · {formatINR(p.rate)}/ton
+                        {formatDate(p.date, "en")} · {t(`plant.${p.plantId}Short`)} · {formatINR(p.rate)}
+                        {t("/ton")}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -333,14 +346,17 @@ function StockDialog({
       kind: mode,
       note:
         mode === "production"
-          ? note.trim() || "Shift production"
+          ? note.trim() || t("Shift production")
           : `${reason}${note.trim() ? ` – ${note.trim()}` : ""}`,
     });
     toast.success(
       mode === "production"
-        ? `${formatNum(num(qty))} brass ${label} added`
-        : `${label} corrected by ${signed > 0 ? "+" : ""}${formatNum(signed)} brass`,
-      { description: `Now ${q1((line?.closing ?? 0) + signed)} brass in stock` },
+        ? t("{qty} brass {label} added", { qty: formatNum(num(qty)), label })
+        : t("{label} corrected by {diff} brass", {
+            label,
+            diff: `${signed > 0 ? "+" : ""}${formatNum(signed)}`,
+          }),
+      { description: t("Now {n} brass in stock", { n: q1((line?.closing ?? 0) + signed) }) },
     );
     onClose();
   };
@@ -349,14 +365,14 @@ function StockDialog({
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{mode === "production" ? "Add production" : "Adjust stock"}</DialogTitle>
+          <DialogTitle>{mode === "production" ? t("Add production") : t("Adjust stock")}</DialogTitle>
           <DialogDescription className="text-[15px]">
             {mode === "production"
-              ? "Brass made in this shift, from the crusher log."
-              : "Correct the stock after a physical count. A reason is saved."}
+              ? t("Brass made in this shift, from the crusher log.")
+              : t("Correct the stock after a physical count. A reason is saved.")}
           </DialogDescription>
         </DialogHeader>
-        <Field label="Material">
+        <Field label={t("Material")}>
           <div className="grid grid-cols-4 gap-2">
             {lines.map((l) => (
               <button
@@ -392,7 +408,7 @@ function StockDialog({
                 value: "remove",
                 label: (
                   <>
-                    <MinusIcon weight="bold" className="size-4" /> Less than shown
+                    <MinusIcon weight="bold" className="size-4" /> {t("Less than shown")}
                   </>
                 ),
               },
@@ -400,7 +416,7 @@ function StockDialog({
                 value: "add",
                 label: (
                   <>
-                    <PlusIcon weight="bold" className="size-4" /> More than shown
+                    <PlusIcon weight="bold" className="size-4" /> {t("More than shown")}
                   </>
                 ),
               },
@@ -408,11 +424,11 @@ function StockDialog({
           />
         )}
         <Field
-          label={mode === "production" ? "Quantity made" : "Difference"}
+          label={mode === "production" ? t("Quantity made") : t("Difference")}
           htmlFor="st-qty"
           hint={
             line
-              ? `In stock now: ${q1(line.closing)} brass${num(qty) > 0 ? ` → ${q1(line.closing + signed)}` : ""}`
+              ? `${t("In stock now: {n} brass", { n: q1(line.closing) })}${num(qty) > 0 ? ` → ${q1(line.closing + signed)}` : ""}`
               : undefined
           }
         >
@@ -430,7 +446,7 @@ function StockDialog({
           />
         </Field>
         {mode === "adjust" && (
-          <Field label="Reason">
+          <Field label={t("Reason")}>
             <ChoiceGrid
               cols={2}
               value={reason}
@@ -438,27 +454,29 @@ function StockDialog({
                 setReason(v);
                 setErr(false);
               }}
-              options={ADJUST_REASONS.map((r) => ({ value: r, label: r }))}
+              options={ADJUST_REASONS.map((r) => ({ value: r, label: t(r) }))}
             />
           </Field>
         )}
-        <Field label="Note" htmlFor="st-note">
+        <Field label={t("Note")} htmlFor="st-note">
           <Input
             id="st-note"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder={mode === "production" ? "e.g. Day shift, 9 hours" : "optional"}
+            placeholder={mode === "production" ? t("e.g. Day shift, 9 hours") : t("common.optional")}
           />
         </Field>
         {err && (
-          <p className="-mt-2 text-sm font-semibold text-destructive">Fill in the highlighted fields</p>
+          <p className="-mt-2 text-sm font-semibold text-destructive">
+            {t("Fill in the highlighted fields")}
+          </p>
         )}
         <DialogFooter className="mt-1">
           <Button variant="outline" size="lg" onClick={onClose}>
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button size="lg" onClick={save}>
-            {mode === "production" ? "Add to stock" : "Save correction"}
+            {mode === "production" ? t("Add to stock") : t("Save correction")}
           </Button>
         </DialogFooter>
       </DialogContent>

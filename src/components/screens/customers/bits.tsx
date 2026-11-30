@@ -1,4 +1,5 @@
 "use client";
+import { useT } from "@/lib/i18n";
 import { formatINR, formatINRShort } from "@/lib/format";
 import type { CustomerType } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,8 @@ export function LimitBar({
   pct: number;
   compact?: boolean;
 }) {
-  if (limit <= 0) return <span className="text-sm text-muted-foreground">No credit</span>;
+  const t = useT();
+  if (limit <= 0) return <span className="text-sm text-muted-foreground">{t("No credit")}</span>;
   const tone = limitTone(pct);
   return (
     <div className="min-w-0">
@@ -50,7 +52,7 @@ export function LimitBar({
             tone === "danger" ? "font-semibold text-danger-strong" : "text-muted-foreground",
           )}
         >
-          {Math.round(pct)}% of {formatINRShort(limit)}
+          {t("{pct}% of {limit}", { pct: Math.round(pct), limit: formatINRShort(limit) })}
         </p>
       )}
     </div>
@@ -58,6 +60,7 @@ export function LimitBar({
 }
 
 export function OverdueText({ days, className }: { days: number; className?: string }) {
+  const t = useT();
   if (days <= 0) return null;
   return (
     <span
@@ -67,7 +70,7 @@ export function OverdueText({ days, className }: { days: number; className?: str
         className,
       )}
     >
-      {days} days overdue
+      {t("{n} days overdue", { n: days })}
     </span>
   );
 }
