@@ -384,11 +384,15 @@ describe("POST /v1/trips: credit, day close", () => {
 });
 
 describe("POST /v1/trips: Hide Money", () => {
-  it("money fields from a Hide Money member are refused", async () => {
-    const res = await post(
-      operatorHeaders,
-      trip({ items: [{ material_id: ids.material, qty_milli: 1000, rate_paise: 1 }] }),
-    );
+  it.each([
+    ["rate", { items: [{ material_id: "MAT", qty_milli: 1000, rate_paise: 1 }] }],
+    ["discount", { discount_paise: 100 }],
+    ["freight amount", { freight: { basis: "fixed", payee: "own", amount_paise: 100 } }],
+    ["freight rate", { freight: { basis: "per_ton_km", payee: "own", km_x10: 10, rate_paise: 100 } }],
+  ])("%s from a Hide Money member is refused", async (_name, over) => {
+    const payload = JSON.parse(JSON.stringify(trip(over)).replace('"MAT"', JSON.stringify(ids.material)));
+    const res = await post(operatorHeaders, payload);
+    expect(res.statusCode).toBe(403);
     expect(res.json()).toMatchObject({ code: "forbidden", details: { reason: "hide_money" } });
   });
 
@@ -404,6 +408,14 @@ describe("POST /v1/trips: Hide Money", () => {
     expect(items[0]).not.toHaveProperty("ratePaise");
     expect(items[0]).toMatchObject({ qtyMilli: 3500 });
     expect(t.paidNowPaise).toBe(200_000); // the gate cash they typed
+    // §14: that one payment amount is the only money in the whole response.
+    const moneyKeys = (o: object) => Object.keys(o).filter((k) => /Paise$|Bp$|^rate/.test(k));
+    expect(moneyKeys(t)).toEqual(["paidNowPaise"]);
+    for (const i of items) expect(moneyKeys(i)).toEqual([]);
+    const [payment] = await withTenant(dbh.db, ids.account, (tx) =>
+      tx.select().from(schema.payments).where(eq(schema.payments.tripId, t.id)),
+    );
+    expect(payment).toMatchObject({ method: "cash", amountPaise: 200_000, direction: "in" });
     const [stored] = await withTenant(dbh.db, ids.account, (tx) =>
       tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)),
     );
