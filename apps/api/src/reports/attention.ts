@@ -23,6 +23,14 @@ const FLAG_CATEGORY: Record<string, string> = {
   ocr_weight_difference: "ocr_difference",
 };
 
+/** Open rows of `nightly_flags` → the category an owner reads them under. */
+const NIGHTLY_CATEGORY: Record<string, string> = {
+  vehicle_doc_expiry: "vehicle_doc",
+  low_royalty: "low_royalty",
+  low_stock: "low_stock",
+  totals_mismatch: "totals_mismatch",
+};
+
 type Cols = Record<string, AnyPgColumn>;
 /** Entities whose audit rows can be tied to a plant (their table has plant_id). */
 const PLANT_TABLES: Record<string, PgTable> = {
@@ -182,6 +190,30 @@ export async function attentionItems(
         at: r.at,
       });
   }
+
+  // 5. causes the nightly job found and has not seen clear yet; plant-less ones (vehicle papers) are for everyone
+  const nf = schema.nightlyFlags;
+  const raised = await tx
+    .select()
+    .from(nf)
+    .where(
+      and(
+        eq(nf.accountId, member.accountId),
+        isNull(nf.clearedOn),
+        or(isNull(nf.plantId), inArray(nf.plantId, plants)),
+      ),
+    )
+    .orderBy(nf.raisedOn, nf.id);
+  for (const r of raised)
+    items.push({
+      category: NIGHTLY_CATEGORY[r.code] ?? r.code,
+      code: r.code,
+      entity: r.entity,
+      entity_id: r.entityId,
+      plant_id: r.plantId,
+      at: istDayStart(r.raisedOn),
+      ref: r.detail || null,
+    });
   return items;
 }
 

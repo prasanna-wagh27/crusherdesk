@@ -5,7 +5,8 @@ import { type Job, Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { loadEnv } from "./env.ts";
 import { runCaExport } from "./jobs/ca-export.ts";
-import { ensureDiagPartitions } from "./jobs/diag-retention.ts";
+import { ensureDiagPartitions, runDiagRetention } from "./jobs/diag-retention.ts";
+import { runNightly } from "./jobs/nightly.ts";
 import { type OcrJobData, runOcr } from "./jobs/ocr.ts";
 import { type PdfJobData, type PdfJobName, runPdf } from "./jobs/pdf.ts";
 import { type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
@@ -32,20 +33,33 @@ const extractor = createAiSdkExtractor({
     : {}),
 });
 
-async function runDiagRetention(): Promise<void> {
+async function diagRetention(): Promise<void> {
   const started = Date.now();
-  const created = await ensureDiagPartitions(db);
-  logEvent(log, "info", "infra.diag.partitions", { created, dur_ms: Date.now() - started });
+  const r = await runDiagRetention(db, { files: env.FILES_ROOT, support: env.SUPPORT_ROOT });
+  logEvent(log, "info", "job.diag.retention", {
+    created: r.created,
+    dropped: r.dropped,
+    summarized: r.summarized,
+    pruned_summaries: r.prunedSummaries,
+    dur_ms: Date.now() - started,
+  });
 }
 
 // The retention job recreates partitions on start too (Tech Doc §22 disaster recovery).
-await runDiagRetention();
+await ensureDiagPartitions(db);
 
 const diagQueue = new Queue(QUEUES.diagRetention, { connection });
 await diagQueue.upsertJobScheduler(
   "diag-retention-nightly",
   { pattern: NIGHTLY_CRON, tz: BUSINESS_TZ },
   { name: QUEUES.diagRetention, opts: { attempts: 1 } },
+);
+
+const nightlyQueue = new Queue(QUEUES.nightly, { connection });
+await nightlyQueue.upsertJobScheduler(
+  "nightly-0230-ist",
+  { pattern: NIGHTLY_CRON, tz: BUSINESS_TZ },
+  { name: QUEUES.nightly, opts: { attempts: 3, backoff: { type: "exponential", delay: 60_000 } } },
 );
 
 const workers = [
@@ -58,12 +72,28 @@ const workers = [
         job_id: job.id,
         attempt: job.attemptsMade + 1,
       });
-      await runDiagRetention();
+      await diagRetention();
       logEvent(log, "info", "job.done", {
         queue: job.queueName,
         job_id: job.id,
         dur_ms: Date.now() - started,
       });
+    },
+    { connection, concurrency: 1 },
+  ),
+  new Worker(
+    QUEUES.nightly,
+    async () => {
+      const started = Date.now();
+      const r = await runNightly(db);
+      logEvent(log, "info", "job.nightly", {
+        accounts: r.accounts,
+        flags: r.flags,
+        pruned_ops: r.prunedOps,
+        mismatches: r.mismatches,
+        dur_ms: Date.now() - started,
+      });
+      return r;
     },
     { connection, concurrency: 1 },
   ),
@@ -122,7 +152,13 @@ async function shutdown(reason: string) {
   stopping = true;
   logEvent(log, "info", "infra.shutdown", { service: "worker", reason });
   await Promise.allSettled(workers.map((w) => w.close()));
-  await Promise.allSettled([diagQueue.close(), renderer.close(), closeDb(), connection.quit()]);
+  await Promise.allSettled([
+    diagQueue.close(),
+    nightlyQueue.close(),
+    renderer.close(),
+    closeDb(),
+    connection.quit(),
+  ]);
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
