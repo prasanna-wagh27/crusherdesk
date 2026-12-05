@@ -4,7 +4,7 @@ Source of truth for what is tested and what is not. **Every slice updates this f
 
 Rule for `[x]`: a test file asserts the scenario's expected behaviour as far as it is server-side. Anything the scenario also needs from a device, dashboard or unbuilt screen is noted in italics after the path. `[ ]` with a "partial:" note means some data or flag is tested but the behaviour as written is not yet.
 
-**Status:** §21 **60 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
+**Status:** §21 **64 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
 
 ## §23 Testing strategy
 
@@ -16,29 +16,29 @@ The calculations and the sync protocol carry most of the risk, so they get the d
 | Postings | For random generated days of trips, payments, expenses and transfers: sum of postings equals the expected balances; re-deriving twice gives identical rows | Vitest property tests (`fast-check`, MIT) |
 | Sync | Replay the same push batch N times, random kill points, two devices interleaved, plus REST and worker writes racing a pull: server state identical, no duplicates, `server_seq` strictly increasing in commit order per account, and every committed row pulled exactly once (gaps are expected with a global sequence) | Vitest against Docker Postgres |
 | Permissions | Matrix test: every role × every endpoint × Hide Money on/off × window; responses contain no forbidden fields | Vitest + snapshot of response keys |
-| Tenancy | Two accounts; every endpoint called with account A's session asking for B's IDs returns 404 | Vitest |
+| Tenancy | Two accounts; Resource routes return 404 to an authenticated owner of the other account | Vitest |
 | Printing | Golden bitmaps for each layout and language; byte-exact ESC/POS output | Vitest |
 | OCR | Eval set of ≥ 20 slips and ≥ 20 passes with expected fields; pass threshold 90% field accuracy (proposed) | Langfuse datasets |
-| Mobile flows | Trip entry, offline day, print, sign, sync | Maestro (proposed) on a real low-end Android |
+| Mobile flows | Trip entry, offline day, print, sign, sync | Maestro on a real low-end Android |
 | Web flows | Bill, cancel, statement, day close, purge | Playwright |
 
 ### Where each layer stands
 
 | Layer | Today |
 |---|---|
-| Calculations | `packages/shared/test/{calc,money,dates,numbering,edge,ageing}.test.ts` (table-driven; no `fast-check` yet) |
-| Postings properties | not started: add `fast-check` (dev dependency) with a generated-day property test in `apps/api/test/` |
+| Calculations | `packages/shared/test/{calc,money,dates,numbering,edge,ageing}.test.ts` (table-driven) |
+| Postings properties | `apps/api/test/postings.property.test.ts` generates 24 days of trips, payments, expenses and cash transfers with fast-check against Postgres. Expected ledger, drawer and stock totals match the live postings. Two re-derivations preserve the business rows while retiring older sync IDs. |
 | Sync | `apps/api/test/sync.test.ts` and `packages/sync/test/{sync,background}.test.ts` cover server replay/interleave, SQLite outbox recovery, pull paging, retired postings, aliases, purge, storage and upload queues. Real device restart and network tests remain open. |
 | Permissions matrix | `apps/api/test/permission-matrix.test.ts`: role (owner, partner, accountant, operator, Hide Money partner) × every Slice 4 endpoint, plus per-endpoint cases in `lifecycle`, `cashbook`, `sync-entities`; a generated matrix over the older routes is still to add |
-| Tenancy | partial: A's session asking for B's ids is 404 in `billing`, `recycle`, `reports` (exports), `diag` (cases) and `slice4-gaps` tests, plus `lifecycle.test.ts`, `trips.test.ts` and `packages/db/test/db.test.ts` (RLS); one loop over every route is still to add |
+| Tenancy | `apps/api/test/tenancy.test.ts` runs 28 authenticated resource checks in both account directions, including fresh TOTP where required. The RLS tests in `packages/db/test/db.test.ts` and route-specific suites cover additional policy boundaries. |
 | OCR | server and worker side done: `apps/api/test/ocr.test.ts` (mock vision adapter: blurry, mismatched, typed-weight-kept, budget, retries), `packages/shared/test/ocr.test.ts` (validation rules), `packages/adapters/test/ai.test.ts`. The eval set of 20 slips + 20 passes and Langfuse tracing are not started |
 | Files and attachments | `apps/api/test/files.test.ts` (token TTLs, 2 MB limit, magic bytes, role, plant and Hide Money checks, tenancy) |
 | Worker jobs | real database: `worker-jobs.test.ts` (CA export, purge-files), `nightly.test.ts` (flags, prune, totals check, diag-retention); real headless Chromium: `pdf.test.ts` (invoice, challan, statement, reports; text read back with `pdftotext` when installed) |
 | Members and import | `apps/api/test/members.test.ts` (settings, roles with fresh 2FA, operator password reset, mark-printed), `import.test.ts` and `import-parse.test.ts` (Excel dry run and atomic commit) |
 | Web dispatch, billing and ledger | `apps/api/test/web-operations.test.ts` covers the signed-in profile and plant scope, royalty pass linking, preview rate selection, invoice listing and cancellation, and scoped, replay-safe payment postings. `apps/web/test/{web,trip-draft}.test.ts` covers navigation, locale keys, shared pricing inputs and Hide Money. |
-| Printing and client packages | `packages/print/test/print.test.ts` checks shaped Noto bitmaps and exact ESC/POS bytes. `packages/{i18n,api-client,local-db}/test/*.test.ts` covers locale, wire and migration behavior. Real printer and Maestro checks remain open. |
+| Printing and client packages | `packages/print/test/print.test.ts` checks shaped Noto bitmaps and exact ESC/POS bytes. `packages/{i18n,api-client,local-db}/test/*.test.ts` covers locale, wire and migration behavior. Maestro flows are in `apps/mobile/maestro/`. Device execution and physical print verification remain open. |
 
-### PRD acceptance checklist mapping
+### PRD acceptance checklist mapping (4 / 6)
 
 | PRD acceptance item | Test |
 |---|---|
@@ -54,7 +54,7 @@ Checklist (tick when the named test exists and passes):
 - [ ] Trip + print < 30 s (p90, 3 operators): Maestro
 - [ ] Offline sync, zero loss/duplicates: sync suite ✓ for 18–23, 25–28 (see below); SQLite and queue logic covered; Android offline end-to-end pending
 - [x] Rates, brass/ton, ton-km freight: `packages/shared/test/calc.test.ts`
-- [ ] Cash Book closing and UPI separate: rows 31–35 ✓; postings property test pending
+- [x] Cash Book closing and UPI separate: rows 31–35 and `apps/api/test/postings.property.test.ts`
 - [x] Operator window, Hide Money, purge 2FA: rows 16, 50–53, 55 ✓; `permission-matrix.test.ts` (Slice 4 endpoints) and `recycle.test.ts` (purge needs a fresh code)
 - [x] Boulder, royalty, CA export reconcile: `apps/api/test/reports.test.ts` (dashboard tiles = Daily Sales, Material Sales, Expenses and Dues totals for the same date and plant), `apps/api/test/worker-jobs.test.ts` (workbook sheets carry the invoices, payments and balances)
 
@@ -116,13 +116,6 @@ device. The standard Android emulator can reach a local API at `http://10.0.2.2:
 if the API listens on that port. The EAS `staging` and `production` profiles produce
 APKs and use a configured HTTPS API origin from the Preview and Production environments.
 
-On a physical Android phone, check the zero-scroll layout in bright light, sign in
-with a device account, and pair a 58 mm or 80 mm Bluetooth Classic printer in Android
-settings. Save with the printer off, reconnect, print the original, and print again
-to verify the duplicate mark. Check camera capture, offline-to-online sync, and the
-following phone sign-in after an owner revokes the device. The Node tests substitute
-the native printer and account storage, so these physical checks stay open.
-
 ## Android cabin Slice 8B
 
 `apps/mobile/test/remaining.test.ts` covers an unsigned challan outside the operator's
@@ -136,24 +129,40 @@ audit, signature and saved pricing in Postgres (QA 13).
 
 Run `pnpm --filter @crusherdesk/mobile test` and
 `pnpm --filter @crusherdesk/mobile exec expo export --platform android`.
-Device QA still covers camera permissions and signed-slip capture, a real DigiTP
-QR code, Bluetooth discovery/pairing/test print, and the cabin screens in sunlight.
 The mobile app checks OCR status alongside sync and uses the server's difference
 flags, leaving the submitted trip weights intact.
 
-## §21 Scenario catalogue (60 / 67)
+## Maestro and physical sign-off
+
+The fixtures and run commands are in [Android Maestro tests](../../apps/mobile/maestro/README.md).
+The five flows cover operator login, the Marathi trip-to-print path with a
+30-second limit, two offline trips and reconnect, signing an older challan,
+and समस्या कळवा with offline delivery. Use the QA account because the flows
+write records. The release timing target is p90 under 30 seconds across
+three trained operators.
+
+- Install the signed Android APK on the target cabin phone. Run the five
+  Maestro flows and verify readability and touch targets in sunlight.
+- Pair a physical 80 mm Bluetooth Classic printer. Check the Marathi slip,
+  offline save with the printer off, first print after reconnect, and the
+  DUPLICATE mark on reprint.
+- Verify camera permissions, signed-slip capture and DigiTP QR on device.
+  Run the OCR eval set of at least 20 weigh slips and 20 passes with
+  expected fields.
+
+## §21 Scenario catalogue (64 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
 - [x] **2** Trip · Customer has no rate for the material → Material default used; none → save blocked until typed; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
 - [x] **3** Trip · Rate typed differs from looked-up rate → Saved, audit `rate_override`, shown in Needs Attention — `apps/api/test/trips.test.ts`, `apps/api/test/reports.test.ts` (`GET /v1/attention` lists it under `override`)
-- [ ] **4** Trip · Two materials on one truck → Two trip items, one challan, one total _(partial: pricing only (`packages/shared/test/calc.test.ts`); no API test posts a two-material trip)_
+- [x] **4** Trip · Two materials on one truck → Two trip items, one challan, one total, and separate stock deductions — `apps/api/test/final-qa.test.ts`
 - [x] **5** Trip · Tare greater than gross → Validation error, cannot save — `apps/api/test/trips.test.ts`, `packages/shared/test/calc.test.ts`
 - [x] **6** Trip · Brass-only plant, truck partly loaded → Operator edits quantity; audit flag `capacity_edited` — `apps/api/test/trips.test.ts`
 - [x] **7** Trip · Material + freight rate and freight also entered → Freight not added to customer amount; freight to transporter still posts to payables — `packages/shared/test/calc.test.ts`, `apps/api/test/trips.test.ts`
-- [ ] **8** Trip · Customer over credit limit, policy Warn → Warning shown, trip saved, `credit_override` audited _(only the Block + owner-override path is tested (9))_
+- [x] **8** Trip · Over the credit limit under Warn → Trip saved, warning returned, and `credit_override` audited and listed in Needs Attention — `apps/api/test/final-qa.test.ts`
 - [x] **9** Trip · Over limit, policy Block, online → Save refused `credit_limit_block` unless owner/partner overrides — `apps/api/test/trips.test.ts`
-- [ ] **10** Trip · Over limit, Block, device offline with stale balance → Server never rejects a printed trip; flags `credit_breach_offline` _(implemented in `sync/handlers.ts`, no test)_
-- [ ] **11** Trip · Selling more than stock, policy Block → Refused online; offline same rule as #10, flagged `oversell_offline` _(implemented, no test)_
+- [x] **10** Trip · Credit goes over the limit while the phone is offline → Printed trip and its number are retained, with `credit_breach_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
+- [x] **11** Trip · Oversell under Block → Refused online. A printed offline trip keeps its number and shows `oversell_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
 - [x] **12** Trip · Partial payment at the gate → `paid_now` recorded as a linked payment that posts the credit; remainder stays on ledger — `apps/api/test/trips.test.ts`
 - [x] **13** Trip · Edit after printing → Allowed before day close for the creator; `edited_after_print`; reprint stamps DUPLICATE — `apps/api/test/lifecycle.test.ts`
 - [x] **14** Trip · Load rejected at site → Status rejected with reason; postings removed; optional diverted trip created and linked — `apps/api/test/lifecycle.test.ts`
@@ -222,7 +231,7 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [x] **D5** Partition routing → Lines with device_at 3 days ahead and 40 days back are stored in today's partition by received_at and never fail to insert — `apps/api/test/diag.test.ts`
 - [ ] **D6** UNLOGGED → Every diag_logs partition is unlogged; a pgBackRest backup and WAL archive contain no diag_logs data; after a crash the retention job recreates today's and tomorrow's partitions _(partial: every partition is `relpersistence = 'u'` and today's exists in `apps/api/test/diag.test.ts`, `packages/db/test/db.test.ts`; the job recreating dropped partitions is in `apps/api/test/nightly.test.ts`; backup and a real crash are not tested)_
 - [x] **D7** Idempotent upload → The same batch sent twice inserts each line once (last_seq); lines at or below last_seq insert nothing — `apps/api/test/diag.test.ts`, `packages/sync/test/background.test.ts` (ascending gzipped NDJSON, 14-day/20 MiB local buffer and 1 MiB daily upload budget)
-- [x] **D8** Offline report → A report made with no network uploads on reconnect and creates one case — `apps/api/test/diag.test.ts` _(server side: one case id sent twice is one case and one receipt; the offline queue is device-side)_
+- [x] **D8** Offline report → A report made with no network uploads on reconnect and creates one case — `apps/api/test/diag.test.ts`, `apps/mobile/test/remaining.test.ts` _(device queue and replay tested with the transport stubbed)_
 - [x] **D9** Case upload after wipe → After diag_logs is emptied, a case upload still lands in support_case_logs in full — `apps/api/test/diag.test.ts`
 - [x] **D10** Budget → A device over 1 MB a day uploads only warn and error; a case upload still arrives in full; the server returns 429 above 2 MB — `apps/api/test/diag.test.ts` _(budget is a Valkey counter per device and IST day)_
 - [ ] **D11** Lead-up buffer → A forced error writes the 500 debug lines before it

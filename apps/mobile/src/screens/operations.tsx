@@ -45,15 +45,18 @@ function Field({
   set,
   max = 200,
   caps = false,
+  testID,
 }: {
   label: string;
   value: string;
   set: (value: string) => void;
   max?: number;
   caps?: boolean;
+  testID?: string;
 }) {
   return (
     <TextInput
+      testID={testID}
       className={fieldStyle}
       value={value}
       onChangeText={set}
@@ -200,6 +203,7 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
       ) : (
         <>
           <Field
+            testID="cabin-challan-lookup"
             label={t("cabin.lookupNumber")}
             value={number}
             set={(text) => {
@@ -240,6 +244,7 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
                   />
                   <CabinButton
                     tone="primary"
+                    testID="cabin-sign-challan"
                     title={t("cabin.page.sign")}
                     disabled={busy}
                     onPress={() =>

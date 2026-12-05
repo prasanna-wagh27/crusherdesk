@@ -1,0 +1,17 @@
+appId: in.crusherdesk.cabin
+name: Find an older unsigned challan and mark it signed
+---
+- runFlow: login.yaml
+- assertTrue: ${typeof MAESTRO_CABIN_UNSIGNED_CHALLAN !== 'undefined'}
+- tapOn:
+    id: cabin-nav-sign
+- tapOn:
+    id: cabin-challan-lookup
+- inputText: ${MAESTRO_CABIN_UNSIGNED_CHALLAN}
+- hideKeyboard
+- tapOn: "चलन शोधा"
+- tapOn:
+    id: cabin-sign-challan
+- extendedWaitUntil:
+    visible: "चलनाची सही नोंदली"
+    timeout: 90000

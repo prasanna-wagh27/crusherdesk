@@ -1,0 +1,30 @@
+appId: in.crusherdesk.cabin
+name: Save two offline trips and sync them after reconnect
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: login.yaml
+- runFlow: steps/new-trip.yaml
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible: "इंटरनेटची वाट पाहत आहे.*"
+    timeout: 15000
+- runFlow: steps/save-offline-trip.yaml
+- evalScript: ${output.firstChallan = maestro.copiedText}
+- runFlow: steps/save-offline-trip.yaml
+- evalScript: ${output.secondChallan = maestro.copiedText}
+- assertTrue: ${output.firstChallan !== output.secondChallan}
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: "सर्व सेव्ह झाले"
+    timeout: 90000
+- tapOn:
+    id: cabin-nav-today
+- scrollUntilVisible:
+    element:
+      text: ${output.secondChallan}
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      text: ${output.firstChallan}
+    direction: DOWN

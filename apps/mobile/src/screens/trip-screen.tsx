@@ -157,6 +157,7 @@ export function TripScreen({
         {recent.map((row) => (
           <CabinButton
             key={row.reg}
+            testID={`cabin-vehicle-${row.reg}`}
             title={displayPlate(row.reg)}
             hint={row.partyName || undefined}
             selected={draft.reg === row.reg}
@@ -286,7 +287,7 @@ export function TripScreen({
           onPress={scanSlip}
         />
         <CabinButton title={t("cabin.savedSlips")} onPress={onSlips} />
-        {onPages && <CabinButton title={t("nav.more")} onPress={onPages} />}
+        {onPages && <CabinButton testID="cabin-more" title={t("nav.more")} onPress={onPages} />}
       </ChipRow>
       {!!error && (
         <View accessibilityRole="alert" style={styles.warning}>
@@ -311,6 +312,7 @@ export function TripScreen({
           height={64}
           tone="primary"
           title={t(busy ? "cabin.working" : printOnline && numbered ? "cabin.print" : "cabin.save")}
+          testID="cabin-trip-submit"
           onPress={submit}
           disabled={!enough || busy}
         />

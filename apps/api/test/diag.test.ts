@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { schema } from "@crusherdesk/db";
-import { businessDateIST, newId } from "@crusherdesk/shared";
+import { addDays, BUSINESS_TZ, businessDateIST, newId } from "@crusherdesk/shared";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DIAG_HARD_BYTES, DIAG_SOFT_BYTES, MAX_BATCH_LINES } from "../src/diag/ingest.ts";
@@ -26,7 +26,7 @@ let B: Tenant;
 let phone: Client; // owner's Android phone
 let phone2: Client; // second device of the same account
 let other: Client; // another account
-const today = businessDateIST(new Date());
+const today = () => businessDateIST(new Date());
 
 beforeAll(async () => {
   h = await startHarness();
@@ -62,7 +62,7 @@ const stored = async (c: Client, where = sql`true`) =>
       sql`select * from diag_logs where device_id = ${c.deviceId}::uuid and ${where} order by device_seq`,
     )
   ).rows;
-const budgetKey = (c: Client) => `crusherdesk:diag:bytes:${c.deviceId}:${today}`;
+const budgetKey = (c: Client) => `crusherdesk:diag:bytes:${c.deviceId}:${today()}`;
 
 describe("D1 allow-list", () => {
   it("keeps only catalogue keys, drops and counts the rest; names, amounts and phones are never stored", async () => {
@@ -155,17 +155,21 @@ describe("D5 / D6 partitions", () => {
   it("lines dated 3 days ahead and 40 days back go to today's partition by received_at", async () => {
     const ahead = line({ device_at: new Date(Date.now() + 3 * 86_400_000).toISOString() });
     const back = line({ device_at: new Date(Date.now() - 40 * 86_400_000).toISOString() });
+    const before = today();
     const res = await upload(phone, [ahead, back]);
+    const after = today();
     expect(res.json().accepted).toBe(2);
     const rows = (
       await h.admin.db.execute<Json>(
-        sql`select device_seq, tableoid::regclass::text as part, received_at::date::text as day
+        sql`select device_seq, tableoid::regclass::text as part, (received_at at time zone ${BUSINESS_TZ})::date::text as day
             from diag_logs where device_id = ${phone.deviceId}::uuid and device_seq in (${ahead.device_seq}, ${back.device_seq})`,
       )
     ).rows;
-    const partition = `diag_logs_${today.replaceAll("-", "")}`;
     expect(rows).toHaveLength(2);
-    expect(rows.every((r) => r.part === partition && r.day === today)).toBe(true);
+    for (const row of rows) {
+      expect([before, after]).toContain(row.day);
+      expect(row.part).toBe(`diag_logs_${row.day.replaceAll("-", "")}`);
+    }
   });
 
   it("D6: every diag_logs partition is UNLOGGED, and today's and tomorrow's exist", async () => {
@@ -179,7 +183,9 @@ describe("D5 / D6 partitions", () => {
     expect(parts.length).toBeGreaterThanOrEqual(2);
     expect(parts.every((p) => p.persistence === "u")).toBe(true);
     const names = parts.map((p) => p.name);
-    expect(names).toContain(`diag_logs_${today.replaceAll("-", "")}`);
+    const date = today();
+    expect(names).toContain(`diag_logs_${date.replaceAll("-", "")}`);
+    expect(names).toContain(`diag_logs_${addDays(date, 1).replaceAll("-", "")}`);
   });
 });
 

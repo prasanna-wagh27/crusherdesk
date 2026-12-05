@@ -1,0 +1,26 @@
+appId: in.crusherdesk.cabin
+name: Marathi operator login
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "cabin-(login-id|sync-status)"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: cabin-login-id
+    commands:
+      - assertTrue: ${typeof MAESTRO_CABIN_PHONE !== 'undefined' && typeof MAESTRO_CABIN_PASSWORD !== 'undefined'}
+      - tapOn:
+          id: cabin-login-id
+      - inputText: ${MAESTRO_CABIN_PHONE}
+      - tapOn:
+          id: cabin-login-password
+      - inputText: ${MAESTRO_CABIN_PASSWORD}
+      - hideKeyboard
+      - tapOn:
+          id: cabin-sign-in
+- extendedWaitUntil:
+    visible: "सर्व सेव्ह झाले"
+    timeout: 60000

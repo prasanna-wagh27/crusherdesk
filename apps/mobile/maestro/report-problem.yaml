@@ -1,0 +1,34 @@
+appId: in.crusherdesk.cabin
+name: समस्या कळवा queues offline and returns a case number
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: login.yaml
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible: "इंटरनेटची वाट पाहत आहे.*"
+    timeout: 15000
+- tapOn:
+    id: cabin-sync-status
+- assertVisible: "समस्या कळवा"
+- runFlow:
+    when:
+      visible: "दुसरी समस्या कळवा"
+    commands:
+      - tapOn: "दुसरी समस्या कळवा"
+- tapOn: "प्रिंट होत नाही"
+- scrollUntilVisible:
+    element:
+      text: "आज सकाळी"
+    direction: DOWN
+- tapOn: "आज सकाळी"
+- scrollUntilVisible:
+    element:
+      text: "तक्रार पाठवा"
+    direction: DOWN
+- tapOn: "तक्रार पाठवा"
+- assertVisible: "पाठवणे बाकी"
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    visible: "तक्रार क्रमांक CD-[0-9]{4,}"
+    timeout: 120000

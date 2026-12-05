@@ -1,0 +1,14 @@
+appId: in.crusherdesk.cabin
+---
+- tapOn:
+    id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
+- tapOn:
+    id: cabin-key-3
+- tapOn:
+    id: cabin-trip-submit
+- assertVisible: "ट्रिप सेव्ह झाली"
+- copyTextFrom:
+    id: cabin-receipt-number
+- assertTrue: ${/-[0-9A-Z]{3}-[0-9]{6}$/.test(maestro.copiedText)}
+- tapOn:
+    id: cabin-receipt-close

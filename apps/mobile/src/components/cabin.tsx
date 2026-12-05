@@ -32,6 +32,7 @@ export function CabinButton({
   label,
   height = 56,
   lines = 1,
+  testID,
 }: {
   title: string;
   hint?: string;
@@ -43,10 +44,12 @@ export function CabinButton({
   label?: string;
   height?: number;
   lines?: number;
+  testID?: string;
 }) {
   const colored = Boolean((selected || tone !== "secondary") && !disabled);
   return (
     <Button
+      testID={testID}
       variant={selected ? "primary" : tone}
       accessibilityLabel={label}
       accessibilityState={{ disabled, selected }}
@@ -101,6 +104,7 @@ export function BigNumericPad({
           {keys.slice(first, first + 3).map((key) => (
             <Button
               key={key}
+              testID={`cabin-key-${key}`}
               className="h-14 flex-1 px-0 active:bg-border"
               accessibilityLabel={key === "⌫" ? t("cabin.backspace") : key === "." ? t("cabin.decimal") : key}
               accessibilityState={{ disabled: key === "." && !decimal }}
@@ -118,9 +122,20 @@ export function BigNumericPad({
   );
 }
 
-export function StatusPill({ title, tone, onPress }: { title: string; tone: Tone; onPress: () => void }) {
+export function StatusPill({
+  title,
+  tone,
+  onPress,
+  testID,
+}: {
+  title: string;
+  tone: Tone;
+  onPress: () => void;
+  testID: string;
+}) {
   return (
     <CabinButton
+      testID={testID}
       title={title}
       tone={tone}
       onPress={onPress}
@@ -149,11 +164,13 @@ export function ScreenShell({
     <SafeAreaView style={styles.shell}>
       <View style={styles.indicators}>
         <StatusPill
+          testID="cabin-printer-status"
           title={t(printOnline ? "cabin.printerConnected" : "cabin.printerDisconnected")}
           tone={printOnline ? "success" : "danger"}
           onPress={onPrinter}
         />
         <StatusPill
+          testID="cabin-sync-status"
           title={
             state.online && state.pending === 0
               ? t("cabin.synced")

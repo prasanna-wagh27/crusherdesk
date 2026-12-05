@@ -1,0 +1,24 @@
+appId: in.crusherdesk.cabin
+name: Four-step Marathi trip and print under 30 seconds
+---
+- runFlow: login.yaml
+- runFlow: steps/new-trip.yaml
+- assertVisible: "प्रिंटर जोडलेला"
+- evalScript: ${output.tripStartedAt = Date.now()}
+- tapOn:
+    id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
+- assertVisible: ${MAESTRO_CABIN_CUSTOMER}
+- assertVisible: ${MAESTRO_CABIN_MATERIAL}
+- tapOn:
+    id: cabin-key-3
+- assertVisible: "प्रिंट करा"
+- tapOn:
+    id: cabin-trip-submit
+- extendedWaitUntil:
+    visible: "प्रिंट झाली"
+    timeout: 30000
+- assertTrue: ${Date.now() - output.tripStartedAt < 30000}
+- assertVisible:
+    id: cabin-receipt-number
+- tapOn:
+    id: cabin-receipt-close

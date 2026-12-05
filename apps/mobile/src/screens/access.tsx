@@ -35,6 +35,7 @@ export function LoginScreen({
             {!challenge ? (
               <>
                 <TextInput
+                  testID="cabin-login-id"
                   value={id}
                   onChangeText={setId}
                   accessibilityLabel={t("cabin.loginId")}
@@ -44,6 +45,7 @@ export function LoginScreen({
                   style={styles.input}
                 />
                 <TextInput
+                  testID="cabin-login-password"
                   value={password}
                   onChangeText={setPassword}
                   accessibilityLabel={t("cabin.password")}
@@ -67,6 +69,7 @@ export function LoginScreen({
             {!!message && <CabinText accessibilityRole="alert">{message}</CabinText>}
             <CabinButton
               tone="primary"
+              testID="cabin-sign-in"
               title={t(busy ? "cabin.working" : challenge ? "cabin.confirm" : "cabin.signIn")}
               onPress={() => {
                 if (challenge) verify(code);

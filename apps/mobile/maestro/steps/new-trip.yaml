@@ -1,0 +1,13 @@
+appId: in.crusherdesk.cabin
+---
+- runFlow:
+    when:
+      notVisible:
+        id: cabin-trip-submit
+    commands:
+      - tapOn:
+          id: cabin-nav-trip
+- extendedWaitUntil:
+    visible:
+      id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
+    timeout: 30000

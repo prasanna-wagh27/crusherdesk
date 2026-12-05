@@ -235,6 +235,7 @@ export function Workspace({
     .map((route) => (
       <CabinButton
         key={route}
+        testID={`cabin-nav-${route}`}
         title={t(`cabin.page.${route}`)}
         selected={page === route}
         onPress={() => go(route)}
@@ -422,7 +423,9 @@ export function Workspace({
       )}
       {current && !locked && (
         <CabinSheet t={t} title={t("cabin.saved")} onClose={() => setReceiptId(undefined)}>
-          <CabinText strong>{current.slip.challanNo ?? t("cabin.numberPending")}</CabinText>
+          <CabinText strong testID="cabin-receipt-number">
+            {current.slip.challanNo ?? t("cabin.numberPending")}
+          </CabinText>
           <CabinText>{receiptLabel}</CabinText>
           <CabinText accessibilityRole="alert">
             {t(
@@ -443,7 +446,11 @@ export function Workspace({
               onPress={() => makePrint(current)}
             />
           )}
-          <CabinButton title={t("common.close")} onPress={() => setReceiptId(undefined)} />
+          <CabinButton
+            testID="cabin-receipt-close"
+            title={t("common.close")}
+            onPress={() => setReceiptId(undefined)}
+          />
         </CabinSheet>
       )}
     </View>
