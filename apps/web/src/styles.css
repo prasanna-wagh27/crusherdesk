@@ -1,0 +1,149 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: "Hanken Grotesk Variable", "Noto Sans Devanagari", ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-strong: var(--success-strong);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-strong: var(--warning-strong);
+  --color-danger: var(--destructive);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-strong: var(--danger-strong);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-strong: var(--info-strong);
+  --color-ink: var(--ink);
+  --color-surface: var(--surface);
+  --color-body: var(--body);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-strong: var(--primary-strong);
+}
+
+:root {
+  /* Same tokens as apps/demo: white surfaces, near-black type, one bright orange (Radix orange scale) */
+  --background: #ffffff;
+  --foreground: #161616;
+  --body: #474747;
+  --card: #ffffff;
+  --surface: #f7f7f7;
+  --secondary: #f5f5f5;
+  --muted: #f5f5f5;
+  --muted-foreground: #6f6f6f;
+  --border: #ebebeb;
+  --input: #dcdcdc;
+  --ring: #f76b15;
+  --ink: #161616;
+
+  --primary: #f76b15;
+  --primary-hover: #ef5f00;
+  --primary-strong: #cc4e00;
+  --primary-foreground: #ffffff;
+  --primary-soft: #fff4e8;
+
+  --destructive: #e5484d;
+  --danger-soft: #fff0f0;
+  --danger-strong: #ce2c31;
+
+  --success: #30a46c;
+  --success-soft: #edfaf3;
+  --success-strong: #218358;
+
+  --warning: #f5b500;
+  --warning-soft: #fff9e6;
+  --warning-strong: #8a5a00;
+
+  --info: #0090ff;
+  --info-soft: #edf6ff;
+  --info-strong: #0d74ce;
+
+  color-scheme: light;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    overscroll-behavior-y: none;
+  }
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type="number"] {
+    -moz-appearance: textfield;
+  }
+}
+
+@utility tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.animate-pulse-dot {
+  animation: pulse-dot 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Devanagari needs more line height than Latin so matras above the line are not clipped. */
+:lang(mr) :is(.leading-none, .leading-tight, .leading-snug),
+:lang(hi) :is(.leading-none, .leading-tight, .leading-snug) {
+  line-height: 1.45;
+}
