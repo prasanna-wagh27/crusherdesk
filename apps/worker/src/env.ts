@@ -10,6 +10,11 @@ export const WorkerEnv = z.object({
   FILES_ROOT: z.string().default("/srv/files"),
   /** Per-case support bundle folders (/srv/support/<case_no>/). */
   SUPPORT_ROOT: z.string().default("/srv/support"),
+  /** Vision model for slip and pass photos (AI SDK model id; credentials come from the provider's own env var). */
+  OCR_MODEL: z.string().default("anthropic/claude-haiku-5-5"),
+  /** Price per million tokens in micro-USD, to record cost per call; 0 = unknown. */
+  OCR_PRICE_IN_MICRO_USD: z.coerce.number().int().nonnegative().default(0),
+  OCR_PRICE_OUT_MICRO_USD: z.coerce.number().int().nonnegative().default(0),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnv>;
 

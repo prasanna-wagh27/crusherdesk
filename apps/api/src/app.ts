@@ -26,6 +26,7 @@ import { healthRoutes } from "./plugins/health.ts";
 import { importRoutes } from "./plugins/import-routes.ts";
 import { mastersRoutes } from "./plugins/masters-routes.ts";
 import { memberRoutes } from "./plugins/member-routes.ts";
+import { ocrRoutes } from "./plugins/ocr-routes.ts";
 import { reportRoutes } from "./plugins/report-routes.ts";
 import { requestContext } from "./plugins/request-context.ts";
 import { syncRoutes } from "./plugins/sync-routes.ts";
@@ -111,6 +112,12 @@ export async function buildApp(deps: AppDeps) {
     auth: deps.auth,
     root: deps.env.FILES_ROOT,
     secret: deps.env.BETTER_AUTH_SECRET,
+  });
+  await app.register(ocrRoutes, {
+    db: deps.db,
+    auth: deps.auth,
+    redis: deps.redis,
+    jobs: deps.jobs ?? noJobs,
   });
   await app.register(reportRoutes, { db: deps.db, auth: deps.auth, jobs: deps.jobs ?? noJobs });
   await app.register(diagRoutes, {

@@ -1,3 +1,4 @@
+import { createAiSdkExtractor } from "@crusherdesk/adapters/ai";
 import { createDb } from "@crusherdesk/db";
 import { BUSINESS_TZ, NIGHTLY_CRON, QUEUES } from "@crusherdesk/shared";
 import { type Job, Queue, Worker } from "bullmq";
@@ -5,6 +6,7 @@ import { Redis } from "ioredis";
 import { loadEnv } from "./env.ts";
 import { runCaExport } from "./jobs/ca-export.ts";
 import { ensureDiagPartitions } from "./jobs/diag-retention.ts";
+import { type OcrJobData, runOcr } from "./jobs/ocr.ts";
 import { type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
 import { createLogger, logEvent } from "./logger.ts";
 
@@ -17,6 +19,14 @@ const { db, close: closeDb } = createDb({
 });
 // BullMQ workers need maxRetriesPerRequest: null on their blocking connection.
 const connection = new Redis(env.VALKEY_URL, { maxRetriesPerRequest: null });
+
+const extractor = createAiSdkExtractor({
+  model: env.OCR_MODEL,
+  modelName: env.OCR_MODEL,
+  ...(env.OCR_PRICE_IN_MICRO_USD + env.OCR_PRICE_OUT_MICRO_USD > 0
+    ? { pricePerMTokenMicroUsd: { input: env.OCR_PRICE_IN_MICRO_USD, output: env.OCR_PRICE_OUT_MICRO_USD } }
+    : {}),
+});
 
 async function runDiagRetention(): Promise<void> {
   const started = Date.now();
@@ -58,6 +68,14 @@ const workers = [
     async (job: Job<PurgeFilesData>) =>
       purgeFiles(db, { files: env.FILES_ROOT, support: env.SUPPORT_ROOT }, job.data),
     { connection, concurrency: 1 },
+  ),
+  new Worker(
+    QUEUES.ocr,
+    async (job: Job<OcrJobData>) =>
+      runOcr(db, { filesRoot: env.FILES_ROOT, extractor }, job.data, {
+        final: job.attemptsMade + 1 >= (job.opts.attempts ?? 1),
+      }),
+    { connection, concurrency: 2 },
   ),
   new Worker(
     QUEUES.export,

@@ -20,6 +20,7 @@ const FLAG_CATEGORY: Record<string, string> = {
   clock_drift: "clock_drift",
   pass_short: "pass_short",
   tons_unknown: "tons_unknown",
+  ocr_weight_difference: "ocr_difference",
 };
 
 type Cols = Record<string, AnyPgColumn>;
