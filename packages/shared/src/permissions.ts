@@ -1,0 +1,90 @@
+/**
+ * One permission check for server and clients (docs/spec/logging-security.md §14).
+ * The UI only hides what the server would refuse.
+ */
+import type { RoleCode } from "./enums.ts";
+
+type Grant = boolean | "if_allowed"; // "if_allowed": off unless memberships.permissions turns it on
+
+// Columns: owner, partner, operator, accountant.
+const DEFAULTS = {
+  "trip.create": [true, true, true, false],
+  "boulder.create": [true, true, true, false],
+  "expense.create": [true, true, true, false],
+  "trip.edit.own": [true, true, true, false], // before day close, inside history window
+  "trip.edit.any": [true, true, false, false],
+  "trip.sign": [true, true, true, false],
+  "payment.in.create": [true, true, false, true],
+  "payment.in.gate": [true, true, true, false], // gate cash with a trip
+  "payment.out.create": [true, true, false, true],
+  "transfer.create": [true, true, false, true],
+  "transfer.handover": [true, true, true, true],
+  "credit.override": [true, true, false, false], // scenario 9
+  "invoice.create": [true, true, false, true],
+  "invoice.cancel": [true, true, false, true],
+  "day.close": [true, true, "if_allowed", true],
+  "day.reopen": [true, false, false, false], // + 2FA
+  "record.delete": [true, "if_allowed", false, false],
+  "record.restore": [true, "if_allowed", false, false],
+  "record.purge": [true, false, false, false], // + 2FA
+  "reports.view": [true, true, false, true],
+  exports: [true, true, false, true],
+  settings: [true, "if_allowed", false, false],
+  members: [true, "if_allowed", false, false],
+  devices: [true, "if_allowed", false, false],
+} as const satisfies Record<string, readonly [Grant, Grant, Grant, Grant]>;
+
+export type Action = keyof typeof DEFAULTS;
+
+const ROLE_COLUMN: Record<RoleCode, 0 | 1 | 2 | 3> = { owner: 0, partner: 1, operator: 2, accountant: 3 };
+
+export interface PermissionSubject {
+  role: RoleCode;
+  permissions?: Record<string, unknown> | null;
+}
+
+/** Overrides in memberships.permissions ({"trip.create": false}) apply to every role but owner. */
+export function can(member: PermissionSubject, action: Action): boolean {
+  if (member.role === "owner") return true;
+  const override = member.permissions?.[action];
+  if (typeof override === "boolean") return override;
+  return DEFAULTS[action][ROLE_COLUMN[member.role]] === true;
+}
+
+/** Fields stripped from every response for hide_money members (§14 Hide Money). */
+export const TRIP_MONEY_FIELDS = [
+  "freightRatePaise",
+  "freightAmountPaise",
+  "freightGstBp",
+  "freightCgstPaise",
+  "freightSgstPaise",
+  "freightIgstPaise",
+  "royaltyLinePaise",
+  "discountPaise",
+  "taxablePaise",
+  "cgstPaise",
+  "sgstPaise",
+  "igstPaise",
+  "totalPaise",
+  "paidNowPaise",
+] as const;
+
+export const TRIP_ITEM_MONEY_FIELDS = [
+  "rateId",
+  "rateType",
+  "ratePaise",
+  "grossPaise",
+  "discountPaise",
+  "taxablePaise",
+  "gstBp",
+  "cgstPaise",
+  "sgstPaise",
+  "igstPaise",
+  "totalPaise",
+] as const;
+
+export function stripFields<T extends object>(row: T, fields: readonly string[]): Partial<T> {
+  const out = { ...row } as Record<string, unknown>;
+  for (const f of fields) delete out[f];
+  return out as Partial<T>;
+}

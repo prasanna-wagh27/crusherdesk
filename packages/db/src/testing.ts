@@ -35,15 +35,19 @@ export async function createTestDatabase(): Promise<TestDatabase> {
   const name = `crusherdesk_test_${randomBytes(4).toString("hex")}`;
   const admin = new pg.Client({ connectionString: root });
   await admin.connect();
-  await admin.query(`CREATE DATABASE ${name}`);
-  await admin.end();
-
   const adminUrl = withDatabase(root, name);
-  await runMigrations(adminUrl);
-  await bootstrapRoles(adminUrl, {
-    APP_DB_PASSWORD: TEST_APP_PASSWORD,
-    DIAG_DB_PASSWORD: TEST_DIAG_PASSWORD,
-  });
+  try {
+    // Roles are cluster-wide: packages testing in parallel would race to create them.
+    await admin.query("SELECT pg_advisory_lock(hashtext('crusherdesk_test_setup'))");
+    await admin.query(`CREATE DATABASE ${name}`);
+    await runMigrations(adminUrl);
+    await bootstrapRoles(adminUrl, {
+      APP_DB_PASSWORD: TEST_APP_PASSWORD,
+      DIAG_DB_PASSWORD: TEST_DIAG_PASSWORD,
+    });
+  } finally {
+    await admin.end(); // releases the session lock
+  }
 
   return {
     name,

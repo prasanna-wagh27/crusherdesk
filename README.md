@@ -8,11 +8,11 @@ Precedence: BRD scope wins on scope, PRD on product questions, Tech Doc on how.
 
 ```
 apps/
-  api/       Fastify API: Better Auth at /v1/auth/*, health, OpenAPI, admin scripts
+  api/       Fastify API: Better Auth at /v1/auth/*, POST /v1/trips, web device register, health, OpenAPI
   worker/    BullMQ worker on Valkey (diag-retention so far)
   demo/      The clickable Next.js demo (frozen; deployed to Cloudflare Pages)
 packages/
-  shared/    Zod enums, integer money math, IST dates, numbering, error codes, log allow-list
+  shared/    Zod enums, integer money math, trip pricing (calc), permissions, IST dates, numbering, errors
   db/        Drizzle schema + migrations (Postgres 16), RLS, roles, test DB helper
 ```
 
@@ -72,3 +72,7 @@ CI fails if the schema and migrations disagree.
 | Better Auth tables | Prefixed `auth_` | Better Auth's `account` (a login) vs our `accounts` (a tenant) |
 | Phone-only users | Placeholder email `<digits>@phone.invalid` | Better Auth requires a unique email |
 | Demo | Moved to `apps/demo`, excluded from lint, keeps TypeScript 5.9 | Next.js needs the TS 5 compiler API |
+| Session → tenant | `member_accounts(auth_user_id)` SECURITY DEFINER fn returns account ids of active memberships | `memberships` is under RLS, so it cannot be read before `app.account_id` is known |
+| `POST /v1/trips` | Web devices only (`WEB` series); a typed vehicle reg is normalized and linked if the master exists, never auto-created | Offline devices number from their own blocks via sync |
+| Trip stock postings | `stock_postings.source_id` = trip id (one row per item) | Cancel/re-derive deletes by `(source_type, source_id)` |
+| Hide Money writes | Money fields in a Hide Money member's request → `forbidden` (not silently dropped) | Makes a client bug visible instead of mispricing |

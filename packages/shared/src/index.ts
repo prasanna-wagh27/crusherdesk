@@ -1,3 +1,4 @@
+export * from "./calc.ts";
 export * from "./dates.ts";
 export * from "./diag/catalogue.ts";
 export * from "./diag/sanitize.ts";
@@ -6,4 +7,5 @@ export * from "./errors.ts";
 export * from "./ids.ts";
 export * from "./money.ts";
 export * from "./numbering.ts";
+export * from "./permissions.ts";
 export * from "./queues.ts";
