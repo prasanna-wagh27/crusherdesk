@@ -7,10 +7,17 @@ import { useLang } from "@/lib/i18n.tsx";
 import { NAV } from "@/lib/nav.ts";
 import { PlantProvider } from "@/lib/plant.tsx";
 import { useReady, useSession } from "@/lib/session.tsx";
+import { MastersScreen } from "@/screens/admin/masters.tsx";
+import { RecycleScreen } from "@/screens/admin/recycle.tsx";
+import { DevicesScreen, MembersScreen, SettingsScreen } from "@/screens/admin/settings.tsx";
+import { SupportScreen } from "@/screens/admin/support.tsx";
 import { BillingScreen } from "@/screens/billing/billing.tsx";
+import { CashScreen } from "@/screens/cash/cash.tsx";
 import { CustomersScreen } from "@/screens/customers/customers.tsx";
 import { DashboardScreen } from "@/screens/dashboard/dashboard.tsx";
 import { LoginScreen } from "@/screens/login.tsx";
+import { ReportsScreen } from "@/screens/reports/reports.tsx";
+import { StockScreen } from "@/screens/stock/stock.tsx";
 import { ComingSoon, NotFound, SessionError, Splash } from "@/screens/system.tsx";
 import { TripsScreen } from "@/screens/trips/trips.tsx";
 
@@ -25,6 +32,17 @@ const SCREENS: Record<string, React.ReactNode> = {
   "new-trip": <TripsScreen />,
   billing: <BillingScreen />,
   customers: <CustomersScreen />,
+  cashbook: <CashScreen />,
+  "day-closing": <CashScreen closing />,
+  stock: <StockScreen />,
+  royalty: <StockScreen royalty />,
+  reports: <ReportsScreen />,
+  masters: <MastersScreen />,
+  "recycle-bin": <RecycleScreen />,
+  settings: <SettingsScreen />,
+  members: <MembersScreen />,
+  devices: <DevicesScreen />,
+  support: <SupportScreen />,
 };
 
 function Ready() {

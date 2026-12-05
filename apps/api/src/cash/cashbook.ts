@@ -1,6 +1,6 @@
 import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, businessDateIST } from "@crusherdesk/shared";
-import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { assertMoneyViewer } from "./ledger.ts";
@@ -67,6 +67,44 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
         ),
       )
       .orderBy(asc(cp.serverSeq), asc(cp.id));
+    const p = schema.payments;
+    const e = schema.expenses;
+    const nonCashPayments = await tx
+      .select({
+        id: p.id,
+        method: p.method,
+        direction: p.direction,
+        amount_paise: p.amountPaise,
+      })
+      .from(p)
+      .where(
+        and(
+          eq(p.accountId, member.accountId),
+          eq(p.plantId, q.plant),
+          eq(p.businessDate, date),
+          isNull(p.deletedAt),
+          ne(p.method, "cash"),
+        ),
+      )
+      .orderBy(asc(p.serverSeq), asc(p.id));
+    const nonCashExpenses = await tx
+      .select({
+        id: e.id,
+        method: e.method,
+        category: e.category,
+        amount_paise: e.amountPaise,
+      })
+      .from(e)
+      .where(
+        and(
+          eq(e.accountId, member.accountId),
+          eq(e.plantId, q.plant),
+          eq(e.businessDate, date),
+          isNull(e.deletedAt),
+          ne(e.method, "cash"),
+        ),
+      )
+      .orderBy(asc(e.serverSeq), asc(e.id));
     const dc = schema.dayClosings;
     const [closing] = await tx
       .select()
@@ -79,6 +117,8 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
       business_date: date,
       opening_paise: opening,
       postings,
+      non_cash_payments: nonCashPayments,
+      non_cash_expenses: nonCashExpenses,
       cash_in_paise: cashIn,
       cash_out_paise: cashOut,
       cash_in_hand_paise: opening + cashIn - cashOut,

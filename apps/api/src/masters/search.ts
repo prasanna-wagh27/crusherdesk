@@ -48,6 +48,7 @@ export const MasterQuery = z.object({
   transporter_id: z.uuid().optional(), // freight_rates
   active: z.enum(["true", "false"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
 });
 export type MasterQuery = z.infer<typeof MasterQuery>;
 
@@ -188,14 +189,18 @@ export async function searchMasters(
           ...p.where,
         ),
       )
-      .orderBy(...p.order)
-      .limit(q.limit)) as Row[];
+      .orderBy(...p.order, asc(c.id!))
+      .limit(q.limit + 1)
+      .offset(q.offset)) as Row[];
     return {
-      rows: rows.map((r) =>
-        entity === "royalty_passes"
-          ? { id: r.id, passNo: r.passNo, brassMilli: r.brassMilli }
-          : redact(entity, r, member),
-      ),
+      has_more: rows.length > q.limit,
+      rows: rows
+        .slice(0, q.limit)
+        .map((r) =>
+          entity === "royalty_passes"
+            ? { id: r.id, passNo: r.passNo, brassMilli: r.brassMilli }
+            : redact(entity, r, member),
+        ),
     };
   });
 }

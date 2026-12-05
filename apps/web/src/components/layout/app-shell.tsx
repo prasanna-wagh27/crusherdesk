@@ -54,7 +54,7 @@ export function AppShell() {
   const { identity } = useReady();
   const items = navFor(identity);
   return (
-    <div className="min-h-dvh md:pl-60">
+    <div className="app-shell min-h-dvh md:pl-60">
       <Sidebar items={items} path={pathname} />
       <div className="flex min-h-dvh flex-col">
         <div className="no-print sticky top-0 z-30">

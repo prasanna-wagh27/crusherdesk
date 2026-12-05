@@ -13,3 +13,5 @@ coverage
 !.env.example
 data/
 dump.rdb
+apps/web/test-results/
+apps/web/playwright-report/

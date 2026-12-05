@@ -63,7 +63,7 @@ it("shows each role its own menu and hides money screens from Hide Money logins"
   expect(ids(identity({ role: "partner", permissions: { settings: true } }))).toContain("settings");
   expect(ids(identity({ role: "accountant" }))).toEqual(expect.arrayContaining(["cashbook", "reports"]));
   expect(ids(identity({ role: "accountant" }))).not.toContain("dashboard");
-  expect(ids(identity({ role: "operator" }))).toEqual(["trips", "customers", "royalty"]);
+  expect(ids(identity({ role: "operator" }))).toEqual(["trips", "customers", "royalty", "stock", "support"]);
   expect(canSee(navItem("dashboard"), identity({ role: "owner", hideMoney: true }))).toBe(false);
   expect(canSee(navItem("billing"), identity({ role: "partner", hideMoney: true }))).toBe(false);
   expect(canSee(navItem("billing"), identity({ role: "accountant" }))).toBe(true);
@@ -111,7 +111,9 @@ it("has a translation in every language for each key the screens use", () => {
   for (const code of [...Object.keys(ERROR_HTTP_STATUS), "http_error", "network"])
     used.add(`web.error.${code}`);
   const dynamic = Object.keys(dictionaries.en).filter((key) =>
-    /^(web\.(trips|billing|ledger|ops)\.|payment\.bank$)/.test(key),
+    /^(web\.(trips|billing|ledger|ops|work|cash|bin|stock|reports|settings|master|admin|support|entity)\.|payment\.bank$)/.test(
+      key,
+    ),
   );
   for (const key of dynamic) used.add(key);
   for (const lang of ["en", "hi", "mr"] as const)

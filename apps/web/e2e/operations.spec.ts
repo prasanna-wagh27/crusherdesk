@@ -1,0 +1,184 @@
+import { expect, type Page, test } from "@playwright/test";
+import { codeAt, PASSWORD, PHONES } from "./local-stack.ts";
+
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).last();
+const dialog = (page: Page) => page.getByRole("dialog").last();
+
+async function login(page: Page, phone: string, path: string) {
+  await page.addInitScript(() => localStorage.setItem("crusherdesk.lang", "en"));
+  await page.goto(path);
+  await page.getByLabel(/phone|email/i).fill(phone);
+  await page.getByLabel(/password/i).fill(PASSWORD);
+  const identity = page.waitForResponse((r) => r.url().endsWith("/v1/me") && r.ok());
+  await page.locator('button[type="submit"]').click();
+  if (phone === PHONES.security) await confirmTotp(page, 0);
+  return identity;
+}
+
+async function confirmTotp(page: Page, offset: number) {
+  const box = dialog(page);
+  await box.getByLabel(/code/i).fill(codeAt(process.env.WEB_E2E_TOTP!, offset));
+  await box.locator('button[type="submit"]').click();
+}
+
+async function enterTrip(page: Page, printed: boolean) {
+  await page.goto("/trips/new");
+  let box = dialog(page);
+  await box.getByRole("button", { name: "MH12AB1234", exact: true }).first().click();
+  const customer = box.getByRole("button", { name: "Patil Builders", exact: true });
+  const material = box.getByRole("button", { name: "Aggregate", exact: true });
+  await expect(customer.or(material).first()).toBeVisible();
+  if ((await customer.count()) > 0) await customer.click();
+  await material.click();
+  await box.getByLabel("Gross weight (kg)").fill("13500");
+  const created = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/trips") && r.request().method() === "POST",
+  );
+  await box.getByRole("button", { name: "Save trip" }).click();
+  const response = await created;
+  expect(response.status(), await response.text()).toBe(201);
+  const { trip } = await response.json();
+  box = dialog(page);
+  await expect(box.getByRole("heading", { name: trip.challanNo })).toBeVisible();
+  if (printed) {
+    await box.getByRole("button", { name: "Mark printed" }).click();
+    await expect(box.getByText("Printed", { exact: true })).toBeVisible();
+  }
+  return trip as { id: string; challanNo: string };
+}
+
+test("signs in to the real API and loads membership and the plant", async ({ page }) => {
+  const response = await login(page, PHONES.operations, "/trips");
+  const identity = await response.json();
+  expect(identity.membership.role).toBe("owner");
+  expect(identity.plants[0].name).toBe("Chakan");
+  await expect(page.getByRole("heading", { name: "Trips" })).toBeVisible();
+});
+
+test("creates a dispatch trip and marks it printed", async ({ page }) => {
+  await login(page, PHONES.operations, "/trips");
+  const trip = await enterTrip(page, true);
+  expect(trip.challanNo).toContain("WEB");
+});
+
+test("issues a non-GST invoice and cancels it on the same IST day", async ({ page }) => {
+  await login(page, PHONES.operations, "/billing");
+  await enterTrip(page, true);
+  await page.goto("/billing");
+  await button(page, "Unbilled trips").click();
+  let box = dialog(page);
+  await box.getByRole("button", { name: "Patil Builders", exact: true }).click();
+  await box.getByRole("button", { name: "Preview trips" }).click();
+  await expect(box.getByText("Non-GST bill", { exact: true })).toBeVisible();
+  const issuing = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/invoices") && r.request().method() === "POST",
+  );
+  await box.getByRole("button", { name: "Issue invoice" }).click();
+  const issued = await issuing;
+  expect(issued.status(), await issued.text()).toBe(201);
+  const invoice = await issued.json();
+  box = dialog(page);
+  await expect(box.getByRole("heading", { name: invoice.invoice_no })).toBeVisible();
+  await box.getByRole("button", { name: "Cancel invoice", exact: true }).click();
+  await box.getByLabel("Reason").fill("Correct this bill");
+  await box.getByRole("button", { name: "Cancel invoice", exact: true }).last().click();
+  await expect(box.getByText("Cancelled", { exact: true })).toBeVisible();
+});
+
+test("generates and downloads a customer statement through the real PDF worker", async ({ page }) => {
+  await login(page, PHONES.operations, "/customers");
+  await button(page, "Patil Builders").click();
+  const box = dialog(page);
+  await box.getByRole("button", { name: "Share PDF statement" }).click();
+  await box.getByRole("button", { name: "Prepare PDF" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    box.getByRole("button", { name: "Download PDF" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^Patil Builders.*\.pdf$/);
+  const stream = await download.createReadStream();
+  const first = await new Promise<Buffer>((resolve, reject) => {
+    stream.once("data", resolve);
+    stream.once("error", reject);
+  });
+  expect(first?.subarray(0, 4).toString()).toBe("%PDF");
+});
+
+test("closes the cash day with a reason and reopens it with a fresh authenticator code", async ({ page }) => {
+  await login(page, PHONES.security, "/day-closing");
+  await page.getByLabel("Counted cash").fill("25");
+  await page.getByLabel("Reason").fill("Drawer count");
+  await button(page, "Close day").click();
+  await expect(page.getByText("Day closed", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Drawer count/)).toBeVisible();
+  await button(page, "Reopen day").click();
+  await confirmTotp(page, -1);
+  await expect(page.getByText("Day open", { exact: true })).toBeVisible();
+});
+
+test("moves a trip to the bin and purges it only after legal notice and fresh 2FA", async ({ page }) => {
+  await login(page, PHONES.security, "/trips");
+  const trip = await enterTrip(page, false);
+  await dialog(page).getByRole("button", { name: "Move trip to recycle bin" }).click();
+  await dialog(page).getByRole("button", { name: "Confirm move to recycle bin" }).click();
+  await expect(dialog(page)).toHaveCount(0);
+  await page.goto("/recycle-bin");
+  await page.getByRole("checkbox", { name: trip.challanNo }).check();
+  await button(page, "Purge permanently").click();
+  await expect(
+    dialog(page).getByText("Keeping records required by law is your responsibility."),
+  ).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Continue to verification" }).click();
+  await confirmTotp(page, 0);
+  await expect(page.getByText(trip.challanNo, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("1 record(s) purged", { exact: true })).toBeVisible();
+});
+
+test("redacts money in real HTTP responses and the operator's trip UI", async ({ page }) => {
+  const response = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/trips" && r.ok());
+  await login(page, PHONES.hidden, "/trips");
+  const list = await response;
+  const { trips } = await list.json();
+  expect(trips.length).toBeGreaterThan(0);
+  expect(trips[0]).not.toHaveProperty("totalPaise");
+  expect(trips[0].items[0]).not.toHaveProperty("ratePaise");
+  await expect(page.getByRole("columnheader", { name: "Total" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Billing & Invoices" })).toHaveCount(0);
+  await page.goto("/trips/new");
+  await dialog(page).getByRole("button", { name: "MH12AB1234", exact: true }).first().click();
+  await dialog(page).getByRole("button", { name: "Aggregate", exact: true }).click();
+  await dialog(page).getByLabel("Gross weight (kg)").fill("13500");
+  await expect(dialog(page).getByText("Total", { exact: true })).toHaveCount(0);
+  await expect(dialog(page).getByText("Freight", { exact: true })).toHaveCount(0);
+});
+
+test("downloads a CA workbook with one click and opens the remaining report types", async ({ page }) => {
+  await login(page, PHONES.operations, "/reports");
+  await expect(page.getByRole("heading", { name: "Daily sales register" })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    button(page, "Download CA XLSX").click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^ca_export-.*\.xlsx$/);
+  const stream = await download.createReadStream();
+  const first = await new Promise<Buffer>((resolve, reject) => {
+    stream.once("data", resolve);
+    stream.once("error", reject);
+  });
+  expect(first.subarray(0, 2).toString()).toBe("PK");
+  await page.getByLabel("Report", { exact: true }).click();
+  await expect(page.getByRole("menuitemradio")).toHaveCount(9);
+  await page.getByRole("menuitemradio", { name: "Material-wise sales" }).click();
+  await expect(page.getByRole("heading", { name: "Material-wise sales" })).toBeVisible();
+});
+
+test("loads vehicle expiry badges and records a support case", async ({ page }) => {
+  await login(page, PHONES.operations, "/masters");
+  await page.getByLabel("Record type", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Vehicles" }).click();
+  await expect(page.getByText("GPS expiry · Date missing")).toBeVisible();
+  await page.goto("/support");
+  await button(page, "Printing failed").click();
+  await button(page, "Send report").click();
+  await expect(page.getByText(/Case number CD-\d+/)).toBeVisible();
+});

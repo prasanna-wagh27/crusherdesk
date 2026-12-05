@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@crusherdesk/api-client": "workspace:*",
@@ -30,6 +31,8 @@
     "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {
+    "@crusherdesk/db": "workspace:*",
+    "@playwright/test": "1.63.0",
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

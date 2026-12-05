@@ -207,6 +207,16 @@ describe("31: UPI payment (screenshot uploads later): ledger credited, Cash in H
     const after = await book(owner, p);
     expect(after.cash_in_hand_paise).toBe(before.cash_in_hand_paise);
     expect(after.postings).toHaveLength(before.postings.length);
+    expect(after.non_cash_payments).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ method: "upi", direction: "in", amount_paise: 250_000 }),
+      ]),
+    );
+    expect(after.non_cash_expenses).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ method: "upi", category: "diesel", amount_paise: 40_000 }),
+      ]),
+    );
     expect((await ledger(owner, c)).closing_paise).toBe(-250_000);
   });
 });
@@ -279,6 +289,13 @@ describe("33: counted differs from expected", () => {
       difference_reason: "diesel paid, not entered",
       closed_by: expect.any(String),
     });
+    const preview = await call(h, acct, "GET", `/v1/day-closings?plant=${p}&date=${today}`);
+    expect(preview.json()).toMatchObject({
+      business_date: today,
+      expected_cash_paise: 500_000,
+      closed: true,
+      closing: { counted_cash_paise: 400_000, difference_reason: "diesel paid, not entered" },
+    });
     expect((await book(owner, p)).closing).toMatchObject({
       difference_paise: -100_000,
       difference_reason: "diesel paid, not entered",
@@ -299,6 +316,11 @@ describe("33: counted differs from expected", () => {
     // the plant's day_close_roles are respected: take the accountant off the list
     await updateSettings(h, T, plants.open!, { dayCloseRoles: ["owner"] });
     expect((await close(acct, { plant_id: plants.open!, counted_cash_paise: 0 })).statusCode).toBe(403);
+    expect((await call(h, acct, "GET", `/v1/day-closings?plant=${plants.open!}`)).statusCode).toBe(403);
+    expect((await call(h, owner, "GET", `/v1/day-closings?plant=${plants.open!}`)).json()).toMatchObject({
+      closed: false,
+      closing: null,
+    });
     await updateSettings(h, T, plants.open!, { dayCloseRoles: ["owner", "partner", "accountant"] });
   });
 });
@@ -450,7 +472,11 @@ describe("50 / 51: money views are for money roles, never operators or Hide Mone
     const p = plants.cash!;
     const c = await seedParty(h, T, "Viewed Customer");
     for (const who of [operator, opHM, partnerHM]) {
-      for (const url of [`/v1/cashbook?plant=${p}`, `/v1/parties/${c}/ledger`]) {
+      for (const url of [
+        `/v1/cashbook?plant=${p}`,
+        `/v1/parties/${c}/ledger`,
+        `/v1/day-closings?plant=${p}`,
+      ]) {
         const res = await call(h, who, "GET", url);
         expect([url, res.statusCode, res.json().code]).toEqual([url, 403, "forbidden"]);
         expect(res.body).not.toMatch(/paise/);

@@ -1,10 +1,10 @@
-import { type Db, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, businessDateIST, can, newId } from "@crusherdesk/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { money } from "../trips/trip-core.ts";
-import { cashInHand, closingView } from "./cashbook.ts";
+import { type CashbookQuery, cashInHand, closingView } from "./cashbook.ts";
 
 export const CloseDayBody = z.object({
   plant_id: z.uuid(),
@@ -145,5 +145,31 @@ export async function reopenDay(db: Db, member: Member, id: string, traceId: str
       .returning();
     await audited(tx, member, id, "reopen", traceId, closingView(closing), closingView(row!));
     return closingView(row!);
+  });
+}
+
+/** Drawer figures for a member allowed to close the day, independent of access to the cash book. */
+export async function closingPreview(db: Db, member: Member, q: z.infer<typeof CashbookQuery>) {
+  if (!can(member, "day.close") || member.hideMoney || !member.plantIds.includes(q.plant))
+    throw new AppError("forbidden");
+  const date = q.date ?? businessDateIST(new Date());
+  return withTenant(db, member.accountId, async (tx) => {
+    const settings = schema.plantSettings;
+    const [s] = await tx
+      .select({ roles: settings.dayCloseRoles })
+      .from(settings)
+      .where(and(eq(settings.accountId, member.accountId), eq(settings.plantId, q.plant)));
+    if (!s || (member.role !== "owner" && !s.roles.includes(member.role))) throw new AppError("forbidden");
+    const dc = schema.dayClosings;
+    const [closing] = await tx
+      .select()
+      .from(dc)
+      .where(and(eq(dc.accountId, member.accountId), eq(dc.plantId, q.plant), eq(dc.businessDate, date)));
+    return {
+      expected_cash_paise: await cashInHand(tx, member.accountId, q.plant, date),
+      business_date: date,
+      closed: closing !== undefined && closing.reopenedAt === null,
+      closing: closing ? closingView(closing) : null,
+    };
   });
 }

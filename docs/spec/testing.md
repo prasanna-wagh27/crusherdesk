@@ -86,6 +86,21 @@ CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + 
 - [x] **A12** Discount never makes a line's taxable negative; aggregates past 2^53 refused — `packages/shared/test/audit.test.ts` (finding 12)
 - [x] **A13** `esbuild@0.18.20` (drizzle-kit → @esbuild-kit/core-utils) overridden to 0.25.12; `drizzle-kit check`/`generate` still pass
 
+## Web end-to-end tests
+
+Run `pnpm --filter @crusherdesk/web test:e2e` with `TEST_DATABASE_ADMIN_URL` and a dedicated local
+`TEST_WEB_VALKEY_URL` (CI uses database 14). Playwright uses a compatible installed Chromium
+(`CHROMIUM_PATH` may select a system browser) and starts the real Vite frontend, Fastify API, PDF/CA worker
+and an isolated migrated PostgreSQL database. The stack removes its database and file directory at exit.
+
+`apps/web/e2e/operations.spec.ts` covers sign-in and membership, dispatch and Mark Printed, invoice issue
+and same-day cancel, customer statement PDF, day close with a difference reason and authenticator reopen,
+Recycle Bin and owner purge notice plus authenticator verification, Hide Money on HTTP and in the UI,
+one-click CA XLSX download, vehicle expiry display, and creating a support case.
+`apps/api/test/cashbook.test.ts` checks that non-cash payments and expenses stay outside the drawer and
+that close previews honor plant/role rights. `apps/api/test/recycle.test.ts` checks the billed lock in the
+bin as well as the transaction's refusal to purge a billed selection.
+
 ## §21 Scenario catalogue (59 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`

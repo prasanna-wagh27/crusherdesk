@@ -192,6 +192,13 @@ describe("purge", () => {
         .where(eq(schema.trips.id, billed.id)),
     );
     const before = h.jobs.length;
+    const bin = (await call(h, owner, "GET", "/v1/recycle-bin")).json().items;
+    expect(bin).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: ok.id, purgeable: true, billed: false }),
+        expect.objectContaining({ id: billed.id, purgeable: false, billed: true }),
+      ]),
+    );
     const res = await purge([ok.id, billed.id]);
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: "locked", details: { ids: [billed.id] } });

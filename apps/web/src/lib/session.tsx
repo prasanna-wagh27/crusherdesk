@@ -19,14 +19,13 @@ interface SessionContextValue {
   verifyTotp: (code: string) => Promise<void>;
   signOut: () => Promise<void>;
   reload: () => void;
+  refreshIdentity: () => Promise<void>;
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
 const isUnknownDevice = (e: unknown) =>
-  e instanceof ApiError &&
-  e.status === 401 &&
-  (e.details.reason === "unknown_device" || e.code === "device_revoked");
+  e instanceof ApiError && e.status === 401 && e.details.reason === "unknown_device";
 
 /** Cookie → user → this browser's device → who the user is. One flight at a time (React StrictMode runs effects twice). */
 let flight: Promise<SessionState> | null = null;
@@ -41,7 +40,7 @@ async function bootstrap(anon: ApiClient): Promise<SessionState> {
       const identity = await auth.loadIdentity(api);
       return { status: "ready", user, identity, deviceId, api };
     } catch (e) {
-      // A device row the server no longer knows (revoked, or the database was reset): register a new one once.
+      // Recover a browser ID after a database reset. A revoked ID remains revoked.
       if (attempt === 0 && isUnknownDevice(e)) {
         auth.forgetDevice(user.id);
         continue;
@@ -76,6 +75,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: "loading" });
   }, []);
 
+  const refreshIdentity = useCallback(async () => {
+    if (state.status !== "ready") return;
+    const api = state.api;
+    const identity = await auth.loadIdentity(api);
+    setState((current) =>
+      current.status === "ready" && current.api === api ? { ...current, identity } : current,
+    );
+  }, [state]);
+
   const value = useMemo<SessionContextValue>(
     () => ({
       state,
@@ -88,8 +96,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setState({ status: "anonymous" });
       },
       reload,
+      refreshIdentity,
     }),
-    [state, anonymousApi, queries, reload],
+    [state, anonymousApi, queries, reload, refreshIdentity],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

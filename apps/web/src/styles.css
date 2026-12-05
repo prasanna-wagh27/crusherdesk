@@ -197,3 +197,29 @@
     margin: 2mm auto;
   }
 }
+
+@media print {
+  body:has(.page-print-sheet) .no-print {
+    display: none !important;
+  }
+
+  body:has(.page-print-sheet) .app-shell,
+  body:has(.page-print-sheet) main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+  }
+
+  .page-print-sheet {
+    color: black;
+    background: white;
+  }
+
+  .page-print-sheet table {
+    font-size: 10pt;
+  }
+
+  .page-print-sheet tr {
+    break-inside: avoid;
+  }
+}

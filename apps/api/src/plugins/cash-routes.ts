@@ -6,7 +6,7 @@ import type { Redis } from "ioredis";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
 import { CashbookQuery, cashbook } from "../cash/cashbook.ts";
-import { CloseDayBody, closeDay, reopenDay } from "../cash/day-closing.ts";
+import { CloseDayBody, closeDay, closingPreview, reopenDay } from "../cash/day-closing.ts";
 import { LedgerQuery, partyLedger } from "../cash/ledger.ts";
 import { loadMember } from "../member.ts";
 import { requireFresh2FA } from "../security/fresh-2fa.ts";
@@ -23,6 +23,10 @@ export async function cashRoutes(base: FastifyInstance, opts: { db: Db; auth: Au
 
   app.get("/v1/cashbook", { schema: { querystring: CashbookQuery } }, async (req) =>
     cashbook(opts.db, await loadMember(deps, req), req.query),
+  );
+
+  app.get("/v1/day-closings", { schema: { querystring: CashbookQuery } }, async (req) =>
+    closingPreview(opts.db, await loadMember(deps, req), req.query),
   );
 
   app.post("/v1/day-closings", { schema: { body: CloseDayBody } }, async (req, reply) =>

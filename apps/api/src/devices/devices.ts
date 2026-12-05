@@ -217,7 +217,7 @@ export async function listDevices(db: Db, member: Member) {
  * its unused block ranges are closed (exhausted_at); numbers already used stay valid.
  */
 export async function revokeDevice(db: Db, member: Member, id: string, traceId: string) {
-  if (!can(member, "devices")) throw new AppError("forbidden");
+  if (member.role !== "owner") throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const now = new Date();
     const [device] = await tx

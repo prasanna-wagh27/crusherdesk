@@ -1,6 +1,6 @@
 import type { ApiClient, Trip } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
-import { TRIP_STATUSES } from "@crusherdesk/shared";
+import { newId, TRIP_STATUSES } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -23,6 +23,7 @@ import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { QueryFailure, Select } from "../operations.tsx";
+import { useSaveRecords } from "../records.tsx";
 import { TripEntry } from "./trip-entry.tsx";
 import { useTripPrint } from "./trip-slip.tsx";
 
@@ -338,6 +339,8 @@ function TripDetails({
   const { identity, api } = useReady();
   const [exit, setExit] = useState<"cancel" | "reject" | null>(null);
   const [reason, setReason] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = useSaveRecords([["trips"], ["bin"], ["reports"], ["dashboard"]], onClose);
   const job = useTripPrint();
   const action = useMutation({
     mutationFn: (name: TripAction) => changeTrip(api, trip.id, name, reason.trim()),
@@ -453,6 +456,11 @@ function TripDetails({
                 </Button>
               </>
             )}
+            {!trip.invoiceId && !identity.hideMoney && allowed(identity, "record.delete") && (
+              <Button variant="outline" onClick={() => setConfirmDelete(true)}>
+                {t("web.bin.deleteTrip")}
+              </Button>
+            )}
           </div>
           {exit && (
             <form
@@ -474,6 +482,29 @@ function TripDetails({
                 {t(`web.trips.${exit}`)}
               </Button>
             </form>
+          )}
+          {confirmDelete && (
+            <div className="grid gap-2 border-t pt-3">
+              <p>{t("trips.deleteSub")}</p>
+              <Button
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={() =>
+                  remove.mutate([
+                    {
+                      op_id: newId(),
+                      entity: "trips",
+                      entity_id: trip.id,
+                      action: "delete",
+                      base_version: trip.version,
+                    },
+                  ])
+                }
+              >
+                {t(remove.retrying ? "web.ops.retry" : "web.bin.confirmDelete")}
+              </Button>
+              {remove.isError && <p role="alert">{errorText(t, remove.error)}</p>}
+            </div>
           )}
           {(action.isError || print.isError) && (
             <p role="alert">{errorText(t, action.error ?? print.error)}</p>

@@ -1,5 +1,5 @@
 import type { Db } from "@crusherdesk/db";
-import { AppError, can, DevicePlatform } from "@crusherdesk/shared";
+import { AppError, DevicePlatform } from "@crusherdesk/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -49,7 +49,7 @@ export async function syncRoutes(base: FastifyInstance, opts: SyncRouteOpts) {
 
   app.post("/v1/devices/:id/revoke", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) => {
     const member = await loadMember(deps, req);
-    if (!can(member, "devices")) throw new AppError("forbidden");
+    if (member.role !== "owner") throw new AppError("forbidden");
     await requireFresh2FA({ auth: opts.auth, redis: opts.redis }, member, req);
     return revokeDevice(opts.db, member, req.params.id, req.traceId);
   });

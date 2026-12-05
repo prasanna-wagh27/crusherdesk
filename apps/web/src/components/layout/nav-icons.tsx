@@ -1,7 +1,10 @@
 import {
+  AddressBookIcon,
   CalendarCheckIcon,
   ChartBarIcon,
+  DevicesIcon,
   GearIcon,
+  HeadsetIcon,
   type Icon,
   PackageIcon,
   PlusIcon,
@@ -28,4 +31,8 @@ export const NAV_ICONS: Record<NavIcon, Icon> = {
   dayClosing: CalendarCheckIcon,
   settings: GearIcon,
   recycleBin: TrashIcon,
+  masters: AddressBookIcon,
+  members: UsersIcon,
+  devices: DevicesIcon,
+  support: HeadsetIcon,
 };

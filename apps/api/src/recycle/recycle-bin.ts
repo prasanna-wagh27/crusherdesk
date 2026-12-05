@@ -94,6 +94,7 @@ export interface BinItem {
   ref: string | null;
   amountPaise: number | null;
   purgeable: boolean;
+  billed: boolean;
 }
 
 /** Deleted rows of the account, optionally narrowed to ids; plant rows only for the member's plants. */
@@ -109,6 +110,14 @@ async function binItems(tx: Tx, member: Member, opts: { ids?: string[]; plant?: 
         deletedBy: c.deletedBy!,
         ref: spec.ref ? c[spec.ref]! : sql<null>`null`,
         amount: spec.amount ? c[spec.amount]! : sql<null>`null`,
+        billed:
+          spec.entity === "trips"
+            ? sql<boolean>`(${c.invoiceId!} is not null or exists (
+          select 1 from invoice_lines il join invoices inv on inv.id = il.invoice_id
+          where il.account_id = ${member.accountId} and il.trip_id = "trips"."id"
+            and il.deleted_at is null and inv.status = 'issued' and inv.deleted_at is null
+        ))`
+            : sql<boolean>`false`,
       })
       .from(spec.table)
       .where(
@@ -127,6 +136,7 @@ async function binItems(tx: Tx, member: Member, opts: { ids?: string[]; plant?: 
       deletedBy: string | null;
       ref: unknown;
       amount: unknown;
+      billed: boolean;
     }[];
     for (const r of rows)
       out.push({
@@ -138,6 +148,7 @@ async function binItems(tx: Tx, member: Member, opts: { ids?: string[]; plant?: 
         ref: r.ref === null ? null : String(r.ref),
         amountPaise: r.amount === null ? null : Number(r.amount),
         purgeable: spec.purgeable,
+        billed: r.billed,
       });
   }
   return out.sort((a, b) => b.deletedAt.getTime() - a.deletedAt.getTime());
@@ -169,7 +180,8 @@ export async function listBin(db: Db, member: Member, q: z.infer<typeof BinQuery
         deleted_by: i.deletedBy,
         ref: i.ref,
         amount_paise: i.amountPaise,
-        purgeable: i.purgeable,
+        purgeable: i.purgeable && !i.billed,
+        billed: i.billed,
       })),
     };
   });

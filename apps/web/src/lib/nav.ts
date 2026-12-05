@@ -19,7 +19,11 @@ export type NavIcon =
   | "reports"
   | "dayClosing"
   | "settings"
-  | "recycleBin";
+  | "recycleBin"
+  | "masters"
+  | "members"
+  | "devices"
+  | "support";
 
 export interface NavItem {
   id: string;
@@ -95,7 +99,7 @@ export const NAV: readonly NavItem[] = [
     group: "main",
     roles: ["owner", "partner", "operator"],
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "cashbook",
@@ -107,7 +111,7 @@ export const NAV: readonly NavItem[] = [
     action: "reports.view",
     money: true,
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "stock",
@@ -115,9 +119,8 @@ export const NAV: readonly NavItem[] = [
     labelKey: "nav.stock",
     icon: "stock",
     group: "accounts",
-    roles: ["owner", "partner", "accountant"],
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "reports",
@@ -129,7 +132,7 @@ export const NAV: readonly NavItem[] = [
     action: "reports.view",
     money: true,
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "day-closing",
@@ -138,8 +141,9 @@ export const NAV: readonly NavItem[] = [
     icon: "dayClosing",
     group: "accounts",
     action: "day.close",
+    money: true,
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "settings",
@@ -149,7 +153,7 @@ export const NAV: readonly NavItem[] = [
     group: "system",
     action: "settings",
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "recycle-bin",
@@ -158,8 +162,49 @@ export const NAV: readonly NavItem[] = [
     icon: "recycleBin",
     group: "system",
     action: "record.restore",
+    money: true,
     menu: true,
-    built: false,
+    built: true,
+  },
+  {
+    id: "masters",
+    href: "/masters",
+    labelKey: "web.master.title",
+    icon: "masters",
+    group: "system",
+    action: "settings",
+    money: true,
+    menu: true,
+    built: true,
+  },
+  {
+    id: "members",
+    href: "/members",
+    labelKey: "web.admin.members",
+    icon: "members",
+    group: "system",
+    action: "members",
+    menu: true,
+    built: true,
+  },
+  {
+    id: "devices",
+    href: "/devices",
+    labelKey: "web.admin.devices",
+    icon: "devices",
+    group: "system",
+    action: "devices",
+    menu: true,
+    built: true,
+  },
+  {
+    id: "support",
+    href: "/support",
+    labelKey: "web.support.title",
+    icon: "support",
+    group: "system",
+    menu: true,
+    built: true,
   },
 ];
 

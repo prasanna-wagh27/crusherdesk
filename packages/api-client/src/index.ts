@@ -12,7 +12,12 @@ import type {
   previewInvoices,
 } from "../../../apps/api/src/billing/invoices.ts";
 import type { CashbookQuery, cashbook } from "../../../apps/api/src/cash/cashbook.ts";
-import type { CloseDayBody, closeDay, reopenDay } from "../../../apps/api/src/cash/day-closing.ts";
+import type {
+  CloseDayBody,
+  closeDay,
+  closingPreview,
+  reopenDay,
+} from "../../../apps/api/src/cash/day-closing.ts";
 import type { LedgerQuery, partyLedger } from "../../../apps/api/src/cash/ledger.ts";
 import type {
   BlockOut,
@@ -316,6 +321,8 @@ export function createApiClient(options: ClientOptions) {
       get<Result<typeof listTrips>>("/v1/trips", query, opts),
     cashbook: (query: z.input<typeof CashbookQuery>, opts?: RequestOptions) =>
       get<Result<typeof cashbook>>("/v1/cashbook", query, opts),
+    closingPreview: (query: z.input<typeof CashbookQuery>, opts?: RequestOptions) =>
+      get<Result<typeof closingPreview>>("/v1/day-closings", query, opts),
     partyLedger: (id: string, query: z.input<typeof LedgerQuery> = {}, opts?: RequestOptions) =>
       get<Result<typeof partyLedger>>(`/v1/parties/${segment(id)}/ledger`, query, opts),
     invoice: (id: string, opts?: RequestOptions) =>
