@@ -67,7 +67,14 @@ export async function buildApp(deps: AppDeps) {
     await app.register(cors, {
       origin: deps.env.CORS_ORIGINS,
       credentials: true,
-      allowedHeaders: ["content-type", "authorization", "x-device-id", "x-trace-id", "x-totp-code"],
+      allowedHeaders: [
+        "content-type",
+        "content-encoding",
+        "authorization",
+        "x-device-id",
+        "x-trace-id",
+        "x-totp-code",
+      ],
       exposedHeaders: ["x-trace-id", "x-request-id", "set-auth-token"],
     });
   }

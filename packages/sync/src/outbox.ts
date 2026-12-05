@@ -1,0 +1,144 @@
+import type { ApiClient, SyncOperation, SyncResult } from "@crusherdesk/api-client";
+import type { ClientRow, Entity, LocalDatabase } from "@crusherdesk/local-db";
+import { isEntity } from "@crusherdesk/local-db";
+import { newId } from "@crusherdesk/shared";
+import { applyAlias, canonicalId, rewritePayload } from "./references.ts";
+
+const PUSH_LIMIT = 200;
+
+export type SyncTransport = Pick<ApiClient, "push" | "pull">;
+
+interface OutboxRow {
+  sequence: number;
+  op_id: string;
+  entity: Entity;
+  entity_id: string;
+  action: SyncOperation["action"];
+  payload: string;
+  optimistic_row: string | null;
+  base_version: number | null;
+  device_at: string | null;
+  trace_id: string;
+}
+
+export interface StageOperation {
+  id?: string;
+  entity: Entity;
+  entityId: string;
+  action: SyncOperation["action"];
+  payload?: ClientRow;
+  optimisticRow?: ClientRow;
+  baseVersion?: number | null;
+  deviceAt?: string;
+  traceId?: string;
+}
+
+/** Call within the same transaction as other parts of one save. */
+export function stageOperation(db: LocalDatabase, op: StageOperation, now = new Date()) {
+  const id = op.id ?? newId();
+  const target = canonicalId(db, op.entity, op.entityId);
+  let payload = op.payload ?? {};
+  let row = op.optimisticRow;
+  for (const alias of db.all<{ entity: string; from_id: string; to_id: string }>(
+    "SELECT * FROM entity_aliases",
+  )) {
+    if (!isEntity(alias.entity)) continue;
+    const ref = { entity: alias.entity, from: alias.from_id, to: alias.to_id };
+    payload = rewritePayload(payload, ref);
+    if (row) row = rewritePayload(row, ref);
+  }
+  db.run(
+    `INSERT INTO outbox (op_id, entity, entity_id, action, payload, optimistic_row, base_version, device_at, trace_id, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    op.entity,
+    target,
+    op.action,
+    JSON.stringify(payload),
+    row ? JSON.stringify({ ...row, id: target }) : null,
+    op.baseVersion ?? null,
+    op.deviceAt ?? null,
+    op.traceId ?? newId(),
+    now.getTime(),
+  );
+  return id;
+}
+
+export function readLocalRow(db: LocalDatabase, entity: Entity, id: string): ClientRow | undefined {
+  const canonical = canonicalId(db, entity, id);
+  let row = db.row(entity, canonical);
+  const ops = db.all<OutboxRow>(
+    "SELECT * FROM outbox WHERE entity = ? AND entity_id = ? ORDER BY sequence",
+    entity,
+    canonical,
+  );
+  for (const op of ops) {
+    if (op.action === "delete") row = undefined;
+    else if (op.optimistic_row) row = { ...row, ...(JSON.parse(op.optimistic_row) as ClientRow) };
+  }
+  return row;
+}
+
+export const pendingCount = (db: LocalDatabase) =>
+  db.one<{ count: number }>("SELECT count(*) AS count FROM outbox WHERE state = 'pending'")!.count;
+
+function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult) {
+  if (result.code || result.status === "rejected") {
+    if (result.code === "duplicate_key" && result.canonical_id)
+      applyAlias(db, { entity: op.entity, from: op.entity_id, to: result.canonical_id });
+    db.run("DELETE FROM outbox WHERE sequence = ?", op.sequence);
+    return;
+  }
+  // Keep accepted optimistic rows visible across restarts until a complete pull. In particular,
+  // a new server challan must be printable even if the network drops before the next GET.
+  const current = db.one<OutboxRow>("SELECT * FROM outbox WHERE sequence = ?", op.sequence)!;
+  const row: ClientRow = current.optimistic_row ? JSON.parse(current.optimistic_row) : {};
+  if (op.entity === "trips" && result.assigned) row.challanNo = result.assigned.challan_no;
+  db.run(
+    "UPDATE outbox SET state = 'sent', optimistic_row = ? WHERE sequence = ?",
+    Object.keys(row).length ? JSON.stringify(row) : null,
+    op.sequence,
+  );
+}
+
+export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "push">) {
+  const batch = db.all<OutboxRow>(
+    "SELECT * FROM outbox WHERE state = 'pending' ORDER BY sequence LIMIT ?",
+    PUSH_LIMIT,
+  );
+  if (batch.length === 0) return 0;
+  db.transaction(() => {
+    for (const op of batch)
+      db.run("UPDATE outbox SET attempts = attempts + 1 WHERE sequence = ?", op.sequence);
+  });
+  const response = await api.push(
+    batch.map((op) => ({
+      op_id: op.op_id,
+      entity: op.entity,
+      entity_id: op.entity_id,
+      action: op.action,
+      payload: JSON.parse(op.payload),
+      base_version: op.base_version,
+      device_at: op.device_at ?? undefined,
+      trace_id: op.trace_id,
+    })),
+    { traceId: batch[0]!.trace_id },
+  );
+
+  if (
+    response.results.length !== batch.length ||
+    response.results.some(
+      (result, i) =>
+        result.op_id !== batch[i]!.op_id || !["applied", "duplicate", "rejected"].includes(result.status),
+    )
+  )
+    throw new Error("Malformed sync push result");
+  db.transaction(() => {
+    response.results.forEach((result, i) => {
+      // Earlier operations may have mapped this operation's entity ID to its canonical ID.
+      const op = db.one<OutboxRow>("SELECT * FROM outbox WHERE sequence = ?", batch[i]!.sequence)!;
+      applyResult(db, op, result);
+    });
+  });
+  return batch.length;
+}

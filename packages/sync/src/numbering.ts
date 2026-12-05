@@ -1,0 +1,115 @@
+import type { ApiClient, BlockOut, RequestOptions } from "@crusherdesk/api-client";
+import type { LocalDatabase } from "@crusherdesk/local-db";
+import {
+  CHALLAN_BLOCK_TOPUP_AT,
+  CHALLAN_SEQ_MAX,
+  formatChallanNo,
+  isAssignableDeviceCode,
+  parseChallanNo,
+} from "@crusherdesk/shared";
+import { type StageOperation, stageOperation } from "./outbox.ts";
+
+export function storeNumberBlocks(db: LocalDatabase, blocks: readonly BlockOut[]) {
+  for (const block of blocks) {
+    if (
+      !block.id ||
+      !block.series_id ||
+      ![block.start_no, block.end_no, block.next_no].every(Number.isSafeInteger) ||
+      block.start_no < 1 ||
+      block.start_no > block.end_no ||
+      block.end_no > CHALLAN_SEQ_MAX ||
+      block.next_no < block.start_no ||
+      block.next_no > block.end_no + 1 ||
+      !parseChallanNo(`${block.prefix}-001-000001`)
+    )
+      throw new Error("Invalid device number block");
+    db.run(
+      `INSERT INTO local_number_blocks (id, series_id, prefix, start_no, end_no, next_no)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET next_no = MAX(next_no, excluded.next_no)`,
+      block.id,
+      block.series_id,
+      block.prefix,
+      block.start_no,
+      block.end_no,
+      block.next_no,
+    );
+  }
+}
+
+interface Block {
+  id: string;
+  series_id: string;
+  prefix: string;
+  start_no: number;
+  end_no: number;
+  next_no: number;
+}
+
+/** Persist a locally consumed number in the same transaction as the trip operation. */
+function allocate(db: LocalDatabase, seriesId: string, deviceCode: string) {
+  if (!isAssignableDeviceCode(deviceCode)) throw new RangeError("Offline device code required");
+  const block = db.one<Block>(
+    "SELECT * FROM local_number_blocks WHERE series_id = ? AND next_no <= end_no ORDER BY start_no LIMIT 1",
+    seriesId,
+  );
+  if (!block) return null;
+  const challanNo = formatChallanNo(block.prefix, deviceCode, block.next_no);
+  db.run("UPDATE local_number_blocks SET next_no = next_no + 1 WHERE id = ?", block.id);
+  return challanNo;
+}
+
+export function stageNewTrip(
+  db: LocalDatabase,
+  input: Omit<StageOperation, "entity" | "action" | "baseVersion"> & { seriesId: string; deviceCode: string },
+  now = new Date(),
+) {
+  return db.transaction(() => {
+    const challanNo = allocate(db, input.seriesId, input.deviceCode);
+    const status = challanNo === null ? "entered" : (input.payload?.status ?? "entered");
+    const opId = stageOperation(
+      db,
+      {
+        ...input,
+        entity: "trips",
+        action: "upsert",
+        deviceAt: input.deviceAt ?? now.toISOString(),
+        payload: {
+          ...input.payload,
+          device_at: input.payload?.device_at ?? input.deviceAt ?? now.toISOString(),
+          challan_no: challanNo,
+          status,
+        },
+        optimisticRow: { ...input.optimisticRow, challanNo, status },
+      },
+      now,
+    );
+    return { opId, challanNo, numberPending: challanNo === null };
+  });
+}
+
+export async function topUpNumberBlocks(
+  db: LocalDatabase,
+  api: Pick<ApiClient, "topUp">,
+  opts?: RequestOptions,
+) {
+  const blocks = db.all<Block>("SELECT * FROM local_number_blocks ORDER BY series_id, start_no");
+  const bySeries = new Map<string, Block[]>();
+  for (const block of blocks) {
+    const existing = bySeries.get(block.series_id) ?? [];
+    existing.push(block);
+    bySeries.set(block.series_id, existing);
+  }
+  for (const [seriesId, series] of bySeries) {
+    const open = series.filter((block) => block.next_no <= block.end_no);
+    const current = open[0];
+    if (open.length > 1) continue;
+    if (
+      current &&
+      (current.next_no - current.start_no) / (current.end_no - current.start_no + 1) < CHALLAN_BLOCK_TOPUP_AT
+    )
+      continue;
+    const { block } = await api.topUp(seriesId, opts);
+    if (block.series_id !== seriesId) throw new Error("Number block belongs to another series");
+    db.transaction(() => storeNumberBlocks(db, [block]));
+  }
+}
