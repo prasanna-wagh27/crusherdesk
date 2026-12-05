@@ -1,0 +1,9 @@
+#!/bin/sh
+# Hard rule (CLAUDE.md): no AI attribution in commits. Strips any such line from the message.
+# CI (.github/workflows/ci.yml, job no-attribution) fails if one still gets through.
+f="$1"
+here="$(dirname "$0")"
+tmp="$(mktemp)"
+grep -viEf "$here/attribution-patterns" "$f" | awk 'NF{for(;b>0;b--)print "";print;next}{b++}' > "$tmp" || true
+cat "$tmp" > "$f"
+rm -f "$tmp"
