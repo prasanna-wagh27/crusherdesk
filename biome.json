@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.css", "!apps/demo", "!**/migrations/meta"]
+    "includes": ["**", "!**/*.css", "!apps/demo", "!**/migrations/meta", "!**/*.md"]
   },
   "formatter": {
     "enabled": true,
