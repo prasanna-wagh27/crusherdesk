@@ -1,0 +1,81 @@
+import { useEffect } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { AppShell } from "@/components/layout/app-shell.tsx";
+import { RequireNav } from "@/components/layout/hide-money.tsx";
+import { ToastProvider } from "@/components/ui/toast.tsx";
+import { useLang } from "@/lib/i18n.tsx";
+import { NAV } from "@/lib/nav.ts";
+import { PlantProvider } from "@/lib/plant.tsx";
+import { useReady, useSession } from "@/lib/session.tsx";
+import { DashboardScreen } from "@/screens/dashboard/dashboard.tsx";
+import { LoginScreen } from "@/screens/login.tsx";
+import { ComingSoon, NotFound, SessionError, Splash } from "@/screens/system.tsx";
+
+/**
+ * Where each screen plugs in. A destination in lib/nav.ts that has no entry here shows <ComingSoon>:
+ * to build one (customers, cash book, …), add `customers: <CustomersScreen />` and set `built: true` in nav.ts.
+ * Visibility (role, permission, Hide Money) is decided by nav.ts, so a screen never repeats those checks.
+ */
+const SCREENS: Record<string, React.ReactNode> = {
+  dashboard: <DashboardScreen />,
+};
+
+function Ready() {
+  const { identity } = useReady();
+  const { setFallback } = useLang();
+  // Operators read Marathi unless they pick another language (ux-print.md §25).
+  useEffect(() => {
+    setFallback(identity.role === "operator" ? "mr" : undefined);
+    return () => setFallback(undefined);
+  }, [identity.role, setFallback]);
+  return (
+    <PlantProvider>
+      <ToastProvider>
+        <AppShell />
+      </ToastProvider>
+    </PlantProvider>
+  );
+}
+
+function Gate() {
+  const { state } = useSession();
+  switch (state.status) {
+    case "loading":
+      return <Splash />;
+    case "anonymous":
+      return <LoginScreen />;
+    case "error":
+      return <SessionError error={state.error} />;
+    case "ready":
+      return <Ready />;
+  }
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route element={<Gate />}>
+        {NAV.map((item) => (
+          <Route
+            key={item.id}
+            path={item.href === "/" ? undefined : item.href}
+            index={item.href === "/"}
+            element={
+              <RequireNav id={item.id}>
+                <ScreenFor id={item.id} />
+              </RequireNav>
+            }
+          />
+        ))}
+        <Route path="*" element={<NotFound />} />
+      </Route>
+      <Route path="/index.html" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
+
+function ScreenFor({ id }: { id: string }) {
+  const { t } = useLang();
+  const item = NAV.find((n) => n.id === id)!;
+  return SCREENS[id] ?? <ComingSoon title={t(item.labelKey)} />;
+}
