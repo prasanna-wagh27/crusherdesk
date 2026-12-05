@@ -8,7 +8,7 @@ Precedence: BRD scope wins on scope, PRD on product questions, Tech Doc on how.
 
 ```
 apps/
-  api/       Fastify API: Better Auth at /v1/auth/*, POST /v1/trips, web device register, health, OpenAPI
+  api/       Fastify API: Better Auth at /v1/auth/*, POST /v1/trips, devices + number blocks, sync push/pull, health, OpenAPI
   worker/    BullMQ worker on Valkey (diag-retention so far)
   demo/      The clickable Next.js demo (frozen; deployed to Cloudflare Pages)
 packages/
@@ -76,3 +76,8 @@ CI fails if the schema and migrations disagree.
 | `POST /v1/trips` | Web devices only (`WEB` series); a typed vehicle reg is normalized and linked if the master exists, never auto-created | Offline devices number from their own blocks via sync |
 | Trip stock postings | `stock_postings.source_id` = trip id (one row per item) | Cancel/re-derive deletes by `(source_type, source_id)` |
 | Hide Money writes | Money fields in a Hide Money member's request → `forbidden` (not silently dropped) | Makes a client bug visible instead of mispricing |
+| Sync push entities (Slice 2) | vehicles, parties, royalty passes, trips (items inline), payments; others rejected `entity_not_supported` until their slice | Covers the offline gate flow and every duplicate-master case in the spec |
+| Offline trip pricing | Server re-prices every pushed trip with the shared calc; Hide Money edits keep each line's rate snapshot | One formula, no trusted client totals; rate changes never re-price saved trips (48) |
+| Device transactional window | Rolling 90 days for members without `history_days` (operators: their window) | Every page of a first sync uses the same floor, so the cursor stays exact |
+| Number block top-up | At most 2 open blocks per device per series; extra calls return the newest | Retries are harmless and a device cannot hoard numbers |
+| Device revoke | `devices` permission + login with TOTP enabled (`needs_2fa` otherwise); closes unused blocks | Tech Doc "owner (2FA)"; used numbers stay valid |
