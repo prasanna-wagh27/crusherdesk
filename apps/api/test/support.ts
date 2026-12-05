@@ -252,7 +252,7 @@ export interface Res {
 export function call(
   h: Harness,
   c: Client,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PUT",
   url: string,
   payload?: unknown,
   headers: Json = {},

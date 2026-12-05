@@ -35,6 +35,7 @@ const DEFAULTS = {
 } as const satisfies Record<string, readonly [Grant, Grant, Grant, Grant]>;
 
 export type Action = keyof typeof DEFAULTS;
+export const ACTIONS = Object.keys(DEFAULTS) as [Action, ...Action[]];
 
 const ROLE_COLUMN: Record<RoleCode, 0 | 1 | 2 | 3> = { owner: 0, partner: 1, operator: 2, accountant: 3 };
 

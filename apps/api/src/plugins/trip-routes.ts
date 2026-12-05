@@ -10,6 +10,7 @@ import {
   ListTripsQuery,
   listTrips,
   lookupTrip,
+  markPrinted,
   ReasonBody,
   RejectBody,
   rejectTrip,
@@ -40,6 +41,10 @@ export async function tripRoutes(base: FastifyInstance, opts: { db: Db; auth: Au
 
   app.post("/v1/trips/:id/sign", { schema: { params: id, body: SignBody } }, async (req) =>
     signTrip(opts.db, await loadMember(opts, req), req.params.id, req.body, req.traceId),
+  );
+
+  app.post("/v1/trips/:id/mark-printed", { schema: { params: id } }, async (req) =>
+    markPrinted(opts.db, await loadMember(opts, req), req.params.id, req.traceId),
   );
 
   app.post("/v1/trips/:id/cancel", { schema: { params: id, body: ReasonBody } }, async (req) =>

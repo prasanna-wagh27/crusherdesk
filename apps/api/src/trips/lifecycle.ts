@@ -220,6 +220,28 @@ export async function signTrip(
 }
 
 /**
+ * POST /v1/trips/:id/mark-printed: a web trip is entered, then printed through the browser's print
+ * dialog, which the server cannot see; this call records that it was, so the trip can be billed
+ * (invoices take printed or signed trips only). Repeating it changes nothing.
+ */
+export async function markPrinted(db: Db, member: Member, id: string, traceId: string) {
+  if (!can(member, "trip.create") && !can(member, "invoice.create")) throw new AppError("forbidden");
+  return withTenantWrite(db, member.accountId, async (tx) => {
+    const trip = await tripOf(tx, member, id);
+    if (trip.status === "cancelled" || trip.status === "rejected") throw new AppError("locked");
+    if (trip.challanNo === null) throw new AppError("locked", { reason: "number_pending" });
+    if (trip.status !== "entered") return presentOne(tx, member, trip);
+    const [printed] = await tx
+      .update(schema.trips)
+      .set({ status: "printed", updatedBy: member.userId })
+      .where(and(eq(schema.trips.accountId, member.accountId), eq(schema.trips.id, id)))
+      .returning();
+    await audited(tx, member, id, "print", traceId);
+    return presentOne(tx, member, printed!);
+  });
+}
+
+/**
  * Cancel and reject share one path: the trip keeps its number, its postings and stock sale are
  * removed, and any gate payment stays in `payments` as the customer's advance until a refund
  * (payment out) is recorded (15). Editing rules are the trip's own (closed day, billed, window).

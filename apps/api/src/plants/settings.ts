@@ -1,0 +1,138 @@
+import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { AppError, can, Language, newId, RoleCode, UnitCode } from "@crusherdesk/shared";
+import { and, eq, isNull } from "drizzle-orm";
+import { z } from "zod";
+import type { Member } from "../member.ts";
+
+// GET/PUT /v1/plants/:id/settings (docs/spec/schema.md plant_settings).
+
+export const SettingsBody = z
+  .object({
+    default_unit: UnitCode,
+    gst_enabled: z.boolean(),
+    default_gst_bp: z.number().int().min(0).max(2800),
+    royalty_mode: z.enum(["per_trip", "bulk", "off"]),
+    royalty_as_bill_line: z.boolean(),
+    photo_required: z.record(z.string().max(30), z.boolean()),
+    signed_slip_tracking: z.boolean(),
+    rejected_load_tracking: z.boolean(),
+    boulder_intake: z.boolean(),
+    oversell: z.enum(["warn", "block"]),
+    day_close_roles: z.array(RoleCode).min(1),
+    challan_lang: Language,
+    paper: z.enum(["80mm", "58mm", "a4"]),
+    copies: z.number().int().min(1).max(3),
+    print_amounts: z.boolean(),
+    low_royalty_alert_milli: z.number().int().min(0).nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((b) => Object.keys(b).length > 0, { message: "empty" });
+
+type SettingsRow = typeof schema.plantSettings.$inferSelect;
+
+const present = (s: SettingsRow) => ({
+  plant_id: s.plantId,
+  default_unit: s.defaultUnit,
+  gst_enabled: s.gstEnabled,
+  default_gst_bp: s.defaultGstBp,
+  royalty_mode: s.royaltyMode,
+  royalty_as_bill_line: s.royaltyAsBillLine,
+  photo_required: s.photoRequired,
+  signed_slip_tracking: s.signedSlipTracking,
+  rejected_load_tracking: s.rejectedLoadTracking,
+  boulder_intake: s.boulderIntake,
+  oversell: s.oversell,
+  day_close_roles: s.dayCloseRoles,
+  challan_lang: s.challanLang,
+  paper: s.paper,
+  copies: s.copies,
+  print_amounts: s.printAmounts,
+  low_royalty_alert_milli: s.lowRoyaltyAlertMilli,
+  version: s.version,
+  updated_at: s.updatedAt,
+});
+
+/** The plant must be a live plant of this account (404) and one of the member's own (403). */
+async function plantSettingsOf(
+  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  member: Member,
+  id: string,
+) {
+  const [plant] = await tx
+    .select({ id: schema.plants.id })
+    .from(schema.plants)
+    .where(
+      and(
+        eq(schema.plants.accountId, member.accountId),
+        eq(schema.plants.id, id),
+        isNull(schema.plants.deletedAt),
+      ),
+    );
+  if (!plant) throw new AppError("not_found", { entity: "plant" });
+  if (!member.plantIds.includes(id)) throw new AppError("forbidden");
+  const [row] = await tx
+    .select()
+    .from(schema.plantSettings)
+    .where(and(eq(schema.plantSettings.accountId, member.accountId), eq(schema.plantSettings.plantId, id)));
+  if (!row) throw new AppError("not_found", { entity: "plant_settings" });
+  return row;
+}
+
+export const getSettings = (db: Db, member: Member, plantId: string) =>
+  withTenant(db, member.accountId, async (tx) => present(await plantSettingsOf(tx, member, plantId)));
+
+/**
+ * PUT /v1/plants/:id/settings: the fields sent change, the rest stay. Settings change what every
+ * device prints and asks for, so the audit row keeps the old and new values (flags only; no money).
+ */
+export async function putSettings(
+  db: Db,
+  member: Member,
+  plantId: string,
+  b: z.infer<typeof SettingsBody>,
+  traceId: string,
+) {
+  if (!can(member, "settings")) throw new AppError("forbidden");
+  return withTenantWrite(db, member.accountId, async (tx) => {
+    const before = await plantSettingsOf(tx, member, plantId);
+    const [after] = await tx
+      .update(schema.plantSettings)
+      .set({
+        ...(b.default_unit !== undefined && { defaultUnit: b.default_unit }),
+        ...(b.gst_enabled !== undefined && { gstEnabled: b.gst_enabled }),
+        ...(b.default_gst_bp !== undefined && { defaultGstBp: b.default_gst_bp }),
+        ...(b.royalty_mode !== undefined && { royaltyMode: b.royalty_mode }),
+        ...(b.royalty_as_bill_line !== undefined && { royaltyAsBillLine: b.royalty_as_bill_line }),
+        ...(b.photo_required !== undefined && { photoRequired: b.photo_required }),
+        ...(b.signed_slip_tracking !== undefined && { signedSlipTracking: b.signed_slip_tracking }),
+        ...(b.rejected_load_tracking !== undefined && { rejectedLoadTracking: b.rejected_load_tracking }),
+        ...(b.boulder_intake !== undefined && { boulderIntake: b.boulder_intake }),
+        ...(b.oversell !== undefined && { oversell: b.oversell }),
+        ...(b.day_close_roles !== undefined && { dayCloseRoles: b.day_close_roles }),
+        ...(b.challan_lang !== undefined && { challanLang: b.challan_lang }),
+        ...(b.paper !== undefined && { paper: b.paper }),
+        ...(b.copies !== undefined && { copies: b.copies }),
+        ...(b.print_amounts !== undefined && { printAmounts: b.print_amounts }),
+        ...(b.low_royalty_alert_milli !== undefined && { lowRoyaltyAlertMilli: b.low_royalty_alert_milli }),
+        updatedBy: member.userId,
+      })
+      .where(
+        and(eq(schema.plantSettings.accountId, member.accountId), eq(schema.plantSettings.plantId, plantId)),
+      )
+      .returning();
+    await tx.insert(schema.auditLog).values({
+      id: newId(),
+      accountId: member.accountId,
+      entity: "plant_settings",
+      entityId: plantId,
+      action: "update",
+      actorUserId: member.userId,
+      deviceId: member.deviceId,
+      traceId,
+      old: present(before),
+      new: present(after!),
+    });
+    return present(after!);
+  });
+}
