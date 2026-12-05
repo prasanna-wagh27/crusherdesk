@@ -25,5 +25,8 @@ Packages: db (Drizzle Postgres 16), shared (Zod, calc, permissions, logger), loc
 ## Commands
 - `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest)
 
-## Git
-- No Claude attribution: never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commits or PRs.
+## Git Conventions
+- Branches: `feat/`, `fix/`, `chore/` or `docs/` + short kebab-case (`feat/offline-sync`, `fix/hide-money-gate-cash`). Branch off `main`; no random `claude/...` slugs.
+- Commits: Conventional Commits, subject under 72 chars (`feat(sync): add push/pull endpoints`). Body only to explain *why*; never a list of every file touched.
+- PRs: short human title + 2–4 bullets on what changed and how it was tested. No boilerplate headers.
+- No AI attribution anywhere: never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commits or PRs.
