@@ -82,7 +82,10 @@ export const syncOps = pgTable(
     canonicalId: uuid(), // for duplicate_key: the existing row's id
     receivedAt: tstz().notNull().defaultNow(),
   },
-  (t) => [index("sync_ops_trace").on(t.traceId).where(sql`trace_id is not null`)],
+  (t) => [
+    index("sync_ops_trace").on(t.traceId).where(sql`trace_id is not null`),
+    index("sync_ops_entity").on(t.accountId, t.entityId), // dependency_rejected across pushes
+  ],
 );
 
 /** Duplicate masters created offline: from_id now means to_id. */

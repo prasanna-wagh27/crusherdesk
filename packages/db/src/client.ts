@@ -35,9 +35,30 @@ export function createDb({
  * pooled connection can never carry one tenant's id into another request. Row-level
  * security policies read it as the backstop behind every query's own account filter.
  */
-export async function withTenant<T>(db: Db, accountId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+export async function withTenant<T>(
+  db: Db,
+  accountId: string,
+  fn: (tx: Tx) => Promise<T>,
+  config?: Parameters<Db["transaction"]>[1],
+): Promise<T> {
   return db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('app.account_id', ${accountId}, true)`);
+    return fn(tx);
+  }, config);
+}
+
+/** Takes the account's sync lock (docs/spec/sync-numbering.md); held until the transaction ends. */
+export async function lockAccount(tx: Tx, accountId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${accountId}::text, 0))`);
+}
+
+/**
+ * Every write transaction starts here: tenant scope + the account advisory lock first, so
+ * server_seq follows commit order even before the stamp_row trigger (the backstop) runs.
+ */
+export async function withTenantWrite<T>(db: Db, accountId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return withTenant(db, accountId, async (tx) => {
+    await lockAccount(tx, accountId);
     return fn(tx);
   });
 }

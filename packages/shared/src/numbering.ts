@@ -39,6 +39,42 @@ export function isAssignableDeviceCode(code: string): boolean {
   return DEVICE_CODE_RE.test(code) && !RESERVED_DEVICE_CODES.includes(code);
 }
 
+/**
+ * Next device code after the account's highest one (codes are never reused, so a
+ * reinstalled phone gets a new one, scenario 28). Base36 uppercase sorts like its value.
+ */
+export function nextDeviceCode(maxCode: string | null): string {
+  let index = maxCode === null ? 1 : Number.parseInt(maxCode, 36) + 1;
+  while (index < 36 ** 3 && !isAssignableDeviceCode(deviceCodeFromIndex(index))) index++;
+  return deviceCodeFromIndex(index); // throws past ZZZ
+}
+
+const CHALLAN_NO_RE = /^([A-Z0-9]{1,3})([GN])([R-])-([0-9A-Z]{3})-(\d{6})$/;
+
+export interface ParsedChallanNo {
+  prefix: string;
+  plantCode: string;
+  gst: boolean;
+  royalty: boolean;
+  deviceCode: string;
+  seq: number;
+}
+
+export function parseChallanNo(no: string): ParsedChallanNo | null {
+  const m = CHALLAN_NO_RE.exec(no);
+  if (!m) return null;
+  const seq = Number(m[5]);
+  if (seq < 1) return null;
+  return {
+    prefix: `${m[1]}${m[2]}${m[3]}`,
+    plantCode: m[1]!,
+    gst: m[2] === "G",
+    royalty: m[3] === "R",
+    deviceCode: m[4]!,
+    seq,
+  };
+}
+
 export function invoicePrefix(plantCode: string, kind: "gst" | "non_gst"): string {
   if (!PLANT_CODE_RE.test(plantCode)) throw new RangeError("invalid plant code");
   return kind === "gst" ? `${plantCode}/` : `${plantCode}N/`;

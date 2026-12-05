@@ -8,7 +8,7 @@ Packages: db (Drizzle Postgres 16), shared (Zod, calc, permissions, logger), loc
 - Discount allocation: pro rata to item gross; remainder paise go to the largest item, ties to the first in line order.
 - Postings: `payments` is the ONLY payment posting source (`trips.paid_now_paise` is display-only). `sum(trip totals) === sum(invoice line totals)`.
 - Tenancy: filter every query by session `account_id` + Postgres RLS (`app.account_id`). Never trust `account_id` from request body.
-- Sync: acquire `pg_advisory_xact_lock(hashtextextended(account_id::text, 0))` at start of every write tx; `stamp_row` trigger (sets `server_seq`) as backstop. Every synced table needs `(account_id, server_seq)` index.
+- Sync: acquire `pg_advisory_xact_lock(hashtextextended(account_id::text, 0))` at start of every write tx (use `withTenantWrite()` from `@crusherdesk/db`); `stamp_row` trigger (sets `server_seq`) as backstop. Every synced table needs `(account_id, server_seq)` index.
 - Soft delete: partial unique indexes `WHERE deleted_at IS NULL` on masters; full unique on `trips.challan_no` & `invoices.invoice_no`.
 - Hide Money: strip all money fields server-side; offline Hide Money trips push qty-only (`pricing_source = 'server'`) and use `parties.credit_state`.
 - Logging: technical-only `diag_logs` (UNLOGGED daily partitions by `received_at`, field allow-list, zero names/amounts). Pass `trace_id` end-to-end.
@@ -25,5 +25,8 @@ Packages: db (Drizzle Postgres 16), shared (Zod, calc, permissions, logger), loc
 ## Commands
 - `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest)
 
-## Git
-- No Claude attribution: never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commits or PRs.
+## Git Conventions
+- Branches: `feat/`, `fix/`, `chore/` or `docs/` + short kebab-case (`feat/offline-sync`, `fix/hide-money-gate-cash`). Branch off `main`; no random `claude/...` slugs.
+- Commits: Conventional Commits, subject under 72 chars (`feat(sync): add push/pull endpoints`). Body only to explain *why*; never a list of every file touched.
+- PRs: short human title + 2–4 bullets on what changed and how it was tested. No boilerplate headers.
+- No AI attribution anywhere: never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commits or PRs.

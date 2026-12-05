@@ -1,0 +1,247 @@
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { AppError, type ErrorCode, SyncAction, UnsafeIntegerError } from "@crusherdesk/shared";
+import { and, eq, inArray } from "drizzle-orm";
+import type { Logger } from "pino";
+import { z } from "zod";
+import { logEvent } from "../logger.ts";
+import type { Member } from "../member.ts";
+import { applyOp, currentState, type Op, type OpCtx, REF_FIELDS } from "./handlers.ts";
+
+export const PushBody = z.object({
+  ops: z
+    .array(
+      z.object({
+        op_id: z.uuid(),
+        entity: z.string().min(1).max(40),
+        entity_id: z.uuid(),
+        action: SyncAction,
+        payload: z.record(z.string(), z.unknown()).default({}),
+        base_version: z.number().int().positive().nullable().default(null),
+        device_at: z.iso.datetime({ offset: true }).optional(),
+      }),
+    )
+    .min(1)
+    .max(200),
+});
+export type PushBody = z.infer<typeof PushBody>;
+
+export interface OpResult {
+  op_id: string;
+  status: "applied" | "duplicate" | "rejected";
+  version?: number;
+  code?: ErrorCode;
+  canonical_id?: string;
+  assigned?: { challan_no: string };
+}
+
+const aliasKey = (entity: string, id: string) => `${entity}:${id}`;
+
+/** Referenced ids in a payload, rewritten to canonical ids where an alias exists. */
+function rewrite(payload: Record<string, unknown>, aliases: Map<string, string>) {
+  const out = { ...payload };
+  const refs: string[] = [];
+  for (const [field, entity] of Object.entries(REF_FIELDS)) {
+    const v = out[field];
+    if (typeof v !== "string") continue;
+    refs.push(v);
+    const to = aliases.get(aliasKey(entity, v));
+    if (to) {
+      out[field] = to;
+      refs.push(to);
+    }
+  }
+  return { payload: out, refs };
+}
+
+/** AppErrors, unique/foreign-key violations and math range errors reject one op; anything else is a bug. */
+function rejectCode(err: unknown): ErrorCode | null {
+  if (err instanceof AppError) return err.code;
+  if (err instanceof RangeError || err instanceof UnsafeIntegerError) return "validation";
+  const pg = (err as { cause?: { code?: string }; code?: string }) ?? {};
+  const code = pg.cause?.code ?? pg.code;
+  if (code === "23505") return "duplicate_key";
+  if (code === "23503") return "not_found";
+  return null;
+}
+
+async function storedResult(tx: Tx, accountId: string, opId: string): Promise<OpResult | null> {
+  const [s] = await tx
+    .select()
+    .from(schema.syncOps)
+    .where(and(eq(schema.syncOps.accountId, accountId), eq(schema.syncOps.opId, opId)));
+  if (!s) return null;
+  const base: OpResult = { op_id: opId, status: "duplicate" };
+  if (s.result === "rejected") {
+    return {
+      ...base,
+      code: (s.rejectCode ?? "validation") as ErrorCode,
+      ...(s.canonicalId ? { canonical_id: s.canonicalId } : {}),
+    };
+  }
+  return { ...base, ...(await currentState(tx, accountId, s.entity, s.entityId)) };
+}
+
+/**
+ * POST /v1/sync/push (docs/spec/sync-numbering.md "Push"). Ops apply in order, each in its
+ * own transaction under the account lock: sync_ops idempotency check, alias rewrite,
+ * validate + can(), apply, re-derive postings + credit_state, audit, record sync_ops.
+ */
+export async function pushOps(
+  deps: { db: Db; log: Logger },
+  member: Member,
+  body: PushBody,
+  traceId: string,
+): Promise<{ results: OpResult[] }> {
+  const started = Date.now();
+  const { db } = deps;
+  const { accountId } = member;
+  const deviceId = member.deviceId!;
+
+  // Aliases written by earlier pushes for anything this batch mentions.
+  const mentioned = new Set<string>();
+  for (const op of body.ops) {
+    mentioned.add(op.entity_id);
+    for (const f of Object.keys(REF_FIELDS))
+      if (typeof op.payload[f] === "string") mentioned.add(op.payload[f]);
+  }
+  const aliases = new Map<string, string>();
+  const known = await withTenant(db, accountId, (tx) =>
+    tx
+      .select()
+      .from(schema.entityAliases)
+      .where(
+        and(
+          eq(schema.entityAliases.accountId, accountId),
+          inArray(schema.entityAliases.fromId, [...mentioned]),
+        ),
+      ),
+  );
+  for (const a of known) aliases.set(aliasKey(a.entity, a.fromId), a.toId);
+
+  /** Entity ids rejected in this push: later ops on or pointing at them are dependency_rejected. */
+  const rejected = new Set<string>();
+  const results: OpResult[] = [];
+
+  for (const raw of body.ops) {
+    const entityId = aliases.get(aliasKey(raw.entity, raw.entity_id)) ?? raw.entity_id;
+    const { payload, refs } = rewrite(raw.payload, aliases);
+    const op: Op = { ...raw, entity_id: entityId, payload };
+    const depIds = [raw.entity_id, entityId, ...refs];
+    const ctx: OpCtx = { member, traceId, serverAt: new Date() };
+    let result: OpResult;
+    try {
+      result = await withTenantWrite(db, accountId, async (tx) => {
+        const stored = await storedResult(tx, accountId, raw.op_id);
+        if (stored) return stored;
+        if (depIds.some((id) => rejected.has(id))) throw new AppError("dependency_rejected");
+        const outcome = await applyOp(tx, ctx, op);
+        const record = {
+          opId: raw.op_id,
+          accountId,
+          deviceId,
+          entity: raw.entity,
+          entityId,
+          traceId,
+        };
+        if (outcome.status === "rejected") {
+          await tx.insert(schema.syncOps).values({
+            ...record,
+            result: "rejected",
+            rejectCode: outcome.code,
+            canonicalId: outcome.canonicalId,
+          });
+          return {
+            op_id: raw.op_id,
+            status: "rejected",
+            code: outcome.code,
+            canonical_id: outcome.canonicalId,
+          };
+        }
+        await tx.insert(schema.syncOps).values({ ...record, result: "applied" });
+        return {
+          op_id: raw.op_id,
+          status: "applied",
+          version: outcome.version,
+          ...(outcome.assigned ? { assigned: outcome.assigned } : {}),
+        };
+      });
+    } catch (err) {
+      let code = rejectCode(err);
+      if (!code) throw err;
+      result = await withTenantWrite(db, accountId, async (tx) => {
+        const stored = await storedResult(tx, accountId, raw.op_id);
+        if (stored) return stored;
+        if (code === "not_found") {
+          // Pointing at something a previous push rejected (e.g. a trip whose create failed).
+          const [prior] = await tx
+            .select({ opId: schema.syncOps.opId })
+            .from(schema.syncOps)
+            .where(
+              and(
+                eq(schema.syncOps.accountId, accountId),
+                inArray(schema.syncOps.entityId, depIds),
+                eq(schema.syncOps.result, "rejected"),
+              ),
+            )
+            .limit(1);
+          if (prior) code = "dependency_rejected";
+        }
+        await tx
+          .insert(schema.syncOps)
+          .values({
+            opId: raw.op_id,
+            accountId,
+            deviceId,
+            entity: raw.entity,
+            entityId,
+            result: "rejected",
+            rejectCode: code,
+            traceId,
+          })
+          .onConflictDoNothing();
+        return { op_id: raw.op_id, status: "rejected" as const, code: code! };
+      });
+    }
+
+    if (result.status === "rejected" && result.code === "duplicate_key" && result.canonical_id) {
+      aliases.set(aliasKey(raw.entity, raw.entity_id), result.canonical_id);
+    } else if (result.status === "rejected" || (result.status === "duplicate" && result.code)) {
+      if (result.code !== "duplicate_key") for (const id of [raw.entity_id, entityId]) rejected.add(id);
+    }
+    logEvent(
+      deps.log,
+      result.status === "rejected" ? "warn" : "debug",
+      "sync.push.op",
+      {
+        entity: raw.entity,
+        action: raw.action,
+        result: result.status,
+        ...(result.code ? { code: result.code } : {}),
+      },
+      { trace_id: traceId, account_id: accountId, device_id: deviceId, op_id: raw.op_id },
+    );
+    results.push(result);
+  }
+
+  await withTenantWrite(db, accountId, (tx) =>
+    tx
+      .update(schema.devices)
+      .set({ lastSyncAt: new Date(), lastSeenAt: new Date() })
+      .where(and(eq(schema.devices.accountId, accountId), eq(schema.devices.id, deviceId))),
+  );
+  const count = (s: OpResult["status"]) => results.filter((r) => r.status === s).length;
+  logEvent(
+    deps.log,
+    "info",
+    "sync.push",
+    {
+      ops: results.length,
+      applied: count("applied"),
+      duplicate: count("duplicate"),
+      rejected: count("rejected"),
+      dur_ms: Date.now() - started,
+    },
+    { trace_id: traceId, account_id: accountId, device_id: deviceId },
+  );
+  return { results };
+}

@@ -33,6 +33,15 @@ export const DIAG_EVENTS = {
   "job.start": { keys: { queue: "code", job_id: "code", attempt: "count" } },
   "job.done": { keys: { queue: "code", job_id: "code", dur_ms: "ms" } },
   "job.failed": { keys: { queue: "code", job_id: "code", attempt: "count", error_class: "code" } },
+  "sync.push": {
+    keys: { ops: "count", applied: "count", duplicate: "count", rejected: "count", dur_ms: "ms" },
+  },
+  "sync.push.op": { keys: { entity: "code", action: "code", result: "code", code: "code" } },
+  "sync.pull": {
+    keys: { cursor: "count", rows: "count", tombstones: "count", has_more: "bool", dur_ms: "ms" },
+  },
+  "sync.device.register": { keys: { platform: "code", blocks: "count" } },
+  "sync.block.issued": { keys: { series_id: "id", start_no: "count", end_no: "count" } },
   "admin.script": { keys: { script: "code", result: "code" } },
   "log.dropped_key": { keys: { evt: "code", keys: "codes" } },
 } as const satisfies Record<string, DiagEventSpec>;

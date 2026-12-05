@@ -1,0 +1,2 @@
+CREATE INDEX "sync_ops_entity" ON "sync_ops" USING btree ("account_id","entity_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "device_number_blocks_start" ON "device_number_blocks" USING btree ("series_id","start_no");

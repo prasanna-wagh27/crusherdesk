@@ -1,0 +1,260 @@
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
+import {
+  AppError,
+  CHALLAN_BLOCK_SIZE,
+  CHALLAN_SEQ_MAX,
+  can,
+  newId,
+  nextDeviceCode,
+} from "@crusherdesk/shared";
+import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import type { Member } from "../member.ts";
+import { ensureSeries } from "../trips/trip-core.ts";
+
+// docs/spec/sync-numbering.md "Numbering": only mobile/desktop get a code and blocks.
+
+/** A device may hold at most this many open blocks per series (current + one top-up). */
+const MAX_OPEN_BLOCKS = 2;
+
+export interface BlockOut {
+  id: string;
+  series_id: string;
+  plant_id: string;
+  prefix: string;
+  start_no: number;
+  end_no: number;
+  next_no: number;
+}
+
+/**
+ * Next 1,000 numbers of a series from max(end_no)+1, under the series row lock (plus the
+ * account lock every write takes), so blocks of different devices never overlap (scenario 27).
+ */
+export async function issueBlock(
+  tx: Tx,
+  accountId: string,
+  series: { id: string; plantId: string; prefix: string },
+  deviceId: string,
+  userId: string,
+): Promise<BlockOut> {
+  await tx
+    .select({ id: schema.challanSeries.id })
+    .from(schema.challanSeries)
+    .where(and(eq(schema.challanSeries.accountId, accountId), eq(schema.challanSeries.id, series.id)))
+    .for("update");
+  const [top] = await tx
+    .select({ end: max(schema.deviceNumberBlocks.endNo) })
+    .from(schema.deviceNumberBlocks)
+    .where(
+      and(
+        eq(schema.deviceNumberBlocks.accountId, accountId),
+        eq(schema.deviceNumberBlocks.seriesId, series.id),
+      ),
+    );
+  const startNo = (top?.end ?? 0) + 1;
+  const endNo = startNo + CHALLAN_BLOCK_SIZE - 1;
+  if (endNo > CHALLAN_SEQ_MAX) throw new AppError("validation", { keys: ["series_exhausted"] });
+  const id = newId();
+  await tx.insert(schema.deviceNumberBlocks).values({
+    id,
+    accountId,
+    seriesId: series.id,
+    deviceId,
+    startNo,
+    endNo,
+    nextNo: startNo,
+    createdBy: userId,
+  });
+  return {
+    id,
+    series_id: series.id,
+    plant_id: series.plantId,
+    prefix: series.prefix,
+    start_no: startNo,
+    end_no: endNo,
+    next_no: startNo,
+  };
+}
+
+/**
+ * POST /v1/devices/register. Web gets a row only. Mobile/desktop get a new 3-char code
+ * (never reused: a reinstall is a new device, scenario 28) and, for trip creators, a first
+ * block in every series their plants can use: the plant's royalty mode, GST and non-GST
+ * when the plant has GST on (the customer's flag decides per trip).
+ */
+export async function registerDevice(
+  db: Db,
+  member: Member,
+  body: { platform: "android" | "ios" | "desktop" | "web"; app_version?: string | undefined },
+) {
+  const { accountId, userId } = member;
+  const id = newId();
+  return withTenantWrite(db, accountId, async (tx) => {
+    let code: string | null = null;
+    if (body.platform !== "web") {
+      const [top] = await tx
+        .select({ code: max(schema.devices.code) })
+        .from(schema.devices)
+        .where(eq(schema.devices.accountId, accountId));
+      code = nextDeviceCode(top?.code ?? null);
+    }
+    const now = new Date();
+    await tx.insert(schema.devices).values({
+      id,
+      accountId,
+      userId,
+      code,
+      platform: body.platform,
+      appVersion: body.app_version ?? null,
+      lastSeenAt: now,
+      createdBy: userId,
+    });
+
+    const blocks: BlockOut[] = [];
+    if (code && can(member, "trip.create") && member.plantIds.length > 0) {
+      const plants = await tx
+        .select({
+          id: schema.plants.id,
+          code: schema.plants.code,
+          gst: schema.plantSettings.gstEnabled,
+          royaltyMode: schema.plantSettings.royaltyMode,
+        })
+        .from(schema.plants)
+        .innerJoin(schema.plantSettings, eq(schema.plantSettings.plantId, schema.plants.id))
+        .where(
+          and(
+            eq(schema.plants.accountId, accountId),
+            inArray(schema.plants.id, member.plantIds),
+            isNull(schema.plants.deletedAt),
+          ),
+        )
+        .orderBy(schema.plants.code);
+      for (const p of plants) {
+        for (const gst of p.gst ? [true, false] : [false]) {
+          const s = await ensureSeries(tx, accountId, p, gst, p.royaltyMode !== "off", userId);
+          blocks.push(await issueBlock(tx, accountId, { ...s, plantId: p.id }, id, userId));
+        }
+      }
+    }
+    return { id, code, blocks };
+  });
+}
+
+/**
+ * POST /v1/numbering/blocks {series_id}: top-up the device asks for at 70% used. Retries
+ * and early calls are harmless: with MAX_OPEN_BLOCKS open the newest one is returned again.
+ */
+export async function topUpBlock(db: Db, member: Member, seriesId: string) {
+  const { accountId, userId, deviceId } = member;
+  if (!deviceId || !member.deviceCode) throw new AppError("forbidden", { reason: "offline_device_only" });
+  if (!can(member, "trip.create")) throw new AppError("forbidden");
+  return withTenantWrite(db, accountId, async (tx) => {
+    const [series] = await tx
+      .select()
+      .from(schema.challanSeries)
+      .where(
+        and(
+          eq(schema.challanSeries.accountId, accountId),
+          eq(schema.challanSeries.id, seriesId),
+          isNull(schema.challanSeries.deletedAt),
+        ),
+      );
+    if (!series || !member.plantIds.includes(series.plantId))
+      throw new AppError("not_found", { entity: "series" });
+    const open = await tx
+      .select()
+      .from(schema.deviceNumberBlocks)
+      .where(
+        and(
+          eq(schema.deviceNumberBlocks.accountId, accountId),
+          eq(schema.deviceNumberBlocks.seriesId, seriesId),
+          eq(schema.deviceNumberBlocks.deviceId, deviceId),
+          isNull(schema.deviceNumberBlocks.exhaustedAt),
+          isNull(schema.deviceNumberBlocks.deletedAt),
+        ),
+      )
+      .orderBy(desc(schema.deviceNumberBlocks.endNo));
+    if (open.length >= MAX_OPEN_BLOCKS) {
+      const b = open[0]!;
+      const block: BlockOut = {
+        id: b.id,
+        series_id: b.seriesId,
+        plant_id: series.plantId,
+        prefix: series.prefix,
+        start_no: b.startNo,
+        end_no: b.endNo,
+        next_no: b.nextNo,
+      };
+      return { block, issued: false };
+    }
+    return { block: await issueBlock(tx, accountId, series, deviceId, userId), issued: true };
+  });
+}
+
+/** GET /v1/devices: last sync time first, so the owner sees what a revoke would lose (25). */
+export async function listDevices(db: Db, member: Member) {
+  if (!can(member, "devices")) throw new AppError("forbidden");
+  return withTenant(db, member.accountId, (tx) =>
+    tx
+      .select({
+        id: schema.devices.id,
+        last_sync_at: schema.devices.lastSyncAt,
+        code: schema.devices.code,
+        platform: schema.devices.platform,
+        user_id: schema.devices.userId,
+        app_version: schema.devices.appVersion,
+        last_seen_at: schema.devices.lastSeenAt,
+        revoked_at: schema.devices.revokedAt,
+      })
+      .from(schema.devices)
+      .where(and(eq(schema.devices.accountId, member.accountId), isNull(schema.devices.deletedAt)))
+      .orderBy(sql`${schema.devices.lastSyncAt} desc nulls last`),
+  );
+}
+
+/**
+ * POST /v1/devices/:id/revoke (owner, 2FA). The device's next contact gets device_revoked;
+ * its unused block ranges are closed (exhausted_at); numbers already used stay valid.
+ */
+export async function revokeDevice(db: Db, member: Member, id: string, traceId: string) {
+  if (!can(member, "devices")) throw new AppError("forbidden");
+  if (!member.twoFactor) throw new AppError("needs_2fa");
+  return withTenantWrite(db, member.accountId, async (tx) => {
+    const now = new Date();
+    const [device] = await tx
+      .update(schema.devices)
+      .set({ revokedAt: now, updatedBy: member.userId })
+      .where(
+        and(
+          eq(schema.devices.accountId, member.accountId),
+          eq(schema.devices.id, id),
+          isNull(schema.devices.revokedAt),
+          isNull(schema.devices.deletedAt),
+        ),
+      )
+      .returning();
+    if (!device) throw new AppError("not_found", { entity: "device" });
+    const closed = await tx
+      .update(schema.deviceNumberBlocks)
+      .set({ exhaustedAt: now, updatedBy: member.userId })
+      .where(
+        and(
+          eq(schema.deviceNumberBlocks.accountId, member.accountId),
+          eq(schema.deviceNumberBlocks.deviceId, id),
+          isNull(schema.deviceNumberBlocks.exhaustedAt),
+        ),
+      )
+      .returning({ id: schema.deviceNumberBlocks.id });
+    await tx.insert(schema.auditLog).values({
+      id: newId(),
+      accountId: member.accountId,
+      entity: "devices",
+      entityId: id,
+      action: "revoke",
+      actorUserId: member.userId,
+      deviceId: member.deviceId,
+      traceId,
+    });
+    return { id, revoked_at: now, last_sync_at: device.lastSyncAt, closed_blocks: closed.length };
+  });
+}

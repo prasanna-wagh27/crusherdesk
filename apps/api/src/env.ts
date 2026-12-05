@@ -27,6 +27,8 @@ export const ApiEnv = z.object({
   CORS_ORIGINS: csv,
   /** Requests per minute per device (Tech Doc §15: 600). */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(600),
+  /** Sync pushes per second per device (docs/spec/sync-numbering.md: 2). */
+  SYNC_PUSH_PER_SEC: z.coerce.number().int().positive().default(2),
 });
 
 export type ApiEnv = z.infer<typeof ApiEnv>;

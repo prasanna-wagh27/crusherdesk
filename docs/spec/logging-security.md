@@ -1,6 +1,6 @@
 # Security, permissions, purge, logging spec (Tech Doc §14, §19, §22, §26; API rows auth/recycle-bin/diag/support/settings; scenarios 21, 50–53, 55, 56, 63, 64)
 
-Implemented already: RLS + `app_user` role + `stamp_row` trigger, `audit_log` append-only, `diag_logs` UNLOGGED partitions + `diag_ensure_partitions`, event catalogue + allow-list (`packages/shared/diag`), pino logger with redaction, Better Auth (phone/email + password, TOTP plugin). Not yet: `can()`, Hide Money serializer, `purge_records`, `/v1/diag/batch`, support tables logic, retention steps 2–6.
+Implemented already: RLS + `app_user` role + `stamp_row` trigger, `audit_log` append-only, `diag_logs` UNLOGGED partitions + `diag_ensure_partitions`, event catalogue + allow-list (`packages/shared/diag`), pino logger with redaction, Better Auth (phone/email + password, TOTP plugin). `can()` + Hide Money serializer (`packages/shared/permissions`, used by `POST /v1/trips` and sync pull), sync `trace_id` into `sync_ops`/`audit_log`. Not yet: `purge_records`, `/v1/diag/batch`, support tables logic, retention steps 2–6.
 
 ## §14 Auth and permissions
 Every permission is checked server-side; UI only hides what server would refuse. Single function `can(member, action, resource)` in `packages/shared/permissions`, used by both.
