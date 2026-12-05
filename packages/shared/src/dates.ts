@@ -27,6 +27,9 @@ export function addDays(businessDate: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Same vehicle + customer + material within this window of another trip: warn, never block (17). */
+export const DUPLICATE_TRIP_WINDOW_MS = 20 * 60 * 1000;
+
 export function hasClockDrift(deviceAt: Date, serverAt: Date): boolean {
   return Math.abs(serverAt.getTime() - deviceAt.getTime()) > CLOCK_DRIFT_LIMIT_MS;
 }

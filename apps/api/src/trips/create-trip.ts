@@ -17,9 +17,11 @@ import { z } from "zod";
 import type { Member } from "../member.ts";
 import {
   assertNoHiddenMoney,
+  auditNewVehicle,
   derivePaymentPostings,
   deriveTripPostings,
   ensureSeries,
+  hasRecentDuplicate,
   invalid,
   isDayClosed,
   nextServerNo,
@@ -64,8 +66,9 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
     if (device?.platform !== "web") throw new AppError("forbidden", { reason: "web_only" });
     if (await isDayClosed(tx, accountId, body.plant_id, businessDate)) throw new AppError("day_closed");
 
-    const r = await resolveTrip(tx, member, body, businessDate);
+    const r = await resolveTrip(tx, member, body, businessDate, { createVehicle: true });
     const flags = r.flags;
+    if (await hasRecentDuplicate(tx, accountId, r, deviceAt)) flags.push("duplicate_trip_warning"); // 17
 
     // Credit check (scenarios 8, 9): balance + this trip's unpaid part vs limit.
     const paidNow = body.gate_payment?.amount_paise ?? 0;
@@ -143,6 +146,7 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
     }
     await refreshCreditState(tx, accountId, r.party.id, member.userId);
 
+    await auditNewVehicle(tx, member, r.newVehicle, traceId);
     await tx.insert(schema.auditLog).values({
       id: newId(),
       accountId,

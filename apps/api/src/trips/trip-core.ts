@@ -2,9 +2,11 @@ import { schema, type Tx } from "@crusherdesk/db";
 import {
   AppError,
   CHALLAN_SEQ_MAX,
+  can,
   challanSeriesPrefix,
   convertQty,
   creditState,
+  DUPLICATE_TRIP_WINDOW_MS,
   FreightBasis,
   FreightPayee,
   lookupRate,
@@ -14,9 +16,10 @@ import {
   priceTrip,
   UnitCode,
 } from "@crusherdesk/shared";
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, between, eq, exists, ilike, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
-import type { Member } from "../member.ts";
+import { historyStart, type Member } from "../member.ts";
 
 // Shared by POST /v1/trips (web, WEB series) and sync push (offline devices): one place
 // resolves masters, prices with packages/shared/calc, numbers and derives postings.
@@ -65,6 +68,12 @@ export const invalid = (field: string, key: string) =>
   new AppError("validation", { fields: [`body/${field}`], keys: [key] });
 export const normalizeReg = (reg: string) => reg.toUpperCase().replace(/[^A-Z0-9]/g, "");
 
+/** Plate search: matches any plate containing the typed letters and digits; punctuation alone matches nothing. */
+export function plateLike(column: AnyPgColumn, typed: string): SQL {
+  const plate = normalizeReg(typed);
+  return plate ? ilike(column, `%${plate}%`) : sql`false`;
+}
+
 /** Hide Money members send quantities only; the server prices (§14). */
 export function assertNoHiddenMoney(member: Member, input: TripInput): void {
   if (
@@ -93,7 +102,12 @@ export async function isDayClosed(tx: Tx, accountId: string, plantId: string, bu
   return closed !== undefined;
 }
 
-export async function activeParty(tx: Tx, accountId: string, id: string, type: "customer" | "transporter") {
+export async function activeParty(
+  tx: Tx,
+  accountId: string,
+  id: string,
+  type: "customer" | "supplier" | "transporter",
+) {
   const [p] = await tx
     .select()
     .from(schema.parties)
@@ -120,7 +134,7 @@ export async function resolveTrip(
   member: Member,
   input: TripInput,
   businessDate: string,
-  opts: { gst?: boolean } = {},
+  opts: { gst?: boolean; createVehicle?: boolean } = {},
 ) {
   const { accountId } = member;
   const flags: string[] = [];
@@ -174,6 +188,25 @@ export async function resolveTrip(
       ),
     );
   if (input.vehicle_id && !vehicle) throw new AppError("not_found", { entity: "vehicle" });
+  // Scenario 1: a plate typed at the gate becomes a vehicle master (normalized), so it shows up
+  // as a recent chip and syncs down. Owner type is unknown at the gate; customer trucks are the
+  // common case and the owner can correct it later. Only on create: an edit never mints masters.
+  let newVehicle: typeof schema.vehicles.$inferSelect | null = null;
+  if (!vehicle && opts.createVehicle && reg) {
+    [newVehicle = null] = await tx
+      .insert(schema.vehicles)
+      .values({
+        id: newId(),
+        accountId,
+        regNo: reg,
+        ownerType: "customer",
+        tareKg: input.tare_kg ?? null,
+        createdBy: member.userId,
+        updatedBy: member.userId,
+      })
+      .returning();
+  }
+  const vehicleRow = vehicle ?? newVehicle;
 
   const materialIds = [...new Set(input.items.map((i) => i.material_id))];
   const materials = await tx
@@ -203,7 +236,7 @@ export async function resolveTrip(
 
   // Weight → qty (weighbridge) or vehicle capacity (brass-only), for single-item trips.
   let net: number | null = null;
-  const tareKg = input.tare_kg ?? (input.gross_kg ? vehicle?.tareKg : undefined) ?? null;
+  const tareKg = input.tare_kg ?? (input.gross_kg ? vehicleRow?.tareKg : undefined) ?? null;
   if (input.gross_kg !== undefined) {
     if (tareKg === null) throw invalid("tare_kg", "required");
     net = netKg(input.gross_kg, tareKg);
@@ -218,8 +251,8 @@ export async function resolveTrip(
       qtyMilli = convertQty(it.qty_milli, it.unit ?? m.sellUnit, m.sellUnit, m.tonsPerBrassMilli);
     } else if (single && net !== null) {
       qtyMilli = convertQty(net, "ton", m.sellUnit, m.tonsPerBrassMilli); // net kg = ton milli
-    } else if (single && plant.mode === "brass_only" && vehicle?.capacityBrassMilli) {
-      qtyMilli = convertQty(vehicle.capacityBrassMilli, "brass", m.sellUnit, m.tonsPerBrassMilli);
+    } else if (single && plant.mode === "brass_only" && vehicleRow?.capacityBrassMilli) {
+      qtyMilli = convertQty(vehicleRow.capacityBrassMilli, "brass", m.sellUnit, m.tonsPerBrassMilli);
       weightSource = "capacity";
     } else {
       throw invalid(`items/${k}/qty_milli`, "required");
@@ -228,8 +261,8 @@ export async function resolveTrip(
       single &&
       it.qty_milli !== undefined &&
       plant.mode === "brass_only" &&
-      vehicle?.capacityBrassMilli &&
-      convertQty(qtyMilli, m.sellUnit, "brass", m.tonsPerBrassMilli) !== vehicle.capacityBrassMilli
+      vehicleRow?.capacityBrassMilli &&
+      convertQty(qtyMilli, m.sellUnit, "brass", m.tonsPerBrassMilli) !== vehicleRow.capacityBrassMilli
     ) {
       flags.push("capacity_edited"); // scenario 6
     }
@@ -288,8 +321,8 @@ export async function resolveTrip(
   /** Trip columns that follow from the input (no ids, numbering, status or audit). */
   const tripValues = {
     plantId: plant.id,
-    vehicleId: vehicle?.id ?? null,
-    vehicleReg: vehicle?.regNo ?? reg!,
+    vehicleId: vehicleRow?.id ?? null,
+    vehicleReg: vehicleRow?.regNo ?? reg!,
     partyId: party.id,
     partyName: party.name,
     siteId: input.site_id ?? null,
@@ -344,7 +377,7 @@ export async function resolveTrip(
     totalPaise: p.totalPaise,
   }));
 
-  return { plant, settings, party, gst, royalty, pricing, tripValues, itemValues, flags };
+  return { plant, settings, party, gst, royalty, pricing, tripValues, itemValues, flags, newVehicle };
 }
 
 export type ResolvedTrip = Awaited<ReturnType<typeof resolveTrip>>;
@@ -412,6 +445,77 @@ export async function nextServerNo(tx: Tx, accountId: string, seriesId: string, 
   const no = counter!.nextNo - 1;
   if (no > CHALLAN_SEQ_MAX) throw new AppError("validation", { keys: ["series_exhausted"] });
   return no;
+}
+
+/** Audit row for a vehicle master minted by a trip (scenario 1), in the trip's transaction. */
+export async function auditNewVehicle(
+  tx: Tx,
+  member: Member,
+  vehicle: { id: string } | null,
+  traceId: string,
+): Promise<void> {
+  if (!vehicle) return;
+  await tx.insert(schema.auditLog).values({
+    id: newId(),
+    accountId: member.accountId,
+    entity: "vehicles",
+    entityId: vehicle.id,
+    action: "create",
+    actorUserId: member.userId,
+    deviceId: member.deviceId,
+    traceId,
+    flags: ["created_inline"],
+  });
+}
+
+/**
+ * Scenario 17: another live trip of the same vehicle and customer, with one of the same
+ * materials, within 20 minutes either side of this trip's device time (same plant). A warning
+ * only; the caller flags the trip.
+ */
+export async function hasRecentDuplicate(
+  tx: Tx,
+  accountId: string,
+  r: ResolvedTrip,
+  deviceAt: Date,
+): Promise<boolean> {
+  const t = schema.trips;
+  const i = schema.tripItems;
+  const [hit] = await tx
+    .select({ id: t.id })
+    .from(t)
+    .where(
+      and(
+        eq(t.accountId, accountId),
+        eq(t.plantId, r.plant.id),
+        eq(t.vehicleReg, r.tripValues.vehicleReg),
+        eq(t.partyId, r.party.id),
+        isNull(t.deletedAt),
+        notInArray(t.status, ["cancelled", "rejected"]),
+        between(
+          t.deviceAt,
+          new Date(deviceAt.getTime() - DUPLICATE_TRIP_WINDOW_MS),
+          new Date(deviceAt.getTime() + DUPLICATE_TRIP_WINDOW_MS),
+        ),
+        exists(
+          tx
+            .select({ one: sql`1` })
+            .from(i)
+            .where(
+              and(
+                eq(i.tripId, t.id),
+                isNull(i.deletedAt),
+                inArray(
+                  i.materialId,
+                  r.itemValues.map((v) => v.materialId),
+                ),
+              ),
+            ),
+        ),
+      ),
+    )
+    .limit(1);
+  return hit !== undefined;
 }
 
 type TripRow = typeof schema.trips.$inferSelect;
@@ -534,4 +638,26 @@ export async function refreshCreditState(tx: Tx, accountId: string, partyId: str
       .set({ creditState: state, updatedBy: userId })
       .where(and(eq(schema.parties.accountId, accountId), eq(schema.parties.id, partyId)));
   }
+}
+
+export async function tripItems(tx: Tx, accountId: string, tripId: string) {
+  return tx
+    .select()
+    .from(schema.tripItems)
+    .where(and(eq(schema.tripItems.accountId, accountId), eq(schema.tripItems.tripId, tripId)));
+}
+
+/**
+ * Who may change an existing trip: billed or cancelled/rejected trips and closed days are
+ * locked; operators edit only their own trips inside their history window (13, 34).
+ */
+export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) {
+  if (trip.invoiceId || trip.status === "billed" || trip.status === "cancelled" || trip.status === "rejected")
+    throw new AppError("locked");
+  const start = historyStart(member);
+  if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
+  if (await isDayClosed(tx, member.accountId, trip.plantId, trip.businessDate))
+    throw new AppError("locked", { reason: "day_closed" });
+  if (!can(member, "trip.edit.any") && !(can(member, "trip.edit.own") && trip.createdBy === member.userId))
+    throw new AppError("forbidden");
 }

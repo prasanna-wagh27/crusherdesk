@@ -1,0 +1,97 @@
+import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { AppError, businessDateIST } from "@crusherdesk/shared";
+import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Member } from "../member.ts";
+import { assertMoneyViewer } from "./ledger.ts";
+
+export const CashbookQuery = z.object({ plant: z.uuid(), date: z.iso.date().optional() });
+
+/** Σ cash_postings of a plant up to and including `date` (Cash in Hand at the end of that day). */
+export async function cashInHand(
+  tx: Tx,
+  accountId: string,
+  plantId: string,
+  date: string,
+  before = false,
+): Promise<number> {
+  const cp = schema.cashPostings;
+  const [r] = await tx
+    .select({ n: sql<string>`coalesce(sum(${cp.amountPaise}), 0)` })
+    .from(cp)
+    .where(
+      and(
+        eq(cp.accountId, accountId),
+        eq(cp.plantId, plantId),
+        before ? lt(cp.businessDate, date) : sql`${cp.businessDate} <= ${date}`,
+      ),
+    );
+  return Number(r!.n);
+}
+
+/**
+ * GET /v1/cashbook?plant&date: opening, the day's cash postings, Cash in Hand, and the day's
+ * closing. A day nobody closed is still open, and the next day opens with the computed balance (35).
+ */
+export async function cashbook(db: Db, member: Member, q: z.infer<typeof CashbookQuery>) {
+  assertMoneyViewer(member);
+  if (!member.plantIds.includes(q.plant)) throw new AppError("forbidden");
+  const date = q.date ?? businessDateIST(new Date());
+  const cp = schema.cashPostings;
+  return withTenant(db, member.accountId, async (tx) => {
+    const opening = await cashInHand(tx, member.accountId, q.plant, date, true);
+    const postings = await tx
+      .select({
+        source_type: cp.sourceType,
+        source_id: cp.sourceId,
+        amount_paise: cp.amountPaise,
+        party_id: schema.payments.partyId,
+        direction: schema.payments.direction,
+        category: schema.expenses.category,
+        kind: schema.cashTransfers.kind,
+      })
+      .from(cp)
+      .leftJoin(schema.payments, and(eq(cp.sourceType, "payment"), eq(schema.payments.id, cp.sourceId)))
+      .leftJoin(schema.expenses, and(eq(cp.sourceType, "expense"), eq(schema.expenses.id, cp.sourceId)))
+      .leftJoin(
+        schema.cashTransfers,
+        and(eq(cp.sourceType, "transfer"), eq(schema.cashTransfers.id, cp.sourceId)),
+      )
+      .where(and(eq(cp.accountId, member.accountId), eq(cp.plantId, q.plant), eq(cp.businessDate, date)))
+      .orderBy(asc(cp.serverSeq), asc(cp.id));
+    const dc = schema.dayClosings;
+    const [closing] = await tx
+      .select()
+      .from(dc)
+      .where(and(eq(dc.accountId, member.accountId), eq(dc.plantId, q.plant), eq(dc.businessDate, date)));
+    const cashIn = postings.filter((p) => p.amount_paise > 0).reduce((n, p) => n + p.amount_paise, 0);
+    const cashOut = postings.filter((p) => p.amount_paise < 0).reduce((n, p) => n - p.amount_paise, 0);
+    return {
+      plant_id: q.plant,
+      business_date: date,
+      opening_paise: opening,
+      postings,
+      cash_in_paise: cashIn,
+      cash_out_paise: cashOut,
+      cash_in_hand_paise: opening + cashIn - cashOut,
+      closed: closing !== undefined && closing.reopenedAt === null,
+      closing: closing ? closingView(closing) : null,
+    };
+  });
+}
+
+export function closingView(c: typeof schema.dayClosings.$inferSelect) {
+  return {
+    id: c.id,
+    plant_id: c.plantId,
+    business_date: c.businessDate,
+    expected_cash_paise: c.expectedCashPaise,
+    counted_cash_paise: c.countedCashPaise,
+    difference_paise: c.differencePaise,
+    difference_reason: c.differenceReason,
+    closed_by: c.closedBy,
+    closed_server_at: c.closedServerAt,
+    reopened_at: c.reopenedAt,
+    reopened_by: c.reopenedBy,
+  };
+}

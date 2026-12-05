@@ -15,8 +15,10 @@ import type { Logger } from "pino";
 import type { Auth } from "./auth.ts";
 import type { ApiEnv } from "./env.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
+import { cashRoutes } from "./plugins/cash-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
 import { healthRoutes } from "./plugins/health.ts";
+import { mastersRoutes } from "./plugins/masters-routes.ts";
 import { requestContext } from "./plugins/request-context.ts";
 import { syncRoutes } from "./plugins/sync-routes.ts";
 import { tripRoutes } from "./plugins/trip-routes.ts";
@@ -51,7 +53,7 @@ export async function buildApp(deps: AppDeps) {
     await app.register(cors, {
       origin: deps.env.CORS_ORIGINS,
       credentials: true,
-      allowedHeaders: ["content-type", "authorization", "x-device-id", "x-trace-id"],
+      allowedHeaders: ["content-type", "authorization", "x-device-id", "x-trace-id", "x-totp-code"],
       exposedHeaders: ["x-trace-id", "x-request-id", "set-auth-token"],
     });
   }
@@ -80,10 +82,13 @@ export async function buildApp(deps: AppDeps) {
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
   await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL });
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });
   await app.register(syncRoutes, {
     db: deps.db,
     auth: deps.auth,
     log: deps.log,
+    redis: deps.redis,
     pushPerSec: deps.env.SYNC_PUSH_PER_SEC,
   });
 

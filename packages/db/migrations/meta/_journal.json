@@ -29,6 +29,13 @@
       "when": 1796466078672,
       "tag": "0003_sync_blocks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796468757024,
+      "tag": "0004_member_lookup_removed",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,7 @@ import { type App, buildApp } from "../src/app.ts";
 import { createAuth, placeholderEmailForPhone } from "../src/auth.ts";
 import { loadEnv } from "../src/env.ts";
 import { createLogger } from "../src/logger.ts";
+import { type Client, enrollTotp, type Harness } from "./support.ts";
 
 // docs/spec/sync-numbering.md: devices, number blocks, push, pull; QA scenarios 18–28, 61, 62, 65.
 
@@ -747,13 +748,27 @@ describe("25: lost device", () => {
     expect(Object.keys(list.json().devices[0])[1]).toBe("last_sync_at");
     expect(list.json().devices.find((d: Json) => d.id === phoneB.id).last_sync_at).not.toBeNull();
 
-    const revoke = () =>
-      app.inject({ method: "POST", url: `/v1/devices/${phoneB.id}/revoke`, headers: phoneA.headers });
-    expect((await revoke()).json().code).toBe("needs_2fa");
-    await withTenant(dbh.db, ids.account, (tx) =>
-      tx.execute(sql`update auth_user set two_factor_enabled = true where phone_number = ${OWNER_PHONE}`),
+    const revoke = (code?: string) =>
+      app.inject({
+        method: "POST",
+        url: `/v1/devices/${phoneB.id}/revoke`,
+        headers: { ...phoneA.headers, ...(code ? { "x-totp-code": code } : {}) },
+      });
+    const detail = async (code?: string) => {
+      const res = await revoke(code);
+      return { status: res.statusCode, code: res.json().code, reason: res.json().details?.reason };
+    };
+    // A fresh authenticator code is needed, not just a login that once had one (logging-security.md).
+    expect(await detail()).toEqual({ status: 403, code: "needs_2fa", reason: "code_required" });
+    expect(await detail("123456")).toEqual({ status: 403, code: "needs_2fa", reason: "not_enrolled" });
+    const totp = await enrollTotp(
+      { app, auth, dbh, redis } as unknown as Harness,
+      { headers: phoneA.headers, phone: OWNER_PHONE } as Client,
+      ids.owner,
+      PASSWORD,
     );
-    const res = await revoke();
+    expect((await detail("000000")).reason).toBe("invalid_code");
+    const res = await revoke(await totp.fresh());
     expect(res.statusCode).toBe(200);
     expect(res.json().closed_blocks).toBeGreaterThanOrEqual(1);
 

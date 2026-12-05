@@ -1,13 +1,15 @@
 import type { Db } from "@crusherdesk/db";
-import { DevicePlatform } from "@crusherdesk/shared";
+import { AppError, can, DevicePlatform } from "@crusherdesk/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
 import { listDevices, registerDevice, revokeDevice, topUpBlock } from "../devices/devices.ts";
 import { logEvent } from "../logger.ts";
 import { loadMember } from "../member.ts";
+import { requireFresh2FA } from "../security/fresh-2fa.ts";
 import { PullQuery, pullRows } from "../sync/pull.ts";
 import { PushBody, pushOps } from "../sync/push.ts";
 
@@ -15,6 +17,7 @@ interface SyncRouteOpts {
   db: Db;
   auth: Auth;
   log: Logger;
+  redis: Redis;
   pushPerSec: number;
 }
 
@@ -44,9 +47,12 @@ export async function syncRoutes(base: FastifyInstance, opts: SyncRouteOpts) {
     devices: await listDevices(opts.db, await loadMember(deps, req)),
   }));
 
-  app.post("/v1/devices/:id/revoke", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
-    revokeDevice(opts.db, await loadMember(deps, req), req.params.id, req.traceId),
-  );
+  app.post("/v1/devices/:id/revoke", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) => {
+    const member = await loadMember(deps, req);
+    if (!can(member, "devices")) throw new AppError("forbidden");
+    await requireFresh2FA({ auth: opts.auth, redis: opts.redis }, member, req);
+    return revokeDevice(opts.db, member, req.params.id, req.traceId);
+  });
 
   app.post(
     "/v1/numbering/blocks",

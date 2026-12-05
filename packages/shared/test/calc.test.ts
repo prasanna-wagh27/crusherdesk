@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   allocateDiscount,
+  boulderAmountPaise,
   convertQty,
   creditState,
   exceedsCreditLimit,
@@ -9,6 +10,7 @@ import {
   netKg,
   type PricingItemInput,
   priceTrip,
+  producedBrassMilli,
   type RateCandidate,
 } from "../src/calc.ts";
 import { can } from "../src/permissions.ts";
@@ -213,5 +215,20 @@ describe("permissions", () => {
     expect(can({ role: "owner", permissions: { "trip.create": false } }, "trip.create")).toBe(true);
     expect(can({ role: "partner" }, "record.delete")).toBe(false);
     expect(can({ role: "partner", permissions: { "record.delete": true } }, "record.delete")).toBe(true);
+  });
+});
+
+describe("boulder intake", () => {
+  it("amount: per ton rounds once, per trip is the rate, unknown tons cannot be priced", () => {
+    expect(boulderAmountPaise("per_ton", 12_345, 85_000)).toBe(1_049_325); // 12.345 t × ₹850
+    expect(boulderAmountPaise("per_ton", null, 85_000)).toBe(0);
+    expect(boulderAmountPaise("per_trip", null, 400_000)).toBe(400_000);
+    expect(boulderAmountPaise("per_ton", 1, 500)).toBe(1); // 0.5 paise rounds half away from zero
+  });
+
+  it("produced estimate: tons × yield ÷ tons per brass", () => {
+    // 20 t of boulder at 85% yield into 4.5 t/brass material = 3.778 brass
+    expect(producedBrassMilli(20_000, 8_500, 4_500)).toBe(3_778);
+    expect(producedBrassMilli(0, 8_500, 4_500)).toBe(0);
   });
 });

@@ -213,12 +213,11 @@ export async function listDevices(db: Db, member: Member) {
 }
 
 /**
- * POST /v1/devices/:id/revoke (owner, 2FA). The device's next contact gets device_revoked;
+ * POST /v1/devices/:id/revoke (owner; the route has already required a fresh 2FA code). The device's next contact gets device_revoked;
  * its unused block ranges are closed (exhausted_at); numbers already used stay valid.
  */
 export async function revokeDevice(db: Db, member: Member, id: string, traceId: string) {
   if (!can(member, "devices")) throw new AppError("forbidden");
-  if (!member.twoFactor) throw new AppError("needs_2fa");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const now = new Date();
     const [device] = await tx

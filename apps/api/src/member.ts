@@ -31,7 +31,7 @@ export function historyStart(member: Pick<Member, "historyDays">, now = new Date
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function webHeaders(req: FastifyRequest): Headers {
+export function webHeaders(req: FastifyRequest): Headers {
   const headers = new Headers();
   for (const [key, value] of Object.entries(req.headers)) {
     if (value === undefined) continue;
@@ -48,12 +48,15 @@ export async function loadMember(
   const session = await deps.auth.api.getSession({ headers: webHeaders(req) });
   if (!session) throw new AppError("unauthorized");
 
-  const found = await deps.db.execute<{ account_id: string; user_id: string }>(
-    sql`select account_id, user_id from member_accounts(${session.user.id})`,
+  const found = await deps.db.execute<{ account_id: string; user_id: string; active: boolean }>(
+    sql`select account_id, user_id, active from member_accounts(${session.user.id})`,
   );
+  // A removed member's devices are revoked with them (52): the app wipes its local data.
+  const live = found.rows.filter((r) => r.active);
+  if (live.length === 0 && found.rows.length > 0) throw new AppError("device_revoked");
   // A login belongs to one client account in Phase 1.
-  if (found.rows.length !== 1) throw new AppError("forbidden");
-  const { account_id: accountId, user_id: userId } = found.rows[0]!;
+  if (live.length !== 1) throw new AppError("forbidden");
+  const { account_id: accountId, user_id: userId } = live[0]!;
 
   const header = req.headers["x-device-id"];
   const deviceId = typeof header === "string" && UUID_RE.test(header) ? header : null;

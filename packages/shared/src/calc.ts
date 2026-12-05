@@ -288,3 +288,24 @@ export function creditState(
   if (policy === "off" || limitPaise == null || balancePaise <= limitPaise) return "ok";
   return policy;
 }
+
+/**
+ * Boulder intake amount owed to the supplier (docs/spec/schema.md §9). Per ton: tons × rate,
+ * rounded once; per trip: the rate itself. Unknown tons on a per-ton bill cannot be priced → 0.
+ */
+export function boulderAmountPaise(
+  billing: "per_ton" | "per_trip",
+  tonsMilli: number | null,
+  ratePaise: number,
+): number {
+  if (billing === "per_trip") return assertSafeInt(ratePaise, "rate");
+  return tonsMilli === null ? 0 : mulRoundDiv([tonsMilli, ratePaise], MILLI);
+}
+
+/**
+ * Produced-stock estimate of one boulder entry for one material: tons × yield ÷ the material's
+ * tons per brass, rounded once (calc-posting.md "Boulder entry"; schema.md §9 "Produced estimate").
+ */
+export function producedBrassMilli(tonsMilli: number, yieldBp: number, tonsPerBrassMilli: number): number {
+  return mulRoundDiv([tonsMilli, yieldBp, MILLI], 10_000 * tonsPerBrassMilli);
+}

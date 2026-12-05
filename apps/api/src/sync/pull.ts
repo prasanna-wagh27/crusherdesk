@@ -124,9 +124,9 @@ const SPECS: PullSpec[] = [
   },
 ];
 
-type Row = Record<string, unknown> & { serverSeq: number };
+export type Row = Record<string, unknown> & { serverSeq: number };
 
-function redact(entity: string, row: Row, member: Member): Record<string, unknown> {
+export function redact(entity: string, row: Row, member: Member): Record<string, unknown> {
   if (!member.hideMoney) return row;
   const fields = HIDE_MONEY_FIELDS[entity];
   const out = fields ? stripFields(row, fields) : row;

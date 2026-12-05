@@ -1,11 +1,13 @@
 import { schema, type Tx } from "@crusherdesk/db";
 import {
+  type Action,
   AppError,
   businessDateIST,
   CaptureMethod,
   CreditPolicy,
   can,
   exceedsCreditLimit,
+  FreightRateBasis,
   formatChallanNo,
   hasClockDrift,
   newId,
@@ -14,19 +16,24 @@ import {
   PayDirection,
   PayMethod,
   parseChallanNo,
+  RateType,
   SERVER_SERIES_CODE,
-  type SyncAction,
+  UnitCode,
   VehicleOwner,
 } from "@crusherdesk/shared";
 import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
-import { historyStart, type Member } from "../member.ts";
+import type { Member } from "../member.ts";
 import {
+  activeParty,
   assertNoHiddenMoney,
+  assertTripEditable,
+  auditNewVehicle,
   derivePaymentPostings,
   deriveTripPostings,
   ensureSeries,
+  hasRecentDuplicate,
   isDayClosed,
   money,
   nextServerNo,
@@ -37,67 +44,27 @@ import {
   refreshCreditState,
   resolveTrip,
   TripInput,
+  tripItems,
 } from "../trips/trip-core.ts";
+import {
+  assertLive,
+  audit,
+  concurrent,
+  date,
+  findRow,
+  type Op,
+  type OpCtx,
+  type Outcome,
+  parse,
+  type StdTable,
+  text,
+} from "./common.ts";
+import { DATED_TABLES, DERIVE, isDatedOp, upsertDated } from "./ops.ts";
 
 // One handler per synced entity (docs/spec/sync-numbering.md "Push", "Conflicts").
 // Each runs inside the op's transaction, which already holds the account lock.
 
-export interface Op {
-  op_id: string;
-  entity: string;
-  entity_id: string;
-  action: z.infer<typeof SyncAction>;
-  payload: Record<string, unknown>;
-  base_version: number | null;
-  device_at?: string | undefined;
-}
-
-export interface OpCtx {
-  member: Member;
-  traceId: string;
-  serverAt: Date;
-}
-
-export type Outcome =
-  | { status: "applied"; version: number; assigned?: { challan_no: string } }
-  | { status: "rejected"; code: "duplicate_key"; canonicalId: string };
-
-const date = z.iso.date();
-const text = (n: number) => z.string().trim().min(1).max(n);
-
-function parse<T extends z.ZodType>(schemaOf: T, payload: unknown): z.infer<T> {
-  const r = schemaOf.safeParse(payload);
-  if (!r.success) {
-    throw new AppError("validation", {
-      fields: r.error.issues.map((i) => `payload/${i.path.join("/")}`),
-      keys: r.error.issues.map((i) => i.code),
-    });
-  }
-  return r.data;
-}
-
-async function audit(
-  tx: Tx,
-  ctx: OpCtx,
-  e: { entity: string; entityId: string; action: string; old?: unknown; new?: unknown; flags?: string[] },
-) {
-  await tx.insert(schema.auditLog).values({
-    id: newId(),
-    accountId: ctx.member.accountId,
-    entity: e.entity,
-    entityId: e.entityId,
-    action: e.action,
-    actorUserId: ctx.member.userId,
-    deviceId: ctx.member.deviceId,
-    traceId: ctx.traceId,
-    old: e.old ?? null,
-    new: e.new ?? null,
-    flags: e.flags && e.flags.length > 0 ? [...new Set(e.flags)] : null,
-  });
-}
-
-/** Stale base_version on an editable record: applied, last received wins, audit flag (20). */
-const concurrent = (op: Op, version: number) => (op.base_version !== version ? ["concurrent_edit"] : []);
+export type { Op, OpCtx, Outcome } from "./common.ts";
 
 // ---------------------------------------------------------------- masters
 
@@ -145,15 +112,85 @@ const RoyaltyPassPayload = z.object({
   raw_qr: z.string().max(2000).nullish(),
 });
 
-type StdTable = typeof schema.vehicles; // every synced table has the same std() columns
-type MasterTable = typeof schema.vehicles | typeof schema.parties | typeof schema.royaltyPasses;
+type MasterTable =
+  | typeof schema.vehicles
+  | typeof schema.parties
+  | typeof schema.royaltyPasses
+  | typeof schema.materials
+  | typeof schema.partySites
+  | typeof schema.rates
+  | typeof schema.freightRates;
 
 interface MasterSpec {
   table: MasterTable;
+  /** Needed to create or change a row; without it the vehicle/party rules below apply. */
+  perm?: Action;
   /** Returns the columns to write; undefined keys are left as they are on update. */
-  row: (payload: unknown, member: Member) => Record<string, unknown>;
+  row: (
+    payload: unknown,
+    member: Member,
+    tx: Tx,
+  ) => Record<string, unknown> | Promise<Record<string, unknown>>;
   /** Live row with the same natural key (vehicle reg, phone, pass number). */
   naturalKey: (row: Record<string, unknown>) => SQL | null;
+}
+
+const MaterialPayload = z.object({
+  plant_id: z.uuid().nullish(), // null = all plants
+  name_mr: text(120),
+  name_en: z.string().trim().max(120).nullish(),
+  sell_unit: UnitCode.optional(),
+  tons_per_brass_milli: positive.max(100_000),
+  default_rate_paise: money,
+  hsn: z
+    .string()
+    .regex(/^\d{4,8}$/)
+    .optional(),
+  gst_bp: z.number().int().min(0).max(2800).optional(),
+  royalty_rate_paise: money.nullish(),
+  yield_bp: z.number().int().min(1).max(10_000).nullish(),
+  opening_stock_milli: money.optional(),
+  low_stock_milli: money.nullish(),
+  active: z.boolean().optional(),
+});
+
+const PartySitePayload = z.object({
+  party_id: z.uuid(),
+  name: text(120),
+  contact_name: z.string().trim().max(120).nullish(),
+  contact_phone: z.string().regex(PHONE_E164_IN).nullish(),
+  distance_km_x10: z.number().int().min(0).max(100_000).nullish(),
+  active: z.boolean().optional(),
+});
+
+const RatePayload = z.object({
+  plant_id: z.uuid().nullish(),
+  material_id: z.uuid(),
+  party_id: z.uuid().nullish(),
+  site_id: z.uuid().nullish(),
+  type: RateType.optional(),
+  rate_paise: money,
+  freight_rate_paise: money.nullish(),
+  effective_from: date,
+});
+
+const FreightRatePayload = z
+  .object({
+    transporter_id: z.uuid(),
+    basis: FreightRateBasis,
+    unit: UnitCode.nullish(),
+    amount_paise: positive,
+    effective_from: date,
+  })
+  .refine((p) => p.basis !== "per_unit" || Boolean(p.unit), { path: ["unit"], message: "required" });
+
+/** Rows with rates, rate cards or tax factors are for owners (and partners they allow), never Hide Money. */
+function noHiddenMoney(member: Member) {
+  if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
+}
+
+function ownPlant(member: Member, plantId: string | null | undefined) {
+  if (plantId && !member.plantIds.includes(plantId)) throw new AppError("forbidden");
 }
 
 const MASTERS: Record<string, MasterSpec> = {
@@ -204,6 +241,102 @@ const MASTERS: Record<string, MasterSpec> = {
         ? and(eq(schema.parties.type, r.type as "customer"), eq(schema.parties.phone, r.phone as string))!
         : null,
   },
+  materials: {
+    table: schema.materials,
+    perm: "settings",
+    row: (raw, member) => {
+      noHiddenMoney(member);
+      const p = parse(MaterialPayload, raw);
+      ownPlant(member, p.plant_id);
+      return {
+        plantId: p.plant_id,
+        nameMr: p.name_mr,
+        nameEn: p.name_en,
+        sellUnit: p.sell_unit,
+        tonsPerBrassMilli: p.tons_per_brass_milli,
+        defaultRatePaise: p.default_rate_paise,
+        hsn: p.hsn,
+        gstBp: p.gst_bp,
+        royaltyRatePaise: p.royalty_rate_paise,
+        yieldBp: p.yield_bp,
+        openingStockMilli: p.opening_stock_milli,
+        lowStockMilli: p.low_stock_milli,
+        active: p.active,
+      };
+    },
+    naturalKey: () => null,
+  },
+  party_sites: {
+    table: schema.partySites,
+    row: async (raw, member, tx) => {
+      const p = parse(PartySitePayload, raw);
+      await activeParty(tx, member.accountId, p.party_id, "customer");
+      return {
+        partyId: p.party_id,
+        name: p.name,
+        contactName: p.contact_name,
+        contactPhone: p.contact_phone,
+        distanceKmX10: p.distance_km_x10,
+        active: p.active,
+      };
+    },
+    naturalKey: () => null,
+  },
+  rates: {
+    table: schema.rates,
+    perm: "settings",
+    row: async (raw, member, tx) => {
+      noHiddenMoney(member);
+      const p = parse(RatePayload, raw);
+      ownPlant(member, p.plant_id);
+      await assertLive(tx, schema.materials, member.accountId, p.material_id, "material");
+      if (p.party_id) await activeParty(tx, member.accountId, p.party_id, "customer");
+      if (p.site_id) {
+        if (!p.party_id)
+          throw new AppError("validation", { fields: ["payload/party_id"], keys: ["required"] });
+        const [site] = await tx
+          .select({ id: schema.partySites.id })
+          .from(schema.partySites)
+          .where(
+            and(
+              eq(schema.partySites.accountId, member.accountId),
+              eq(schema.partySites.id, p.site_id),
+              eq(schema.partySites.partyId, p.party_id),
+              isNull(schema.partySites.deletedAt),
+            ),
+          );
+        if (!site) throw new AppError("not_found", { entity: "site" });
+      }
+      return {
+        plantId: p.plant_id,
+        materialId: p.material_id,
+        partyId: p.party_id,
+        siteId: p.site_id,
+        type: p.type,
+        ratePaise: p.rate_paise,
+        freightRatePaise: p.freight_rate_paise,
+        effectiveFrom: p.effective_from,
+      };
+    },
+    naturalKey: () => null,
+  },
+  freight_rates: {
+    table: schema.freightRates,
+    perm: "settings",
+    row: async (raw, member, tx) => {
+      noHiddenMoney(member);
+      const p = parse(FreightRatePayload, raw);
+      await activeParty(tx, member.accountId, p.transporter_id, "transporter");
+      return {
+        transporterId: p.transporter_id,
+        basis: p.basis,
+        unit: p.unit ?? null,
+        amountPaise: p.amount_paise,
+        effectiveFrom: p.effective_from,
+      };
+    },
+    naturalKey: () => null,
+  },
   royalty_passes: {
     table: schema.royaltyPasses,
     row: (raw, member) => {
@@ -227,26 +360,18 @@ const MASTERS: Record<string, MasterSpec> = {
 
 const isMaster = (entity: string) => entity in MASTERS;
 
-async function findRow(tx: Tx, table: StdTable, accountId: string, id: string) {
-  const [row] = await tx
-    .select()
-    .from(table)
-    .where(and(eq(table.accountId, accountId), eq(table.id, id)));
-  return row as
-    | (Record<string, unknown> & { version: number; deletedAt: Date | null; createdBy: string | null })
-    | undefined;
-}
-
 async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const spec = MASTERS[op.entity]!;
   const t = spec.table as StdTable;
   const { member } = ctx;
   const { accountId, userId } = member;
-  const row = spec.row(op.payload, member);
+  if (spec.perm && !can(member, spec.perm)) throw new AppError("forbidden");
+  const row = await spec.row(op.payload, member, tx);
   const existing = await findRow(tx, t, accountId, op.entity_id);
 
   if (!existing) {
-    if (!can(member, "trip.create") && !can(member, "settings")) throw new AppError("forbidden");
+    if (!spec.perm && !can(member, "trip.create") && !can(member, "settings"))
+      throw new AppError("forbidden");
     // Duplicate natural key created offline on another device: point this id at the live row.
     const key = spec.naturalKey(row);
     if (key) {
@@ -271,7 +396,8 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   }
 
   if (existing.deletedAt) throw new AppError("deleted");
-  if (!can(member, "settings") && existing.createdBy !== userId) throw new AppError("forbidden");
+  if (!spec.perm && !can(member, "settings") && existing.createdBy !== userId)
+    throw new AppError("forbidden");
   const [updated] = await tx
     .update(spec.table)
     .set({ ...row, updatedBy: userId } as never)
@@ -299,31 +425,11 @@ const SyncTripPayload = TripInput.extend({
   rejected_reason: text(200).optional(),
   paid_now_paise: money.default(0), // display only; the gate payment op posts
   royalty_pass_id: z.uuid().nullish(),
+  /** Device-owned counter of printed copies after the first (13); the server only ever raises it. */
+  reprint_count: z.number().int().min(0).max(99).default(0),
 });
 
 type TripRow = typeof schema.trips.$inferSelect;
-
-/**
- * Who may change an existing trip: billed or cancelled/rejected trips and closed days are
- * locked; operators edit only their own trips inside their history window (13, 34).
- */
-async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) {
-  if (trip.invoiceId || trip.status === "billed" || trip.status === "cancelled" || trip.status === "rejected")
-    throw new AppError("locked");
-  const start = historyStart(member);
-  if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
-  if (await isDayClosed(tx, member.accountId, trip.plantId, trip.businessDate))
-    throw new AppError("locked", { reason: "day_closed" });
-  if (!can(member, "trip.edit.any") && !(can(member, "trip.edit.own") && trip.createdBy === member.userId))
-    throw new AppError("forbidden");
-}
-
-async function tripItems(tx: Tx, accountId: string, tripId: string) {
-  return tx
-    .select()
-    .from(schema.tripItems)
-    .where(and(eq(schema.tripItems.accountId, accountId), eq(schema.tripItems.tripId, tripId)));
-}
 
 /** Validates a device-numbered challan against the pushing device's own blocks. */
 async function useBlockNumber(
@@ -428,7 +534,10 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     challanNo = p.challan_no;
   }
 
-  const r = await resolveTrip(tx, member, p, businessDate, gst === undefined ? {} : { gst });
+  const r = await resolveTrip(tx, member, p, businessDate, {
+    ...(gst === undefined ? {} : { gst }),
+    createVehicle: !existing,
+  });
   flags.push(...(member.hideMoney ? r.flags.filter((f) => f !== "rate_override") : r.flags));
 
   if (!existing && challanNo === null) {
@@ -445,7 +554,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
 
   if (p.royalty_pass_id) {
     const [pass] = await tx
-      .select({ id: schema.royaltyPasses.id })
+      .select({ id: schema.royaltyPasses.id, brassMilli: schema.royaltyPasses.brassMilli })
       .from(schema.royaltyPasses)
       .where(
         and(
@@ -455,6 +564,8 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
         ),
       );
     if (!pass) throw new AppError("not_found", { entity: "royalty_pass" });
+    // 42: the pass covers less brass than the trip carries; saved and flagged.
+    if (pass.brassMilli < r.itemValues.reduce((n, i) => n + i.qtyBrassMilli, 0)) flags.push("pass_short");
   }
 
   if (!existing) {
@@ -468,6 +579,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     }
     if (r.settings.oversell === "block" && (await oversoldMaterial(tx, accountId, r)))
       flags.push("oversell_offline");
+    if (await hasRecentDuplicate(tx, accountId, r, deviceAt)) flags.push("duplicate_trip_warning"); // 17
   }
 
   const statusCols = {
@@ -477,6 +589,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     rejectedReason: p.status === "rejected" ? p.rejected_reason! : null,
     paidNowPaise: p.paid_now_paise,
     royaltyPassId: p.royalty_pass_id ?? null,
+    reprintCount: Math.max(existing?.reprintCount ?? 0, p.reprint_count),
     pricingSource: member.hideMoney ? "server" : existing?.pricingSource === "server" ? "server" : "device",
     updatedBy: userId,
   };
@@ -537,6 +650,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     await refreshCreditState(tx, accountId, existing.partyId, userId);
   if (!existing && hasClockDrift(deviceAt, serverAt)) flags.push("clock_drift");
 
+  await auditNewVehicle(tx, member, r.newVehicle, ctx.traceId);
   await audit(tx, ctx, {
     entity: "trips",
     entityId: trip.id,
@@ -545,6 +659,8 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     new: existing ? trip : undefined,
     flags,
   });
+  if (existing && trip.reprintCount > existing.reprintCount)
+    await audit(tx, ctx, { entity: "trips", entityId: trip.id, action: "reprint" });
   return { status: "applied", version: trip.version, ...(assigned ? { assigned } : {}) };
 }
 
@@ -657,6 +773,11 @@ const TABLES: Record<string, StdTable> = {
   royalty_passes: schema.royaltyPasses as unknown as StdTable,
   trips: schema.trips as unknown as StdTable,
   payments: schema.payments as unknown as StdTable,
+  materials: schema.materials as unknown as StdTable,
+  party_sites: schema.partySites as unknown as StdTable,
+  rates: schema.rates as unknown as StdTable,
+  freight_rates: schema.freightRates as unknown as StdTable,
+  ...DATED_TABLES,
 };
 
 export const SYNCED_ENTITIES = Object.keys(TABLES);
@@ -676,6 +797,11 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     if (trip.invoiceId || trip.status === "billed") throw new AppError("locked");
     if (await isDayClosed(tx, accountId, trip.plantId, trip.businessDate))
       throw new AppError(del ? "locked" : "day_closed"); // 56: owner reopens the day first
+  } else if (op.entity === "payments" || isDatedOp(op.entity)) {
+    // Cash and stock records of a closed day are part of its count (34, 56).
+    const r = existing as unknown as { plantId: string; businessDate: string };
+    if (await isDayClosed(tx, accountId, r.plantId, r.businessDate))
+      throw new AppError(del ? "locked" : "day_closed");
   }
   const [row] = await tx
     .update(t)
@@ -694,6 +820,8 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     const payment = row as unknown as typeof schema.payments.$inferSelect;
     await derivePaymentPostings(tx, payment);
     await refreshCreditState(tx, accountId, payment.partyId, userId);
+  } else {
+    await DERIVE[op.entity]?.(tx, row as never);
   }
   await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: op.action, old: existing });
   return { status: "applied", version: row!.version };
@@ -704,6 +832,7 @@ export async function applyOp(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     throw new AppError("validation", { fields: ["entity"], keys: ["entity_not_supported"] });
   if (op.action !== "upsert") return deleteOrRestore(tx, ctx, op);
   if (isMaster(op.entity)) return upsertMaster(tx, ctx, op);
+  if (isDatedOp(op.entity)) return upsertDated(tx, ctx, op);
   return op.entity === "trips" ? upsertTrip(tx, ctx, op) : upsertPayment(tx, ctx, op);
 }
 
@@ -728,4 +857,7 @@ export const REF_FIELDS: Readonly<Record<string, string>> = {
   owner_party_id: "parties",
   royalty_pass_id: "royalty_passes",
   trip_id: "trips",
+  site_id: "party_sites",
+  material_id: "materials",
+  supplier_id: "parties",
 };

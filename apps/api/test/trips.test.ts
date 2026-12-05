@@ -285,7 +285,8 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
       trip({ items: [{ material_id: ids.material, qty_milli: 1000, rate_paise: 1 }] }),
     );
     expect(res.statusCode).toBe(201);
-    expect(res.json().flags).toEqual(["rate_override"]);
+    // Every trip here is the same truck, customer and material within minutes: that warning is its own test.
+    expect(res.json().flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual(["rate_override"]);
     expect(res.json().items[0].rateId).toBeNull();
   });
 
@@ -315,7 +316,7 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
     );
     expect(res.statusCode).toBe(201);
     const { trip: t, flags } = res.json();
-    expect(flags).toEqual(["capacity_edited"]);
+    expect(flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual(["capacity_edited"]);
     expect(t).toMatchObject({ freightAmountPaise: 150_000, freightBilled: false, totalPaise: 700_000 });
     const payable = await withTenant(dbh.db, ids.account, (tx) =>
       tx
