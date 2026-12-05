@@ -505,11 +505,31 @@ async function useBlockNumber(
 async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const { member, serverAt } = ctx;
   const { accountId, userId } = member;
-  const p = parse(SyncTripPayload, op.payload);
   const [existing] = await tx
     .select()
     .from(schema.trips)
     .where(and(eq(schema.trips.accountId, accountId), eq(schema.trips.id, op.entity_id)));
+  // Printing is additive and replay-safe through the sync op ID. Never reprice a trip to record a copy.
+  if (op.payload.print_only === true) {
+    if (!existing || existing.deletedAt || !member.plantIds.includes(existing.plantId))
+      throw new AppError("not_found", { entity: "trip" });
+    if (!can(member, "trip.create") && !can(member, "invoice.create")) throw new AppError("forbidden");
+    if (!existing.challanNo || existing.status === "cancelled" || existing.status === "rejected")
+      throw new AppError("locked");
+    const reprint = existing.status !== "entered";
+    const [printed] = await tx
+      .update(schema.trips)
+      .set({
+        status: reprint ? existing.status : "printed",
+        reprintCount: reprint ? Math.min(99, existing.reprintCount + 1) : existing.reprintCount,
+        updatedBy: userId,
+      })
+      .where(and(eq(schema.trips.accountId, accountId), eq(schema.trips.id, existing.id)))
+      .returning();
+    await audit(tx, ctx, { entity: "trips", entityId: existing.id, action: reprint ? "reprint" : "print" });
+    return { status: "applied", version: printed!.version };
+  }
+  const p = parse(SyncTripPayload, op.payload);
   const flags: string[] = [];
   const deviceAt = new Date(p.device_at);
   let gst: boolean | undefined;

@@ -1,22 +1,23 @@
 import { formatISTTime, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { can, newId } from "@crusherdesk/shared";
-import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Modal, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
-  askBluetooth,
   bluetoothEvents,
   bluetoothSettings,
+  discoverPrinters,
   imageFiles,
+  pairPrinter,
   printerPort,
+  stopDiscovery,
   takePhoto,
+  watchConnectivity,
 } from "../adapters/platform.android.ts";
 import {
   CabinButton,
-  CabinCard,
   CabinSheet,
   CabinText,
   ChipRow,
@@ -24,13 +25,15 @@ import {
   ScreenShell,
   type T,
 } from "../components/cabin.tsx";
+import { supportWhen } from "../core/background.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
-import { type PairedPrinter, printerController, printReceipt } from "../core/printer.ts";
+import { printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase } from "../core/session.ts";
 import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
+import { BoulderScreen, CashScreen, OwnerScreen, SignScreen, TodayScreen } from "./operations.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
 type Page = "trip" | "today" | "sign" | "cash" | "royalty" | "owner" | "settings" | "support";
@@ -43,7 +46,7 @@ const initialState: EngineState = {
   storageWarning: false,
   photosAllowed: false,
 };
-const tabs: Page[] = ["trip", "today", "sign", "cash", "royalty", "owner", "settings", "support"];
+const tabs: Page[] = ["trip", "today", "sign", "cash", "royalty", "owner", "settings"];
 
 export function Workspace({
   session,
@@ -106,14 +109,8 @@ export function Workspace({
       onExit: (reason) => leave(session, reason),
     });
     setEngine(live);
-    const setReachability = (network: NetworkState) => {
-      if (relevant) live.network(network.isConnected === true && network.isInternetReachable !== false);
-    };
     live.update();
-    void getNetworkStateAsync()
-      .then(setReachability)
-      .catch(() => live.network(false));
-    const internet = addNetworkStateListener(setReachability);
+    const stopNetwork = watchConnectivity(live.network);
     const bluetooth = bluetoothEvents(() => setPrintOnline(false));
     const app = AppState.addEventListener("change", (status) => {
       if (status !== "active") {
@@ -147,7 +144,7 @@ export function Workspace({
       relevant = false;
       app.remove();
       bluetooth();
-      internet.remove();
+      stopNetwork();
       void live.stop();
     };
   }, [leave, lockedRole, printer, session, vault]);
@@ -234,7 +231,7 @@ export function Workspace({
   }
 
   const nav = tabs
-    .filter((route) => route !== "owner" || lockedRole)
+    .filter((route) => route !== "owner" || (session.me.membership.role === "owner" && !hideMoney))
     .map((route) => (
       <CabinButton
         key={route}
@@ -305,7 +302,24 @@ export function Workspace({
                 t={t}
                 prefs={prefs}
                 save={savePrinter}
-                list={printer.paired}
+                support={() => go("support")}
+                test={async () => {
+                  if (!engine?.active || denying.current) return false;
+                  const profile = printerProfile(pref.current.profile);
+                  return printer.send(
+                    [
+                      {
+                        width: profile.width,
+                        language,
+                        fonts: ["Noto Sans Devanagari", "Noto Sans"],
+                        rows: [{ type: "text", text: t("cabin.testPrint"), bold: true, align: "center" }],
+                      },
+                    ],
+                    capture,
+                    profile,
+                    () => engine.active && !denying.current,
+                  );
+                }}
                 plants={plants}
                 selectedPlant={plant?.id}
                 selectPlant={(id) => {
@@ -322,15 +336,48 @@ export function Workspace({
               />
             )}
             {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
-            {page !== "trip" && page !== "settings" && page !== "support" && (
+            {page === "sign" && engine && (
+              <SignScreen t={t} session={session} engine={engine} photos={state.photosAllowed} />
+            )}
+            {page === "today" && engine && plant && (
+              <TodayScreen
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                printing={job}
+                onPrint={(receipt) => {
+                  setReceiptId(receipt.id);
+                  makePrint(receipt);
+                }}
+              />
+            )}
+            {page === "cash" && engine && plant && (
+              <CashScreen
+                key={plant.id}
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                photos={state.photosAllowed}
+              />
+            )}
+            {page === "royalty" && engine && plant && (
+              <BoulderScreen key={plant.id} t={t} session={session} plant={plant} engine={engine} />
+            )}
+            {page === "owner" && engine && plant && session.me.membership.role === "owner" && (
+              <OwnerScreen
+                key={plant.id}
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                unlocked={() => engine.active && !denying.current}
+              />
+            )}
+            {["today", "cash", "royalty", "owner"].includes(page) && !plant && (
               <View className="flex-1 p-3">
-                <CabinCard className="gap-3 p-3">
-                  <CabinText strong>{t(`cabin.page.${page}`)}</CabinText>
-                  <CabinText>{t("cabin.coming")}</CabinText>
-                  {page === "today" && (
-                    <CabinButton title={t("cabin.savedSlips")} onPress={() => setSlips(true)} />
-                  )}
-                </CabinCard>
+                <CabinText>{t("cabin.noPlant")}</CabinText>
               </View>
             )}
             {(page !== "trip" || !compact) && <ChipRow>{nav}</ChipRow>}
@@ -441,7 +488,8 @@ function PrinterSettings({
   t,
   prefs,
   save,
-  list,
+  support,
+  test,
   plants,
   selectedPlant,
   selectPlant,
@@ -450,25 +498,35 @@ function PrinterSettings({
   t: T;
   prefs: Pref;
   save: (next: Pref) => void;
-  list: () => Promise<PairedPrinter[]>;
+  support: () => void;
+  test: () => Promise<boolean>;
   plants: ReturnType<typeof plantsFrom>;
   selectedPlant: string | undefined;
   selectPlant: (id: string) => void;
   signOut?: () => void;
 }) {
-  const [printers, setPrinters] = useState<PairedPrinter[]>([]);
-  const [error, setError] = useState("");
-  function find() {
-    setError("");
-    void (async () => {
-      if (!(await askBluetooth())) {
-        setError("cabin.bluetoothPermission");
-        return;
-      }
-      const result = await list();
-      setPrinters(result);
-      if (!result.length) setError("cabin.noPrinters");
-    })().catch(() => setError("cabin.printerDisconnected"));
+  const [printers, setPrinters] = useState<Awaited<ReturnType<typeof discoverPrinters>>>([]);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(
+    () => () => {
+      void stopDiscovery().catch(() => undefined);
+    },
+    [],
+  );
+  function run(action: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    void action()
+      .catch((error: unknown) => {
+        setMessage(
+          error instanceof Error && error.message === "cabin.bluetoothPermission"
+            ? error.message
+            : "cabin.printerDisconnected",
+        );
+      })
+      .finally(() => setBusy(false));
   }
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
@@ -487,33 +545,64 @@ function PrinterSettings({
       )}
       <CabinText strong>{t("cabin.page.settings")}</CabinText>
       <CabinButton
-        title={t("cabin.androidBluetooth")}
-        onPress={() => {
-          void bluetoothSettings().catch(() => setError("cabin.printerDisconnected"));
-        }}
+        title={t(busy ? "cabin.working" : "cabin.scanPrinters")}
+        tone="primary"
+        disabled={busy}
+        onPress={() =>
+          run(async () => {
+            const found = await discoverPrinters();
+            setPrinters(found);
+            if (!found.length) setMessage("cabin.noPrinterFound");
+          })
+        }
       />
-      <CabinButton title={t("cabin.findPrinters")} tone="primary" onPress={find} />
-      {!!error && <CabinText accessibilityRole="alert">{t(error)}</CabinText>}
       {printers.map((item) => (
         <CabinButton
           key={item.address}
           title={item.name}
           selected={prefs.address === item.address}
-          onPress={() => save({ ...prefs, address: item.address })}
+          disabled={busy}
+          onPress={() =>
+            run(async () => {
+              if (!item.bonded) await pairPrinter(item.address);
+              save({ ...prefs, address: item.address });
+              setPrinters((old) =>
+                old.map((printer) =>
+                  printer.address === item.address ? { ...printer, bonded: true } : printer,
+                ),
+              );
+            })
+          }
         />
       ))}
+      <CabinButton
+        title={t("cabin.androidBluetooth")}
+        onPress={() => run(bluetoothSettings)}
+        disabled={busy}
+      />
       <CabinText strong>{t("cabin.paperWidth")}</CabinText>
-      <View className="flex-row gap-2">
+      <ChipRow>
         {(["58mm", "80mm"] as const).map((profile) => (
           <CabinButton
             key={profile}
             title={t(`cabin.paper.${profile}`)}
             selected={prefs.profile === profile}
+            disabled={busy}
             onPress={() => save({ ...prefs, profile })}
-            style={{ flex: 1 }}
           />
         ))}
-      </View>
+      </ChipRow>
+      <CabinButton
+        title={t("cabin.testPrint")}
+        onPress={() =>
+          run(async () => {
+            setMessage((await test()) ? "cabin.testPrinted" : "cabin.printerDisconnected");
+          })
+        }
+        disabled={busy || !prefs.address}
+      />
+      {!!message && <CabinText accessibilityRole="alert">{t(message)}</CabinText>}
+      <CabinButton title={t("cabin.page.support")} onPress={support} />
       {signOut && <CabinButton title={t("cabin.signOut")} onPress={signOut} />}
     </ScrollView>
   );
@@ -522,7 +611,8 @@ function PrinterSettings({
 function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: string | undefined }) {
   const [category, setCategory] = useState<SupportCase["category"]>("print");
   const [note, setNote] = useState("");
-  const [submitted, setSubmitted] = useState<string>();
+  const [when, setWhen] = useState<"now" | "morning" | "yesterday">("now");
+  const [submitted, setSubmitted] = useState(engine.lastCase());
   const caseNo = submitted ? engine.caseNumber(submitted) : undefined;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
@@ -530,12 +620,13 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
       {submitted ? (
         <>
           <CabinText accessibilityRole="alert">
-            {caseNo ? t("web.support.receipt", { number: caseNo }) : t("cabin.reportQueued")}
+            {caseNo ? t("cabin.caseReceipt", { number: caseNo }) : t("cabin.sendPending")}
           </CabinText>
           <CabinButton
             title={t("web.support.another")}
             onPress={() => {
               setSubmitted(undefined);
+              engine.clearLastCase();
               setNote("");
             }}
           />
@@ -546,7 +637,7 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
           {(["print", "totals", "missing", "stuck", "other"] as const).map((value) => (
             <CabinButton
               key={value}
-              title={t(`web.support.category.${value}`)}
+              title={t(`cabin.support.${value}`)}
               selected={category === value}
               onPress={() => setCategory(value)}
             />
@@ -556,11 +647,20 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
             value={note}
             onChangeText={setNote}
             maxLength={200}
-            multiline
             accessibilityLabel={t("web.support.noteHint")}
             placeholder={t("web.support.noteHint")}
             placeholderTextColor={palette.secondary}
           />
+          <ChipRow>
+            {(["now", "morning", "yesterday"] as const).map((value) => (
+              <CabinButton
+                key={value}
+                title={t(`web.support.when.${value}`)}
+                selected={value === when}
+                onPress={() => setWhen(value)}
+              />
+            ))}
+          </ChipRow>
           <CabinButton
             title={t("web.support.send")}
             tone="primary"
@@ -570,7 +670,7 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
                 id,
                 category,
                 note: note.trim() || undefined,
-                happened_at: new Date().toISOString(),
+                happened_at: supportWhen(when),
                 screen: "cabin",
                 plant_id: plantId,
               });

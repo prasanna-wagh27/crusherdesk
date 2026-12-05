@@ -24,6 +24,12 @@
           "microphonePermission": false,
           "cameraPermission": "Scan a weigh slip for a trip."
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "recordAudioAndroid": false
+        }
       ]
     ],
     "userInterfaceStyle": "light",

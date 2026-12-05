@@ -7,6 +7,9 @@ export function installCabinTables(db: LocalDatabase) {
     "CREATE TABLE IF NOT EXISTS cabin_receipts (id TEXT PRIMARY KEY, plant_id TEXT NOT NULL, saved_at TEXT NOT NULL, data TEXT NOT NULL)",
   );
   db.run("CREATE TABLE IF NOT EXISTS cabin_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
+  db.run(`CREATE TABLE IF NOT EXISTS cabin_media (
+    id TEXT PRIMARY KEY, trip_id TEXT NOT NULL, kind TEXT NOT NULL, attachment TEXT,
+    state TEXT NOT NULL, trace_id TEXT NOT NULL, result_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0)`);
   return db;
 }
 
@@ -59,10 +62,18 @@ export function catalog(db: LocalDatabase, plant: Plant, language: string) {
     materials,
     hints,
     recent,
-    passes: db.all<{ id: string; no: string }>(
-      "SELECT id, pass_no AS no FROM royalty_passes WHERE deleted_at IS NULL AND plant_id = ? ORDER BY created_at DESC",
-      plant.id,
-    ),
+    passes: [
+      ...db.all<{ id: string; no: string }>(
+        "SELECT id, pass_no AS no FROM royalty_passes WHERE deleted_at IS NULL AND plant_id = ? ORDER BY created_at DESC",
+        plant.id,
+      ),
+      ...db.all<{ id: string; no: string }>(
+        `SELECT entity_id AS id, json_extract(payload, '$.pass_no') AS no
+        FROM outbox WHERE entity = 'royalty_passes' AND json_extract(payload, '$.plant_id') = ?
+        AND entity_id NOT IN (SELECT id FROM royalty_passes)`,
+        plant.id,
+      ),
+    ],
     sites: db.all<{ id: string; name: string; partyId: string }>(
       "SELECT id, name, party_id AS partyId FROM party_sites WHERE deleted_at IS NULL AND active = 1 ORDER BY name",
     ),

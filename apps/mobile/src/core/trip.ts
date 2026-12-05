@@ -399,11 +399,58 @@ export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameter
 export function receiptOf(db: LocalDatabase, id: string): Receipt | null {
   const stored = db.one<{ data: string }>("SELECT data FROM cabin_receipts WHERE id = ?", id);
   const trip = readLocalRow(db, "trips", id);
-  if (!stored || !trip || trip.deletedAt || ["cancelled", "rejected"].includes(String(trip.status)))
-    return null;
-  const receipt = JSON.parse(stored.data) as Receipt;
-  receipt.slip.challanNo = typeof trip.challanNo === "string" ? trip.challanNo : receipt.slip.challanNo;
-  return receipt;
+  if (!trip || trip.deletedAt || ["cancelled", "rejected"].includes(String(trip.status))) return null;
+  const saved = stored ? (JSON.parse(stored.data) as Receipt) : undefined;
+  const items = db.all<SlipTrip["items"][number]>(
+    `SELECT material_name AS materialName, qty_milli AS qtyMilli, unit, rate_paise AS ratePaise, total_paise AS totalPaise
+      FROM trip_items WHERE trip_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
+    id,
+  );
+  if (saved && !items.length) {
+    saved.slip.challanNo = typeof trip.challanNo === "string" ? trip.challanNo : saved.slip.challanNo;
+    saved.status = trip.status === "entered" ? "entered" : "printed";
+    saved.reprints = typeof trip.reprintCount === "number" ? trip.reprintCount : saved.reprints;
+    return saved;
+  }
+  if (typeof trip.plantId !== "string" || typeof trip.deviceAt !== "string") return null;
+  const plant = db.row("plants", trip.plantId);
+  const pass =
+    typeof trip.royaltyPassId === "string" ? db.row("royalty_passes", trip.royaltyPassId) : undefined;
+  const number = (key: string) => (typeof trip[key] === "number" ? (trip[key] as number) : null);
+  return {
+    id,
+    plantId: trip.plantId,
+    traceId: saved?.traceId ?? "",
+    payload: saved?.payload ?? {},
+    seriesId: String(trip.seriesId ?? ""),
+    status: trip.status === "entered" ? "entered" : "printed",
+    reprints: number("reprintCount") ?? 0,
+    slip: {
+      id,
+      plantName: String(plant?.name ?? saved?.slip.plantName ?? ""),
+      plantAddress: typeof plant?.address === "string" ? plant.address : null,
+      challanNo: typeof trip.challanNo === "string" ? trip.challanNo : null,
+      deviceAt: trip.deviceAt,
+      vehicleReg: String(trip.vehicleReg ?? ""),
+      partyName: String(trip.partyName ?? ""),
+      siteName: typeof trip.siteName === "string" ? trip.siteName : null,
+      royaltyPassNo: typeof pass?.passNo === "string" ? pass.passNo : null,
+      grossKg: number("grossKg"),
+      tareKg: number("tareKg"),
+      netKg: number("netKg"),
+      discountPaise: number("discountPaise"),
+      totalPaise: number("totalPaise"),
+      paidNowPaise: number("paidNowPaise"),
+      cgstPaise: number("cgstPaise"),
+      sgstPaise: number("sgstPaise"),
+      igstPaise: number("igstPaise"),
+      royaltyLinePaise: number("royaltyLinePaise"),
+      freightAmountPaise: number("freightAmountPaise"),
+      freightBilled: trip.freightBilled === true,
+      payMode: trip.payMode as SlipTrip["payMode"],
+      items,
+    },
+  };
 }
 
 export function recordPrint(db: LocalDatabase, receipt: Receipt, traceId: string, now = new Date()) {
@@ -411,13 +458,7 @@ export function recordPrint(db: LocalDatabase, receipt: Receipt, traceId: string
     const current = receiptOf(db, receipt.id);
     if (!current) return;
     const count = current.status === "printed" ? Math.min(99, current.reprints + 1) : 0;
-    const payload = {
-      ...current.payload,
-      status: "printed",
-      reprint_count: count,
-      challan_no: current.slip.challanNo,
-    };
-    const next: Receipt = { ...current, payload, status: "printed", reprints: count };
+    const status = readLocalRow(db, "trips", current.id)?.status;
     stageOperation(
       db,
       {
@@ -425,11 +466,10 @@ export function recordPrint(db: LocalDatabase, receipt: Receipt, traceId: string
         entityId: current.id,
         action: "upsert",
         traceId,
-        payload,
-        optimisticRow: { status: "printed", reprintCount: count },
+        payload: { print_only: true },
+        optimisticRow: { status: status === "entered" ? "printed" : status, reprintCount: count },
       },
       now,
     );
-    db.run("UPDATE cabin_receipts SET data = ? WHERE id = ?", JSON.stringify(next), current.id);
   });
 }

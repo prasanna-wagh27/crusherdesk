@@ -1,0 +1,313 @@
+import { type ApiClient, createApiClient, type Me } from "@crusherdesk/api-client";
+import { newId } from "@crusherdesk/shared";
+import { pendingCount, recordDiagnostics, storeNumberBlocks } from "@crusherdesk/sync";
+import { gunzipSync, strFromU8 } from "fflate";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openMemory } from "../../../packages/local-db/test/sqlite.ts";
+import { addMedia, queueCase, sendCases, supportWhen, syncMedia } from "../src/core/background.ts";
+import { catalog, installCabinTables } from "../src/core/catalog.ts";
+import { cabinEngine } from "../src/core/engine.ts";
+import {
+  canEndTrip,
+  lookupUnsigned,
+  resetOperator,
+  saveBoulder,
+  saveCash,
+  savePass,
+  todayTrips,
+} from "../src/core/operations.ts";
+import type { CabinSession } from "../src/core/session.ts";
+import { emptyDraft, type Plant, receiptOf, recordPrint } from "../src/core/trip.ts";
+
+let fixture: ReturnType<typeof openMemory>;
+beforeEach(() => {
+  fixture = openMemory();
+  installCabinTables(fixture.db);
+});
+afterEach(() => fixture.raw.close());
+const db = () => fixture.db;
+const now = new Date("2026-12-05T08:00:00Z");
+const plantId = "plant";
+const tripId = "trip";
+const plant: Plant = {
+  id: plantId,
+  name: "Crusher",
+  address: null,
+  code: "P1",
+  mode: "weighbridge",
+  state: "MH",
+  gst: false,
+  royaltyMode: "per_trip",
+  billRoyalty: false,
+  printAmounts: true,
+  language: "mr",
+  paper: "58mm",
+  copies: 1,
+};
+const session = (role: Me["membership"]["role"] = "operator", hideMoney = false): CabinSession => ({
+  db: db(),
+  close: vi.fn(),
+  device: { id: "phone", userId: "driver", code: "001", origin: "https://cabin.example" },
+  vault: { get: vi.fn(async () => null), set: vi.fn(), remove: vi.fn(), salt: () => "salt", hash: vi.fn() },
+  me: {
+    user: { id: "driver", name: "Driver", phone: null, language: "mr" },
+    plants: [],
+    membership: { plantIds: [plantId], role, hideMoney, historyDays: 2, permissions: {} },
+  },
+  api: createApiClient({ baseUrl: "https://cabin.example", cacheScope: "mobile-test", fetch: vi.fn() }),
+});
+const operations = () =>
+  db()
+    .all<{ entity: string; payload: string }>("SELECT entity, payload FROM outbox ORDER BY sequence")
+    .map((row) => ({ entity: row.entity, body: JSON.parse(row.payload) }));
+
+it("looks up and signs an older challan absent from the operator's replica, after its optional photo uploads", async () => {
+  const lookupTrip = vi.fn<ApiClient["lookupTrip"]>().mockResolvedValue({
+    id: tripId,
+    challan_no: "P1N--001-000001",
+    plant_id: plantId,
+    business_date: "2026-11-20",
+    status: "printed",
+    vehicle_reg: "MH12AB1234",
+    party_name: "Customer",
+    site_name: null,
+    items: [],
+  });
+  const hit = await lookupUnsigned({ lookupTrip }, " p1n--001-000001 ");
+  expect(lookupTrip).toHaveBeenCalledWith(hit.challan_no, { traceId: expect.any(String) });
+  expect(db().row("trips", tripId)).toBeUndefined();
+  const job = addMedia(db(), "sign", hit.id, "photo", "trace");
+  db().run(
+    `INSERT INTO photo_queue (id, owner_type, owner_id, plant_id, kind, local_path, bytes, next_attempt_at, trace_id)
+    VALUES ('photo', 'slip', ?, ?, 'signed_slip', 'path', 1, 0, 'trace')`,
+    hit.id,
+    plantId,
+  );
+  const api = { signTrip: vi.fn(), requestOcr: vi.fn(), ocrStatus: vi.fn() };
+  await syncMedia(db(), api, now.getTime());
+  expect(api.signTrip).not.toHaveBeenCalled();
+  db().run("DELETE FROM photo_queue WHERE id = 'photo'");
+  await syncMedia(db(), api, now.getTime());
+  expect(api.signTrip).toHaveBeenCalledOnce();
+  expect(api.signTrip).toHaveBeenCalledWith(hit.id, { photo_attachment_id: "photo" }, { traceId: "trace" });
+  await syncMedia(db(), api, now.getTime());
+  expect(api.signTrip).toHaveBeenCalledOnce();
+  expect(db().one("SELECT state FROM cabin_media WHERE id = ?", job)).toEqual({ state: "done" });
+});
+
+it("lists a synced slip with its current lines and queues a reprint without sending any pricing fields", () => {
+  db().replace("trips", {
+    id: tripId,
+    plantId,
+    status: "signed",
+    businessDate: "2026-12-05",
+    challanNo: "P1N--001-000001",
+    deviceAt: now.toISOString(),
+    reprintCount: 2,
+    createdBy: "driver",
+    totalPaise: 170000,
+  });
+  db().replace("trip_items", {
+    id: "line",
+    tripId,
+    materialName: "खडी",
+    qtyMilli: 1000,
+    unit: "brass",
+    totalPaise: 170000,
+  });
+  const [entry] = todayTrips(db(), plantId, now);
+  const receipt = entry!.receipt!;
+  expect(receipt).toMatchObject({
+    status: "printed",
+    reprints: 2,
+    slip: { items: [{ materialName: "खडी" }] },
+  });
+  recordPrint(db(), receipt, "trace", now);
+  expect(receiptOf(db(), tripId)).toMatchObject({ reprints: 3, status: "printed" });
+  expect(operations()).toEqual([{ entity: "trips", body: { print_only: true } }]);
+  expect(canEndTrip(session(), entry!.row)).toBe(true);
+  db().replace("day_closings", { id: "close", plantId, businessDate: "2026-12-05" });
+  expect(canEndTrip(session(), entry!.row)).toBe(false);
+});
+
+it("persists QR contents offline and exposes the new pass to the trip picker before sync", () => {
+  const raw = "vendor:opaque/data?unique=ABC";
+  const id = savePass(session(), plantId, raw, "PASS-42", "1.5", now);
+  expect(operations()).toMatchObject([
+    {
+      entity: "royalty_passes",
+      body: { raw_qr: raw, capture_method: "qr", pass_no: "PASS-42", brass_milli: 1500 },
+    },
+  ]);
+  expect(catalog(db(), plant, "mr").passes).toEqual([{ id, no: "PASS-42" }]);
+});
+
+it("processes Slip OCR in the background and flags differences without changing the typed weights", async () => {
+  const time = now.getTime();
+  db().replace("trips", {
+    id: tripId,
+    plantId,
+    status: "entered",
+    businessDate: "2026-12-05",
+    deviceAt: now.toISOString(),
+    grossKg: 15000,
+    tareKg: 6000,
+    netKg: 9000,
+  });
+  const key = addMedia(db(), "ocr", tripId, "photo", "trace");
+  expect(pendingCount(db())).toBe(0);
+  const api = {
+    signTrip: vi.fn(),
+    requestOcr: vi.fn().mockResolvedValue({ id: "ocr" }),
+    ocrStatus: vi.fn().mockResolvedValue({ status: "done", differences: ["gross_kg"] }),
+  };
+  await syncMedia(db(), api, time);
+  expect(api.requestOcr).toHaveBeenCalledWith(
+    { attachment_id: "photo", kind: "slip", trip_id: tripId },
+    { traceId: "trace" },
+  );
+  expect(api.ocrStatus).not.toHaveBeenCalled();
+  expect(db().one("SELECT state FROM cabin_media WHERE id = ?", key)).toEqual({ state: "reading" });
+  await syncMedia(db(), api, time + 15_000);
+  expect(todayTrips(db(), plantId, now)[0]?.mismatch).toBe(true);
+  expect(db().row("trips", tripId)).toMatchObject({ grossKg: 15000, tareKg: 6000, netKg: 9000 });
+});
+
+it("retries an offline समस्या कळवा case and uploads only eligible diagnostics under its stable ID", async () => {
+  const id = newId();
+  const happened = supportWhen("now", now);
+  recordDiagnostics(
+    db(),
+    [{ lvl: "info", evt: "action.tap", data: { action: "trip.save" } }],
+    now.getTime() - 90_000_000,
+  );
+  recordDiagnostics(
+    db(),
+    [{ lvl: "info", evt: "action.tap", data: { action: "trip.save", note: "private" } }],
+    now.getTime() - 1_000,
+  );
+  queueCase(db(), { id, category: "print", happened_at: happened, note: "Does not print" });
+  queueCase(db(), { id, category: "print", happened_at: happened });
+  const diagnostics = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({});
+  const api = { openSupportCase: vi.fn().mockResolvedValue({ case_no: "CD-0123" }), diagnostics };
+  await expect(sendCases(db(), api, now.getTime())).rejects.toThrow("offline");
+  expect(db().state(`cabin.case:${id}`)).toBeUndefined();
+  expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(1);
+  await sendCases(db(), api, now.getTime());
+  expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(0);
+  expect(db().state(`cabin.case:${id}`)).toBe("CD-0123");
+  const [bytes, target, options] = diagnostics.mock.calls[1]!;
+  const unpacked = strFromU8(gunzipSync(new Uint8Array(bytes)));
+  expect(unpacked.trim().split("\n")).toHaveLength(1);
+  expect(unpacked).not.toContain("private");
+  expect(target).toBe(id);
+  expect(options).toEqual({ traceId: id });
+  expect(api.openSupportCase).toHaveBeenCalledTimes(2);
+  expect(api.openSupportCase.mock.calls[1]?.[0]).toMatchObject({ id, note: "Does not print" });
+});
+
+it("queues integer paise for expenses, handover and payments, and saves bulk entries under one batch ID", () => {
+  saveCash(
+    session(),
+    plantId,
+    { kind: "expense", amount: "100.25", method: "cash", category: "Diesel" },
+    now,
+  );
+  saveCash(session(), plantId, { kind: "handover", amount: "10", note: "Drawer" }, now);
+  expect(() =>
+    saveCash(session(), plantId, { kind: "out", amount: "15", method: "cash", party: "buyer" }, now),
+  ).toThrow("cabin.forbidden");
+  saveCash(session("partner"), plantId, { kind: "out", amount: "15", method: "cash", party: "buyer" }, now);
+  expect(
+    saveBoulder(
+      session("operator", true),
+      plantId,
+      { reg: "MH12 AB 4567", mode: "bulk", supplier: "", trips: "3", tons: "", rate: "12" },
+      now,
+    ),
+  ).toBe(3);
+  const sent = operations();
+  expect(sent.slice(0, 3)).toMatchObject([
+    { entity: "expenses", body: { amount_paise: 10025 } },
+    { entity: "cash_transfers", body: { amount_paise: 1000, kind: "handover" } },
+    { entity: "payments", body: { amount_paise: 1500, direction: "out" } },
+  ]);
+  expect(new Set(sent.slice(3).map(({ body }) => body.batch_id)).size).toBe(1);
+  expect(sent[3]?.body).not.toHaveProperty("rate_paise");
+});
+
+it("only an unlocked owner can reset an active operator and the password stays out of storage", async () => {
+  const user = { id: "op", role: "operator", active: true };
+  const owner = session("owner");
+  owner.api.resetOperatorPassword = vi.fn().mockResolvedValue({ id: "op", temporary_password: "123456" });
+  await expect(resetOperator(owner, user, () => false)).rejects.toThrow("cabin.forbidden");
+  await expect(resetOperator(owner, user, () => true)).resolves.toBe("123456");
+  expect(owner.api.resetOperatorPassword).toHaveBeenCalledOnce();
+  expect(db().all("SELECT * FROM sync_state")).toEqual([]);
+});
+
+it("makes the offline challan available before its optional Slip Scan finishes compression", async () => {
+  storeNumberBlocks(db(), [
+    {
+      id: "block",
+      series_id: "series",
+      plant_id: plantId,
+      prefix: "P1NR",
+      start_no: 1,
+      end_no: 1,
+      next_no: 1,
+    },
+  ]);
+  const compression = Promise.withResolvers<{
+    localPath: string;
+    bytes: number;
+    width: number;
+    height: number;
+    mime: "image/jpeg";
+  }>();
+  const worker = cabinEngine({
+    session: session("operator", true),
+    now: () => now.getTime(),
+    onChange: vi.fn(),
+    onIdentity: vi.fn(),
+    onExit: vi.fn(),
+    files: {
+      capacity: () => ({ totalBytes: 100, usedBytes: 0 }),
+      compress: () => compression.promise,
+      read: vi.fn(),
+      remove: vi.fn(),
+    },
+  });
+  try {
+    const trip = worker.create(
+      {
+        ...emptyDraft(),
+        reg: "MH12AB1234",
+        gross: "15000",
+        tare: "6000",
+        party: { id: "buyer", name: "Buyer", gst: 0, state: "MH", credit: "ok" },
+        material: {
+          id: "stone",
+          name: "Stone",
+          unit: "ton",
+          factor: 4500,
+          rate: null,
+          gst: null,
+          royalty: null,
+        },
+      },
+      plant,
+      "camera-file",
+    );
+    expect(pendingCount(db())).toBe(1);
+    expect(receiptOf(db(), trip.id)?.slip).toMatchObject({ netKg: 9000, challanNo: "P1NR-001-000001" });
+    expect(db().all("SELECT id FROM cabin_media")).toEqual([]);
+    compression.resolve({ localPath: "small.jpg", bytes: 200, width: 1280, height: 640, mime: "image/jpeg" });
+    await vi.waitFor(() =>
+      expect(db().one("SELECT kind, trip_id FROM cabin_media")).toEqual({ kind: "ocr", trip_id: trip.id }),
+    );
+  } finally {
+    compression.resolve({ localPath: "small.jpg", bytes: 200, width: 1280, height: 640, mime: "image/jpeg" });
+    await worker.stop();
+  }
+});

@@ -14,12 +14,12 @@ import {
   uploadDiagnostics,
   uploadPhotos,
 } from "@crusherdesk/sync";
+import { addMedia, queueCase, sendCases, syncMedia } from "./background.ts";
 import { cleanupReceipts, rates } from "./catalog.ts";
 import {
   type CabinSession,
   replicaScope,
   revoked,
-  type SendCase,
   type SupportCase,
   sessionExpired,
   VERSION,
@@ -156,14 +156,20 @@ export function cabinEngine(input: {
     });
   }
 
-  async function sendCases(send: SendCase) {
-    for (const row of db.all<{ id: string; data: string }>("SELECT id, data FROM cabin_cases")) {
-      const receipt = await send(JSON.parse(row.data) as SupportCase);
-      db.transaction(() => {
-        db.setState(`cabin.case:${row.id}`, receipt.case_no);
-        db.run("DELETE FROM cabin_cases WHERE id = ?", row.id);
-      });
-    }
+  const preparePhoto = async (photo: string, owner: Parameters<typeof queuePhoto>[4], traceId: string) => {
+    const result = await queuePhoto(db, files, files.capacity(), photo, owner, { traceId, now: now() });
+    if (!result.id) throw new TripIssue("cabin.photosPaused");
+    return result.id;
+  };
+
+  function track<T>(work: Promise<T>) {
+    const job = work.finally(() => {
+      fileJobs.delete(job);
+      update();
+      void tick();
+    });
+    fileJobs.add(job);
+    return job;
   }
 
   function auxiliary() {
@@ -173,7 +179,8 @@ export function cabinEngine(input: {
         const errors = await uploadPhotos(db, api, files, now());
         const lost = errors.find(({ error }) => revoked(error) || sessionExpired(error));
         if (lost) throw lost.error;
-        await sendCases((report) => api.openSupportCase(report));
+        await syncMedia(db, api, now());
+        await sendCases(db, api, now());
         if (now() >= nextDiag) {
           nextDiag = now() + DIAGNOSTICS_INTERVAL_MS;
           await uploadDiagnostics(db, api, now());
@@ -250,35 +257,61 @@ export function cabinEngine(input: {
         now: new Date(now()),
       });
       technical("trip.save", receipt.traceId, receipt.id);
-      if (photo) {
-        let job: Promise<unknown>;
-        job = (async () => {
-          const capacity = files.capacity();
-          await queuePhoto(
-            db,
-            files,
-            capacity,
-            photo,
-            { owner_type: "trip", owner_id: receipt.id, plant_id: plant.id, kind: "weigh_slip" },
-            { traceId: receipt.traceId },
-          );
-        })()
-          .catch(() => technical("photo.capture", receipt.traceId, receipt.id))
-          .finally(() => {
-            fileJobs.delete(job);
-            update();
-          });
-        fileJobs.add(job);
-      }
+      if (photo)
+        void track(
+          (async () => {
+            const attachment = await preparePhoto(
+              photo,
+              { owner_type: "trip", owner_id: receipt.id, plant_id: plant.id, kind: "weigh_slip" },
+              receipt.traceId,
+            );
+            addMedia(db, "ocr", receipt.id, attachment, receipt.traceId);
+          })().catch(() => technical("photo.capture", receipt.traceId, receipt.id)),
+        );
       update();
       void tick();
       return receipt;
     },
+    sign(trip: { id: string; plant_id: string }, photo?: string) {
+      if (
+        !active ||
+        !can(session.me.membership, "trip.sign") ||
+        !session.me.membership.plantIds.includes(trip.plant_id)
+      )
+        throw new TripIssue("cabin.forbidden");
+      return track(
+        (async () => {
+          const traceId = newId();
+          const attachment = photo
+            ? await preparePhoto(
+                photo,
+                { owner_type: "slip", owner_id: trip.id, plant_id: trip.plant_id, kind: "signed_slip" },
+                traceId,
+              )
+            : null;
+          return addMedia(db, "sign", trip.id, attachment, traceId);
+        })(),
+      );
+    },
+    expensePhoto(expense: { id: string; traceId: string }, plant: string, photo: string) {
+      return track(
+        preparePhoto(
+          photo,
+          { owner_type: "expense", owner_id: expense.id, plant_id: plant, kind: "bill" },
+          expense.traceId,
+        ),
+      );
+    },
+    mediaState: (id: string) =>
+      db.one<{ state: string }>("SELECT state FROM cabin_media WHERE id = ?", id)?.state,
     printResult,
     report(body: SupportCase) {
-      db.run("INSERT OR IGNORE INTO cabin_cases (id, data) VALUES (?, ?)", body.id, JSON.stringify(body));
+      queueCase(db, body);
+      db.setState("cabin.lastCase", body.id);
       auxiliary();
     },
+    lastCase: () => db.state("cabin.lastCase") || undefined,
+    clearLastCase: () => db.setState("cabin.lastCase", ""),
     caseNumber: (id: string) => db.state(`cabin.case:${id}`),
   };
 }

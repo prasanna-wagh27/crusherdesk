@@ -112,6 +112,16 @@ export function TripScreen({
     setReplaceNext(true);
     setSheet(undefined);
   }
+  function scanSlip() {
+    void capturePhoto()
+      .then((result) => {
+        if (result) setPhoto(result);
+      })
+      .catch(() => {
+        setSheet(undefined);
+        setError("cabin.cameraPermission");
+      });
+  }
   function submit() {
     if (!enough || submitLock.current) return;
     submitLock.current = true;
@@ -270,9 +280,11 @@ export function TripScreen({
         {draft.party && (
           <CabinButton title={t("trip.site")} selected={Boolean(draft.site)} onPress={() => open("site")} />
         )}
-        {brass && (
-          <CabinButton title={t("trip.addPhoto")} disabled={!photosAllowed} onPress={() => open("tare")} />
-        )}
+        <CabinButton
+          title={t(photo ? "trip.retake" : "cabin.scanSlip")}
+          disabled={!photosAllowed}
+          onPress={scanSlip}
+        />
         <CabinButton title={t("cabin.savedSlips")} onPress={onSlips} />
         {onPages && <CabinButton title={t("nav.more")} onPress={onPages} />}
       </ChipRow>
@@ -404,16 +416,7 @@ export function TripScreen({
           }}
           canPhoto={photosAllowed}
           photo={Boolean(photo)}
-          onPhoto={() => {
-            void capturePhoto()
-              .then((result) => {
-                if (result) setPhoto(result);
-              })
-              .catch(() => {
-                setSheet(undefined);
-                setError("cabin.cameraPermission");
-              });
-          }}
+          onPhoto={scanSlip}
         />
       )}
       {sheet === "extras" && (

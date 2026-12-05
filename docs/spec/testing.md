@@ -123,6 +123,24 @@ to verify the duplicate mark. Check camera capture, offline-to-online sync, and 
 following phone sign-in after an owner revokes the device. The Node tests substitute
 the native printer and account storage, so these physical checks stay open.
 
+## Android cabin Slice 8B
+
+`apps/mobile/test/remaining.test.ts` covers an unsigned challan outside the operator's
+SQLite history window (QA 16), waiting for an optional signed-slip photo to upload,
+printing from server-synced trip rows, a closed day blocking cancellation, offline
+DigiTP data, OCR differences without changing typed weights (QA 60), and replay of
+an offline support case with sanitized diagnostics. It also checks integer cash
+amounts, a shared bulk boulder batch ID, and the PIN guard for password reset.
+The print-only replay test in `apps/api/test/lifecycle.test.ts` checks the counter,
+audit, signature and saved pricing in Postgres (QA 13).
+
+Run `pnpm --filter @crusherdesk/mobile test` and
+`pnpm --filter @crusherdesk/mobile exec expo export --platform android`.
+Device QA still covers camera permissions and signed-slip capture, a real DigiTP
+QR code, Bluetooth discovery/pairing/test print, and the cabin screens in sunlight.
+The mobile app checks OCR status alongside sync and uses the server's difference
+flags, leaving the submitted trip weights intact.
+
 ## §21 Scenario catalogue (60 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`

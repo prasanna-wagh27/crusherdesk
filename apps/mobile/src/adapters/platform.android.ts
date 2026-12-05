@@ -7,6 +7,7 @@ import { getRandomBytes } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { launchCameraAsync, requestCameraPermissionsAsync } from "expo-image-picker";
+import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import { defaultDatabaseDirectory, deleteDatabaseAsync, openDatabaseSync } from "expo-sqlite";
 import { Linking, PermissionsAndroid, Platform } from "react-native";
@@ -14,6 +15,23 @@ import Bluetooth from "react-native-bluetooth-classic";
 import type { Files } from "../core/engine.ts";
 import type { PrinterPort } from "../core/printer.ts";
 import type { DatabasePort, Vault } from "../core/session.ts";
+
+export function watchConnectivity(setOnline: (online: boolean) => void) {
+  let active = true;
+  const update = (state: NetworkState) => {
+    if (active) setOnline(state.isConnected === true && state.isInternetReachable !== false);
+  };
+  void getNetworkStateAsync()
+    .then(update)
+    .catch(() => {
+      if (active) setOnline(false);
+    });
+  const listener = addNetworkStateListener(update);
+  return () => {
+    active = false;
+    listener.remove();
+  };
+}
 
 const name = (device: string) => `cabin-${device}.db`;
 const folder = (device: string) => new Directory(Paths.document, `cabin-${device}`);
@@ -100,6 +118,14 @@ export async function takePhoto(device: string, active: () => boolean) {
   const capture = await launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
   if (capture.canceled) return undefined;
   const shot = capture.assets[0]!;
+  return preservePhoto(device, shot, active);
+}
+
+export function preservePhoto(
+  device: string,
+  shot: { uri: string; width: number; height: number },
+  active: () => boolean,
+) {
   const original = new File(shot.uri);
   if (!active()) {
     if (original.exists) original.delete();
@@ -122,6 +148,31 @@ export async function askBluetooth() {
   );
 }
 
+export async function discoverPrinters() {
+  if (!(await askBluetooth())) throw new Error("cabin.bluetoothPermission");
+  const permission = modernAndroid()
+    ? PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN
+    : PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
+  if ((await PermissionsAndroid.request(permission)) !== PermissionsAndroid.RESULTS.GRANTED)
+    throw new Error("cabin.bluetoothPermission");
+  const paired = await Bluetooth.getBondedDevices();
+  const nearby = await Bluetooth.startDiscovery();
+  return [
+    ...new Map(
+      [...nearby, ...paired].map((item) => [
+        item.address,
+        {
+          address: item.address,
+          name: item.name || item.address,
+          bonded: paired.some((p) => p.address === item.address),
+        },
+      ]),
+    ).values(),
+  ];
+}
+
+export const stopDiscovery = () => Bluetooth.cancelDiscovery();
+export const pairPrinter = (address: string) => Bluetooth.pairDevice(address);
 export const bluetoothSettings = () => Linking.sendIntent("android.settings.BLUETOOTH_SETTINGS");
 export const bluetoothEvents = (listener: () => void) => {
   const off = Bluetooth.onDeviceDisconnected(listener);

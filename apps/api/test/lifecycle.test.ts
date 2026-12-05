@@ -628,3 +628,23 @@ describe("tenancy: another account's ids are 404 on every new endpoint", () => {
     ).toBe("entered");
   });
 });
+
+it("records print-only sync once per operation without repricing or undoing a signature", async () => {
+  const created = await webTrip(owner);
+  expect(created.statusCode).toBe(201);
+  const id = created.json().trip.id as string;
+  const original = await tripRow(id);
+  const first = op("trips", { print_only: true }, { entity_id: id });
+  expect((await push(h, opA, [first]))[0]).toMatchObject({ status: "applied" });
+  const signed = await call(h, opA, "POST", `/v1/trips/${id}/sign`, {});
+  expect(signed.statusCode).toBe(200);
+  const next = op("trips", { print_only: true }, { entity_id: id });
+  expect((await push(h, opA, [next]))[0]).toMatchObject({ status: "applied" });
+  expect((await push(h, opA, [next]))[0]).toMatchObject({ status: "duplicate" });
+  expect(await tripRow(id)).toMatchObject({
+    status: "signed",
+    reprintCount: 1,
+    totalPaise: original.totalPaise,
+  });
+  expect(await count("audit_log", `entity_id = '${id}' and action = 'reprint'`)).toBe(1);
+});
