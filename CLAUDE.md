@@ -21,9 +21,11 @@ Packages: db (Drizzle Postgres 16), shared (Zod, calc, permissions, logger), loc
 - Sync & Numbering: `docs/spec/sync-numbering.md`
 - Cabin UX & ESC/POS Print: `docs/spec/ux-print.md`
 - Security, Purge & Logging: `docs/spec/logging-security.md`
+- Testing, QA scenarios & coverage gates: `docs/spec/testing.md`
 
 ## Commands
-- `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest)
+- `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest) | `pnpm test:coverage` (Vitest + v8 gates)
+- Every slice must update `docs/spec/testing.md` (tick its QA scenarios `[x]` with test file paths) and pass `pnpm test:coverage` before the PR.
 
 ## Git Conventions
 - Branches: `feat/`, `fix/`, `chore/` or `docs/` + short kebab-case (`feat/offline-sync`, `fix/hide-money-gate-cash`). Branch off `main`; no random `claude/...` slugs.

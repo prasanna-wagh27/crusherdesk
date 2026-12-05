@@ -9,6 +9,7 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:coverage": "vitest run --coverage",
     "lint": "biome check .",
     "format": "biome format --write .",
     "dev:api": "turbo run dev --filter=@crusherdesk/api",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
     "turbo": "2.11.13",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
