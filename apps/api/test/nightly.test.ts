@@ -45,15 +45,15 @@ const today = businessDateIST(new Date());
 beforeAll(async () => {
   h = await startHarness();
   root = await mkdtemp(join(tmpdir(), "cd-nightly-"));
-  T = await createTenant(h, "Nightly Co", "+919800001501", "N1");
-  U = await createTenant(h, "Nightly Other", "+919800001502", "N2");
-  V = await createTenant(h, "Nightly Closed", "+919800001503", "N3");
+  T = await createTenant(h, "Nightly Co", "+919800004001", "N1");
+  U = await createTenant(h, "Nightly Other", "+919800004002", "N2");
+  V = await createTenant(h, "Nightly Closed", "+919800004003", "N3");
   plant2 = await addPlant(h, T, "N4");
   party = await seedParty(h, T, "Patil Builders");
-  await addMember(h, T, { phone: "+919800001511", role: "partner", plantIds: [plant2] });
+  await addMember(h, T, { phone: "+919800004011", role: "partner", plantIds: [plant2] });
   owner = await client(h, T.ownerPhone);
   ownerApp = await client(h, T.ownerPhone, "android");
-  partner2 = await client(h, "+919800001511");
+  partner2 = await client(h, "+919800004011");
 });
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
