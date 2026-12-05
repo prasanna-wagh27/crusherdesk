@@ -21,6 +21,7 @@ import { binRoutes } from "./plugins/bin-routes.ts";
 import { cashRoutes } from "./plugins/cash-routes.ts";
 import { diagRoutes } from "./plugins/diag-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
+import { fileRoutes } from "./plugins/file-routes.ts";
 import { healthRoutes } from "./plugins/health.ts";
 import { mastersRoutes } from "./plugins/masters-routes.ts";
 import { reportRoutes } from "./plugins/report-routes.ts";
@@ -100,6 +101,12 @@ export async function buildApp(deps: AppDeps) {
     redis: deps.redis,
     jobs: deps.jobs ?? noJobs,
     log: deps.log,
+  });
+  await app.register(fileRoutes, {
+    db: deps.db,
+    auth: deps.auth,
+    root: deps.env.FILES_ROOT,
+    secret: deps.env.BETTER_AUTH_SECRET,
   });
   await app.register(reportRoutes, { db: deps.db, auth: deps.auth, jobs: deps.jobs ?? noJobs });
   await app.register(diagRoutes, {

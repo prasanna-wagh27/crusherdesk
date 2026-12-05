@@ -123,15 +123,69 @@ export const ocrResults = pgTable(
     accountId: uuid().notNull(),
     attachmentId: uuid().notNull(),
     kind: text().notNull(),
-    status: text().notNull(),
+    status: text().notNull(), // queued | done | low_confidence | failed
     fields: jsonb(),
+    /** The trip the photo belongs to, when known: its typed weights are compared, never overwritten. */
+    tripId: uuid(),
+    reasons: text().array(), // why a result is low_confidence (codes only)
+    differences: jsonb(), // [{field, typed, scanned}] against weights a person typed first (60)
     model: text(),
     costMicroUsd: integer(),
     latencyMs: integer(),
     serverSeq: big().notNull().default(0),
     createdAt: tstz().notNull().defaultNow(),
   },
-  (t) => [index("ocr_results_seq").on(t.accountId, t.serverSeq)],
+  (t) => [
+    index("ocr_results_seq").on(t.accountId, t.serverSeq),
+    index("ocr_results_attachment").on(t.attachmentId),
+  ],
+);
+
+/**
+ * Master-data Excel import (49): the dry run validates the whole file and keeps the normalized
+ * rows here; commit applies them in one transaction or not at all.
+ */
+export const importJobs = pgTable(
+  "import_jobs",
+  {
+    id: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    requestedBy: uuid().notNull(),
+    entity: text().notNull(), // customers | sites | materials | vehicles | rates | opening_dues
+    status: text().notNull().default("dry_run"), // dry_run | committed
+    totalRows: integer().notNull(),
+    errorCount: integer().notNull(),
+    errors: jsonb().notNull(), // [{row, column, code}]; no cell values
+    rows: jsonb().notNull(), // normalized rows, only when errorCount = 0
+    result: jsonb(), // {created: n} after commit
+    createdAt: tstz().notNull().defaultNow(),
+    committedAt: tstz(),
+  },
+  (t) => [index("import_jobs_account").on(t.accountId, t.createdAt.desc())],
+);
+
+/**
+ * Raised by the nightly job (vehicle documents, low royalty, low stock, totals mismatch) and
+ * cleared when the cause is gone; the owner's Needs Attention reads the open rows. Codes only.
+ */
+export const nightlyFlags = pgTable(
+  "nightly_flags",
+  {
+    id: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    plantId: uuid(),
+    code: text().notNull(), // vehicle_doc_expiry | low_royalty | low_stock | totals_mismatch
+    entity: text().notNull(),
+    entityId: uuid().notNull(),
+    detail: text().notNull().default(""), // e.g. the document: puc | tax | insurance | fitness | gps
+    raisedOn: date({ mode: "string" }).notNull(),
+    clearedOn: date({ mode: "string" }),
+  },
+  (t) => [
+    uniqueIndex("nightly_flags_open")
+      .on(t.accountId, t.code, t.entityId, t.detail)
+      .where(sql`cleared_on is null`),
+  ],
 );
 
 export const exportJobs = pgTable("export_jobs", {

@@ -8,5 +8,7 @@ export * from "./errors.ts";
 export * from "./ids.ts";
 export * from "./money.ts";
 export * from "./numbering.ts";
+export * from "./ocr.ts";
 export * from "./permissions.ts";
 export * from "./queues.ts";
+export * from "./vehicle.ts";

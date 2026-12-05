@@ -1,0 +1,281 @@
+import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { AppError, can, newId } from "@crusherdesk/shared";
+import { and, eq, isNull } from "drizzle-orm";
+import type { PgTable } from "drizzle-orm/pg-core";
+import { z } from "zod";
+import type { Member } from "../member.ts";
+import { EXT, head, insideRoot, matchesMime, remove, sizeOf, TooLargeError, writeStream } from "./storage.ts";
+import {
+  DOWNLOAD_TOKEN_TTL_S,
+  signFileToken,
+  type TokenPurpose,
+  UPLOAD_TOKEN_TTL_S,
+  verifyFileToken,
+} from "./tokens.ts";
+
+// Photos and generated files (docs/spec/logging-security.md §22): upload and download only through
+// the API, with tokens valid 5 and 10 minutes, checked against role, plant and Hide Money.
+
+/** Server-side ceiling for one uploaded file. */
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
+export const UPLOAD_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+/** Records a device may attach to. Invoices, exports and statements are written by the worker only. */
+export const UPLOAD_OWNER_TYPES = ["trip", "slip", "pass", "boulder", "expense", "payment"] as const;
+
+/** Attachment owners that carry money: invisible to Hide Money members and to non-money roles. */
+const MONEY_OWNERS = new Set(["invoice", "export", "statement", "payment", "expense"]);
+/** Typed rows each owner type points at, to check the plant of an attachment against its record. */
+const OWNER_TABLES: Record<string, PgTable & { id: never; accountId: never; plantId: never }> = {
+  trip: schema.trips as never,
+  slip: schema.trips as never,
+  pass: schema.royaltyPasses as never,
+  boulder: schema.boulderEntries as never,
+  expense: schema.expenses as never,
+  payment: schema.payments as never,
+};
+
+export const UploadBody = z.object({
+  /** A device may choose the id so a queued photo keeps its identity across retries. */
+  id: z.uuid().optional(),
+  owner_type: z.enum(UPLOAD_OWNER_TYPES),
+  owner_id: z.uuid(),
+  plant_id: z.uuid(),
+  kind: z.string().trim().min(1).max(30),
+  mime: z.enum(UPLOAD_MIMES),
+  bytes: z.number().int().positive().max(MAX_UPLOAD_BYTES),
+});
+
+export interface FilesDeps {
+  db: Db;
+  root: string;
+  tokenKey: Buffer;
+}
+
+type AttachmentRow = typeof schema.attachments.$inferSelect;
+
+const tokenError = () => new AppError("unauthorized", { reason: "token_invalid" });
+
+/** The storage key '<account>/<yyyy>/<mm>/<id>.<ext>' under the files root. */
+function storageKey(accountId: string, id: string, mime: string, now = new Date()): string {
+  const yyyy = now.getUTCFullYear();
+  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `${accountId}/${yyyy}/${mm}/${id}.${EXT[mime]}`;
+}
+
+function pathOf(deps: FilesDeps, key: string): string {
+  const path = insideRoot(deps.root, key);
+  if (path === null) throw new AppError("internal"); // a key we wrote ourselves never leaves the root
+  return path;
+}
+
+async function ownAttachment(
+  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  member: Member,
+  id: string,
+) {
+  const [att] = await tx
+    .select()
+    .from(schema.attachments)
+    .where(
+      and(
+        eq(schema.attachments.accountId, member.accountId),
+        eq(schema.attachments.id, id),
+        isNull(schema.attachments.deletedAt),
+      ),
+    );
+  if (!att) throw new AppError("not_found", { entity: "attachment" });
+  return att;
+}
+
+/** POST /v1/uploads: records a pending attachment and returns a 5-minute upload token. */
+export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<typeof UploadBody>) {
+  if (!member.plantIds.includes(b.plant_id)) throw new AppError("forbidden");
+  const id = b.id ?? newId();
+  const att = await withTenantWrite(deps.db, member.accountId, async (tx) => {
+    // The record may not have synced yet (a photo can overtake its trip); when it has, plants must agree.
+    const table = OWNER_TABLES[b.owner_type]!;
+    const [owner] = await tx
+      .select({ plantId: table.plantId })
+      .from(table)
+      .where(and(eq(table.accountId, member.accountId), eq(table.id, b.owner_id)));
+    if (owner && (owner.plantId as unknown as string) !== b.plant_id)
+      throw new AppError("not_found", { entity: b.owner_type });
+
+    const [existing] = await tx
+      .select()
+      .from(schema.attachments)
+      .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id)));
+    if (existing) {
+      // Same upload asked for again (retry): only the uploader, only while it is still pending.
+      if (existing.status !== "pending" || existing.createdBy !== member.userId)
+        throw new AppError("duplicate_key", { fields: ["body/id"] });
+      return existing;
+    }
+    const [created] = await tx
+      .insert(schema.attachments)
+      .values({
+        id,
+        accountId: member.accountId,
+        plantId: b.plant_id,
+        ownerType: b.owner_type,
+        ownerId: b.owner_id,
+        kind: b.kind,
+        storageKey: storageKey(member.accountId, id, b.mime),
+        mime: b.mime,
+        status: "pending",
+        createdBy: member.userId,
+        updatedBy: member.userId,
+      })
+      .returning();
+    return created!;
+  });
+  const token = signFileToken(
+    deps.tokenKey,
+    { purpose: "upload", attachmentId: att.id, accountId: member.accountId, userId: member.userId },
+    UPLOAD_TOKEN_TTL_S,
+  );
+  return {
+    id: att.id,
+    upload_url: `/v1/files/${att.id}?token=${token}`,
+    expires_in_s: UPLOAD_TOKEN_TTL_S,
+    max_bytes: MAX_UPLOAD_BYTES,
+  };
+}
+
+function claimsFor(deps: FilesDeps, member: Member, id: string, token: string, purpose: TokenPurpose) {
+  const c = verifyFileToken(deps.tokenKey, token);
+  if (
+    !c ||
+    c.purpose !== purpose ||
+    c.attachmentId !== id ||
+    c.accountId !== member.accountId ||
+    c.userId !== member.userId
+  )
+    throw tokenError();
+}
+
+/**
+ * PUT /v1/files/:id: streams the body to the files root. The token proves the upload was asked
+ * for; the session proves who is sending it. Over 2 MB, or content that does not look like the
+ * declared type, removes what was written and fails.
+ */
+export async function putFile(
+  deps: FilesDeps,
+  member: Member,
+  id: string,
+  token: string,
+  body: NodeJS.ReadableStream,
+  declaredBytes: number | null,
+) {
+  claimsFor(deps, member, id, token, "upload");
+  const att = await withTenant(deps.db, member.accountId, (tx) => ownAttachment(tx, member, id));
+  if (att.createdBy !== member.userId) throw new AppError("not_found", { entity: "attachment" });
+  if (att.status !== "pending") throw new AppError("locked", { reason: "already_confirmed" });
+  const path = pathOf(deps, att.storageKey);
+
+  let bytes: number;
+  try {
+    // A declared length over the limit is refused without reading; otherwise count while streaming.
+    if (declaredBytes !== null && declaredBytes > MAX_UPLOAD_BYTES) throw new TooLargeError();
+    bytes = await writeStream(path, body, MAX_UPLOAD_BYTES);
+  } catch (err) {
+    if (err instanceof TooLargeError) {
+      throw Object.assign(new Error("file_too_large"), { statusCode: 413, code: "file_too_large" });
+    }
+    throw err;
+  }
+  if (bytes === 0 || !matchesMime(att.mime ?? "", await head(path))) {
+    await remove(path);
+    throw new AppError("validation", {
+      fields: ["body"],
+      keys: [bytes === 0 ? "empty_file" : "mime_mismatch"],
+    });
+  }
+  await withTenantWrite(deps.db, member.accountId, (tx) =>
+    tx
+      .update(schema.attachments)
+      .set({ bytes, updatedBy: member.userId })
+      .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id))),
+  );
+  return { id, bytes };
+}
+
+/** POST /v1/uploads/:id/confirm: the file is on disk and complete; from now on it can be read and linked. */
+export async function confirmUpload(deps: FilesDeps, member: Member, id: string) {
+  return withTenantWrite(deps.db, member.accountId, async (tx) => {
+    const att = await ownAttachment(tx, member, id);
+    if (att.createdBy !== member.userId) throw new AppError("not_found", { entity: "attachment" });
+    if (att.status === "uploaded") return { id, status: "uploaded", bytes: att.bytes }; // retry-safe
+    const size = await sizeOf(pathOf(deps, att.storageKey));
+    if (size === null || size === 0 || size !== att.bytes)
+      throw new AppError("validation", { fields: ["id"], keys: ["file_missing"] });
+    await tx
+      .update(schema.attachments)
+      .set({ status: "uploaded", uploadedAt: new Date(), updatedBy: member.userId })
+      .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id)));
+    return { id, status: "uploaded", bytes: att.bytes };
+  });
+}
+
+/**
+ * May this member read this attachment? Same account (404 otherwise), a plant they work in (404),
+ * and for money-carrying files a money role that is not Hide Money; an expense or payment
+ * photo is also visible to the person who took it. Exports go to whoever asked for them or the owner.
+ */
+async function assertReadable(
+  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
+  member: Member,
+  att: AttachmentRow,
+) {
+  const notFound = () => new AppError("not_found", { entity: "attachment" });
+  if (att.status !== "uploaded") throw notFound();
+  if (att.plantId && !member.plantIds.includes(att.plantId)) throw notFound();
+
+  const money = MONEY_OWNERS.has(att.ownerType) || att.kind.endsWith("_money");
+  if (!money) return;
+  if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
+  if (att.createdBy === member.userId && (att.ownerType === "expense" || att.ownerType === "payment")) return;
+  if (!can(member, "reports.view")) throw new AppError("forbidden");
+  if (att.ownerType === "export" && member.role !== "owner") {
+    const [job] = await tx
+      .select({ requestedBy: schema.exportJobs.requestedBy })
+      .from(schema.exportJobs)
+      .where(
+        and(eq(schema.exportJobs.accountId, member.accountId), eq(schema.exportJobs.attachmentId, att.id)),
+      );
+    if (job?.requestedBy !== member.userId) throw notFound();
+  }
+}
+
+/** GET /v1/attachments/:id without a token: checks access and hands back a 10-minute link. */
+export async function attachmentLink(deps: FilesDeps, member: Member, id: string) {
+  const att = await withTenant(deps.db, member.accountId, async (tx) => {
+    const a = await ownAttachment(tx, member, id);
+    await assertReadable(tx, member, a);
+    return a;
+  });
+  const token = signFileToken(
+    deps.tokenKey,
+    { purpose: "download", attachmentId: id, accountId: member.accountId, userId: member.userId },
+    DOWNLOAD_TOKEN_TTL_S,
+  );
+  return {
+    id,
+    kind: att.kind,
+    mime: att.mime,
+    bytes: att.bytes,
+    url: `/v1/attachments/${id}?token=${token}`,
+    expires_in_s: DOWNLOAD_TOKEN_TTL_S,
+  };
+}
+
+/** GET /v1/attachments/:id?token=: the link is re-checked against today's role and plants, then streamed. */
+export async function openAttachment(deps: FilesDeps, member: Member, id: string, token: string) {
+  claimsFor(deps, member, id, token, "download");
+  const att = await withTenant(deps.db, member.accountId, async (tx) => {
+    const a = await ownAttachment(tx, member, id);
+    await assertReadable(tx, member, a);
+    return a;
+  });
+  return { path: pathOf(deps, att.storageKey), mime: att.mime ?? "application/octet-stream", kind: att.kind };
+}

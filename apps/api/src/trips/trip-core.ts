@@ -12,6 +12,7 @@ import {
   lookupRate,
   netKg,
   newId,
+  normalizeReg,
   PayMode,
   priceTrip,
   UnitCode,
@@ -66,7 +67,7 @@ export type TripInput = z.infer<typeof TripInput>;
 
 export const invalid = (field: string, key: string) =>
   new AppError("validation", { fields: [`body/${field}`], keys: [key] });
-export const normalizeReg = (reg: string) => reg.toUpperCase().replace(/[^A-Z0-9]/g, "");
+export { normalizeReg };
 
 /** Plate search: matches any plate containing the typed letters and digits; punctuation alone matches nothing. */
 export function plateLike(column: AnyPgColumn, typed: string): SQL {

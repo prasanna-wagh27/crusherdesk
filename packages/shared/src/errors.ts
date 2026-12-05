@@ -21,6 +21,7 @@ export const ERROR_HTTP_STATUS = {
   dependency_rejected: 409,
   stale_preview: 409,
   upgrade_required: 426,
+  low_confidence: 422,
   not_found: 404,
   rate_limited: 429,
   internal: 500,

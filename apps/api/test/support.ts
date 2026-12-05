@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Writable } from "node:stream";
 import { createDb, type DbHandle, schema, withTenant } from "@crusherdesk/db";
 import { addDays, businessDateIST, newId } from "@crusherdesk/shared";
@@ -31,6 +34,8 @@ export interface Harness {
   /** Superuser connection: reads diag_logs and bypasses RLS, to assert what the app roles cannot see. */
   admin: DbHandle;
   jobs: RecordedJob[];
+  /** Files root of this harness (a temp dir, removed on close). */
+  filesRoot: string;
   auth: ReturnType<typeof createAuth>;
   dbh: DbHandle;
   redis: Redis;
@@ -38,8 +43,10 @@ export interface Harness {
 }
 
 export async function startHarness(): Promise<Harness> {
+  const filesRoot = await mkdtemp(join(tmpdir(), "cd-files-"));
   const env = loadEnv({
     NODE_ENV: "test",
+    FILES_ROOT: filesRoot,
     DATABASE_URL: inject("db").appUrl,
     VALKEY_URL: inject("valkeyUrl"),
     PUBLIC_API_URL: "http://localhost:3000",
@@ -82,10 +89,12 @@ export async function startHarness(): Promise<Harness> {
     diagDb,
     admin,
     jobs,
+    filesRoot,
     auth,
     dbh,
     redis,
     close: async () => {
+      await rm(filesRoot, { recursive: true, force: true });
       await app.close();
       await dbh.close();
       await diagDb.close();

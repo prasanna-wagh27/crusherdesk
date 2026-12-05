@@ -29,6 +29,8 @@ export const ApiEnv = z.object({
   CORS_ORIGINS: csv,
   /** Requests per minute per device (Tech Doc §15: 600). */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(600),
+  /** Stored photos, PDFs and exports. Outside any web root; reached only through the API (Tech Doc §22). */
+  FILES_ROOT: z.string().default("/srv/files"),
   /** Sync pushes per second per device (docs/spec/sync-numbering.md: 2). */
   SYNC_PUSH_PER_SEC: z.coerce.number().int().positive().default(2),
 });

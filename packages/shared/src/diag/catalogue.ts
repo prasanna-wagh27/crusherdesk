@@ -20,6 +20,7 @@ export interface DiagEventSpec {
   readonly keys: Readonly<Record<string, DiagKeyType>>;
 }
 
+const count_ = "count" as const;
 const HTTP_METHODS = { enum: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] } as const;
 
 export const DIAG_EVENTS = {
@@ -42,6 +43,13 @@ export const DIAG_EVENTS = {
   },
   "sync.device.register": { keys: { platform: "code", blocks: "count" } },
   "sync.block.issued": { keys: { series_id: "id", start_no: "count", end_no: "count" } },
+  "job.nightly": {
+    keys: { accounts: count_, flags: count_, pruned_ops: count_, mismatches: count_, dur_ms: "ms" },
+  },
+  "job.diag.retention": {
+    keys: { created: count_, dropped: count_, summarized: count_, pruned_summaries: count_, dur_ms: "ms" },
+  },
+  "job.pdf": { keys: { kind: "code", bytes: "bytes", dur_ms: "ms" } },
   "admin.script": { keys: { script: "code", result: "code" } },
   // Device events (Tech Doc §26.2). Codes and counts only: no record field is on any list.
   "nav.screen": { keys: { screen: "code" } },
