@@ -1,0 +1,74 @@
+# CrusherDesk
+
+Offline-first daily hisab for Maharashtra stone crushers. Built from the Master BRD v3.2,
+the PRD (2 Dec 2026) and the Technical Documentation Phase 1 (3 Dec 2026).
+Precedence: BRD scope wins on scope, PRD on product questions, Tech Doc on how.
+
+## Layout
+
+```
+apps/
+  api/       Fastify API: Better Auth at /v1/auth/*, health, OpenAPI, admin scripts
+  worker/    BullMQ worker on Valkey (diag-retention so far)
+  demo/      The clickable Next.js demo (frozen; deployed to Cloudflare Pages)
+packages/
+  shared/    Zod enums, integer money math, IST dates, numbering, error codes, log allow-list
+  db/        Drizzle schema + migrations (Postgres 16), RLS, roles, test DB helper
+```
+
+## Stack (pinned)
+
+Node 26 LTS · TypeScript 7 · pnpm 10 + Turborepo · Fastify 5 + fastify-type-provider-zod ·
+Zod 4 · Drizzle ORM 0.45 + `pg` · Postgres 16 · Valkey + BullMQ 6 · Better Auth 1.7 ·
+pino · Vitest · Biome.
+
+No build step for the server: Node 26 runs the TypeScript sources directly (type stripping),
+so code uses `.ts` import paths and erasable syntax only (no `enum`, no `namespace`).
+
+## Local setup
+
+```sh
+cp .env.example .env            # then set BETTER_AUTH_SECRET (openssl rand -base64 32)
+docker compose up -d            # Postgres 16 + Valkey
+pnpm install
+pnpm db:migrate                 # as the owner (DATABASE_ADMIN_URL)
+pnpm db:roles                   # gives app_user / diag_writer their passwords
+pnpm dev:api                    # http://localhost:3000/readyz
+pnpm dev:worker
+
+# first client account (public sign-up is off)
+OWNER_INITIAL_PASSWORD='…' pnpm --filter @crusherdesk/api admin:create-account -- \
+  --account-name "Shree Stone Crusher" --plan single_plant --status trial \
+  --owner-name "Owner" --owner-phone +919800000000 --plant-name "Main" --plant-code A1
+```
+
+Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test` (tests create and drop their own database).
+
+Schema change: edit `packages/db/src/schema/*`, run `pnpm db:generate`, commit the migration.
+CI fails if the schema and migrations disagree.
+
+## What the database guarantees
+
+- **Tenancy**: every tenant table has row-level security on `app.account_id`, set per
+  transaction by `withTenant()`. The API connects as `app_user`, never as the owner.
+- **Sync order**: one `server_seq` trigger on every synced/derived table takes the account's
+  advisory lock, so `server_seq` follows commit order per account; it also bumps `version`.
+- **Soft deletes only**: `app_user` has no `DELETE` on business tables (only postings,
+  `sync_ops` and Better Auth tables). The owner purge will run as a definer function.
+- **Audit log** is insert + select only for `app_user`.
+- **Billing lock**: partial unique indexes on `invoice_lines` make double billing impossible.
+- **Diagnostics**: `diag_logs` day partitions are UNLOGGED (never in WAL or backups);
+  `app_user` cannot read them.
+
+## Decisions taken while building the foundation
+
+| Topic | Decision | Why |
+|---|---|---|
+| Opening dues | `party_opening_dues`: one row per due, **date + amount** (negative = advance) | BRD v3.2 FR-A3 replaces the Tech Doc's single opening figure; kept simple, no age buckets |
+| Ageing buckets | 0–30 / 31–60 / 61–90 / 91–180 / 181–365 / 365+ | BRD v3.2 overrides Tech Doc §20 |
+| iOS and Windows desktop | Phase 2 | BRD v3.2 §1 (answers Tech Doc decision 9) |
+| WEB / SRV challan counters | New server-only table `server_challan_counters` | Tech Doc §13 names these series but gives no table |
+| Device codes | `WEB` and `SRV` can never be issued to a device (DB check) | Otherwise a device code could collide with a server series |
+| Better Auth tables | Prefixed `auth_` | Better Auth's `account` (a login) vs our `accounts` (a tenant) |
+| Phone-only users | Placeholder email `<digits>@phone.invalid` | Better Auth requires a unique email |
+| Demo | Moved to `apps/demo`, excluded from lint, keeps TypeScript 5.9 | Next.js needs the TS 5 compiler API |

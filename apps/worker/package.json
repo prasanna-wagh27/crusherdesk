@@ -1,0 +1,21 @@
+{
+  "name": "@crusherdesk/worker",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env --watch src/worker.ts",
+    "start": "node src/worker.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@crusherdesk/db": "workspace:*",
+    "@crusherdesk/shared": "workspace:*",
+    "bullmq": "6.7.12",
+    "drizzle-orm": "0.45.4",
+    "ioredis": "6.1.1",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  }
+}

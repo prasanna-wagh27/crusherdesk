@@ -1,0 +1,84 @@
+import type { Db } from "@crusherdesk/db";
+import { AppError, newId } from "@crusherdesk/shared";
+import cors from "@fastify/cors";
+import rateLimit from "@fastify/rate-limit";
+import swagger from "@fastify/swagger";
+import Fastify, { LogController } from "fastify";
+import {
+  jsonSchemaTransform,
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
+import type { Logger } from "pino";
+import type { Auth } from "./auth.ts";
+import type { ApiEnv } from "./env.ts";
+import { authRoutes } from "./plugins/auth-routes.ts";
+import { errorHandling } from "./plugins/errors.ts";
+import { healthRoutes } from "./plugins/health.ts";
+import { requestContext } from "./plugins/request-context.ts";
+
+export interface AppDeps {
+  env: ApiEnv;
+  log: Logger;
+  db: Db;
+  redis: Redis;
+  auth: Auth;
+}
+
+const DEVICE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function buildApp(deps: AppDeps) {
+  const app = Fastify({
+    loggerInstance: deps.log,
+    // Fastify's own request lines include raw URLs; we log route patterns instead.
+    logController: new LogController({ disableRequestLogging: true }),
+    genReqId: () => newId(),
+    trustProxy: deps.env.NODE_ENV === "production", // Caddy behind Cloudflare (Tech Doc §3)
+    bodyLimit: 1024 * 1024, // JSON bodies; file uploads get their own route and limit
+  }).withTypeProvider<ZodTypeProvider>();
+
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  await app.register(requestContext, { log: deps.log });
+  await app.register(errorHandling, { log: deps.log });
+
+  if (deps.env.CORS_ORIGINS.length > 0) {
+    await app.register(cors, {
+      origin: deps.env.CORS_ORIGINS,
+      credentials: true,
+      allowedHeaders: ["content-type", "authorization", "x-device-id", "x-trace-id"],
+      exposedHeaders: ["x-trace-id", "x-request-id", "set-auth-token"],
+    });
+  }
+
+  // Tech Doc §15: 600 requests/min per device. Keyed by x-device-id when it is a UUID,
+  // otherwise by IP. The header is only trusted for this once device auth checks it.
+  await app.register(rateLimit, {
+    max: deps.env.RATE_LIMIT_PER_MIN,
+    timeWindow: "1 minute",
+    redis: deps.redis,
+    nameSpace: "crusherdesk:rl:",
+    keyGenerator: (req) => {
+      const device = req.headers["x-device-id"];
+      return typeof device === "string" && DEVICE_ID_RE.test(device) ? `d:${device}` : `ip:${req.ip}`;
+    },
+    allowList: (req) => req.url === "/healthz" || req.url === "/readyz",
+    errorResponseBuilder: () => new AppError("rate_limited"),
+  });
+
+  await app.register(swagger, {
+    openapi: { info: { title: "CrusherDesk API", version: deps.env.APP_VERSION } },
+    transform: jsonSchemaTransform,
+  });
+  app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
+
+  await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
+  await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL });
+
+  return app;
+}
+
+export type App = Awaited<ReturnType<typeof buildApp>>;

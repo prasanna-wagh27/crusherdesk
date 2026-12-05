@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+const csv = z
+  .string()
+  .default("")
+  .transform((s) =>
+    s
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean),
+  );
+
+/** Validated at boot (Tech Doc §3 "Env config"); the process exits on any error. */
+export const ApiEnv = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  HOST: z.string().default("0.0.0.0"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  APP_VERSION: z.string().default("0.0.0-dev"),
+  /** app_user connection; the API never holds owner credentials (Tech Doc §22). */
+  DATABASE_URL: z.url(),
+  VALKEY_URL: z.url(),
+  /** Public base URL of this API, e.g. https://api.example.com (Better Auth baseURL). */
+  PUBLIC_API_URL: z.url(),
+  BETTER_AUTH_SECRET: z.string().min(32),
+  /** Browser origins allowed to call the API with credentials; empty = no CORS. */
+  CORS_ORIGINS: csv,
+  /** Requests per minute per device (Tech Doc §15: 600). */
+  RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(600),
+});
+
+export type ApiEnv = z.infer<typeof ApiEnv>;
+
+export function loadEnv(source: Record<string, string | undefined> = process.env): ApiEnv {
+  const parsed = ApiEnv.safeParse(source);
+  if (!parsed.success) {
+    // Names only: values may be secrets.
+    const bad = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.code}`);
+    throw new Error(`invalid environment: ${bad.join("; ")}`);
+  }
+  return parsed.data;
+}

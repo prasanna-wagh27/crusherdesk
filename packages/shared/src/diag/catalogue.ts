@@ -1,0 +1,40 @@
+/**
+ * Diagnostic event catalogue (Tech Doc §26.2–26.3).
+ * Each event lists the only data keys it may carry and their types. Logging an
+ * event name that is not here is a type error ("an unknown event fails the build");
+ * an unknown key is dropped at runtime and counted. No business field is on any list.
+ */
+
+export type DiagKeyType =
+  | "id" // uuid
+  | "ids" // uuid[]
+  | "count" // non-negative integer
+  | "ms" // non-negative integer milliseconds
+  | "bytes" // non-negative integer
+  | "code" // short token: letters, digits and _ . : / + * - [ ] only, at most 64 chars
+  | "codes" // array of codes (validation error keys, op results)
+  | "bool"
+  | { readonly enum: readonly string[] };
+
+export interface DiagEventSpec {
+  readonly keys: Readonly<Record<string, DiagKeyType>>;
+}
+
+const HTTP_METHODS = { enum: ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"] } as const;
+
+export const DIAG_EVENTS = {
+  "infra.boot": { keys: { app_version: "code", service: "code" } },
+  "infra.shutdown": { keys: { service: "code", reason: "code" } },
+  "infra.http.request": { keys: { method: HTTP_METHODS, route: "code", status: "count", dur_ms: "ms" } },
+  "infra.http.error": { keys: { route: "code", status: "count", code: "code", error_class: "code" } },
+  "infra.diag.partitions": { keys: { created: "count", dur_ms: "ms" } },
+  "auth.login.ok": { keys: { method: { enum: ["phone", "email"] } } },
+  "auth.login.failed": { keys: { method: { enum: ["phone", "email"] }, code: "code" } },
+  "job.start": { keys: { queue: "code", job_id: "code", attempt: "count" } },
+  "job.done": { keys: { queue: "code", job_id: "code", dur_ms: "ms" } },
+  "job.failed": { keys: { queue: "code", job_id: "code", attempt: "count", error_class: "code" } },
+  "admin.script": { keys: { script: "code", result: "code" } },
+  "log.dropped_key": { keys: { evt: "code", keys: "codes" } },
+} as const satisfies Record<string, DiagEventSpec>;
+
+export type DiagEventName = keyof typeof DIAG_EVENTS;

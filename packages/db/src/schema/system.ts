@@ -1,0 +1,245 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { big, std, tstz } from "./_common.ts";
+
+// Tech Doc §10: photos, auditing, purge, sync and background work.
+
+export const attachments = pgTable(
+  "attachments",
+  {
+    ...std(),
+    plantId: uuid(),
+    ownerType: text().notNull(), // trip | expense | payment | boulder | pass | slip | invoice | export
+    ownerId: uuid().notNull(),
+    kind: text().notNull(),
+    storageKey: text().notNull(), // '<account>/<yyyy>/<mm>/<id>.jpg' under the files root
+    bytes: integer(),
+    mime: text(),
+    status: text().notNull().default("pending"), // pending | uploaded | failed
+    uploadedAt: tstz(),
+  },
+  (t) => [
+    index("attachments_owner").on(t.ownerType, t.ownerId),
+    index("attachments_seq").on(t.accountId, t.serverSeq),
+  ],
+);
+
+/** App role: INSERT + SELECT only (enforced by grants in the SQL migration). */
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    entity: text().notNull(),
+    entityId: uuid().notNull(),
+    action: text().notNull(),
+    actorUserId: uuid(),
+    deviceId: uuid(),
+    traceId: uuid(), // same id as diag_logs and sync_ops (Tech Doc §26.3)
+    at: tstz().notNull().defaultNow(),
+    old: jsonb(),
+    new: jsonb(),
+    flags: text().array(),
+  },
+  (t) => [
+    index("audit_log_entity").on(t.accountId, t.entity, t.entityId),
+    index("audit_log_at").on(t.accountId, t.at.desc()),
+    index("audit_log_trace").on(t.traceId).where(sql`trace_id is not null`),
+  ],
+);
+
+export const purgeEvents = pgTable("purge_events", {
+  id: uuid().primaryKey(),
+  accountId: uuid().notNull(),
+  purgedBy: uuid().notNull(),
+  purgedAt: tstz().notNull().defaultNow(),
+  recordCount: integer().notNull(),
+  entityCounts: jsonb().notNull(),
+});
+
+export const syncOps = pgTable(
+  "sync_ops",
+  {
+    opId: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    deviceId: uuid().notNull(),
+    entity: text().notNull(),
+    entityId: uuid().notNull(),
+    result: text().notNull(), // applied | duplicate | rejected
+    rejectCode: text(),
+    traceId: uuid(), // x-trace-id of the push that wrote it
+    canonicalId: uuid(), // for duplicate_key: the existing row's id
+    receivedAt: tstz().notNull().defaultNow(),
+  },
+  (t) => [index("sync_ops_trace").on(t.traceId).where(sql`trace_id is not null`)],
+);
+
+/** Duplicate masters created offline: from_id now means to_id. */
+export const entityAliases = pgTable(
+  "entity_aliases",
+  {
+    accountId: uuid().notNull(),
+    entity: text().notNull(),
+    fromId: uuid().notNull(),
+    toId: uuid().notNull(),
+    createdAt: tstz().notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.accountId, t.entity, t.fromId] })],
+);
+
+/** Account-wide purges only. */
+export const tombstones = pgTable(
+  "tombstones",
+  {
+    accountId: uuid().notNull(),
+    entity: text().notNull(),
+    entityId: uuid().notNull(),
+    serverSeq: big().notNull().default(0),
+  },
+  (t) => [
+    primaryKey({ columns: [t.accountId, t.entity, t.entityId] }),
+    index("tombstones_seq").on(t.accountId, t.serverSeq),
+  ],
+);
+
+export const ocrResults = pgTable(
+  "ocr_results",
+  {
+    id: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    attachmentId: uuid().notNull(),
+    kind: text().notNull(),
+    status: text().notNull(),
+    fields: jsonb(),
+    model: text(),
+    costMicroUsd: integer(),
+    latencyMs: integer(),
+    serverSeq: big().notNull().default(0),
+    createdAt: tstz().notNull().defaultNow(),
+  },
+  (t) => [index("ocr_results_seq").on(t.accountId, t.serverSeq)],
+);
+
+export const exportJobs = pgTable("export_jobs", {
+  id: uuid().primaryKey(),
+  accountId: uuid().notNull(),
+  requestedBy: uuid().notNull(),
+  report: text().notNull(),
+  params: jsonb().notNull(),
+  status: text().notNull(),
+  attachmentId: uuid(),
+  createdAt: tstz().notNull().defaultNow(),
+});
+
+// Tech Doc §26.4: diagnostics. diag_logs itself is a partitioned UNLOGGED table that
+// drizzle-kit cannot express; it lives in the SQL migration and in ./diag-logs.ts.
+
+/** Upload high-water mark per device. */
+export const diagDeviceState = pgTable("diag_device_state", {
+  deviceId: uuid().primaryKey(),
+  accountId: uuid().notNull(),
+  lastSeq: bigint({ mode: "number" }).notNull(),
+  updatedAt: tstz().notNull().defaultNow(),
+});
+
+/** Kept 90 days; counts only, no values. Unique index (with coalesce) is in the SQL migration. */
+export const diagErrorSummary = pgTable("diag_error_summary", {
+  day: date({ mode: "string" }).notNull(),
+  accountId: uuid().notNull(),
+  deviceId: uuid(),
+  src: text().notNull(),
+  evt: text().notNull(),
+  rejectCode: text(),
+  lineCount: integer().notNull(),
+  firstAt: tstz(),
+  lastAt: tstz(),
+  sampleTraceId: uuid(),
+});
+
+export const supportCases = pgTable(
+  "support_cases",
+  {
+    id: uuid().primaryKey(),
+    caseNo: text().notNull().unique(), // CD-0123, shown to the user
+    accountId: uuid().notNull(),
+    plantId: uuid(),
+    openedBy: uuid(), // null if opened by Outgrid
+    deviceId: uuid(),
+    category: text(), // print | totals | missing | stuck | other
+    note: text(), // the user's own words; cleared when the case closes
+    happenedAt: tstz(),
+    screen: text(),
+    entity: text(),
+    entityId: uuid(),
+    severity: text().notNull().default("normal"), // low | normal | blocking
+    status: text().notNull().default("open"), // open | investigating | resolved | closed
+    findings: text(), // cause and fix; no values
+    dataConsent: text().notNull().default("none"), // none | requested | approved | declined
+    dataConsentBy: uuid(),
+    dataConsentAt: tstz(),
+    dataConsentVia: text(), // app | phone | whatsapp
+    touchedEntityIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
+    bundleDeletedAt: tstz(),
+    openedAt: tstz().notNull().defaultNow(),
+    closedAt: tstz(),
+    holdUntil: tstz(), // closed_at + 30 days once closed
+  },
+  (t) => [index("support_cases_touched").using("gin", t.touchedEntityIds)],
+);
+
+/** Lines frozen for a case (normal logged table). */
+export const supportCaseLogs = pgTable(
+  "support_case_logs",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    caseId: uuid()
+      .notNull()
+      .references(() => supportCases.id, { onDelete: "cascade" }),
+    receivedAt: tstz().notNull(),
+    deviceAt: tstz(),
+    clockOffsetMs: integer(),
+    accountId: uuid().notNull(),
+    plantId: uuid(),
+    userId: uuid(),
+    deviceId: uuid(),
+    deviceSeq: bigint({ mode: "number" }),
+    src: text().notNull(),
+    lvl: text().notNull(),
+    evt: text().notNull(),
+    traceId: uuid(),
+    sessionId: uuid(),
+    opId: uuid(),
+    entity: text(),
+    entityIds: uuid().array().notNull().default(sql`'{}'::uuid[]`),
+    appVersion: text(),
+    data: jsonb().notNull().default({}),
+  },
+  (t) => [
+    uniqueIndex("support_case_logs_dedupe")
+      .on(t.caseId, t.deviceId, t.deviceSeq)
+      .where(sql`device_seq is not null`),
+    index("support_case_logs_case_time").on(t.caseId, t.deviceAt),
+    index("support_case_logs_entities").using("gin", t.entityIds),
+  ],
+);
+
+/** Who looked at what. */
+export const supportAccessLog = pgTable("support_access_log", {
+  id: uuid().primaryKey(),
+  caseId: uuid().notNull(),
+  actor: text().notNull(),
+  action: text().notNull(), // bundle_build | query | export | owner_consent | close
+  params: jsonb(),
+  at: tstz().notNull().defaultNow(),
+});

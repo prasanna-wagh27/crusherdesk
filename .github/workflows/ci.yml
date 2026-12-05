@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+      valkey:
+        image: valkey/valkey:8
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "valkey-cli ping" --health-interval 5s --health-retries 10
+    env:
+      TEST_DATABASE_ADMIN_URL: postgres://postgres:postgres@localhost:5432/postgres
+      TEST_VALKEY_URL: redis://localhost:6379/15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Lint and format
+        run: pnpm exec biome ci .
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Drizzle migrations match the schema
+        working-directory: packages/db
+        run: |
+          pnpm exec drizzle-kit check
+          pnpm exec drizzle-kit generate --name=ci_check
+          git diff --exit-code --stat -- migrations || (echo "Schema changed without a migration: run pnpm db:generate" && exit 1)
+          test -z "$(git status --porcelain -- migrations)" || (echo "Untracked migration generated: run pnpm db:generate" && exit 1)
+      - name: Test
+        run: pnpm test
+      - name: Licenses (report)
+        run: pnpm licenses list --prod
