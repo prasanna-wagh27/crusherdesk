@@ -18,6 +18,7 @@ import { authRoutes } from "./plugins/auth-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
 import { healthRoutes } from "./plugins/health.ts";
 import { requestContext } from "./plugins/request-context.ts";
+import { syncRoutes } from "./plugins/sync-routes.ts";
 import { tripRoutes } from "./plugins/trip-routes.ts";
 
 export interface AppDeps {
@@ -79,6 +80,12 @@ export async function buildApp(deps: AppDeps) {
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
   await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL });
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(syncRoutes, {
+    db: deps.db,
+    auth: deps.auth,
+    log: deps.log,
+    pushPerSec: deps.env.SYNC_PUSH_PER_SEC,
+  });
 
   return app;
 }

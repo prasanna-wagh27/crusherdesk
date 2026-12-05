@@ -6,6 +6,8 @@ import {
   formatInvoiceNo,
   invoicePrefix,
   isAssignableDeviceCode,
+  nextDeviceCode,
+  parseChallanNo,
 } from "../src/numbering.ts";
 
 describe("challan numbers", () => {
@@ -42,5 +44,30 @@ describe("invoice numbers", () => {
     const no = formatInvoiceNo(invoicePrefix("ABC", "non_gst"), "2627", 999_999);
     expect(no).toBe("ABCN/2627/999999");
     expect(no.length).toBeLessThanOrEqual(16);
+  });
+});
+
+describe("device codes and challan parsing (sync)", () => {
+  it("next device code skips the reserved server series codes", () => {
+    expect(nextDeviceCode(null)).toBe("001");
+    expect(nextDeviceCode("00Z")).toBe("010");
+    expect(nextDeviceCode("SRU")).toBe("SRW"); // SRV is never issued
+    expect(nextDeviceCode("WEA")).toBe("WEC"); // WEB is never issued
+    expect(() => nextDeviceCode("ZZZ")).toThrow(RangeError);
+  });
+
+  it("parses what formatChallanNo writes", () => {
+    expect(parseChallanNo("A1GR-003-000457")).toEqual({
+      prefix: "A1GR",
+      plantCode: "A1",
+      gst: true,
+      royalty: true,
+      deviceCode: "003",
+      seq: 457,
+    });
+    expect(parseChallanNo("BN--SRV-000001")).toMatchObject({ prefix: "BN-", deviceCode: "SRV", seq: 1 });
+    expect(parseChallanNo("A1GR-003-000000")).toBeNull();
+    expect(parseChallanNo("A1GR-03-000001")).toBeNull();
+    expect(parseChallanNo("a1GR-003-000001")).toBeNull();
   });
 });

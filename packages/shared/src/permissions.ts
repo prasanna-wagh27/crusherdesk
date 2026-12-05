@@ -83,6 +83,31 @@ export const TRIP_ITEM_MONEY_FIELDS = [
   "totalPaise",
 ] as const;
 
+/**
+ * Hide Money serializer per synced entity (pull). Entities in HIDE_MONEY_EXCLUDED are never
+ * sent at all; payments and expenses go only to the member who typed them (gate cash).
+ */
+export const HIDE_MONEY_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  trips: TRIP_MONEY_FIELDS,
+  trip_items: TRIP_ITEM_MONEY_FIELDS,
+  materials: ["defaultRatePaise", "royaltyRatePaise", "gstBp"],
+  parties: ["creditLimitPaise"], // credit_state stays: it is all a Hide Money device gets
+  boulder_entries: ["ratePaise", "amountPaise"],
+  day_closings: ["expectedCashPaise", "countedCashPaise", "differencePaise", "differenceReason"],
+};
+
+export const HIDE_MONEY_EXCLUDED: readonly string[] = [
+  "rates",
+  "freight_rates",
+  "party_opening_dues",
+  "cash_transfers",
+  "royalty_purchases",
+  "party_postings",
+  "cash_postings",
+  "invoices",
+  "invoice_lines",
+];
+
 export function stripFields<T extends object>(row: T, fields: readonly string[]): Partial<T> {
   const out = { ...row } as Record<string, unknown>;
   for (const f of fields) delete out[f];

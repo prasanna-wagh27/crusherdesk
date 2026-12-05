@@ -53,6 +53,8 @@ export const deviceNumberBlocks = pgTable(
   },
   (t) => [
     index("device_number_blocks_series").on(t.seriesId, t.endNo.desc()),
+    // backstop for "blocks never overlap": allocation is max(end_no)+1 under the series row lock
+    uniqueIndex("device_number_blocks_start").on(t.seriesId, t.startNo),
     index("device_number_blocks_seq").on(t.accountId, t.serverSeq),
   ],
 );

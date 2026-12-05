@@ -1,5 +1,5 @@
 import { type Db, schema, withTenant } from "@crusherdesk/db";
-import { AppError, type RoleCode } from "@crusherdesk/shared";
+import { AppError, addDays, businessDateIST, type RoleCode } from "@crusherdesk/shared";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.ts";
@@ -15,6 +15,18 @@ export interface Member {
   permissions: Record<string, unknown>;
   /** From x-device-id, checked against the user's non-revoked devices. */
   deviceId: string | null;
+  /** 3-char challan code of that device; null for web (no device or web device). */
+  deviceCode: string | null;
+  /** The login passed TOTP (Better Auth only creates a session after the second factor). */
+  twoFactor: boolean;
+}
+
+/**
+ * First business date a member may read or edit when history_days = N: today_IST − (N−1)
+ * (logging-security.md "History window"). Null = unlimited.
+ */
+export function historyStart(member: Pick<Member, "historyDays">, now = new Date()): string | null {
+  return member.historyDays === null ? null : addDays(businessDateIST(now), -(member.historyDays - 1));
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +59,7 @@ export async function loadMember(
   const deviceId = typeof header === "string" && UUID_RE.test(header) ? header : null;
   if (opts.requireDevice && !deviceId) throw new AppError("unauthorized", { reason: "device_required" });
 
+  let deviceCode: string | null = null;
   return withTenant(deps.db, accountId, async (tx) => {
     const [m] = await tx
       .select()
@@ -61,7 +74,7 @@ export async function loadMember(
     if (!m) throw new AppError("forbidden");
     if (deviceId) {
       const [d] = await tx
-        .select({ revokedAt: schema.devices.revokedAt })
+        .select({ revokedAt: schema.devices.revokedAt, code: schema.devices.code })
         .from(schema.devices)
         .where(
           and(
@@ -73,6 +86,7 @@ export async function loadMember(
         );
       if (!d) throw new AppError("unauthorized", { reason: "unknown_device" });
       if (d.revokedAt) throw new AppError("device_revoked");
+      deviceCode = d.code;
     }
     return {
       accountId,
@@ -83,6 +97,8 @@ export async function loadMember(
       historyDays: m.historyDays,
       permissions: (m.permissions ?? {}) as Record<string, unknown>,
       deviceId,
+      deviceCode,
+      twoFactor: (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
     };
   });
 }
