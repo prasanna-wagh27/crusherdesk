@@ -1,7 +1,7 @@
 /**
  * Challan and invoice number formats (Tech Doc §13).
  * Challan: {plant code}{G|N}{R|-}-{device code}-{6-digit seq}, e.g. A1GR-003-000457.
- * Invoice: {prefix}{fy}/{seq}, e.g. A1/2627/0042, at most 16 characters (GST rule).
+ * Invoice: {prefix}{fy}/{seq}, e.g. A1/2627/0042 or A1-N/2627/0042, at most 16 characters (GST rule).
  */
 
 export const PLANT_CODE_RE = /^[A-Z0-9]{1,3}$/;
@@ -75,9 +75,15 @@ export function parseChallanNo(no: string): ParsedChallanNo | null {
   };
 }
 
+/**
+ * Invoice series prefix: `R1/` (tax invoice) or `R1-N/` (non-GST bill). Plant codes are
+ * [A-Z0-9]{1,3}, so a hyphen never occurs in a GST prefix and `R1-N/` cannot equal any plant's
+ * GST prefix (the old `R1N/` equalled plant R1N's). Longest number: `ABC-N/2627/99999` = 16 chars.
+ * Series created before this change keep their stored prefix, so issued numbers never change.
+ */
 export function invoicePrefix(plantCode: string, kind: "gst" | "non_gst"): string {
   if (!PLANT_CODE_RE.test(plantCode)) throw new RangeError("invalid plant code");
-  return kind === "gst" ? `${plantCode}/` : `${plantCode}N/`;
+  return kind === "gst" ? `${plantCode}/` : `${plantCode}-N/`;
 }
 
 export function formatInvoiceNo(prefix: string, fy: string, seq: number): string {

@@ -5,7 +5,7 @@
 
 import type { FreightBasis, RateType, UnitCode } from "./enums.ts";
 import { AppError } from "./errors.ts";
-import { assertSafeInt, MILLI, mulRoundDiv } from "./money.ts";
+import { assertSafeInt, MILLI, mulRoundDiv, safeSum } from "./money.ts";
 
 type CreditPolicyValue = "off" | "warn" | "block";
 
@@ -48,17 +48,27 @@ function largestIndex(values: readonly number[]): number {
 /**
  * Splits a trip discount across items in proportion to item gross. Shares are floored;
  * remainder paise go to the largest item (ties: first in line order), so parts sum exactly.
+ * A share never exceeds its item's gross: remainder that does not fit the largest item spills to
+ * the next largest (same tie rule), so no line's taxable value can go below zero. With tiny
+ * lines, e.g. grosses [1, 1, 1] and 2 paise off, the plain rule would give the first line 2.
  */
 export function allocateDiscount(grosses: readonly number[], discountPaise: number): number[] {
   assertSafeInt(discountPaise, "discount");
-  const total = grosses.reduce((s, g) => s + assertSafeInt(g, "gross"), 0);
+  const total = safeSum(grosses, "gross");
   if (discountPaise < 0 || discountPaise > total) {
     throw new AppError("validation", { fields: ["body/discount_paise"], keys: ["discount_out_of_range"] });
   }
   if (discountPaise === 0) return grosses.map(() => 0);
   const shares = grosses.map((g) => Number((BigInt(discountPaise) * BigInt(g)) / BigInt(total)));
-  const rest = discountPaise - shares.reduce((s, x) => s + x, 0);
-  shares[largestIndex(grosses)]! += rest;
+  let rest = discountPaise - safeSum(shares);
+  // largest gross first, ties in line order (sort is stable)
+  const order = grosses.map((_, k) => k).sort((a, b) => grosses[b]! - grosses[a]!);
+  for (const k of order) {
+    if (rest === 0) break;
+    const add = Math.min(rest, grosses[k]! - shares[k]!);
+    shares[k]! += add;
+    rest -= add;
+  }
   return shares;
 }
 
@@ -148,7 +158,7 @@ function freightAmount(f: PricingFreightInput, items: readonly PricingItemInput[
     case "per_unit": {
       const rate = need(f.ratePaise, "rate_paise");
       if (!f.unit) throw new AppError("validation", { fields: ["body/freight/unit"], keys: ["required"] });
-      const q = items.reduce((s, i) => s + convertQty(i.qtyMilli, i.unit, f.unit!, i.tonsPerBrassMilli), 0);
+      const q = safeSum(items.map((i) => convertQty(i.qtyMilli, i.unit, f.unit!, i.tonsPerBrassMilli)));
       return mulRoundDiv([q, rate], MILLI);
     }
     case "per_ton_km":
@@ -186,11 +196,11 @@ export function priceTrip(input: TripPricingInput): TripPricing {
       discountPaise: shares[k]!,
       taxablePaise,
       ...tax,
-      totalPaise: taxablePaise + tax.cgstPaise + tax.sgstPaise + tax.igstPaise,
+      totalPaise: safeSum([taxablePaise, tax.cgstPaise, tax.sgstPaise, tax.igstPaise], "total"),
     };
   });
 
-  const tonMilli = items.reduce((s, i) => s + i.qtyTonMilli, 0);
+  const tonMilli = safeSum(items.map((i) => i.qtyTonMilli));
   const amountPaise = freightAmount(input.freight, input.items, tonMilli);
   // Material+freight rate: freight is already inside the item rate, never billed again.
   const billed =
@@ -205,18 +215,23 @@ export function priceTrip(input: TripPricingInput): TripPricing {
   const freight: PricedFreight = { amountPaise, billed, gstBp: freightGstBp, ...freightTax };
 
   const royaltyLinePaise = input.royaltyAsBillLine
-    ? input.items.reduce(
-        (s, i, k) =>
-          s + (i.royaltyRatePaise ? mulRoundDiv([items[k]!.qtyBrassMilli, i.royaltyRatePaise], MILLI) : 0),
-        0,
+    ? safeSum(
+        input.items.map((i, k) =>
+          i.royaltyRatePaise ? mulRoundDiv([items[k]!.qtyBrassMilli, i.royaltyRatePaise], MILLI) : 0,
+        ),
       )
     : 0;
 
-  const sum = (f: (i: PricedItem) => number) => items.reduce((s, i) => s + f(i), 0);
-  const cgstPaise = sum((i) => i.cgstPaise) + freight.cgstPaise;
-  const sgstPaise = sum((i) => i.sgstPaise) + freight.sgstPaise;
-  const igstPaise = sum((i) => i.igstPaise) + freight.igstPaise;
-  const taxablePaise = sum((i) => i.taxablePaise) + (billed ? amountPaise : 0) + royaltyLinePaise;
+  // Every aggregate is checked: a total past 2^53 is refused, never stored rounded.
+  const sum = (f: (i: PricedItem) => number, extra: number) => safeSum([...items.map(f), extra]);
+  const cgstPaise = sum((i) => i.cgstPaise, freight.cgstPaise);
+  const sgstPaise = sum((i) => i.sgstPaise, freight.sgstPaise);
+  const igstPaise = sum((i) => i.igstPaise, freight.igstPaise);
+  const taxablePaise = safeSum([
+    ...items.map((i) => i.taxablePaise),
+    billed ? amountPaise : 0,
+    royaltyLinePaise,
+  ]);
   return {
     items,
     freight,
@@ -226,7 +241,7 @@ export function priceTrip(input: TripPricingInput): TripPricing {
     cgstPaise,
     sgstPaise,
     igstPaise,
-    totalPaise: taxablePaise + cgstPaise + sgstPaise + igstPaise,
+    totalPaise: safeSum([taxablePaise, cgstPaise, sgstPaise, igstPaise], "total"),
   };
 }
 

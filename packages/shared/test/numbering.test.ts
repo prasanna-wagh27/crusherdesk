@@ -37,12 +37,13 @@ describe("challan numbers", () => {
 describe("invoice numbers", () => {
   it("matches the Tech Doc examples", () => {
     expect(formatInvoiceNo(invoicePrefix("A1", "gst"), "2627", 42)).toBe("A1/2627/0042");
-    expect(formatInvoiceNo(invoicePrefix("A1", "non_gst"), "2627", 42)).toBe("A1N/2627/0042");
+    expect(formatInvoiceNo(invoicePrefix("A1", "non_gst"), "2627", 42)).toBe("A1-N/2627/0042");
   });
 
-  it("stays within 16 characters at the limits (3-char plant, 6-digit seq)", () => {
-    const no = formatInvoiceNo(invoicePrefix("ABC", "non_gst"), "2627", 999_999);
-    expect(no).toBe("ABCN/2627/999999");
+  it("stays within 16 characters at the limits (3-char plant: GST 6-digit seq, non-GST 5-digit)", () => {
+    expect(formatInvoiceNo(invoicePrefix("ABC", "gst"), "2627", 999_999)).toBe("ABC/2627/999999");
+    const no = formatInvoiceNo(invoicePrefix("ABC", "non_gst"), "2627", 99_999);
+    expect(no).toBe("ABC-N/2627/99999");
     expect(no.length).toBeLessThanOrEqual(16);
   });
 });

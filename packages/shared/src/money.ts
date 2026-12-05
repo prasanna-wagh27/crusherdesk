@@ -51,6 +51,16 @@ export function mulRoundDiv(factors: readonly number[], divisor: number): number
   return toNumber(roundDivBig(product, BigInt(divisor)), "result");
 }
 
+/**
+ * Σ of safe integers, refused (UnsafeIntegerError) once the running total leaves the safe range.
+ * A total past 2^53 can only round to another unsafe number, so the check after each add is exact.
+ */
+export function safeSum(values: readonly number[], label = "sum"): number {
+  let total = 0;
+  for (const v of values) total = assertSafeInt(total + assertSafeInt(v, label), label);
+  return total;
+}
+
 export const MILLI = 1000;
 /** 1 brass = 100 cft (Tech Doc §11). */
 export const CFT_PER_BRASS = 100;

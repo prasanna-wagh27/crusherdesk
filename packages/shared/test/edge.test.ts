@@ -63,7 +63,7 @@ describe("numbering", () => {
 
   it("invoice numbers: bad plant, year, sequence and over-long numbers are refused", () => {
     expect(() => invoicePrefix("toolong", "gst")).toThrow(RangeError);
-    expect(invoicePrefix("A1", "non_gst")).toBe("A1N/");
+    expect(invoicePrefix("A1", "non_gst")).toBe("A1-N/");
     expect(() => formatInvoiceNo("A1/", "26", 1)).toThrow(RangeError);
     expect(() => formatInvoiceNo("A1/", "2627", 0)).toThrow(RangeError);
     expect(() => formatInvoiceNo("A1/", "2627", 1_000_000)).toThrow(RangeError);
