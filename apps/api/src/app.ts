@@ -15,6 +15,7 @@ import type { Logger } from "pino";
 import type { Auth } from "./auth.ts";
 import type { ApiEnv } from "./env.ts";
 import { type Jobs, noJobs } from "./jobs.ts";
+import { getMe } from "./member.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
 import { billingRoutes } from "./plugins/billing-routes.ts";
 import { binRoutes } from "./plugins/bin-routes.ts";
@@ -102,6 +103,10 @@ export async function buildApp(deps: AppDeps) {
 
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
   await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL });
+  app.get("/v1/me", async (req, reply) => {
+    reply.header("cache-control", "private, no-store");
+    return getMe(deps, req);
+  });
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
   await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
   await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });

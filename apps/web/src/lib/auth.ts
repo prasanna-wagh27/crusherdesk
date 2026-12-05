@@ -1,5 +1,5 @@
 import { type ApiClient, ApiError } from "@crusherdesk/api-client";
-import { type Identity, IdentityCollector } from "./identity.ts";
+import { type Identity, identityFromMe } from "./identity.ts";
 
 /** Indian mobile numbers are stored as +91XXXXXXXXXX (Better Auth phone-number plugin, PHONE_E164_IN). */
 export function toPhoneE164(input: string): string | null {
@@ -67,19 +67,6 @@ export async function ensureDevice(api: ApiClient, userId: string): Promise<stri
   return id;
 }
 
-const MAX_PULL_PAGES = 200;
-
-/** Reads the signed-in member's own membership, plants and plant settings from the sync pull. */
-export async function loadIdentity(api: ApiClient, userId: string): Promise<Identity> {
-  const collector = new IdentityCollector(userId);
-  let cursor = 0;
-  for (let page = 0; page < MAX_PULL_PAGES; page++) {
-    const res = await api.pull({ cursor, limit: 200 });
-    collector.add(res.rows as Record<string, Record<string, unknown>[]>);
-    if (collector.complete || !res.has_more) break;
-    cursor = res.next_cursor;
-  }
-  const identity = collector.build();
-  if (!identity) throw new ApiError(403, "forbidden", "errors.forbidden", {}, "", null);
-  return identity;
+export async function loadIdentity(api: ApiClient): Promise<Identity> {
+  return identityFromMe(await api.me());
 }

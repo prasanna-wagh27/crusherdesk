@@ -6,6 +6,8 @@ import type {
   getInvoice,
   IssueBody,
   issueInvoice,
+  ListInvoicesQuery,
+  listInvoices,
   PreviewBody,
   previewInvoices,
 } from "../../../apps/api/src/billing/invoices.ts";
@@ -28,6 +30,7 @@ import type {
 } from "../../../apps/api/src/files/attachments.ts";
 import type { commitImport, dryRun } from "../../../apps/api/src/import/service.ts";
 import type { MasterQuery, searchMasters } from "../../../apps/api/src/masters/search.ts";
+import type { getMe } from "../../../apps/api/src/member.ts";
 import type {
   CreateMemberBody,
   createMember,
@@ -99,6 +102,9 @@ type Wire<T> = T extends Date
 type Result<F extends (...args: never[]) => unknown> = Wire<Awaited<ReturnType<F>>>;
 export type SyncOperation = z.input<typeof PushBody>["ops"][number];
 export type SyncResult = Result<typeof pushOps>["results"][number];
+export type Me = Result<typeof getMe>;
+export type Trip = Result<typeof listTrips>["trips"][number];
+export type TripCreate = z.input<typeof CreateTripBody>;
 export type PullPage = Result<typeof pullRows>;
 export type UploadRequest = z.input<typeof UploadBody>;
 export type PhotoUploadResult = Result<typeof createUpload>;
@@ -249,6 +255,9 @@ export function createApiClient(options: ClientOptions) {
       get<{ status: "ok"; checks: { db: "ok"; valkey: "ok" } }>("/readyz", undefined, opts),
     openApi: (opts?: RequestOptions) =>
       get<{ openapi: string; paths: Record<string, unknown> }>("/v1/openapi.json", undefined, opts),
+    me: (opts?: RequestOptions) => get<Me>("/v1/me", undefined, opts),
+    invoices: (query: z.input<typeof ListInvoicesQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof listInvoices>>("/v1/invoices", query, opts),
     listDevices: (opts?: RequestOptions) =>
       get<{ devices: Result<typeof listDevices> }>("/v1/devices", undefined, opts),
     registerDevice: (body: Parameters<typeof registerDevice>[2], opts?: RequestOptions) =>

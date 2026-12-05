@@ -12,6 +12,7 @@ export type NavIcon =
   | "trips"
   | "newTrip"
   | "customers"
+  | "billing"
   | "royalty"
   | "cashbook"
   | "stock"
@@ -54,7 +55,7 @@ export const NAV: readonly NavItem[] = [
     icon: "trips",
     group: "main",
     menu: true,
-    built: false,
+    built: true,
   },
   {
     id: "new-trip",
@@ -64,7 +65,7 @@ export const NAV: readonly NavItem[] = [
     group: "main",
     action: "trip.create",
     menu: false,
-    built: false,
+    built: true,
   },
   {
     id: "customers",
@@ -73,7 +74,18 @@ export const NAV: readonly NavItem[] = [
     icon: "customers",
     group: "main",
     menu: true,
-    built: false,
+    built: true,
+  },
+  {
+    id: "billing",
+    href: "/billing",
+    labelKey: "web.billing.title",
+    icon: "billing",
+    group: "accounts",
+    action: "invoice.create",
+    money: true,
+    menu: true,
+    built: true,
   },
   {
     id: "royalty",

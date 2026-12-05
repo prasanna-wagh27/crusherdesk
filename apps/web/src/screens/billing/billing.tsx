@@ -1,0 +1,486 @@
+import { type ApiClient, ApiError } from "@crusherdesk/api-client";
+import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
+import { addDays, businessDateIST, safeSum } from "@crusherdesk/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import {
+  Button,
+  DataTable,
+  EmptyState,
+  Field,
+  FormDrawer,
+  Input,
+  KpiCard,
+  Money,
+  Page,
+  PageHeader,
+  StatusBadge,
+} from "@/components/ui/index.ts";
+import { errorText } from "@/lib/errors.ts";
+import { useFormat, useT } from "@/lib/i18n.tsx";
+import { allowed } from "@/lib/identity.ts";
+import { usePlant } from "@/lib/plant.tsx";
+import { useReady } from "@/lib/session.tsx";
+import { type Choice, MasterPicker, namedChoice, PlantField, QueryFailure, savePdf } from "../operations.tsx";
+
+type Preview = Awaited<ReturnType<ApiClient["previewInvoice"]>>;
+const LIMIT = 30;
+
+export function BillingScreen() {
+  const t = useT();
+  const f = useFormat();
+  const { api } = useReady();
+  const { choice, plants } = usePlant();
+  const [offset, setOffset] = useState(0);
+  const [partyId, setPartyId] = useState<string>();
+  const [writing, setWriting] = useState(false);
+  const [invoiceId, setInvoiceId] = useState<string>();
+  const filter = { plant: choice === "all" ? undefined : choice, party_id: partyId, offset, limit: LIMIT };
+  const list = useQuery(apiQuery(api, ["invoices", filter], (a, opts) => a.invoices(filter, opts)));
+  return (
+    <Page>
+      <PageHeader
+        title={t("web.billing.title")}
+        actions={
+          <Button size="lg" onClick={() => setWriting(true)} disabled={plants.length === 0}>
+            {t("web.billing.previewTitle")}
+          </Button>
+        }
+      />
+      {list.isError ? (
+        <QueryFailure
+          error={list.error}
+          retry={() => {
+            void list.refetch();
+          }}
+        />
+      ) : (
+        <div className="rounded-2xl border bg-card">
+          <DataTable
+            loading={list.isPending}
+            rows={list.data?.invoices ?? []}
+            rowKey={(row) => row.id}
+            empty={<EmptyState title={t("web.billing.empty")} />}
+            columns={[
+              {
+                key: "invoice",
+                header: t("web.billing.number"),
+                cell: (r) => (
+                  <Button size="sm" variant="ghost" onClick={() => setInvoiceId(r.id)}>
+                    {r.invoice_no}
+                  </Button>
+                ),
+              },
+              { key: "customer", header: t("web.trips.customer"), cell: (r) => r.party_name },
+              { key: "date", header: t("challan.date"), cell: (r) => f.date(r.invoice_date) },
+              { key: "kind", header: t("web.billing.kind"), cell: (r) => t(`web.billing.kind.${r.kind}`) },
+              {
+                key: "status",
+                header: t("web.ops.status"),
+                cell: (r) => (
+                  <StatusBadge tone={r.status === "cancelled" ? "danger" : "success"}>
+                    {t(`web.billing.status.${r.status}`)}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: "total",
+                header: t("challan.total"),
+                align: "right",
+                cell: (r) => <Money paise={r.total_paise} />,
+              },
+            ]}
+          />
+        </div>
+      )}
+      {(offset > 0 || list.data?.has_more) && (
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" disabled={offset === 0} onClick={() => setOffset(offset - LIMIT)}>
+            {t("web.ops.previous")}
+          </Button>
+          <Button variant="outline" disabled={!list.data?.has_more} onClick={() => setOffset(offset + LIMIT)}>
+            {t("web.ops.next")}
+          </Button>
+        </div>
+      )}
+      {partyId && (
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            setPartyId(undefined);
+            setOffset(0);
+          }}
+        >
+          {t("web.billing.allInvoices")}
+        </Button>
+      )}
+      {writing && (
+        <BillPreview
+          onClose={() => setWriting(false)}
+          onIssued={(invoice) => {
+            setPartyId(invoice.party_id);
+            setOffset(0);
+            setInvoiceId(invoice.id);
+            setWriting(false);
+          }}
+        />
+      )}
+      {invoiceId && <InvoiceDetails key={invoiceId} id={invoiceId} onClose={() => setInvoiceId(undefined)} />}
+    </Page>
+  );
+}
+
+function BillPreview({
+  onClose,
+  onIssued,
+}: {
+  onClose: () => void;
+  onIssued: (invoice: Awaited<ReturnType<ApiClient["issueInvoice"]>>) => void;
+}) {
+  const t = useT();
+  const f = useFormat();
+  const { api } = useReady();
+  const { plants } = usePlant();
+  const cache = useQueryClient();
+  const today = businessDateIST(new Date());
+  const [rawPlant, setPlant] = useState(plants[0]?.id ?? "");
+  const plantId = plants.some((p) => p.id === rawPlant) ? rawPlant : plants[0]?.id;
+  const [party, setParty] = useState<Choice | null>(null);
+  const [from, setFrom] = useState(addDays(today, -29));
+  const [to, setTo] = useState(today);
+  const [issued, setIssued] = useState(today);
+  const [included, setIncluded] = useState<string[]>([]);
+  const preview = useMutation({
+    mutationFn: (input: Parameters<ApiClient["previewInvoice"]>[0]) => api.previewInvoice(input),
+    onSuccess: (response) =>
+      setIncluded(response.groups.flatMap((g) => g.trips.slice(0, 500).map((trip) => trip.id))),
+  });
+  const issue = useMutation({
+    mutationFn: (input: Parameters<ApiClient["issueInvoice"]>[0]) => api.issueInvoice(input),
+    onSuccess: (invoice) => {
+      void cache.invalidateQueries({ queryKey: apiQueryKey(api, ["invoices"]) });
+      void cache.invalidateQueries({ queryKey: apiQueryKey(api, ["trips"]) });
+      onIssued(invoice);
+    },
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        (error.code === "stale_preview" || error.code === "locked") &&
+        party &&
+        plantId
+      )
+        preview.mutate({ plant_id: plantId, party_id: party.id, from, to });
+    },
+  });
+  const busy = preview.isPending || issue.isPending;
+  const reset = () => {
+    preview.reset();
+    issue.reset();
+    setIncluded([]);
+  };
+  function create(group: Preview["groups"][number]) {
+    const selected = group.trips.filter((trip) => included.includes(trip.id));
+    if (!preview.data || !issued || !selected.length || selected.length > 500) return;
+    issue.mutate({
+      party_id: preview.data.party_id,
+      plant_id: preview.data.plant_id,
+      invoice_date: issued,
+      trip_ids: selected.map((trip) => trip.id),
+      expected_total_paise: safeSum(selected.map((trip) => trip.total_paise)),
+      period_from: from,
+      period_to: to,
+    });
+  }
+
+  return (
+    <FormDrawer
+      open
+      title={t("web.billing.previewTitle")}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <form
+        className="grid gap-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (party && plantId && from && to && from <= to && !busy) {
+            issue.reset();
+            preview.mutate({ plant_id: plantId, party_id: party.id, from, to });
+          }
+        }}
+      >
+        <PlantField
+          plants={plants}
+          value={plantId ?? ""}
+          onChange={(id) => {
+            setPlant(id);
+            reset();
+          }}
+        />
+        <MasterPicker
+          entity="parties"
+          label={t("web.trips.customer")}
+          selected={party}
+          filters={{ type: "customer" }}
+          option={namedChoice}
+          onSelect={(row) => {
+            setParty(row ? namedChoice(row) : null);
+            reset();
+          }}
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t("web.ops.from")} htmlFor="billing-from">
+            <Input
+              type="date"
+              id="billing-from"
+              value={from}
+              max={to}
+              required
+              disabled={busy}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                reset();
+              }}
+            />
+          </Field>
+          <Field label={t("web.ops.to")} htmlFor="billing-to">
+            <Input
+              type="date"
+              id="billing-to"
+              value={to}
+              min={from}
+              required
+              disabled={busy}
+              onChange={(e) => {
+                setTo(e.target.value);
+                reset();
+              }}
+            />
+          </Field>
+        </div>
+        <Button type="submit" disabled={!party || !plantId || !from || !to || from > to || busy}>
+          {preview.isPending ? t("web.working") : t("web.billing.preview")}
+        </Button>
+      </form>
+      {preview.isError && (
+        <p role="alert" className="mt-4">
+          {errorText(t, preview.error)}
+        </p>
+      )}
+      {issue.isError && (
+        <p role="alert" className="mt-4">
+          {errorText(t, issue.error)}
+        </p>
+      )}
+      {preview.data && (
+        <div className="mt-4 grid gap-3">
+          {preview.data.groups.length === 0 ? (
+            <EmptyState title={t("web.billing.noUnbilled")} />
+          ) : (
+            <Field label={t("web.billing.invoiceDate")} htmlFor="invoice-date">
+              <Input
+                id="invoice-date"
+                type="date"
+                value={issued}
+                onChange={(event) => setIssued(event.target.value)}
+              />
+            </Field>
+          )}
+          {preview.data.groups.map((group) => {
+            const selected = group.trips.filter((trip) => included.includes(trip.id));
+            return (
+              <section key={group.kind} className="grid gap-3 border-t pt-4">
+                <KpiCard
+                  label={t(`web.billing.kind.${group.kind}`)}
+                  value={f.paise(safeSum(selected.map((r) => r.total_paise)))}
+                  sub={t("web.billing.selected", { count: selected.length })}
+                />
+                {group.warnings.includes("recipient_gstin_missing") && (
+                  <p role="status">{t("web.billing.gstinMissing")}</p>
+                )}
+                <DataTable
+                  rows={group.trips}
+                  rowKey={(r) => r.id}
+                  columns={[
+                    {
+                      key: "select",
+                      header: t("web.ops.select"),
+                      cell: (r) => (
+                        <input
+                          type="checkbox"
+                          checked={included.includes(r.id)}
+                          aria-label={r.challan_no ?? r.id}
+                          disabled={busy}
+                          onChange={(e) => {
+                            setIncluded((ids) =>
+                              e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id),
+                            );
+                          }}
+                        />
+                      ),
+                    },
+                    { key: "challan", header: t("challan.challanNo"), cell: (r) => r.challan_no },
+                    { key: "date", header: t("challan.date"), cell: (r) => f.date(r.business_date) },
+                    {
+                      key: "amount",
+                      header: t("challan.total"),
+                      cell: (r) => <Money paise={r.total_paise} />,
+                    },
+                  ]}
+                />
+                {selected.length > 500 && <p role="alert">{t("web.billing.limit")}</p>}
+                <Button
+                  disabled={busy || !issued || selected.length === 0 || selected.length > 500}
+                  onClick={() => create(group)}
+                >
+                  {issue.isPending ? t("web.working") : t("web.billing.issue")}
+                </Button>
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </FormDrawer>
+  );
+}
+
+function InvoiceDetails({ id, onClose }: { id: string; onClose: () => void }) {
+  const t = useT();
+  const f = useFormat();
+  const { api, identity } = useReady();
+  const cache = useQueryClient();
+  const [cancelling, setCancelling] = useState(false);
+  const [reason, setReason] = useState("");
+  const [pdfRequested, setPdfRequested] = useState(false);
+  const details = useQuery(apiQuery(api, ["invoices", id], (a, opts) => a.invoice(id, opts)));
+  const row = details.data;
+  const pdf = useQuery({
+    ...apiQuery(api, ["invoices", "pdf", id], (a, opts) => a.invoicePdf(id, opts)),
+    enabled: pdfRequested,
+    refetchInterval: (q) => (q.state.data?.status === "queued" ? 2000 : false),
+  });
+  const download = useMutation({
+    mutationFn: async (path: string) => savePdf(await api.downloadFile(path), row?.invoice_no ?? id),
+    onError: () => {
+      void pdf.refetch();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: () => api.cancelInvoice(id, { reason: reason.trim() }),
+    onSuccess: async () => {
+      setCancelling(false);
+      setPdfRequested(false);
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: apiQueryKey(api, ["invoices"]) }),
+        cache.invalidateQueries({ queryKey: apiQueryKey(api, ["trips"]) }),
+      ]);
+    },
+  });
+  const canceled = row?.status === "cancelled";
+  const sameDay = row?.invoice_date === businessDateIST(new Date());
+  const late = cancel.error instanceof ApiError && cancel.error.details.reason === "credit_note_needed";
+  return (
+    <FormDrawer
+      open
+      title={row?.invoice_no ?? t("web.billing.title")}
+      onOpenChange={(open) => {
+        if (!open && !cancel.isPending) onClose();
+      }}
+    >
+      {details.isError ? (
+        <QueryFailure
+          error={details.error}
+          retry={() => {
+            void details.refetch();
+          }}
+        />
+      ) : row ? (
+        <div className="grid gap-4">
+          <div className="flex flex-wrap gap-2">
+            <StatusBadge>{t(`web.billing.kind.${row.kind}`)}</StatusBadge>
+            <StatusBadge tone={canceled ? "danger" : "success"}>
+              {t(`web.billing.status.${row.status}`)}
+            </StatusBadge>
+          </div>
+          <KpiCard
+            label={t("challan.total")}
+            value={f.paise(row.total_paise)}
+            sub={f.date(row.invoice_date)}
+          />
+          <DataTable
+            rows={row.lines}
+            rowKey={(line) => line.id}
+            columns={[
+              { key: "line", header: t("web.billing.line"), cell: (line) => line.description },
+              {
+                key: "amount",
+                header: t("challan.amount"),
+                cell: (line) => (
+                  <Money
+                    paise={safeSum([line.taxable_paise, line.cgst_paise, line.sgst_paise, line.igst_paise])}
+                  />
+                ),
+              },
+            ]}
+          />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              disabled={
+                download.isPending || (pdfRequested && (pdf.isFetching || pdf.data?.status === "queued"))
+              }
+              onClick={() => {
+                if (!pdfRequested) {
+                  setPdfRequested(true);
+                  void pdf.refetch();
+                } else if (pdf.data?.status === "ready") download.mutate(pdf.data.url);
+                else void pdf.refetch();
+              }}
+            >
+              {pdfRequested && pdf.data?.status === "queued"
+                ? t("web.ops.preparingPdf")
+                : pdfRequested && pdf.data?.status === "ready"
+                  ? t("web.billing.download")
+                  : t("web.billing.preparePdf")}
+            </Button>
+            {!canceled && sameDay && !late && allowed(identity, "invoice.cancel") && (
+              <Button variant="outline" onClick={() => setCancelling(true)}>
+                {t("web.billing.cancel")}
+              </Button>
+            )}
+          </div>
+          {!canceled && (!sameDay || late) && <p role="status">{t("web.billing.creditNote")}</p>}
+          {row.cancelled_reason && <p>{row.cancelled_reason}</p>}
+          {cancelling && !late && (
+            <form
+              className="grid gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (reason.trim() && !cancel.isPending) cancel.mutate();
+              }}
+            >
+              <Field label={t("web.ops.reason")} htmlFor="invoice-reason">
+                <Input
+                  id="invoice-reason"
+                  value={reason}
+                  maxLength={200}
+                  onChange={(e) => setReason(e.target.value)}
+                />
+              </Field>
+              <Button variant="destructive" type="submit" disabled={!reason.trim() || cancel.isPending}>
+                {t("web.billing.cancel")}
+              </Button>
+            </form>
+          )}
+          {(pdf.isError || download.isError || (cancel.isError && !late)) && (
+            <p role="alert">{errorText(t, pdf.error ?? download.error ?? cancel.error)}</p>
+          )}
+        </div>
+      ) : (
+        <p role="status">{t("web.working")}</p>
+      )}
+    </FormDrawer>
+  );
+}

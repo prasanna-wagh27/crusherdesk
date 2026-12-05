@@ -7,9 +7,12 @@ import { useLang } from "@/lib/i18n.tsx";
 import { NAV } from "@/lib/nav.ts";
 import { PlantProvider } from "@/lib/plant.tsx";
 import { useReady, useSession } from "@/lib/session.tsx";
+import { BillingScreen } from "@/screens/billing/billing.tsx";
+import { CustomersScreen } from "@/screens/customers/customers.tsx";
 import { DashboardScreen } from "@/screens/dashboard/dashboard.tsx";
 import { LoginScreen } from "@/screens/login.tsx";
 import { ComingSoon, NotFound, SessionError, Splash } from "@/screens/system.tsx";
+import { TripsScreen } from "@/screens/trips/trips.tsx";
 
 /**
  * Where each screen plugs in. A destination in lib/nav.ts that has no entry here shows <ComingSoon>:
@@ -18,6 +21,10 @@ import { ComingSoon, NotFound, SessionError, Splash } from "@/screens/system.tsx
  */
 const SCREENS: Record<string, React.ReactNode> = {
   dashboard: <DashboardScreen />,
+  trips: <TripsScreen />,
+  "new-trip": <TripsScreen />,
+  billing: <BillingScreen />,
+  customers: <CustomersScreen />,
 };
 
 function Ready() {

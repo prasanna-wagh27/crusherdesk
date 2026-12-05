@@ -10,7 +10,7 @@ export function assertMoneyViewer(member: Member): void {
 }
 
 export const LedgerQuery = z
-  .object({ from: z.iso.date().optional(), to: z.iso.date().optional() })
+  .object({ plant: z.uuid().optional(), from: z.iso.date().optional(), to: z.iso.date().optional() })
   .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ["to"], message: "before_from" });
 
 /**
@@ -20,11 +20,13 @@ export const LedgerQuery = z
  */
 export async function partyLedger(db: Db, member: Member, partyId: string, q: z.infer<typeof LedgerQuery>) {
   assertMoneyViewer(member);
+  if (q.plant && !member.plantIds.includes(q.plant)) throw new AppError("forbidden");
+  const plants = q.plant ? [q.plant] : member.plantIds;
   const pp = schema.partyPostings;
   const scope = and(
     eq(pp.accountId, member.accountId),
     eq(pp.partyId, partyId),
-    or(isNull(pp.plantId), inArray(pp.plantId, member.plantIds)),
+    or(isNull(pp.plantId), inArray(pp.plantId, plants)),
     isNull(pp.deletedAt),
   );
   return withTenant(db, member.accountId, async (tx) => {

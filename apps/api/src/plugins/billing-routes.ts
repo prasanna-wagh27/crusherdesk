@@ -9,6 +9,8 @@ import {
   getInvoice,
   IssueBody,
   issueInvoice,
+  ListInvoicesQuery,
+  listInvoices,
   PreviewBody,
   previewInvoices,
 } from "../billing/invoices.ts";
@@ -24,6 +26,9 @@ export async function billingRoutes(base: FastifyInstance, opts: { db: Db; auth:
   );
   app.post("/v1/invoices", { schema: { body: IssueBody } }, async (req, reply) =>
     reply.status(201).send(await issueInvoice(opts.db, await loadMember(opts, req), req.body, req.traceId)),
+  );
+  app.get("/v1/invoices", { schema: { querystring: ListInvoicesQuery } }, async (req) =>
+    listInvoices(opts.db, await loadMember(opts, req), req.query),
   );
   app.get("/v1/invoices/:id", { schema: { params: id } }, async (req) =>
     getInvoice(opts.db, await loadMember(opts, req), req.params.id),

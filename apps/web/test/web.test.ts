@@ -5,7 +5,7 @@ import { ERROR_HTTP_STATUS } from "@crusherdesk/shared";
 import { expect, it } from "vitest";
 import { toPhoneE164 } from "../src/lib/auth.ts";
 import { attentionCategories, paymentSplit } from "../src/lib/dashboard.ts";
-import { type Identity, IdentityCollector } from "../src/lib/identity.ts";
+import { type Identity, identityFromMe } from "../src/lib/identity.ts";
 import { canSee, homePath, isActivePath, navFor, navItem } from "../src/lib/nav.ts";
 
 const P1 = "11111111-1111-1111-1111-111111111111";
@@ -21,27 +21,39 @@ const identity = (over: Partial<Identity>): Identity => ({
   ...over,
 });
 
-it("builds an identity from pulled rows and keeps paging until plants and settings arrive", () => {
-  const c = new IdentityCollector("u");
-  c.add({ memberships: [{ userId: "u", role: "partner", plantIds: [P1], hideMoney: true }] });
-  expect(c.found).toBe(true);
-  expect(c.complete).toBe(false);
-  c.add({
-    plants: [{ id: P1, name: "Chakan", code: "A1", mode: "brass_only" }],
-    plant_settings: [{ plantId: P1, paper: "a4", copies: 2, printAmounts: true }],
+it("maps an authenticated membership and its accessible plants from /me", () => {
+  const result = identityFromMe({
+    user: { id: "u", name: "User", phone: null, language: "mr" },
+    membership: { plantIds: [P1], role: "partner", hideMoney: true, historyDays: 7, permissions: {} },
+    plants: [
+      {
+        id: P1,
+        name: "Chakan",
+        code: "A1",
+        mode: "brass_only",
+        address: null,
+        stateCode: "27",
+        settings: {
+          challanLang: "hi",
+          paper: "a4",
+          copies: 2,
+          gstEnabled: true,
+          royaltyMode: "per_trip",
+          signedSlipTracking: true,
+          royaltyAsBillLine: false,
+          printAmounts: true,
+        },
+      },
+    ],
   });
-  expect(c.complete).toBe(true);
-  const id = c.build()!;
-  expect(id).toMatchObject({ role: "partner", hideMoney: true, plantIds: [P1] });
-  expect(id.plants[0]).toMatchObject({ name: "Chakan", mode: "brass_only" });
-  expect(id.settings[P1]).toMatchObject({ paper: "a4", copies: 2, printAmounts: true });
-  expect(new IdentityCollector("u").build()).toBeNull();
-});
-
-it("treats an unknown role as operator", () => {
-  const c = new IdentityCollector("u");
-  c.add({ memberships: [{ userId: "u", role: "wizard", plantIds: [] }] });
-  expect(c.build()!.role).toBe("operator");
+  expect(result).toMatchObject({ userId: "u", role: "partner", hideMoney: true, plantIds: [P1] });
+  expect(result.plants[0]).toMatchObject({ name: "Chakan", mode: "brass_only" });
+  expect(result.settings[P1]).toMatchObject({
+    paper: "a4",
+    copies: 2,
+    challanLang: "hi",
+    printAmounts: true,
+  });
 });
 
 it("shows each role its own menu and hides money screens from Hide Money logins", () => {
@@ -53,6 +65,8 @@ it("shows each role its own menu and hides money screens from Hide Money logins"
   expect(ids(identity({ role: "accountant" }))).not.toContain("dashboard");
   expect(ids(identity({ role: "operator" }))).toEqual(["trips", "customers", "royalty"]);
   expect(canSee(navItem("dashboard"), identity({ role: "owner", hideMoney: true }))).toBe(false);
+  expect(canSee(navItem("billing"), identity({ role: "partner", hideMoney: true }))).toBe(false);
+  expect(canSee(navItem("billing"), identity({ role: "accountant" }))).toBe(true);
   expect(canSee(navItem("new-trip"), identity({ role: "accountant" }))).toBe(false);
   expect(homePath(identity({ role: "operator" }))).toBe("/trips");
   expect(homePath(identity({ role: "owner" }))).toBe("/");
@@ -96,6 +110,10 @@ it("has a translation in every language for each key the screens use", () => {
     for (const m of readFileSync(f, "utf8").matchAll(/\bt\(\s*"([^"]+)"/g)) used.add(m[1]!);
   for (const code of [...Object.keys(ERROR_HTTP_STATUS), "http_error", "network"])
     used.add(`web.error.${code}`);
+  const dynamic = Object.keys(dictionaries.en).filter((key) =>
+    /^(web\.(trips|billing|ledger|ops)\.|payment\.bank$)/.test(key),
+  );
+  for (const key of dynamic) used.add(key);
   for (const lang of ["en", "hi", "mr"] as const)
     expect([...used].filter((k) => !(k in dictionaries[lang]))).toEqual([]);
 });

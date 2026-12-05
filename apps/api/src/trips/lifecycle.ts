@@ -3,13 +3,14 @@ import { AppError, can, newId, TripStatus } from "@crusherdesk/shared";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
-import { type Row, redact } from "../sync/pull.ts";
 import {
   assertTripEditable,
   deriveTripPostings,
   plateLike,
   refreshCreditState,
   tripItems,
+  visibleTrip,
+  visibleTripItem,
 } from "./trip-core.ts";
 
 // Online trip search and the lifecycle exits (docs/spec/sync-numbering.md "Endpoints", calc-posting.md
@@ -76,10 +77,8 @@ async function present(tx: Tx, member: Member, trips: TripRow[]) {
             ),
           );
   return trips.map((trip) => ({
-    ...redact("trips", trip as unknown as Row, member),
-    items: items
-      .filter((i) => i.tripId === trip.id)
-      .map((i) => redact("trip_items", i as unknown as Row, member)),
+    ...visibleTrip(trip, member),
+    items: items.filter((i) => i.tripId === trip.id).map((i) => visibleTripItem(i, member)),
   }));
 }
 

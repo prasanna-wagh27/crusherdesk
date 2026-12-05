@@ -10,7 +10,7 @@ import {
   safeSum,
   UnsafeIntegerError,
 } from "@crusherdesk/shared";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { audit as auditRow } from "../sync/common.ts";
@@ -40,6 +40,49 @@ export const IssueBody = z.object({
   period_from: z.iso.date().optional(),
   period_to: z.iso.date().optional(),
 });
+
+export const ListInvoicesQuery = z.object({
+  plant: z.uuid().optional(),
+  party_id: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(30),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
+
+export async function listInvoices(db: Db, member: Member, q: z.infer<typeof ListInvoicesQuery>) {
+  assertBiller(member, "invoice.create", q.plant);
+  const i = schema.invoices;
+  const rows = await withTenant(db, member.accountId, (tx) =>
+    tx
+      .select({
+        id: i.id,
+        plant_id: i.plantId,
+        party_id: i.partyId,
+        party_name: schema.parties.name,
+        kind: i.kind,
+        invoice_no: i.invoiceNo,
+        invoice_date: i.invoiceDate,
+        total_paise: i.totalPaise,
+        status: i.status,
+      })
+      .from(i)
+      .innerJoin(
+        schema.parties,
+        and(eq(schema.parties.id, i.partyId), eq(schema.parties.accountId, member.accountId)),
+      )
+      .where(
+        and(
+          eq(i.accountId, member.accountId),
+          isNull(i.deletedAt),
+          inArray(i.plantId, q.plant ? [q.plant] : member.plantIds),
+          q.party_id ? eq(i.partyId, q.party_id) : undefined,
+        ),
+      )
+      .orderBy(desc(i.invoiceDate), desc(i.createdAt), desc(i.id))
+      .limit(q.limit + 1)
+      .offset(q.offset),
+  );
+  return { invoices: rows.slice(0, q.limit), has_more: rows.length > q.limit };
+}
 
 export const CancelBody = z.object({ reason: z.string().trim().min(1).max(200) });
 

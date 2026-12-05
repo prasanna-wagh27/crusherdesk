@@ -15,9 +15,24 @@ import {
   normalizeReg,
   PayMode,
   priceTrip,
+  stripFields,
+  TRIP_ITEM_MONEY_FIELDS,
+  TRIP_MONEY_FIELDS,
   UnitCode,
 } from "@crusherdesk/shared";
-import { and, between, eq, exists, ilike, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  between,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNull,
+  notInArray,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
@@ -259,7 +274,8 @@ export async function resolveTrip(
         inArray(schema.rates.materialId, materialIds),
         isNull(schema.rates.deletedAt),
       ),
-    );
+    )
+    .orderBy(asc(schema.rates.id));
 
   // Weight → qty (weighbridge) or vehicle capacity (brass-only), for single-item trips.
   let net: number | null = null;
@@ -727,4 +743,29 @@ export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) 
     throw new AppError("locked", { reason: "day_closed" });
   if (!can(member, "trip.edit.any") && !(can(member, "trip.edit.own") && trip.createdBy === member.userId))
     throw new AppError("forbidden");
+}
+
+type Redacted<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+
+export function visibleTrip(
+  trip: TripRow,
+  member: Member,
+): Redacted<TripRow, (typeof TRIP_MONEY_FIELDS)[number]> {
+  if (!member.hideMoney) return trip;
+  return {
+    ...(stripFields(trip, TRIP_MONEY_FIELDS) as Redacted<TripRow, (typeof TRIP_MONEY_FIELDS)[number]>),
+    ...(trip.createdBy === member.userId ? { paidNowPaise: trip.paidNowPaise } : {}),
+  };
+}
+
+export function visibleTripItem(
+  item: ItemRow,
+  member: Member,
+): Redacted<ItemRow, (typeof TRIP_ITEM_MONEY_FIELDS)[number]> {
+  return member.hideMoney
+    ? (stripFields(item, TRIP_ITEM_MONEY_FIELDS) as Redacted<
+        ItemRow,
+        (typeof TRIP_ITEM_MONEY_FIELDS)[number]
+      >)
+    : item;
 }

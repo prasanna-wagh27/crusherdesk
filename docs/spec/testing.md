@@ -35,7 +35,8 @@ The calculations and the sync protocol carry most of the risk, so they get the d
 | Files and attachments | `apps/api/test/files.test.ts` (token TTLs, 2 MB limit, magic bytes, role, plant and Hide Money checks, tenancy) |
 | Worker jobs | real database: `worker-jobs.test.ts` (CA export, purge-files), `nightly.test.ts` (flags, prune, totals check, diag-retention); real headless Chromium: `pdf.test.ts` (invoice, challan, statement, reports; text read back with `pdftotext` when installed) |
 | Members and import | `apps/api/test/members.test.ts` (settings, roles with fresh 2FA, operator password reset, mark-printed), `import.test.ts` and `import-parse.test.ts` (Excel dry run and atomic commit) |
-| Printing and client packages | `packages/print/test/print.test.ts` checks shaped Noto bitmaps and exact ESC/POS bytes. `packages/{i18n,api-client,local-db}/test/*.test.ts` covers locale, wire and migration behavior. Real printer, Maestro and production web client flows remain open. |
+| Web dispatch, billing and ledger | `apps/api/test/web-operations.test.ts` covers the signed-in profile and plant scope, royalty pass linking, preview rate selection, invoice listing and cancellation, and scoped, replay-safe payment postings. `apps/web/test/{web,trip-draft}.test.ts` covers navigation, locale keys, shared pricing inputs and Hide Money. |
+| Printing and client packages | `packages/print/test/print.test.ts` checks shaped Noto bitmaps and exact ESC/POS bytes. `packages/{i18n,api-client,local-db}/test/*.test.ts` covers locale, wire and migration behavior. Real printer and Maestro checks remain open. |
 
 ### PRD acceptance checklist mapping
 

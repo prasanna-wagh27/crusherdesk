@@ -1,15 +1,6 @@
 import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createWebApi } from "./api.ts";
 import * as auth from "./auth.ts";
 import type { Identity } from "./identity.ts";
@@ -47,7 +38,7 @@ async function bootstrap(anon: ApiClient): Promise<SessionState> {
     const deviceId = await auth.ensureDevice(createWebApi(`${user.id}:setup`), user.id);
     const api = createWebApi(`${user.id}:${deviceId}`, deviceId);
     try {
-      const identity = await auth.loadIdentity(api, user.id);
+      const identity = await auth.loadIdentity(api);
       return { status: "ready", user, identity, deviceId, api };
     } catch (e) {
       // A device row the server no longer knows (revoked, or the database was reset): register a new one once.
@@ -64,26 +55,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const anonymousApi = useMemo(() => createWebApi("anonymous"), []);
   const queries = useQueryClient();
   const [state, setState] = useState<SessionState>({ status: "loading" });
-  const [_tick, setTick] = useState(0);
-  const mounted = useRef(true);
+  const { status } = state;
 
   useEffect(() => {
-    mounted.current = true;
+    if (status !== "loading") return;
+    let active = true;
     flight ??= bootstrap(anonymousApi).catch((error): SessionState => ({ status: "error", error }));
     const current = flight;
-    current.then((s) => {
-      if (mounted.current) setState(s);
+    void current.then((next) => {
+      if (active) setState(next);
       if (flight === current) flight = null;
     });
     return () => {
-      mounted.current = false;
+      active = false;
     };
-  }, [anonymousApi]);
+  }, [anonymousApi, status]);
 
   const reload = useCallback(() => {
     flight = null;
     setState({ status: "loading" });
-    setTick((n) => n + 1);
   }, []);
 
   const value = useMemo<SessionContextValue>(

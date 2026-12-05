@@ -1,6 +1,19 @@
 import { type Db, schema, withTenant } from "@crusherdesk/db";
 import { AppError, HIDE_MONEY_EXCLUDED, PartyType } from "@crusherdesk/shared";
-import { and, asc, desc, eq, getTableColumns, ilike, inArray, isNull, or, type SQL } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Member } from "../member.ts";
@@ -18,10 +31,16 @@ export const MASTER_ENTITIES = [
   "party_sites",
   "rates",
   "freight_rates",
+  "royalty_passes",
 ] as const;
 
 export const MasterParams = z.object({ entity: z.enum(MASTER_ENTITIES) });
 export const MasterQuery = z.object({
+  id: z.uuid().optional(),
+  plant: z.uuid().optional(),
+  as_of: z.iso.date().optional(), // rates
+  with_defaults: z.literal("true").optional(),
+  site_id: z.uuid().optional(),
   q: z.string().trim().min(1).max(60).optional(),
   type: PartyType.optional(), // parties
   party_id: z.uuid().optional(), // party_sites, rates
@@ -40,6 +59,7 @@ interface Plan {
   order: SQL[];
   /** Rows carry plant_id (null = all plants). */
   plantScoped?: boolean;
+  requirePlant?: boolean;
 }
 
 function plan(entity: (typeof MASTER_ENTITIES)[number], q: MasterQuery): Plan {
@@ -97,9 +117,37 @@ function plan(entity: (typeof MASTER_ENTITIES)[number], q: MasterQuery): Plan {
         plantScoped: true,
         where: [
           q.material_id ? eq(r.materialId, q.material_id) : undefined,
-          q.party_id ? eq(r.partyId, q.party_id) : undefined,
+          q.with_defaults && q.party_id
+            ? or(
+                and(
+                  eq(r.partyId, q.party_id),
+                  or(isNull(r.siteId), q.site_id ? eq(r.siteId, q.site_id) : undefined),
+                ),
+                and(isNull(r.partyId), isNull(r.siteId)),
+              )
+            : q.party_id
+              ? eq(r.partyId, q.party_id)
+              : undefined,
+          q.as_of ? lte(r.effectiveFrom, q.as_of) : undefined,
         ],
-        order: [desc(r.effectiveFrom)],
+        order: q.with_defaults
+          ? [
+              sql`case when ${r.siteId} is not null then 0 when ${r.partyId} is not null then 1 else 2 end`,
+              desc(r.effectiveFrom),
+              sql`${r.plantId} is null`,
+              asc(r.id),
+            ]
+          : [desc(r.effectiveFrom)],
+      };
+    }
+    case "royalty_passes": {
+      const p = schema.royaltyPasses;
+      return {
+        table: p,
+        plantScoped: true,
+        requirePlant: true,
+        where: [q.q ? ilike(p.passNo, contains(q.q)) : undefined],
+        order: [asc(p.passNo)],
       };
     }
     case "freight_rates": {
@@ -121,6 +169,8 @@ export async function searchMasters(
 ) {
   if (member.hideMoney && HIDE_MONEY_EXCLUDED.includes(entity))
     throw new AppError("forbidden", { reason: "hide_money" });
+  if (q.plant && !member.plantIds.includes(q.plant)) throw new AppError("forbidden");
+  const plants = q.plant ? [q.plant] : member.plantIds;
   const p = plan(entity, q);
   const c = getTableColumns(p.table) as Record<string, ReturnType<typeof getTableColumns>[string]>;
   return withTenant(db, member.accountId, async (tx) => {
@@ -131,12 +181,21 @@ export async function searchMasters(
         and(
           eq(c.accountId!, member.accountId),
           isNull(c.deletedAt!),
-          p.plantScoped ? or(isNull(c.plantId!), inArray(c.plantId!, member.plantIds)) : undefined,
+          q.id ? eq(c.id!, q.id) : undefined,
+          p.plantScoped
+            ? or(p.requirePlant ? undefined : isNull(c.plantId!), inArray(c.plantId!, plants))
+            : undefined,
           ...p.where,
         ),
       )
       .orderBy(...p.order)
       .limit(q.limit)) as Row[];
-    return { rows: rows.map((r) => redact(entity, r, member)) };
+    return {
+      rows: rows.map((r) =>
+        entity === "royalty_passes"
+          ? { id: r.id, passNo: r.passNo, brassMilli: r.brassMilli }
+          : redact(entity, r, member),
+      ),
+    };
   });
 }

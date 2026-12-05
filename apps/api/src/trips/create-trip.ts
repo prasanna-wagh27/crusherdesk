@@ -7,12 +7,9 @@ import {
   formatChallanNo,
   hasClockDrift,
   newId,
-  stripFields,
-  TRIP_ITEM_MONEY_FIELDS,
-  TRIP_MONEY_FIELDS,
   WEB_SERIES_CODE,
 } from "@crusherdesk/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import {
@@ -31,9 +28,12 @@ import {
   refreshCreditState,
   resolveTrip,
   TripInput,
+  visibleTrip,
+  visibleTripItem,
 } from "./trip-core.ts";
 
 export const CreateTripBody = TripInput.extend({
+  royalty_pass_id: z.uuid().optional(),
   device_at: z.iso.datetime({ offset: true }).optional(),
   gate_payment: z.object({ method: z.enum(["cash", "upi"]), amount_paise: positive }).optional(),
   credit_override: z.boolean().default(false),
@@ -68,6 +68,41 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
 
     const r = await resolveTrip(tx, member, body, businessDate, { createVehicle: true });
     const flags = r.flags;
+    if (body.royalty_pass_id) {
+      if (r.settings.royaltyMode !== "per_trip") throw invalid("royalty_pass_id", "pass_not_enabled");
+      const p = schema.royaltyPasses;
+      const [pass] = await tx
+        .select({ brassMilli: p.brassMilli })
+        .from(p)
+        .where(
+          and(
+            eq(p.accountId, accountId),
+            eq(p.plantId, r.plant.id),
+            eq(p.id, body.royalty_pass_id),
+            isNull(p.deletedAt),
+          ),
+        );
+      if (!pass) throw new AppError("not_found", { entity: "royalty_pass" });
+      const t = schema.trips;
+      const [used] = await tx
+        .select({ challan_no: t.challanNo, plantId: t.plantId })
+        .from(t)
+        .where(
+          and(
+            eq(t.accountId, accountId),
+            eq(t.royaltyPassId, body.royalty_pass_id),
+            isNull(t.deletedAt),
+            notInArray(t.status, ["cancelled", "rejected"]),
+          ),
+        );
+      if (used)
+        throw new AppError(
+          "duplicate_key",
+          member.plantIds.includes(used.plantId) ? { challan_no: used.challan_no } : {},
+        );
+      if (pass.brassMilli < r.itemValues.reduce((sum, item) => sum + item.qtyBrassMilli, 0))
+        flags.push("pass_short");
+    }
     if (await hasRecentDuplicate(tx, accountId, r, deviceAt)) flags.push("duplicate_trip_warning"); // 17
 
     // Credit check (scenarios 8, 9): balance + this trip's unpaid part vs limit.
@@ -105,6 +140,7 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
         accountId,
         ...audit,
         ...r.tripValues,
+        royaltyPassId: body.royalty_pass_id ?? null,
         deviceId: member.deviceId!,
         seriesId: series.id,
         challanNo,
@@ -165,8 +201,8 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
   if (!member.hideMoney) return result;
   // Hide Money: strip every money field server-side; the gate cash typed is the one amount returned.
   return {
-    trip: { ...stripFields(result.trip, TRIP_MONEY_FIELDS), paidNowPaise: result.trip.paidNowPaise },
-    items: result.items.map((i) => stripFields(i, TRIP_ITEM_MONEY_FIELDS)),
+    trip: visibleTrip(result.trip, member),
+    items: result.items.map((i) => visibleTripItem(i, member)),
     paymentId: result.paymentId,
     flags: result.flags.filter((x) => x !== "rate_override"),
   };

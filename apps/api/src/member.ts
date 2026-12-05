@@ -1,6 +1,6 @@
 import { type Db, schema, withTenant } from "@crusherdesk/db";
 import { AppError, addDays, businessDateIST, type RoleCode } from "@crusherdesk/shared";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.ts";
 
@@ -102,6 +102,54 @@ export async function loadMember(
       deviceId,
       deviceCode,
       twoFactor: (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
+    };
+  });
+}
+
+/** Signed-in user, active membership, and live plants assigned to that membership. */
+export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
+  const member = await loadMember(deps, req, { requireDevice: false });
+  const { accountId, userId, role, hideMoney, historyDays, permissions } = member;
+  const p = schema.plants;
+  const settings = schema.plantSettings;
+  return withTenant(deps.db, accountId, async (tx) => {
+    const [user] = await tx
+      .select({
+        id: schema.users.id,
+        name: schema.users.name,
+        phone: schema.users.phone,
+        language: schema.users.language,
+      })
+      .from(schema.users)
+      .where(eq(schema.users.id, userId));
+    if (!user) throw new AppError("forbidden");
+    const plants = await tx
+      .select({
+        id: p.id,
+        name: p.name,
+        code: p.code,
+        address: p.address,
+        mode: p.mode,
+        stateCode: p.stateCode,
+        settings: {
+          challanLang: settings.challanLang,
+          paper: settings.paper,
+          copies: settings.copies,
+          printAmounts: settings.printAmounts,
+          signedSlipTracking: settings.signedSlipTracking,
+          royaltyMode: settings.royaltyMode,
+          royaltyAsBillLine: settings.royaltyAsBillLine,
+          gstEnabled: settings.gstEnabled,
+        },
+      })
+      .from(p)
+      .leftJoin(settings, and(eq(settings.plantId, p.id), eq(settings.accountId, accountId)))
+      .where(and(eq(p.accountId, accountId), inArray(p.id, member.plantIds), isNull(p.deletedAt)))
+      .orderBy(asc(p.code));
+    return {
+      user,
+      membership: { role, hideMoney, historyDays, permissions, plantIds: plants.map((plant) => plant.id) },
+      plants,
     };
   });
 }

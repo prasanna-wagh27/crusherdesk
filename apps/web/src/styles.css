@@ -147,3 +147,53 @@
 :lang(hi) :is(.leading-none, .leading-tight, .leading-snug) {
   line-height: 1.45;
 }
+
+.trip-print-document {
+  display: none;
+}
+
+@media print {
+  body:has(> .trip-print-document) > :not(.trip-print-document) {
+    display: none !important;
+  }
+
+  .trip-print-document {
+    display: block;
+    color: black;
+    background: white;
+    font: 400 11pt "Noto Sans Devanagari", sans-serif;
+  }
+
+  .trip-print-document section {
+    max-width: 150mm;
+    margin: auto;
+    break-after: page;
+    overflow-wrap: anywhere;
+  }
+
+  .trip-print-document section:last-child {
+    break-after: auto;
+  }
+
+  .trip-print-80mm section {
+    max-width: 72mm;
+  }
+
+  .trip-print-document hr {
+    margin-block: 2mm;
+    border: 0;
+    border-top: 1px solid black;
+  }
+
+  .trip-print-document .slip-pair {
+    display: flex;
+    justify-content: space-between;
+    gap: 2mm;
+  }
+
+  .trip-print-document svg {
+    width: 24mm;
+    height: 24mm;
+    margin: 2mm auto;
+  }
+}
