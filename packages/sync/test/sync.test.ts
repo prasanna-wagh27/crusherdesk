@@ -1,0 +1,405 @@
+import type { PullPage, SyncOperation, SyncResult } from "@crusherdesk/api-client";
+import { type ClientRow, LocalDatabase } from "@crusherdesk/local-db";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { openMemory } from "../../local-db/test/sqlite.ts";
+import {
+  applyPullPage,
+  createSyncLoop,
+  drainFileCleanup,
+  pendingCount,
+  pruneHistory,
+  pullAll,
+  pushBatch,
+  readLocalRow,
+  recordDiagnostics,
+  stageNewTrip,
+  stageOperation,
+  storeNumberBlocks,
+  topUpNumberBlocks,
+} from "../src/index.ts";
+
+const now = new Date("2026-12-04T19:00:00Z"); // 5 Dec in IST
+const entityId = "019afa9d-1000-7000-8000-000000000007";
+let fixture: ReturnType<typeof openMemory>;
+const db = () => fixture.db;
+
+const page = (
+  next_cursor: number,
+  rows: PullPage["rows"] = {},
+  has_more = false,
+  tombstones: PullPage["tombstones"] = [],
+): PullPage => ({ next_cursor, rows, has_more, tombstones });
+const row = (id: string, version: number, serverSeq: number, extra: ClientRow = {}) => ({
+  id,
+  version,
+  serverSeq,
+  ...extra,
+});
+const queue = (id: string, value: ClientRow = {}) =>
+  stageOperation(
+    db(),
+    {
+      id: `op-${id}`,
+      entity: "trips",
+      entityId: id,
+      action: "upsert",
+      payload: { party_id: "p", ...value },
+      optimisticRow: { id, ...value },
+      traceId: `trace-${id}`,
+    },
+    now,
+  );
+const accepted = (ops: SyncOperation[]) => ({
+  results: ops.map(({ op_id }): SyncResult => ({ op_id, status: "applied", version: 2 })),
+});
+
+beforeEach(() => {
+  fixture = openMemory();
+});
+afterEach(() => fixture.raw.close());
+
+it("QA 18 and 26 saves 40 offline trips, leaves an exhausted trip pending, and drains in creation order", async () => {
+  storeNumberBlocks(db(), [
+    { id: "block", series_id: "series", plant_id: "p", prefix: "P1NR", start_no: 1, end_no: 39, next_no: 1 },
+  ]);
+  const trips = Array.from({ length: 40 }, (_, i) =>
+    stageNewTrip(
+      db(),
+      {
+        entityId: `t${i}`,
+        seriesId: "series",
+        deviceCode: "001",
+        payload: { status: "printed", items: [], party_id: "p" },
+        optimisticRow: { partyName: "customer" },
+      },
+      now,
+    ),
+  );
+  expect(trips[0]).toMatchObject({ challanNo: "P1NR-001-000001", numberPending: false });
+  expect(trips[39]).toMatchObject({ challanNo: null, numberPending: true });
+  expect(readLocalRow(db(), "trips", "t39")).toMatchObject({ status: "entered", challanNo: null });
+  expect(pendingCount(db())).toBe(40);
+  const push = vi.fn(async (ops: SyncOperation[]) => {
+    expect(ops.map((op) => op.entity_id)).toEqual(Array.from({ length: 40 }, (_, i) => `t${i}`));
+    expect(ops[39]).toMatchObject({ payload: { challan_no: null, status: "entered" } });
+    expect(ops.every((op) => op.trace_id)).toBe(true);
+    const ack = accepted(ops);
+    ack.results[39]!.assigned = { challan_no: "P1NR-SRV-000040" };
+    return ack;
+  });
+  await expect(pushBatch(db(), { push })).resolves.toBe(40);
+  expect(readLocalRow(db(), "trips", "t39")).toMatchObject({ challanNo: "P1NR-SRV-000040" });
+  await pullAll(db(), {
+    pull: async () =>
+      page(40, {
+        trips: trips.map((trip, i) =>
+          row(`t${i}`, 1, i + 1, { challanNo: trip.challanNo ?? "P1NR-SRV-000040" }),
+        ),
+      }),
+  });
+  expect(pendingCount(db())).toBe(0);
+  expect(db().all("SELECT id FROM trips")).toHaveLength(40);
+  expect(db().all("SELECT * FROM outbox")).toHaveLength(0);
+});
+
+it("QA 19 reuses op and trace IDs when the response is lost", async () => {
+  const id = queue("t");
+  const sent: SyncOperation[][] = [];
+  const push = vi.fn(async (ops: SyncOperation[]) => {
+    sent.push(ops);
+    if (sent.length === 1) throw new Error("connection lost");
+    return { results: [{ op_id: ops[0]!.op_id, status: "duplicate" as const, version: 2 }] };
+  });
+  await expect(pushBatch(db(), { push })).rejects.toThrow("connection lost");
+  const restarted = new LocalDatabase(fixture.connection);
+  expect(pendingCount(restarted)).toBe(1);
+  await pushBatch(restarted, { push });
+  expect(sent[0]).toEqual(sent[1]);
+  expect(sent[1]![0]).toMatchObject({ op_id: id, trace_id: "trace-t" });
+  expect(db().one("SELECT state, attempts FROM outbox")).toMatchObject({ state: "sent", attempts: 2 });
+  await expect(pushBatch(db(), { push })).resolves.toBe(0);
+});
+
+it("QA 20 applies winning versions in order and safely ignores an older version", async () => {
+  applyPullPage(db(), page(1, { trips: [row("trip", 1, 1, { partyName: "original" })] }));
+  queue("trip", { partyName: "local" });
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  const pull = vi
+    .fn()
+    .mockResolvedValueOnce(
+      page(3, { trips: [row("trip", 3, 3, { partyName: "other device" }), row("trip", 2, 2)] }, true),
+    )
+    .mockResolvedValueOnce(page(4, { trips: [row("trip", 2, 4, { partyName: "stale" })] }));
+  await pushBatch(db(), { push });
+  expect(readLocalRow(db(), "trips", "trip")?.partyName).toBe("local");
+  await pullAll(db(), { pull });
+  expect(pull.mock.calls).toEqual([[{ cursor: 1, limit: 1000 }], [{ cursor: 3, limit: 1000 }]]);
+  expect(readLocalRow(db(), "trips", "trip")?.partyName).toBe("other device");
+});
+
+it("QA 21 drops a rejected edit silently and uses the latest pulled copy", async () => {
+  applyPullPage(db(), page(1, { trips: [row("trip", 1, 1, { partyName: "server" })] }));
+  queue("trip", { partyName: "local" });
+  await pushBatch(db(), {
+    push: async ([op]) => ({ results: [{ op_id: op!.op_id, status: "duplicate", code: "deleted" }] }),
+  });
+  expect(readLocalRow(db(), "trips", "trip")?.partyName).toBe("server");
+  await pullAll(db(), {
+    pull: async () => page(2, { trips: [row("trip", 2, 2, { deletedAt: now.toISOString() })] }),
+  });
+  expect(readLocalRow(db(), "trips", "trip")?.deletedAt).toBe(now.toISOString());
+  expect(pendingCount(db())).toBe(0);
+});
+
+it("QA 22 rewrites a duplicate vehicle locally and queued payloads past the 200-op batch boundary", async () => {
+  db().replace("vehicles", { id: "duplicate" });
+  db().replace("vehicles", { id: "canonical", regNo: "MH11A1" });
+  db().replace("trips", { id: "server-trip", vehicleId: "duplicate" });
+  stageOperation(db(), { entity: "vehicles", entityId: "duplicate", action: "upsert" });
+  for (let i = 0; i < 200; i++) queue(`queued${i}`, { vehicle_id: "duplicate", note: "duplicate" });
+  const push = vi.fn(async (ops: SyncOperation[]) => {
+    const response = accepted(ops);
+    if (ops[0]!.entity === "vehicles")
+      response.results[0] = {
+        op_id: ops[0]!.op_id,
+        status: "rejected",
+        code: "duplicate_key",
+        canonical_id: "canonical",
+      };
+    else expect(ops[0]).toMatchObject({ payload: { vehicle_id: "canonical", note: "duplicate" } });
+    return response;
+  });
+  expect(await pushBatch(db(), { push })).toBe(200);
+  expect(pendingCount(db())).toBe(1);
+  expect(await pushBatch(db(), { push })).toBe(1);
+  expect(db().row("vehicles", "duplicate")).toBeUndefined();
+  expect(readLocalRow(db(), "vehicles", "duplicate")?.regNo).toBe("MH11A1");
+  expect(db().row("trips", "server-trip")?.vehicleId).toBe("canonical");
+  expect(readLocalRow(db(), "trips", "queued199")?.vehicle_id).toBe("canonical");
+  queue("new", { vehicle_id: "duplicate" });
+  expect(
+    db().one<{ payload: string }>("SELECT payload FROM outbox WHERE entity_id = 'new'")?.payload,
+  ).toContain("canonical");
+});
+
+it("rewrites party aliases in local attachments, financial references, and nested freight data", async () => {
+  db().replace("parties", { id: "dup" });
+  db().replace("parties", { id: "party" });
+  db().replace("party_postings", { id: "posting", partyId: "dup", sourceType: "trip", sourceId: "dup" });
+  stageOperation(db(), { entity: "parties", entityId: "dup", action: "upsert" });
+  queue("new", { party_id: "dup", freight: { transporter_id: "dup" }, items: [{ material_id: "dup" }] });
+  await pushBatch(db(), {
+    push: async (ops) => ({
+      results: [
+        { op_id: ops[0]!.op_id, status: "duplicate", code: "duplicate_key", canonical_id: "party" },
+        { op_id: ops[1]!.op_id, status: "applied" },
+      ],
+    }),
+  });
+  expect(db().row("party_postings", "posting")).toMatchObject({ partyId: "party", sourceId: "dup" });
+  expect(readLocalRow(db(), "trips", "new")).toMatchObject({
+    party_id: "party",
+    freight: { transporter_id: "party" },
+    items: [{ material_id: "dup" }],
+  });
+});
+
+it("removes all retired posting types so incremental and fresh pull converge", () => {
+  const types = ["party_postings", "cash_postings", "stock_postings"] as const;
+  const one = Object.fromEntries(types.map((table, i) => [table, [row("old", 1, i + 1)]]));
+  applyPullPage(db(), page(3, one));
+  const changes = Object.fromEntries(
+    types.map((table, i) => [
+      table,
+      [
+        { id: "old", server_seq: i * 2 + 4, deleted_at: now.toISOString() },
+        { id: "new", serverSeq: i * 2 + 5, deletedAt: null },
+      ],
+    ]),
+  );
+  applyPullPage(db(), page(9, changes));
+  const fresh = openMemory();
+  try {
+    applyPullPage(
+      fresh.db,
+      page(
+        9,
+        Object.fromEntries(
+          types.map((table, i) => [table, [{ id: "new", serverSeq: i * 2 + 5, deletedAt: null }]]),
+        ),
+      ),
+    );
+    for (const table of types) {
+      expect(db().all(`SELECT * FROM ${table}`)).toEqual(fresh.db.all(`SELECT * FROM ${table}`));
+      expect(db().row(table, "old")).toBeUndefined();
+    }
+  } finally {
+    fresh.raw.close();
+  }
+});
+
+it("tombstones remove trips, child rows, files, pending edits and matching diagnostic events", async () => {
+  const unrelated = "019afa9d-1000-7000-8000-000000000008";
+  applyPullPage(
+    db(),
+    page(4, {
+      trips: [row(entityId, 1, 1)],
+      trip_items: [row("item", 1, 2, { tripId: entityId })],
+      attachments: [row("file", 1, 3, { ownerId: entityId, ownerType: "trip" }), row("orphan", 1, 4)],
+    }),
+  );
+  db().run("INSERT INTO cached_files VALUES ('file', 'local/photo.jpg')");
+  queue(entityId);
+  recordDiagnostics(
+    db(),
+    [
+      { lvl: "warn", evt: "sync.push", entity_ids: [entityId, unrelated] },
+      { lvl: "info", evt: "sync.push", entity_ids: [unrelated] },
+    ],
+    now.getTime(),
+  );
+  applyPullPage(
+    db(),
+    page(7, {}, false, [
+      { entity: "trips", entity_id: entityId, server_seq: 5 },
+      { entity: "attachments", entity_id: "orphan", server_seq: 6 },
+      { entity: "unsupported", entity_id: "nothing", server_seq: 7 },
+    ]),
+  );
+  expect(db().all("SELECT id FROM trips")).toEqual([]);
+  expect(db().all("SELECT id FROM trip_items")).toEqual([]);
+  expect(db().all("SELECT id FROM attachments")).toEqual([]);
+  expect(pendingCount(db())).toBe(0);
+  expect(db().all("SELECT device_seq FROM diag_events")).toEqual([{ device_seq: 2 }]);
+  expect(db().all("SELECT entity_id FROM diag_event_entities")).toEqual([{ entity_id: unrelated }]);
+  const fail = vi.fn(async () => {
+    throw new Error("storage busy");
+  });
+  await expect(drainFileCleanup(db(), fail)).rejects.toThrow("storage busy");
+  const remove = vi.fn(async () => {});
+  await drainFileCleanup(new LocalDatabase(fixture.connection), remove);
+  expect(remove.mock.calls).toEqual(
+    expect.arrayContaining([
+      ["file", "local/photo.jpg"],
+      ["orphan", null],
+    ]),
+  );
+  expect(db().all("SELECT * FROM file_cleanup")).toEqual([]);
+});
+
+it("QA 62 prunes by IST business date and retains pending work and ledger postings", () => {
+  applyPullPage(
+    db(),
+    page(7, {
+      trips: [
+        row("old", 1, 1, { businessDate: "2026-12-03" }),
+        row("keep", 1, 2, { businessDate: "2026-12-04" }),
+        row("pending", 1, 3, { businessDate: "2026-12-02" }),
+      ],
+      trip_items: [row("item", 1, 4, { tripId: "old" })],
+      payments: [row("payment", 1, 5, { businessDate: "2026-12-03" })],
+      party_postings: [{ id: "posting", serverSeq: 6, businessDate: "2026-12-02" }],
+      attachments: [row("old-photo", 1, 7, { ownerType: "trip", ownerId: "old" })],
+    }),
+  );
+  queue("pending");
+  pruneHistory(db(), null, now);
+  expect(db().row("trips", "old")).toBeDefined();
+  expect(() => pruneHistory(db(), 0, now)).toThrow("history window");
+  pruneHistory(db(), 2, now);
+  expect(db().row("trips", "old")).toBeUndefined();
+  expect(db().row("trips", "keep")).toBeDefined();
+  expect(db().row("trips", "pending")).toBeDefined();
+  expect(db().row("trip_items", "item")).toBeUndefined();
+  expect(db().row("payments", "payment")).toBeUndefined();
+  expect(db().row("attachments", "old-photo")).toBeUndefined();
+  expect(db().row("party_postings", "posting")).toBeDefined();
+  expect(db().state("cursor")).toBe("7");
+});
+
+it("rolls back rows and cursor on malformed pages, and keeps cached block numbers monotonic", () => {
+  storeNumberBlocks(db(), [
+    { id: "block", series_id: "s", plant_id: "p", prefix: "P1NR", start_no: 1, end_no: 10, next_no: 8 },
+  ]);
+  applyPullPage(db(), page(1, { device_number_blocks: [{ id: "block", serverSeq: 1, nextNo: 6 }] }));
+  expect(db().one("SELECT next_no FROM local_number_blocks")).toMatchObject({ next_no: 8 });
+  expect(() => applyPullPage(db(), page(1, {}, true))).toThrow("Invalid sync cursor");
+  expect(() => applyPullPage(db(), page(8, { trips: [row("t1", 1, 7), row("t2", 1, 9)] }))).toThrow(
+    "Invalid sync sequence",
+  );
+  expect(() => applyPullPage(db(), page(8, { trips: [{ serverSeq: 8 }] }))).toThrow("Missing sync row ID");
+  expect(db().row("trips", "t1")).toBeUndefined();
+  expect(db().state("cursor")).toBe("1");
+  applyPullPage(
+    db(),
+    page(3, {
+      unknown: [{ id: "ignored" }],
+      device_number_blocks: [row("block", 2, 3, { exhaustedAt: now.toISOString() })],
+    }),
+  );
+  expect(db().one("SELECT next_no FROM local_number_blocks")).toMatchObject({ next_no: 11 });
+});
+
+it("top ups at 70% and preserves allocation across repeated block delivery", async () => {
+  const main = {
+    id: "first",
+    series_id: "s",
+    plant_id: "p",
+    prefix: "P1NR",
+    start_no: 1,
+    end_no: 10,
+    next_no: 1,
+  };
+  const second = { ...main, id: "second", start_no: 11, end_no: 20, next_no: 11 };
+  storeNumberBlocks(db(), [main]);
+  const topUp = vi.fn(async () => ({ block: second }));
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).not.toHaveBeenCalled();
+  for (let i = 0; i < 7; i++) stageNewTrip(db(), { entityId: `t${i}`, seriesId: "s", deviceCode: "001" });
+  storeNumberBlocks(db(), [main]);
+  await topUpNumberBlocks(db(), { topUp });
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).toHaveBeenCalledTimes(1);
+  expect(db().one("SELECT next_no FROM local_number_blocks WHERE id = 'first'")).toMatchObject({
+    next_no: 8,
+  });
+  expect(() => storeNumberBlocks(db(), [{ ...main, prefix: "bad" }])).toThrow("Invalid device number block");
+  expect(() => stageNewTrip(db(), { entityId: "bad", seriesId: "s", deviceCode: "WEB" })).toThrow(
+    "device code",
+  );
+});
+
+it("keeps one active loop and enforces client-side spacing across batches", async () => {
+  for (let i = 0; i < 201; i++) queue(`batch${i}`);
+  let stamp = 0;
+  const wait = vi.fn(async (ms: number) => {
+    stamp += ms;
+  });
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  const sync = createSyncLoop(
+    db(),
+    {
+      push,
+      pull: async () => page(0),
+      topUp: async () => {
+        throw new Error("no blocks");
+      },
+    },
+    { wait, now: () => stamp, historyDays: () => null },
+  );
+  const current = sync();
+  expect(sync()).toBe(current);
+  await current;
+  expect(push.mock.calls.map(([ops]) => ops.length)).toEqual([200, 1]);
+  expect(wait).toHaveBeenCalledExactlyOnceWith(550);
+  expect(db().all("SELECT * FROM outbox")).toEqual([]);
+});
+
+it("keeps the batch pending if acknowledgements are reordered", async () => {
+  queue("first");
+  queue("second");
+  await expect(
+    pushBatch(db(), { push: async (ops) => ({ results: accepted(ops).results.reverse() }) }),
+  ).rejects.toThrow("Malformed sync push result");
+  expect(pendingCount(db())).toBe(2);
+});

@@ -1,0 +1,53 @@
+import { expect, it } from "vitest";
+import {
+  dictionaries,
+  formatIST,
+  formatISTDateTime,
+  formatISTTime,
+  formatNumber,
+  formatPaise,
+  formatQuantity,
+  operatorLanguage,
+  translate,
+  translator,
+} from "../src/index.ts";
+
+it("keeps the demo wording and localizes cabins in the three languages", () => {
+  expect(operatorLanguage).toBe("mr");
+  expect(dictionaries.en["nav.newTrip"]).toBe("New trip");
+  expect(translate("mr", "cabin.chip.discount")).toBe("+ सवलत");
+  expect(translate("mr", "cabin.waiting", { count: 5 })).toBe("इंटरनेटची वाट पाहत आहे (5)");
+  expect(translator("hi")("cabin.waiting", { count: 2 })).toBe("इंटरनेट का इंतज़ार है (2)");
+  expect(translate("hi", "untranslated")).toBe("untranslated");
+  expect(translate("mr", "cabin.waiting")).toContain("{count}");
+  expect(translate("hi", "toString")).toBe("toString");
+});
+
+it("formats exact paise and Indian quantities", () => {
+  expect(formatPaise(10_000_000)).toBe("₹1,00,000");
+  expect(formatPaise(-5)).toBe("-₹0.05");
+  expect(formatPaise(Number.MAX_SAFE_INTEGER)).toBe("₹9,00,71,99,25,47,409.91");
+  expect(() => formatPaise(1.5)).toThrow();
+  expect(formatNumber(123456)).toBe("1,23,456");
+  expect(formatQuantity(3505)).toBe("3.505");
+});
+
+it("keeps date and time in IST at a day boundary", () => {
+  const instant = "2026-03-31T18:30:00Z";
+  expect(formatIST(instant)).toBe("1 Apr 2026");
+  expect(formatISTTime(instant)).toMatch(/12:00\s*am/i);
+  expect(formatISTDateTime(instant, "hi")).toContain("1 अप्रैल 2026");
+  expect(formatIST(instant, "en", { day: "numeric", timeZone: "UTC" })).toBe("1");
+});
+
+it("preserves demo catalog keys and formatting placeholders in all three locales", () => {
+  const keys = Object.keys(dictionaries.en).sort();
+  const tokens = (value: string) => (value.match(/\{\w+\}/g) ?? []).sort();
+  for (const language of ["mr", "hi"] as const) {
+    expect(Object.keys(dictionaries[language]).sort()).toEqual(keys);
+    for (const key of keys)
+      expect(tokens(dictionaries[language][key]!), `${language}/${key}`).toEqual(
+        tokens(dictionaries.en[key]!),
+      );
+  }
+});

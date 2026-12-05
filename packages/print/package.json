@@ -1,0 +1,23 @@
+{
+  "name": "@crusherdesk/print",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@crusherdesk/i18n": "workspace:*",
+    "@crusherdesk/shared": "workspace:*",
+    "qrcode-generator": "^2"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "^0.1",
+    "@expo-google-fonts/noto-sans-devanagari": "^0.4",
+    "@expo-google-fonts/noto-sans": "^0.4"
+  }
+}

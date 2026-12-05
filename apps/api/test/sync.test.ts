@@ -437,6 +437,9 @@ describe("push", () => {
   it("22 + aliases: duplicate masters created offline are re-pointed in the same push and later ones", async () => {
     const phone = "+919811111111";
     const passNo = "TP-2026-000123";
+    const driverPhone = "+919811111112";
+    const fA = op("parties", { type: "transporter", name: "Transport", phone: driverPhone });
+    const fB = op("parties", { type: "transporter", name: "Transport Pvt", phone: driverPhone });
     const vA = op("vehicles", { reg_no: "MH 14 CD 9876", owner_type: "customer" });
     const pA = op("parties", { type: "customer", name: "Jadhav Infra", phone });
     const rA = op("royalty_passes", {
@@ -445,7 +448,8 @@ describe("push", () => {
       brass_milli: 3000,
       capture_method: "qr",
     });
-    expect((await pushOk(phoneA, [vA, pA, rA])).map((r) => r.status)).toEqual([
+    expect((await pushOk(phoneA, [vA, pA, rA, fA])).map((r) => r.status)).toEqual([
+      "applied",
       "applied",
       "applied",
       "applied",
@@ -468,6 +472,7 @@ describe("push", () => {
         party_id: pB.entity_id,
         royalty_pass_id: rB.entity_id,
         pay_mode: "partial",
+        freight: { basis: "fixed", amount_paise: 5000, payee: "transporter", transporter_id: fB.entity_id },
       }),
     );
     const cash = op("payments", {
@@ -479,18 +484,20 @@ describe("push", () => {
       trip_id: trip.entity_id,
       device_at: new Date().toISOString(),
     });
-    const results = await pushOk(phoneB, [vB, pB, rB, trip, cash]);
-    expect(results.slice(0, 3)).toEqual([
+    const results = await pushOk(phoneB, [vB, pB, rB, fB, trip, cash]);
+    expect(results.slice(0, 4)).toEqual([
       expect.objectContaining({ status: "rejected", code: "duplicate_key", canonical_id: vA.entity_id }),
       expect.objectContaining({ status: "rejected", code: "duplicate_key", canonical_id: pA.entity_id }),
       expect.objectContaining({ status: "rejected", code: "duplicate_key", canonical_id: rA.entity_id }),
+      expect.objectContaining({ status: "rejected", code: "duplicate_key", canonical_id: fA.entity_id }),
     ]);
-    expect(results.slice(3).map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(results.slice(4).map((r) => r.status)).toEqual(["applied", "applied"]);
     expect(await tripRow(trip.entity_id)).toMatchObject({
       vehicleId: vA.entity_id,
       partyId: pA.entity_id,
       royaltyPassId: rA.entity_id,
       partyName: "Jadhav Infra",
+      transporterId: fA.entity_id,
     });
 
     // A later push still carrying the duplicate id (outbox not yet rewritten) is re-pointed too.
@@ -507,7 +514,8 @@ describe("push", () => {
     );
     expect(party).toMatchObject({ name: "Jadhav Infra (Hadapsar)", version: 2 });
     const aliases = await withTenant(dbh.db, ids.account, (tx) => tx.select().from(schema.entityAliases));
-    expect(aliases).toHaveLength(3);
+    expect(aliases).toHaveLength(4);
+    expect(aliases).toContainEqual(expect.objectContaining({ fromId: fB.entity_id, toId: fA.entity_id }));
   });
 
   it("an op depending on a rejected op is dependency_rejected (same push and a later one)", async () => {
@@ -564,8 +572,6 @@ describe("push", () => {
     expect(row!.deviceAt.getTime()).toBe(deviceAt.getTime());
   });
 
-  it.todo("24: storage warnings (85% / 95%) are device-side; photos never block record sync (apps/mobile)");
-
   it("26: block exhausted offline: challan_no null gets the next SRV number on push", async () => {
     const t1 = op("trips", tripPayload());
     const t2 = op("trips", tripPayload());
@@ -576,16 +582,32 @@ describe("push", () => {
     expect(replay).toMatchObject({ status: "duplicate", assigned: { challan_no: "S1N--SRV-000001" } });
   });
 
-  it("trace_id runs from the push into sync_ops and audit_log", async () => {
+  it("preserves each action trace in a batch and falls back to the request trace", async () => {
     const traceId = newId();
-    const t = op("trips", tripPayload({ challan_no: challan(phoneA, 500) }));
-    expect((await push(phoneA, [t], { "x-trace-id": traceId })).statusCode).toBe(200);
-    const rows = await withTenant(dbh.db, ids.account, async (tx) => ({
-      op: await tx.select().from(schema.syncOps).where(eq(schema.syncOps.opId, t.op_id)),
-      audit: await tx.select().from(schema.auditLog).where(eq(schema.auditLog.entityId, t.entity_id)),
-    }));
-    expect(rows.op[0]!.traceId).toBe(traceId);
-    expect(rows.audit[0]!.traceId).toBe(traceId);
+    const actionTraceId = newId();
+    const fallback = op("trips", tripPayload({ challan_no: challan(phoneA, 500) }));
+    const traced = {
+      ...op("trips", tripPayload({ challan_no: challan(phoneA, 501) })),
+      trace_id: actionTraceId,
+    };
+    expect((await push(phoneA, [fallback, traced], { "x-trace-id": traceId })).statusCode).toBe(200);
+    await withTenant(dbh.db, ids.account, async (tx) => {
+      for (const [operation, expected] of [
+        [fallback, traceId],
+        [traced, actionTraceId],
+      ] as const) {
+        const [stored] = await tx
+          .select()
+          .from(schema.syncOps)
+          .where(eq(schema.syncOps.opId, operation.op_id));
+        const [event] = await tx
+          .select()
+          .from(schema.auditLog)
+          .where(eq(schema.auditLog.entityId, operation.entity_id));
+        expect(stored?.traceId).toBe(expected);
+        expect(event?.traceId).toBe(expected);
+      }
+    });
   });
 });
 

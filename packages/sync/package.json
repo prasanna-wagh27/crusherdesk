@@ -1,0 +1,21 @@
+{
+  "name": "@crusherdesk/sync",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@crusherdesk/api-client": "workspace:*",
+    "@crusherdesk/local-db": "workspace:*",
+    "@crusherdesk/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.3",
+    "zod": "4.6.7"
+  }
+}

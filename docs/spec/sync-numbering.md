@@ -35,7 +35,7 @@ create table sync_state (key text primary key, value text);   -- cursor, device_
 Server is source of truth for derived data (postings, invoice numbers, statuses set by others).
 
 ## Push `POST /v1/sync/push`
-Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at}]}` → `{results:[{op_id, status, version?, code?, canonical_id?, assigned?}]}` (`assigned` = server-set values, e.g. challan number).
+Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at, trace_id?}]}` → `{results:[{op_id, status, version?, code?, canonical_id?, assigned?}]}` (`assigned` = server-set values, e.g. challan number). An operation can carry its action trace ID. Requests from older clients use the batch’s `x-trace-id`.
 1. Client sends ≤200 pending ops in creation order: every 15 s online, on app focus, right after a save. Rate: 2 push/s per device.
 2. Every write (push, REST, worker, purge) takes the account advisory lock via the `server_seq` trigger ⇒ server_seq order = commit order per account.
 3. Per op: `op_id` in `sync_ops` → `duplicate` (return stored result). Else validate with entity Zod schema + `can()`, apply, re-derive postings, write `audit_log`, record `sync_ops` — one transaction.
@@ -48,6 +48,12 @@ Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at}
 2. Retired postings (`party_postings`, `cash_postings`, `stock_postings` get `deleted_at` when re-derived or their source is cancelled/deleted; never updated otherwise) come back as rows with `deleted_at` set and a new `server_seq`, so an incremental pull removes them; the client deletes such rows locally. A fresh pull (`cursor=0`) skips retired postings. Incremental and fresh pulls converge to the same live set (`apps/api/test/audit-fixes.test.ts`). Tombstones for **purged rows only** (purge also tombstones the posting rows it deletes); device applying one also deletes local diag lines (SQLite `diag_events`, web IndexedDB) whose `entity_ids` contain the record. Rows leaving a member's history window are never sent; device prunes itself from its `history_days`. A change to the member's plants or role ⇒ full re-sync of their devices.
 3. Client loops until `has_more=false`; one SQLite tx per page; replace local row when server version is higher.
 4. First sync on a new device: masters in full; transactional data only for history window (operators) or last 90 days (others); older on demand online.
+
+## Slice 6 client contracts
+
+`packages/local-db` mirrors the server’s pull tables with Drizzle SQLite and a versioned migration. Open one file per account and device, then pass Expo SQLite’s synchronous connection to `LocalDatabase`. Persist returned device blocks through `storeNumberBlocks()` on registration. Call `stageNewTrip()` to reserve a challan and create its outbox operation atomically. Use `readLocalRow()` to read an authoritative row with pending local edits applied. Accepted edits stay visible until a complete pull; rejected edits fall back to the server copy. The first pull after a permission change requires a fresh replica for the new scope.
+
+Use one `createSyncLoop()` per replica. Call it on save, reconnect, focus and while online at the exported interval. Run file cleanup, photo upload, and diagnostic upload independently. Photo capture supplies a compressor, file adapter and current storage measurement. Apply purge rows and enqueue file cleanup in the same SQLite transaction as the cursor. The file adapter removes the files idempotently and cleanup retries on the next run if removal fails. App-side SQLite lifecycle, connectivity listeners, storage measurement, and Bluetooth drivers are integrated by the mobile app.
 
 ## Conflicts
 | Case | Rule |

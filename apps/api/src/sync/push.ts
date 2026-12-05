@@ -18,6 +18,7 @@ export const PushBody = z.object({
         payload: z.record(z.string(), z.unknown()).default({}),
         base_version: z.number().int().positive().nullable().default(null),
         device_at: z.iso.datetime({ offset: true }).optional(),
+        trace_id: z.uuid().optional(),
       }),
     )
     .min(1)
@@ -36,18 +37,33 @@ export interface OpResult {
 
 const aliasKey = (entity: string, id: string) => `${entity}:${id}`;
 
-/** Referenced ids in a payload, rewritten to canonical ids where an alias exists. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Match the top-level operation fields and the two nested reference shapes in trip payloads. */
+function referenceRows(payload: Record<string, unknown>) {
+  const rows = [payload];
+  if (isRecord(payload.freight)) rows.push(payload.freight);
+  if (Array.isArray(payload.items)) rows.push(...payload.items.filter(isRecord));
+  return rows;
+}
+
 function rewrite(payload: Record<string, unknown>, aliases: Map<string, string>) {
   const out = { ...payload };
+  if (isRecord(out.freight)) out.freight = { ...out.freight };
+  if (Array.isArray(out.items)) out.items = out.items.map((item) => (isRecord(item) ? { ...item } : item));
   const refs: string[] = [];
-  for (const [field, entity] of Object.entries(REF_FIELDS)) {
-    const v = out[field];
-    if (typeof v !== "string") continue;
-    refs.push(v);
-    const to = aliases.get(aliasKey(entity, v));
-    if (to) {
-      out[field] = to;
-      refs.push(to);
+  for (const row of referenceRows(out)) {
+    for (const [field, entity] of Object.entries(REF_FIELDS)) {
+      const value = row[field];
+      if (typeof value !== "string") continue;
+      refs.push(value);
+      const canonical = aliases.get(aliasKey(entity, value));
+      if (canonical) {
+        row[field] = canonical;
+        refs.push(canonical);
+      }
     }
   }
   return { payload: out, refs };
@@ -101,8 +117,12 @@ export async function pushOps(
   const mentioned = new Set<string>();
   for (const op of body.ops) {
     mentioned.add(op.entity_id);
-    for (const f of Object.keys(REF_FIELDS))
-      if (typeof op.payload[f] === "string") mentioned.add(op.payload[f]);
+    for (const row of referenceRows(op.payload)) {
+      for (const field of Object.keys(REF_FIELDS)) {
+        const value = row[field];
+        if (typeof value === "string") mentioned.add(value);
+      }
+    }
   }
   const aliases = new Map<string, string>();
   const known = await withTenant(db, accountId, (tx) =>
@@ -127,7 +147,8 @@ export async function pushOps(
     const { payload, refs } = rewrite(raw.payload, aliases);
     const op: Op = { ...raw, entity_id: entityId, payload };
     const depIds = [raw.entity_id, entityId, ...refs];
-    const ctx: OpCtx = { member, traceId, serverAt: new Date() };
+    const opTraceId = raw.trace_id ?? traceId;
+    const ctx: OpCtx = { member, traceId: opTraceId, serverAt: new Date() };
     let result: OpResult;
     try {
       result = await withTenantWrite(db, accountId, async (tx) => {
@@ -141,7 +162,7 @@ export async function pushOps(
           deviceId,
           entity: raw.entity,
           entityId,
-          traceId,
+          traceId: opTraceId,
         };
         if (outcome.status === "rejected") {
           await tx.insert(schema.syncOps).values({
@@ -196,7 +217,7 @@ export async function pushOps(
             entityId,
             result: "rejected",
             rejectCode: code,
-            traceId,
+            traceId: opTraceId,
           })
           .onConflictDoNothing();
         return { op_id: raw.op_id, status: "rejected" as const, code: code! };
@@ -218,7 +239,7 @@ export async function pushOps(
         result: result.status,
         ...(result.code ? { code: result.code } : {}),
       },
-      { trace_id: traceId, account_id: accountId, device_id: deviceId, op_id: raw.op_id },
+      { trace_id: opTraceId, account_id: accountId, device_id: deviceId, op_id: raw.op_id },
     );
     results.push(result);
   }
