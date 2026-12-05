@@ -22,9 +22,9 @@ jobs:
         run: |
           if [ -n "$PR_BASE" ]; then range="$PR_BASE..$PR_HEAD"; else range="$PUSH_BEFORE..$GITHUB_SHA"; fi
           git cat-file -e "${range%%..*}^{commit}" 2>/dev/null || range="$GITHUB_SHA~1..$GITHUB_SHA"
-          { git log --format=%B "$range"; printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY"; } > "$RUNNER_TEMP/msgs"
+          { git log --format='%an <%ae>%n%cn <%ce>%n%B' "$range"; printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY"; } > "$RUNNER_TEMP/msgs"
           if grep -iEn -f .githooks/attribution-patterns "$RUNNER_TEMP/msgs"; then
-            echo "::error::AI attribution found in commit messages or PR text (CLAUDE.md hard rule)"
+            echo "::error::AI attribution found in commit author/committer, messages or PR text (CLAUDE.md hard rule)"
             exit 1
           fi
   check:

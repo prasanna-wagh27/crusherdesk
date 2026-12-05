@@ -3,6 +3,11 @@
 # CI (.github/workflows/ci.yml, job no-attribution) fails if one still gets through.
 f="$1"
 here="$(dirname "$0")"
+# The author and committer identity is attribution too: refuse a commit made as Claude / Anthropic.
+if { git var GIT_AUTHOR_IDENT; git var GIT_COMMITTER_IDENT; } | grep -qiEf "$here/attribution-patterns"; then
+  echo "Blocked: git author/committer is an AI identity. Set a human one: git config --local user.name/user.email (CLAUDE.md hard rule)." >&2
+  exit 1
+fi
 tmp="$(mktemp)"
 grep -viEf "$here/attribution-patterns" "$f" | awk 'NF{for(;b>0;b--)print "";print;next}{b++}' > "$tmp" || true
 cat "$tmp" > "$f"

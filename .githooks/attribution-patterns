@@ -3,3 +3,4 @@ claude-session:
 claude\.ai/code
 generated with.*claude
 noreply@anthropic\.com
+^claude <
