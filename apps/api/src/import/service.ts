@@ -111,8 +111,8 @@ async function applyOpeningDue(tx: Tx, member: Member, row: ImportRow) {
     sourceType: "opening",
     sourceId: id,
     businessDate: row.due_date as string,
-    debitPaise: amount > 0 ? amount : 0,
-    creditPaise: amount < 0 ? -amount : 0,
+    debitPaise: Math.max(amount, 0),
+    creditPaise: Math.max(-amount, 0),
   });
   await refreshCreditState(tx, member.accountId, partyId, member.userId);
   return id;
