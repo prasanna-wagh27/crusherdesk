@@ -24,3 +24,6 @@ Packages: db (Drizzle Postgres 16), shared (Zod, calc, permissions, logger), loc
 
 ## Commands
 - `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest)
+
+## Git
+- No Claude attribution: never add `Co-Authored-By`, `Claude-Session` or "Generated with Claude Code" lines to commits or PRs.
