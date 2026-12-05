@@ -7,8 +7,10 @@ import { loadEnv } from "./env.ts";
 import { runCaExport } from "./jobs/ca-export.ts";
 import { ensureDiagPartitions } from "./jobs/diag-retention.ts";
 import { type OcrJobData, runOcr } from "./jobs/ocr.ts";
+import { type PdfJobData, type PdfJobName, runPdf } from "./jobs/pdf.ts";
 import { type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
 import { createLogger, logEvent } from "./logger.ts";
+import { createPdfRenderer } from "./pdf/renderer.ts";
 
 const env = loadEnv();
 const log = createLogger(env.LOG_LEVEL, env.APP_VERSION);
@@ -19,6 +21,8 @@ const { db, close: closeDb } = createDb({
 });
 // BullMQ workers need maxRetriesPerRequest: null on their blocking connection.
 const connection = new Redis(env.VALKEY_URL, { maxRetriesPerRequest: null });
+
+const renderer = createPdfRenderer({ executablePath: env.CHROMIUM_PATH });
 
 const extractor = createAiSdkExtractor({
   model: env.OCR_MODEL,
@@ -77,6 +81,21 @@ const workers = [
       }),
     { connection, concurrency: 2 },
   ),
+  // One Chromium, one page at a time: the renderer queues, so concurrency here is only bookkeeping.
+  new Worker(
+    QUEUES.pdf,
+    async (job: Job<PdfJobData>) => {
+      const started = Date.now();
+      const out = await runPdf(db, { filesRoot: env.FILES_ROOT, renderer }, job.name as PdfJobName, job.data);
+      logEvent(log, "info", "job.pdf", {
+        kind: job.name,
+        bytes: out.bytes,
+        dur_ms: Date.now() - started,
+      });
+      return out;
+    },
+    { connection, concurrency: 1 },
+  ),
   new Worker(
     QUEUES.export,
     async (job: Job<{ job_id: string; account_id: string }>) => runCaExport(db, env.FILES_ROOT, job.data),
@@ -103,7 +122,7 @@ async function shutdown(reason: string) {
   stopping = true;
   logEvent(log, "info", "infra.shutdown", { service: "worker", reason });
   await Promise.allSettled(workers.map((w) => w.close()));
-  await Promise.allSettled([diagQueue.close(), closeDb(), connection.quit()]);
+  await Promise.allSettled([diagQueue.close(), renderer.close(), closeDb(), connection.quit()]);
   process.exit(0);
 }
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

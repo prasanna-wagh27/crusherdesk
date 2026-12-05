@@ -460,9 +460,26 @@ export async function cancelInvoice(db: Db, member: Member, id: string, reason: 
       })
       .where(and(eq(schema.trips.accountId, member.accountId), eq(schema.trips.invoiceId, id)))
       .returning({ id: schema.trips.id });
+    if (invoice.pdfAttachmentId)
+      await tx
+        .update(schema.attachments)
+        .set({ deletedAt: now, deletedBy: member.userId })
+        .where(
+          and(
+            eq(schema.attachments.accountId, member.accountId),
+            eq(schema.attachments.id, invoice.pdfAttachmentId),
+          ),
+        );
     const [row] = await tx
       .update(inv)
-      .set({ status: "cancelled", cancelledAt: now, cancelledReason: reason, updatedBy: member.userId })
+      .set({
+        status: "cancelled",
+        cancelledAt: now,
+        cancelledReason: reason,
+        // the stored PDF showed a live invoice: drop it, the next one is stamped CANCELLED
+        pdfAttachmentId: null,
+        updatedBy: member.userId,
+      })
       .where(and(eq(inv.accountId, member.accountId), eq(inv.id, id)))
       .returning();
     const ctx = { member, traceId, serverAt: now };

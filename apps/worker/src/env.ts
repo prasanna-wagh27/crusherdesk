@@ -10,6 +10,8 @@ export const WorkerEnv = z.object({
   FILES_ROOT: z.string().default("/srv/files"),
   /** Per-case support bundle folders (/srv/support/<case_no>/). */
   SUPPORT_ROOT: z.string().default("/srv/support"),
+  /** Chromium for PDFs; unset = the one Playwright installed. */
+  CHROMIUM_PATH: z.string().optional(),
   /** Vision model for slip and pass photos (AI SDK model id; credentials come from the provider's own env var). */
   OCR_MODEL: z.string().default("anthropic/claude-haiku-5-5"),
   /** Price per million tokens in micro-USD, to record cost per call; 0 = unknown. */
