@@ -23,6 +23,7 @@ import { diagRoutes } from "./plugins/diag-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
 import { fileRoutes } from "./plugins/file-routes.ts";
 import { healthRoutes } from "./plugins/health.ts";
+import { importRoutes } from "./plugins/import-routes.ts";
 import { mastersRoutes } from "./plugins/masters-routes.ts";
 import { memberRoutes } from "./plugins/member-routes.ts";
 import { reportRoutes } from "./plugins/report-routes.ts";
@@ -103,6 +104,7 @@ export async function buildApp(deps: AppDeps) {
     jobs: deps.jobs ?? noJobs,
     log: deps.log,
   });
+  await app.register(importRoutes, { db: deps.db, auth: deps.auth });
   await app.register(memberRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });
   await app.register(fileRoutes, {
     db: deps.db,
