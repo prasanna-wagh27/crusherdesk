@@ -14,11 +14,16 @@ import type { Redis } from "ioredis";
 import type { Logger } from "pino";
 import type { Auth } from "./auth.ts";
 import type { ApiEnv } from "./env.ts";
+import { type Jobs, noJobs } from "./jobs.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
+import { billingRoutes } from "./plugins/billing-routes.ts";
+import { binRoutes } from "./plugins/bin-routes.ts";
 import { cashRoutes } from "./plugins/cash-routes.ts";
+import { diagRoutes } from "./plugins/diag-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
 import { healthRoutes } from "./plugins/health.ts";
 import { mastersRoutes } from "./plugins/masters-routes.ts";
+import { reportRoutes } from "./plugins/report-routes.ts";
 import { requestContext } from "./plugins/request-context.ts";
 import { syncRoutes } from "./plugins/sync-routes.ts";
 import { tripRoutes } from "./plugins/trip-routes.ts";
@@ -29,6 +34,10 @@ export interface AppDeps {
   db: Db;
   redis: Redis;
   auth: Auth;
+  /** Hand-off to the worker (purge-files, exports); omitted = jobs are dropped. */
+  jobs?: Jobs;
+  /** diag_writer connection; without it /v1/diag/batch answers 500 `diag_not_configured`. */
+  diagDb?: Db | null;
 }
 
 const DEVICE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -84,6 +93,21 @@ export async function buildApp(deps: AppDeps) {
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
   await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
   await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });
+  await app.register(billingRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(binRoutes, {
+    db: deps.db,
+    auth: deps.auth,
+    redis: deps.redis,
+    jobs: deps.jobs ?? noJobs,
+    log: deps.log,
+  });
+  await app.register(reportRoutes, { db: deps.db, auth: deps.auth, jobs: deps.jobs ?? noJobs });
+  await app.register(diagRoutes, {
+    db: deps.db,
+    diagDb: deps.diagDb ?? null,
+    auth: deps.auth,
+    redis: deps.redis,
+  });
   await app.register(syncRoutes, {
     db: deps.db,
     auth: deps.auth,

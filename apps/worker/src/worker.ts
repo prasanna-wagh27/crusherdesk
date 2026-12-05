@@ -3,7 +3,9 @@ import { BUSINESS_TZ, NIGHTLY_CRON, QUEUES } from "@crusherdesk/shared";
 import { type Job, Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { loadEnv } from "./env.ts";
+import { runCaExport } from "./jobs/ca-export.ts";
 import { ensureDiagPartitions } from "./jobs/diag-retention.ts";
+import { type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
 import { createLogger, logEvent } from "./logger.ts";
 
 const env = loadEnv();
@@ -49,6 +51,17 @@ const workers = [
         dur_ms: Date.now() - started,
       });
     },
+    { connection, concurrency: 1 },
+  ),
+  new Worker(
+    QUEUES.purgeFiles,
+    async (job: Job<PurgeFilesData>) =>
+      purgeFiles(db, { files: env.FILES_ROOT, support: env.SUPPORT_ROOT }, job.data),
+    { connection, concurrency: 1 },
+  ),
+  new Worker(
+    QUEUES.export,
+    async (job: Job<{ job_id: string; account_id: string }>) => runCaExport(db, env.FILES_ROOT, job.data),
     { connection, concurrency: 1 },
   ),
 ];

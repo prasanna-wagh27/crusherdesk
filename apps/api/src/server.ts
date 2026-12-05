@@ -3,6 +3,7 @@ import { Redis } from "ioredis";
 import { buildApp } from "./app.ts";
 import { createAuth } from "./auth.ts";
 import { loadEnv } from "./env.ts";
+import { createJobs } from "./jobs.ts";
 import { createLogger, logEvent } from "./logger.ts";
 
 const env = loadEnv();
@@ -26,7 +27,11 @@ const auth = createAuth({
   production: env.NODE_ENV === "production",
 });
 
-const app = await buildApp({ env, log, db, redis, auth });
+const diag = env.DIAG_DATABASE_URL
+  ? createDb({ connectionString: env.DIAG_DATABASE_URL, max: 4, applicationName: "crusherdesk-api-diag" })
+  : null;
+const jobs = createJobs(redis);
+const app = await buildApp({ env, log, db, redis, auth, jobs, diagDb: diag?.db ?? null });
 
 let stopping = false;
 async function shutdown(reason: string) {
@@ -36,7 +41,7 @@ async function shutdown(reason: string) {
   const force = setTimeout(() => process.exit(1), 10_000).unref();
   try {
     await app.close();
-    await Promise.allSettled([closeDb(), redis.quit()]);
+    await Promise.allSettled([closeDb(), diag?.close(), jobs.close(), redis.quit()]);
   } finally {
     clearTimeout(force);
     process.exit(0);

@@ -11,7 +11,7 @@ import {
   PayMethod,
   producedBrassMilli,
 } from "@crusherdesk/shared";
-import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
 import { activeParty, isDayClosed, money, normalizeReg, positive } from "../trips/trip-core.ts";
@@ -204,12 +204,48 @@ export async function deriveAdjustmentPostings(tx: Tx, a: AdjustmentRow): Promis
   });
 }
 
+/**
+ * `opening` stock posting from materials.opening_stock_milli (46), re-derived on every edit,
+ * delete and restore. stock_postings are per plant: a plant-bound material posts there; an
+ * account-wide one posts once, to the account's first plant, so the figure is never doubled.
+ * Dated on the day the material was created.
+ */
+export async function deriveOpeningStock(tx: Tx, m: typeof schema.materials.$inferSelect): Promise<void> {
+  const sp = schema.stockPostings;
+  await tx
+    .delete(sp)
+    .where(and(eq(sp.accountId, m.accountId), eq(sp.sourceType, "opening"), eq(sp.sourceId, m.id)));
+  if (m.deletedAt || m.openingStockMilli === 0) return;
+  let plantId = m.plantId;
+  if (!plantId) {
+    const [first] = await tx
+      .select({ id: schema.plants.id })
+      .from(schema.plants)
+      .where(and(eq(schema.plants.accountId, m.accountId), isNull(schema.plants.deletedAt)))
+      .orderBy(asc(schema.plants.createdAt), asc(schema.plants.id))
+      .limit(1);
+    plantId = first?.id ?? null;
+  }
+  if (!plantId) return;
+  await tx.insert(sp).values({
+    id: newId(),
+    accountId: m.accountId,
+    plantId,
+    materialId: m.id,
+    sourceType: "opening",
+    sourceId: m.id,
+    businessDate: businessDateIST(m.createdAt),
+    deltaBrassMilli: m.openingStockMilli,
+  });
+}
+
 /** Postings of a dated record, re-derived after create, edit, delete or restore. */
 export const DERIVE: Record<string, (tx: Tx, row: never) => Promise<void>> = {
   expenses: deriveExpensePostings as never,
   cash_transfers: deriveTransferPostings as never,
   boulder_entries: deriveBoulderPostings as never,
   stock_adjustments: deriveAdjustmentPostings as never,
+  materials: deriveOpeningStock as never,
 };
 
 // ---------------------------------------------------------------- upsert

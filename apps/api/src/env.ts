@@ -19,6 +19,8 @@ export const ApiEnv = z.object({
   APP_VERSION: z.string().default("0.0.0-dev"),
   /** app_user connection; the API never holds owner credentials (Tech Doc §22). */
   DATABASE_URL: z.url(),
+  /** diag_writer connection for /v1/diag/batch; unset = the endpoint is off. */
+  DIAG_DATABASE_URL: z.url().optional(),
   VALKEY_URL: z.url(),
   /** Public base URL of this API, e.g. https://api.example.com (Better Auth baseURL). */
   PUBLIC_API_URL: z.url(),

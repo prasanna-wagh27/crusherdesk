@@ -59,7 +59,7 @@ import {
   type StdTable,
   text,
 } from "./common.ts";
-import { DATED_TABLES, DERIVE, isDatedOp, upsertDated } from "./ops.ts";
+import { DATED_TABLES, DERIVE, deriveOpeningStock, isDatedOp, upsertDated } from "./ops.ts";
 
 // One handler per synced entity (docs/spec/sync-numbering.md "Push", "Conflicts").
 // Each runs inside the op's transaction, which already holds the account lock.
@@ -111,6 +111,8 @@ const RoyaltyPassPayload = z.object({
   capture_method: CaptureMethod,
   raw_qr: z.string().max(2000).nullish(),
 });
+
+type MaterialRow = typeof schema.materials.$inferSelect;
 
 type MasterTable =
   | typeof schema.vehicles
@@ -196,8 +198,10 @@ function ownPlant(member: Member, plantId: string | null | undefined) {
 const MASTERS: Record<string, MasterSpec> = {
   vehicles: {
     table: schema.vehicles,
-    row: (raw) => {
+    row: async (raw, member, tx) => {
       const p = parse(VehiclePayload, raw);
+      // ids are client-chosen and foreign keys do not see tenants: the owner must be this account's party
+      if (p.owner_party_id) await assertLive(tx, schema.parties, member.accountId, p.owner_party_id, "party");
       return {
         regNo: p.reg_no,
         ownerType: p.owner_type,
@@ -391,6 +395,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       .insert(spec.table)
       .values({ ...row, id: op.entity_id, accountId, createdBy: userId, updatedBy: userId } as never)
       .returning();
+    if (op.entity === "materials") await deriveOpeningStock(tx, created as MaterialRow);
     await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: "create" });
     return { status: "applied", version: (created as { version: number }).version };
   }
@@ -403,6 +408,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     .set({ ...row, updatedBy: userId } as never)
     .where(and(eq(t.accountId, accountId), eq(t.id, op.entity_id)))
     .returning();
+  if (op.entity === "materials") await deriveOpeningStock(tx, updated as MaterialRow);
   await audit(tx, ctx, {
     entity: op.entity,
     entityId: op.entity_id,

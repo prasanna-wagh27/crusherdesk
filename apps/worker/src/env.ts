@@ -6,6 +6,10 @@ export const WorkerEnv = z.object({
   APP_VERSION: z.string().default("0.0.0-dev"),
   DATABASE_URL: z.url(),
   VALKEY_URL: z.url(),
+  /** Stored files (photos, exports); never under a web root. */
+  FILES_ROOT: z.string().default("/srv/files"),
+  /** Per-case support bundle folders (/srv/support/<case_no>/). */
+  SUPPORT_ROOT: z.string().default("/srv/support"),
 });
 export type WorkerEnv = z.infer<typeof WorkerEnv>;
 
