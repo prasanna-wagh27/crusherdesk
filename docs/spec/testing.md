@@ -4,7 +4,7 @@ Source of truth for what is tested and what is not. **Every slice updates this f
 
 Rule for `[x]`: a test file asserts the scenario's expected behaviour as far as it is server-side. Anything the scenario also needs from a device, dashboard or unbuilt screen is noted in italics after the path. `[ ]` with a "partial:" note means some data or flag is tested but the behaviour as written is not yet.
 
-**Status:** §21 **59 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
+**Status:** §21 **60 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
 
 ## §23 Testing strategy
 
@@ -101,7 +101,29 @@ one-click CA XLSX download, vehicle expiry display, and creating a support case.
 that close previews honor plant/role rights. `apps/api/test/recycle.test.ts` checks the billed lock in the
 bin as well as the transaction's refusal to purge a billed selection.
 
-## §21 Scenario catalogue (59 / 67)
+## Android cabin Slice 8A
+
+Run `pnpm --filter @crusherdesk/mobile test` for the Node tests and
+`pnpm --filter @crusherdesk/mobile build` to export the Android Metro bundle.
+`apps/mobile/test/cabin.test.ts` uses in-memory SQLite to check vehicle and customer
+prefill, shared weight and brass calculations, atomic trip and gate payment writes,
+Hide Money, offline credit checks, number exhaustion (QA 26), printer failure and
+retry (QA 57), sign-in and TOTP, PIN expiry and lockout, and an interrupted revocation wipe.
+
+For a development build, point `EXPO_PUBLIC_API_URL` at the API and run
+`pnpm --filter @crusherdesk/mobile android` with the Android SDK and an emulator or
+device. The standard Android emulator can reach a local API at `http://10.0.2.2:3000`
+if the API listens on that port. The EAS `staging` and `production` profiles produce
+APKs and use a configured HTTPS API origin from the Preview and Production environments.
+
+On a physical Android phone, check the zero-scroll layout in bright light, sign in
+with a device account, and pair a 58 mm or 80 mm Bluetooth Classic printer in Android
+settings. Save with the printer off, reconnect, print the original, and print again
+to verify the duplicate mark. Check camera capture, offline-to-online sync, and the
+following phone sign-in after an owner revokes the device. The Node tests substitute
+the native printer and account storage, so these physical checks stay open.
+
+## §21 Scenario catalogue (60 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
 - [x] **2** Trip · Customer has no rate for the material → Material default used; none → save blocked until typed; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
@@ -159,7 +181,7 @@ bin as well as the transaction's refusal to purge a billed selection.
 - [x] **54** Plans · Single-plant account adds a second plant → Refused `plan_limit` with upgrade message — `apps/api/test/slice4-gaps.test.ts`
 - [x] **55** Delete · Purge with one billed trip in the selection → Whole request refused; nothing purged — `apps/api/test/recycle.test.ts` (`locked` with the billed ids; no file job)
 - [x] **56** Delete · Restore into a closed day → Owner must reopen the day first — `apps/api/test/recycle.test.ts` (`day_closed`; restores after the owner reopens with 2FA)
-- [ ] **57** Print · Printer off → Trip saved, "not printed" chip, retry later _(print/mobile slice)_
+- [x] **57** Print · Printer off → Trip saved, "not printed" chip, retry later — `apps/mobile/test/cabin.test.ts` _(physical SPP printer pending)_
 - [x] **58** Print · Render Marathi customer name and script with Noto Devanagari → Match 58/80 mm bitmaps and byte-exact ESC/POS, plus Hindi and English fixtures — `packages/print/test/print.test.ts` _(physical printer certification remains open)_
 - [x] **59** OCR · Slip photo blurry → `low_confidence`; user types the weights — `apps/api/test/ocr.test.ts` (blurry read is `low_confidence` with reasons; net mismatch, impossible net and another vehicle's slip likewise; typed weights untouched), `packages/shared/test/ocr.test.ts` _(the typing screen is device-side)_
 - [x] **60** OCR · OCR result arrives after the user typed different weights → Typed values kept; difference flagged — `apps/api/test/ocr.test.ts` (trip weights and `weight_source` unchanged; differences stored on the result; one audit row flagged `ocr_weight_difference` with field names only; one Needs Attention item under `ocr_difference`)

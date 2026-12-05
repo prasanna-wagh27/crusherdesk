@@ -60,7 +60,11 @@ function allocate(db: LocalDatabase, seriesId: string, deviceCode: string) {
 
 export function stageNewTrip(
   db: LocalDatabase,
-  input: Omit<StageOperation, "entity" | "action" | "baseVersion"> & { seriesId: string; deviceCode: string },
+  input: Omit<StageOperation, "entity" | "action" | "baseVersion"> & {
+    seriesId: string;
+    deviceCode: string;
+    afterStage?: (challanNo: string | null) => void;
+  },
   now = new Date(),
 ) {
   return db.transaction(() => {
@@ -83,6 +87,7 @@ export function stageNewTrip(
       },
       now,
     );
+    input.afterStage?.(challanNo);
     return { opId, challanNo, numberPending: challanNo === null };
   });
 }

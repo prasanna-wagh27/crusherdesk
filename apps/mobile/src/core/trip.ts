@@ -1,0 +1,435 @@
+import type { ClientRow, LocalDatabase } from "@crusherdesk/local-db";
+import type { SlipTrip } from "@crusherdesk/print";
+import {
+  businessDateIST,
+  challanSeriesPrefix,
+  convertQty,
+  lookupRate,
+  netKg,
+  newId,
+  normalizeReg,
+  priceTrip,
+  type RateCandidate,
+  type UnitCode,
+} from "@crusherdesk/shared";
+import { readLocalRow, stageNewTrip, stageOperation } from "@crusherdesk/sync";
+
+export interface Vehicle {
+  id: string;
+  reg: string;
+  tare: number | null;
+  capacity: number | null;
+}
+export interface Party {
+  id: string;
+  name: string;
+  gst: number;
+  state: string | null;
+  credit: "ok" | "warn" | "block";
+}
+export interface Material {
+  id: string;
+  name: string;
+  unit: UnitCode;
+  factor: number;
+  rate: number | null;
+  gst: number | null;
+  royalty: number | null;
+}
+export interface Plant {
+  id: string;
+  name: string;
+  address: string | null;
+  code: string;
+  mode: "weighbridge" | "brass_only";
+  state: string | null;
+  gst: boolean;
+  royaltyMode: string;
+  billRoyalty: boolean;
+  printAmounts: boolean;
+  language: "mr" | "hi" | "en";
+  paper: string;
+  copies: number;
+}
+export interface Hint {
+  reg: string;
+  vehicleId: string | null;
+  partyId: string;
+  partyName: string;
+  siteId: string | null;
+  siteName: string | null;
+  materialId: string;
+}
+type Line = { material: Material; quantity: string };
+type Method = "cash" | "upi";
+type Pass = { id: string; no: string };
+export interface Draft {
+  vehicle: Vehicle | null;
+  reg: string;
+  party: Party | null;
+  site: { id: string; name: string } | null;
+  material: Material | null;
+  gross: string;
+  tare: string;
+  brass: string;
+  extras: Line[];
+  freight: string;
+  discount: string;
+  gate: string;
+  method: Method;
+  pass: Pass | null;
+}
+export const emptyDraft = (): Draft => ({
+  vehicle: null,
+  reg: "",
+  party: null,
+  site: null,
+  material: null,
+  gross: "",
+  tare: "",
+  brass: "",
+  extras: [],
+  freight: "",
+  discount: "",
+  gate: "",
+  method: "cash",
+  pass: null,
+});
+
+export function selectVehicle(
+  vehicle: Vehicle | null,
+  registration: string,
+  hint: Hint | undefined,
+  parties: Party[],
+  materials: Material[],
+  lastMaterial?: string,
+): Draft {
+  const party = parties.find((p) => p.id === hint?.partyId) ?? null;
+  return {
+    ...emptyDraft(),
+    vehicle,
+    reg: normalizeReg(vehicle?.reg ?? registration),
+    party,
+    site: party && hint?.siteId && hint.siteName ? { id: hint.siteId, name: hint.siteName } : null,
+    material: materials.find((m) => m.id === (lastMaterial ?? hint?.materialId)) ?? null,
+    tare: vehicle?.tare?.toString() ?? "",
+    brass: vehicle?.capacity ? String(vehicle.capacity / 1000) : "",
+  };
+}
+
+export function selectParty(
+  draft: Draft,
+  party: Party,
+  material: Material | null,
+  site: Draft["site"] = null,
+) {
+  return { ...draft, party, site, material };
+}
+
+export function decimal(value: string, scale: 0 | 2 | 3) {
+  if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
+  const [integer, fraction = ""] = value.split(".");
+  if (fraction.length > scale) return null;
+  const scaled = Number(integer + fraction.padEnd(scale, "0"));
+  return Number.isSafeInteger(scaled) ? scaled : null;
+}
+
+export function appendDigit(value: string, key: string, scale: 0 | 2 | 3) {
+  if (key === "⌫") return value.slice(0, -1);
+  if (key === ".") return scale > 0 && !value.includes(".") ? `${value || "0"}.` : value;
+  if (
+    !/^\d$/.test(key) ||
+    value.length >= 10 ||
+    ((value.split(".")[1]?.length ?? 0) >= scale && value.includes("."))
+  )
+    return value;
+  return value === "0" ? key : value + key;
+}
+
+export function measured(draft: Draft, mode: Plant["mode"]) {
+  const gross = decimal(draft.gross, 0);
+  const tare = decimal(draft.tare, 0);
+  if (mode === "brass_only") return { gross: null, tare: null, net: null, brass: decimal(draft.brass, 3) };
+  const net = gross && tare && gross > tare ? netKg(gross, tare) : null;
+  return {
+    gross,
+    tare,
+    net,
+    brass: net && draft.material ? convertQty(net, "ton", "brass", draft.material.factor) : null,
+  };
+}
+
+export class TripIssue extends Error {
+  constructor(readonly key: string) {
+    super(key);
+  }
+}
+const checkedAmount = (input: string) => {
+  const amount = input ? decimal(input, 2) : 0;
+  if (amount === null) throw new TripIssue("cabin.invalid");
+  return amount;
+};
+
+export interface Receipt {
+  id: string;
+  plantId: string;
+  traceId: string;
+  payload: ClientRow;
+  slip: SlipTrip;
+  status: "entered" | "printed";
+  reprints: number;
+  seriesId: string;
+}
+type Candidate = RateCandidate & { materialId: string };
+
+export function prepareTrip(input: {
+  draft: Draft;
+  plant: Plant;
+  hideMoney: boolean;
+  canOverrideCredit: boolean;
+  rates: readonly Candidate[];
+  now: Date;
+  id?: string;
+  traceId?: string;
+}) {
+  const { draft, plant, hideMoney, now } = input;
+  const { party, material, vehicle } = draft;
+  const reg = normalizeReg(draft.reg);
+  if (!reg || !party || !material) throw new TripIssue("cabin.incomplete");
+  if (party.credit === "block" && !input.canOverrideCredit) throw new TripIssue("cabin.creditBlock");
+  const quantity = measured(draft, plant.mode);
+  const mainQuantity = plant.mode === "weighbridge" ? quantity.net : quantity.brass;
+  if (!mainQuantity) throw new TripIssue("cabin.invalidWeight");
+  const id = input.id ?? newId();
+  const traceId = input.traceId ?? newId();
+  const deviceAt = now.toISOString();
+  const businessDate = businessDateIST(now);
+  const gst = plant.gst && party.gst === 1;
+  const royalty = plant.royaltyMode !== "off";
+  const mainUnit = plant.mode === "weighbridge" ? "ton" : "brass";
+  const lines = [
+    { material, raw: mainQuantity, unit: mainUnit as UnitCode },
+    ...draft.extras.map((line) => ({
+      material: line.material,
+      raw: decimal(line.quantity, 3),
+      unit: "brass" as const,
+    })),
+  ];
+  const details = lines.map((line) => {
+    if (!line.raw) throw new TripIssue("cabin.invalidWeight");
+    const thisMaterial = line.material;
+    const qty = convertQty(line.raw, line.unit, thisMaterial.unit, thisMaterial.factor);
+    if (qty <= 0) throw new TripIssue("cabin.invalidWeight");
+    const match = hideMoney
+      ? null
+      : lookupRate(
+          input.rates.filter((r) => r.materialId === thisMaterial.id),
+          {
+            businessDate,
+            plantId: plant.id,
+            partyId: party.id,
+            siteId: draft.site?.id ?? null,
+          },
+        );
+    const rate = match?.ratePaise ?? (thisMaterial.rate && thisMaterial.rate > 0 ? thisMaterial.rate : null);
+    if (!hideMoney && rate == null) throw new TripIssue("cabin.missingRate");
+    return { ...line, qty, rate, rateType: match?.type ?? ("ex_plant" as const), id: newId() };
+  });
+  const discount = hideMoney ? 0 : checkedAmount(draft.discount);
+  const freight = hideMoney ? 0 : checkedAmount(draft.freight);
+  const paid = checkedAmount(draft.gate);
+  const price = hideMoney
+    ? null
+    : priceTrip({
+        items: details.map((v) => ({
+          qtyMilli: v.qty,
+          unit: v.material.unit,
+          rateType: v.rateType,
+          ratePaise: v.rate!,
+          gstBp: v.material.gst ?? 0,
+          royaltyRatePaise: v.material.royalty,
+          tonsPerBrassMilli: v.material.factor,
+        })),
+        discountPaise: discount,
+        gst,
+        interState: party.state !== null && party.state !== plant.state,
+        freight: { basis: freight ? "fixed" : "none", billed: freight > 0, amountPaise: freight },
+        royaltyAsBillLine: plant.billRoyalty,
+      });
+  const payMode = !paid ? "credit" : price && paid < price.totalPaise ? "partial" : draft.method;
+  const payload: ClientRow = {
+    plant_id: plant.id,
+    vehicle_id: vehicle?.id,
+    vehicle_reg: vehicle ? undefined : reg,
+    party_id: party.id,
+    site_id: draft.site?.id,
+    gross_kg: quantity.gross ?? undefined,
+    tare_kg: quantity.tare ?? undefined,
+    items: details.map((v) => ({ id: v.id, material_id: v.material.id, qty_milli: v.raw, unit: v.unit })),
+    discount_paise: discount,
+    freight: freight ? { basis: "fixed", billed: true, amount_paise: freight } : undefined,
+    pay_mode: payMode,
+    paid_now_paise: paid,
+    royalty_pass_id: plant.royaltyMode === "per_trip" ? draft.pass?.id : undefined,
+    device_at: deviceAt,
+    status: "entered",
+    reprint_count: 0,
+  };
+  const slip: SlipTrip = {
+    id,
+    challanNo: null,
+    plantName: plant.name,
+    plantAddress: plant.address,
+    deviceAt,
+    vehicleReg: reg,
+    partyName: party.name,
+    siteName: draft.site?.name,
+    grossKg: quantity.gross,
+    tareKg: quantity.tare,
+    netKg: quantity.net,
+    royaltyPassNo: plant.royaltyMode === "per_trip" ? draft.pass?.no : undefined,
+    items: details.map((v, i) => ({
+      materialName: v.material.name,
+      qtyMilli: v.qty,
+      unit: v.material.unit,
+      ...(!hideMoney ? { ratePaise: v.rate, totalPaise: price?.items[i]?.totalPaise } : {}),
+    })),
+    ...(price
+      ? {
+          totalPaise: price.totalPaise,
+          cgstPaise: price.cgstPaise,
+          sgstPaise: price.sgstPaise,
+          igstPaise: price.igstPaise,
+          discountPaise: discount,
+          royaltyLinePaise: price.royaltyLinePaise,
+          freightBilled: price.freight.billed,
+          freightAmountPaise: price.freight.amountPaise,
+          payMode,
+          paidNowPaise: paid,
+        }
+      : {}),
+  };
+  return {
+    id,
+    traceId,
+    payload,
+    slip,
+    businessDate,
+    prefix: challanSeriesPrefix(plant.code, gst, royalty),
+    method: draft.method,
+    paid,
+  };
+}
+
+export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameters<typeof prepareTrip>[0]) {
+  const trip = prepareTrip(input);
+  const seriesId =
+    db.one<{ id: string }>(
+      "SELECT id FROM challan_series WHERE prefix = ? AND deleted_at IS NULL",
+      trip.prefix,
+    )?.id ??
+    db.one<{ series_id: string }>(
+      "SELECT series_id FROM local_number_blocks WHERE prefix = ? LIMIT 1",
+      trip.prefix,
+    )?.series_id ??
+    ""; // A plant settings change may introduce a series that has never been allocated on this device.
+  const receipt: Receipt = {
+    id: trip.id,
+    traceId: trip.traceId,
+    plantId: input.plant.id,
+    seriesId,
+    slip: trip.slip,
+    payload: trip.payload,
+    status: "entered",
+    reprints: 0,
+  };
+  stageNewTrip(
+    db,
+    {
+      entityId: trip.id,
+      seriesId,
+      deviceCode,
+      traceId: trip.traceId,
+      payload: trip.payload,
+      optimisticRow: {
+        id: trip.id,
+        plantId: input.plant.id,
+        businessDate: trip.businessDate,
+        vehicleReg: trip.slip.vehicleReg,
+        partyId: trip.payload.party_id,
+        partyName: trip.slip.partyName,
+      },
+      afterStage(challanNo) {
+        receipt.slip.challanNo = challanNo;
+        receipt.payload.challan_no = challanNo;
+        db.run(
+          "INSERT INTO cabin_receipts (id, plant_id, saved_at, data) VALUES (?, ?, ?, ?)",
+          receipt.id,
+          receipt.plantId,
+          receipt.slip.deviceAt,
+          JSON.stringify(receipt),
+        );
+        if (trip.paid)
+          stageOperation(
+            db,
+            {
+              entity: "payments",
+              entityId: newId(),
+              action: "upsert",
+              traceId: trip.traceId,
+              payload: {
+                plant_id: input.plant.id,
+                party_id: trip.payload.party_id,
+                direction: "in",
+                method: trip.method,
+                amount_paise: trip.paid,
+                trip_id: trip.id,
+                device_at: trip.slip.deviceAt,
+              },
+            },
+            input.now,
+          );
+      },
+    },
+    input.now,
+  );
+  return receipt;
+}
+
+export function receiptOf(db: LocalDatabase, id: string): Receipt | null {
+  const stored = db.one<{ data: string }>("SELECT data FROM cabin_receipts WHERE id = ?", id);
+  const trip = readLocalRow(db, "trips", id);
+  if (!stored || !trip || trip.deletedAt || ["cancelled", "rejected"].includes(String(trip.status)))
+    return null;
+  const receipt = JSON.parse(stored.data) as Receipt;
+  receipt.slip.challanNo = typeof trip.challanNo === "string" ? trip.challanNo : receipt.slip.challanNo;
+  return receipt;
+}
+
+export function recordPrint(db: LocalDatabase, receipt: Receipt, traceId: string, now = new Date()) {
+  db.transaction(() => {
+    const current = receiptOf(db, receipt.id);
+    if (!current) return;
+    const count = current.status === "printed" ? Math.min(99, current.reprints + 1) : 0;
+    const payload = {
+      ...current.payload,
+      status: "printed",
+      reprint_count: count,
+      challan_no: current.slip.challanNo,
+    };
+    const next: Receipt = { ...current, payload, status: "printed", reprints: count };
+    stageOperation(
+      db,
+      {
+        entity: "trips",
+        entityId: current.id,
+        action: "upsert",
+        traceId,
+        payload,
+        optimisticRow: { status: "printed", reprintCount: count },
+      },
+      now,
+    );
+    db.run("UPDATE cabin_receipts SET data = ? WHERE id = ?", JSON.stringify(next), current.id);
+  });
+}

@@ -1,0 +1,153 @@
+import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { useFonts } from "expo-font";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { databases, nativeFetch, vault } from "./adapters/platform.android.ts";
+import { CabinText } from "./components/cabin.tsx";
+import { type CabinSession, readPin, revoked, sessionService } from "./core/session.ts";
+import { LoginScreen } from "./screens/access.tsx";
+import { Workspace } from "./screens/workspace.tsx";
+
+const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+const origin = (() => {
+  try {
+    const url = new URL(apiUrl ?? "");
+    if (url.username || url.password || !(url.protocol === "https:" || (__DEV__ && url.protocol === "http:")))
+      return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+})();
+const service = origin ? sessionService(origin, vault, databases, nativeFetch) : null;
+const loginText = translator(operatorLanguage);
+
+export function App() {
+  const [fontsReady, fontError] = useFonts({
+    CabinNoto: require("../assets/NotoSansDevanagari-Regular.ttf"),
+    CabinNotoBold: require("../assets/NotoSansDevanagari-Bold.ttf"),
+  });
+  return (
+    <SafeAreaProvider>
+      {fontsReady ? (
+        <Access />
+      ) : (
+        <View className="flex-1 items-center justify-center bg-background p-4">
+          <Text className="text-base text-foreground">
+            {loginText(fontError ? "cabin.setup" : "cabin.working")}
+          </Text>
+        </View>
+      )}
+    </SafeAreaProvider>
+  );
+}
+
+function Access() {
+  const [session, setSession] = useState<CabinSession>();
+  const [booting, setBooting] = useState(true);
+  const [challenge, setChallenge] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(service ? "" : "cabin.setup");
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    if (!service) {
+      setBooting(false);
+      return;
+    }
+    void service
+      .resume()
+      .then((saved) => {
+        if (saved && live) setSession(saved);
+        else saved?.close();
+      })
+      .catch(() => {
+        if (live) setError("cabin.setup");
+      })
+      .finally(() => {
+        if (live) setBooting(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const leave = useCallback(
+    async (current: CabinSession, reason: "revoked" | "expired" | "scope" | "logout") => {
+      setBusy(true);
+      setSession(undefined);
+      setError(reason === "revoked" ? "cabin.deviceRevoked" : reason === "scope" ? "cabin.scopeChanged" : "");
+      try {
+        await service?.leave(current, reason === "revoked" || reason === "scope");
+      } catch {
+        setError("cabin.setup");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [],
+  );
+
+  function authenticate(action: () => Promise<CabinSession | undefined>) {
+    if (inFlight.current || !service) return;
+    inFlight.current = true;
+    setBusy(true);
+    setError("");
+    void action()
+      .then(async (current) => {
+        if (current) {
+          try {
+            await readPin(current.vault);
+          } catch (error) {
+            current.close();
+            throw error;
+          }
+          setChallenge(false);
+          setSession(current);
+        }
+      })
+      .catch((error: unknown) => {
+        setError(
+          revoked(error)
+            ? "cabin.deviceRevoked"
+            : error instanceof Error && error.message.startsWith("cabin.")
+              ? error.message
+              : "cabin.authFailed",
+        );
+      })
+      .finally(() => {
+        inFlight.current = false;
+        setBusy(false);
+      });
+  }
+
+  if (booting)
+    return (
+      <View className="flex-1 items-center justify-center bg-background">
+        <CabinText>{loginText("cabin.working")}</CabinText>
+      </View>
+    );
+  if (session) return <Workspace session={session} leave={leave} />;
+  return (
+    <LoginScreen
+      t={loginText}
+      challenge={challenge}
+      busy={busy || !service}
+      message={error ? loginText(error) : undefined}
+      signIn={(id, password) =>
+        authenticate(async () => {
+          const result = await service!.signIn(id, password);
+          if (result.kind === "ready") return result.session;
+          setChallenge(true);
+        })
+      }
+      verify={(code) => authenticate(() => service!.verify(code))}
+      cancel={() => {
+        setChallenge(false);
+        setError("");
+      }}
+    />
+  );
+}
