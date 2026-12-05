@@ -7,6 +7,14 @@ import type { Member } from "../member.ts";
 // "Report a problem" (समस्या कळवा) intake, logging-security.md §26.6. The user's words and a screen
 // id are kept; the device's last 24 h of technical lines arrive through POST /v1/diag/batch?case=.
 
+/**
+ * CD-0001 … CD-9999, then CD-10000 and up: padded to at least four digits, never cut. (lpad alone
+ * truncates: lpad('10000', 4, '0') is '1000', which would collide with case 1000.)
+ */
+const CASE_NO_SQL = sql.raw(
+  "(select 'CD-' || case when n < 10000 then lpad(n::text, 4, '0') else n::text end from (select nextval('support_case_no_seq') as n) s)",
+);
+
 export const CaseBody = z.object({
   /** Made on the device, so a report written offline and sent twice is still one case (D8). */
   id: z.uuid(),
@@ -35,9 +43,7 @@ export async function openCase(db: Db, member: Member, b: z.infer<typeof CaseBod
   if (b.plant_id && !member.plantIds.includes(b.plant_id)) throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const sc = schema.supportCases;
-    const caseNo = await tx.execute<{ no: string }>(
-      sql`select 'CD-' || lpad(nextval('support_case_no_seq')::text, 4, '0') as no`,
-    );
+    const caseNo = await tx.execute<{ no: string }>(sql`select ${CASE_NO_SQL} as no`);
     await tx
       .insert(sc)
       .values({

@@ -188,7 +188,14 @@ export async function ingestBatch(
     withTenant(deps.diagDb, member.accountId, async (tx) => {
       dropped.duplicate = 0; // a retry after a missing partition starts these counts again
       dropped.tombstoned = 0;
-      // serialises concurrent uploads of one device, so last_seq decisions never interleave
+      // Serialises concurrent uploads of one device, so last_seq decisions never interleave. The
+      // row is made first (a no-op once it exists): FOR UPDATE alone locks nothing on a device's
+      // very first upload, and two first batches would both see last_seq -1 and both insert.
+      if (!caseId)
+        await tx
+          .insert(schema.diagDeviceState)
+          .values({ deviceId, accountId: member.accountId, lastSeq: -1 })
+          .onConflictDoNothing();
       const [state] = await tx
         .select()
         .from(schema.diagDeviceState)
@@ -208,10 +215,14 @@ export async function ingestBatch(
         for (const f of found) purged.add(f.id);
       }
       const fresh: Parsed[] = [];
+      const seen = new Set<number>(); // a seq repeated inside one batch is kept once (first wins)
       for (const l of lines) {
         if (l.entity_ids.some((id) => purged.has(id))) dropped.tombstoned++;
-        else if (l.device_seq <= lastSeq) dropped.duplicate++;
-        else fresh.push(l);
+        else if (l.device_seq <= lastSeq || seen.has(l.device_seq)) dropped.duplicate++;
+        else {
+          seen.add(l.device_seq);
+          fresh.push(l);
+        }
       }
 
       let accepted = fresh.length;
