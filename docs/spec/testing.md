@@ -4,7 +4,7 @@ Source of truth for what is tested and what is not. **Every slice updates this f
 
 Rule for `[x]`: a test file asserts the scenario's expected behaviour as far as it is server-side. Anything the scenario also needs from a device, dashboard or unbuilt screen is noted in italics after the path. `[ ]` with a "partial:" note means some data or flag is tested but the behaviour as written is not yet.
 
-**Status:** §21 **42 / 67** `[x]` · §26.9 **0 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
+**Status:** §21 **54 / 67** `[x]` · §26.9 **9 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
 
 ## §23 Testing strategy
 
@@ -26,11 +26,11 @@ The calculations and the sync protocol carry most of the risk, so they get the d
 
 | Layer | Today |
 |---|---|
-| Calculations | `packages/shared/test/{calc,money,dates,numbering,edge}.test.ts` (table-driven; no `fast-check` yet) |
+| Calculations | `packages/shared/test/{calc,money,dates,numbering,edge,ageing}.test.ts` (table-driven; no `fast-check` yet) |
 | Postings properties | not started: add `fast-check` (dev dependency) with a generated-day property test in `apps/api/test/` |
 | Sync | `apps/api/test/sync.test.ts` (replay, interleave, racing pull); random kill points and N-fold replay still to add |
-| Permissions matrix | partial: per-endpoint Hide Money/role cases in `lifecycle`, `cashbook`, `sync-entities`; the generated role × endpoint matrix is still to add |
-| Tenancy | partial: `lifecycle.test.ts` (new endpoints), `trips.test.ts`, `packages/db/test/db.test.ts` (RLS); a loop over every route is still to add |
+| Permissions matrix | `apps/api/test/permission-matrix.test.ts`: role (owner, partner, accountant, operator, Hide Money partner) × every Slice 4 endpoint, plus per-endpoint cases in `lifecycle`, `cashbook`, `sync-entities`; a generated matrix over the older routes is still to add |
+| Tenancy | partial: A's session asking for B's ids is 404 in `billing`, `recycle`, `reports` (exports), `diag` (cases) and `slice4-gaps` tests, plus `lifecycle.test.ts`, `trips.test.ts` and `packages/db/test/db.test.ts` (RLS); one loop over every route is still to add |
 | Printing, OCR, Maestro, Playwright | not started (packages and apps not built) |
 
 ### PRD acceptance checklist mapping
@@ -50,8 +50,8 @@ Checklist (tick when the named test exists and passes):
 - [ ] Offline sync, zero loss/duplicates: sync suite ✓ for 18–23, 25–28 (see below); photos/outbox pending
 - [x] Rates, brass/ton, ton-km freight: `packages/shared/test/calc.test.ts`
 - [ ] Cash Book closing and UPI separate: rows 31–35 ✓; postings property test pending
-- [ ] Operator window, Hide Money, purge 2FA: rows 16, 50–53 ✓; matrix and purge (55) pending
-- [ ] Boulder, royalty, CA export reconcile: report totals test pending (reports not built)
+- [x] Operator window, Hide Money, purge 2FA: rows 16, 50–53, 55 ✓; `permission-matrix.test.ts` (Slice 4 endpoints) and `recycle.test.ts` (purge needs a fresh code)
+- [x] Boulder, royalty, CA export reconcile: `apps/api/test/reports.test.ts` (dashboard tiles = Daily Sales, Material Sales, Expenses and Dues totals for the same date and plant), `apps/api/test/worker-jobs.test.ts` (workbook sheets carry the invoices, payments and balances)
 
 ## Coverage gates
 
@@ -60,16 +60,16 @@ Checklist (tick when the named test exists and passes):
 | Scope | Lines | Branches |
 |---|---|---|
 | `packages/shared`, `packages/sync`, `packages/print` (each gated as soon as the package exists) | 90% | 85% |
-| `apps/api/src/{cash,devices,masters,security,sync,trips}` (service/domain logic; routes, boot and admin scripts are not in this gate) | 90% | 85% |
+| `apps/api/src/{billing,cash,devices,diag,masters,plants,recycle,reports,security,support,sync,trips}` (service/domain logic; routes, boot and admin scripts are not in this gate) | 90% | 85% |
 | Whole repo (`apps/*/src`, `packages/*/src`; excludes `apps/demo`, schema files, `db/src/testing.ts`) | 80% | none |
 
 CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + Valkey service containers and uploads `coverage/` as an artifact.
 
-## §21 Scenario catalogue (42 / 67)
+## §21 Scenario catalogue (54 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
 - [x] **2** Trip · Customer has no rate for the material → Material default used; none → save blocked until typed; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
-- [x] **3** Trip · Rate typed differs from looked-up rate → Saved, audit `rate_override`, shown in Needs Attention — `apps/api/test/trips.test.ts` _(flag asserted; Needs Attention list is not built yet)_
+- [x] **3** Trip · Rate typed differs from looked-up rate → Saved, audit `rate_override`, shown in Needs Attention — `apps/api/test/trips.test.ts`, `apps/api/test/reports.test.ts` (`GET /v1/attention` lists it under `override`)
 - [ ] **4** Trip · Two materials on one truck → Two trip items, one challan, one total _(partial: pricing only (`packages/shared/test/calc.test.ts`); no API test posts a two-material trip)_
 - [x] **5** Trip · Tare greater than gross → Validation error, cannot save — `apps/api/test/trips.test.ts`, `packages/shared/test/calc.test.ts`
 - [x] **6** Trip · Brass-only plant, truck partly loaded → Operator edits quantity; audit flag `capacity_edited` — `apps/api/test/trips.test.ts`
@@ -99,30 +99,30 @@ CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + 
 - [x] **30** Payments · Payment recorded to the wrong customer → Delete (Recycle Bin) and re-enter; audit shows both — `apps/api/test/cashbook.test.ts`
 - [x] **31** Payments · UPI payment with screenshot offline → Saved; screenshot uploads later; Cash in Hand unchanged — `apps/api/test/cashbook.test.ts` _(screenshot upload endpoints are a later slice)_
 - [x] **32** Cash · Owner takes ₹50,000 from the drawer → Cash handover entry; Cash in Hand drops; closing still matches — `apps/api/test/cashbook.test.ts`
-- [x] **33** Cash · Counted cash differs from expected → Difference and reason saved; shown on dashboard — `apps/api/test/cashbook.test.ts` _(dashboard tile not built; day-closing view asserted)_
+- [x] **33** Cash · Counted cash differs from expected → Difference and reason saved; shown on dashboard — `apps/api/test/cashbook.test.ts`, `apps/api/test/reports.test.ts` (dashboard `days[].difference_paise`, Needs Attention `drawer_difference`)
 - [x] **34** Cash · Entry backdated into a closed day → Refused `day_closed`; only the owner after reopening with 2FA; day needs a new count — `apps/api/test/cashbook.test.ts`, `apps/api/test/lifecycle.test.ts`
-- [x] **35** Cash · Day not closed by midnight → Stays open; next day opens with computed balance; dashboard shows "day not closed" — `apps/api/test/cashbook.test.ts` _(dashboard banner not built)_
-- [ ] **36** Billing · Same trip in two bills at the same moment → DB unique index rejects the second; UI shows locked _(partial: DB index only (`packages/db/test/db.test.ts`); no billing endpoint yet)_
-- [ ] **37** Billing · Cancel a bill the next day → Refused; message says a credit note is needed _(billing slice)_
-- [ ] **38** Billing · Customer GST toggle changed after trips saved → Old trips keep their snapshot GST mode _(billing slice)_
-- [ ] **39** Billing · GST rate of a material changed mid-month → Trips keep snapshot rate; a bill can mix rates line by line _(billing slice)_
-- [ ] **40** Royalty · Plant in Bulk mode → No pass field on trips; purchases and passes on the royalty screen; no Trips Without Pass count _(partial: purchase/pass data asserted in `apps/api/test/sync-entities.test.ts`; royalty screen + counts not built)_
+- [x] **35** Cash · Day not closed by midnight → Stays open; next day opens with computed balance; dashboard shows "day not closed" — `apps/api/test/cashbook.test.ts`, `apps/api/test/reports.test.ts` (`day_not_closed` + `unclosed_days`, cleared by closing the past day; the banner itself is UI)
+- [x] **36** Billing · Same trip in two bills at the same moment → DB unique index rejects the second; UI shows locked — `apps/api/test/billing.test.ts` (two racing issues: one wins, one `locked`; the index refuses a second live line directly), `packages/db/test/db.test.ts`
+- [x] **37** Billing · Cancel a bill the next day → Refused; message says a credit note is needed — `apps/api/test/billing.test.ts` (`locked`, `credit_note_needed`; same-day cancel releases the trips)
+- [x] **38** Billing · Customer GST toggle changed after trips saved → Old trips keep their snapshot GST mode — `apps/api/test/billing.test.ts`
+- [x] **39** Billing · GST rate of a material changed mid-month → Trips keep snapshot rate; a bill can mix rates line by line — `apps/api/test/billing.test.ts`
+- [x] **40** Royalty · Plant in Bulk mode → No pass field on trips; purchases and passes on the royalty screen; no Trips Without Pass count — `apps/api/test/reports.test.ts` (`trips_without_pass` is null on a bulk plant, counted on a per-trip one), `apps/api/test/sync-entities.test.ts` _(the hidden pass field is device UI)_
 - [x] **41** Royalty · Same pass number scanned twice → Second rejected `duplicate_key`; shows which trip uses it — `apps/api/test/sync-entities.test.ts`
-- [x] **42** Royalty · Pass brass less than trip brass → Saved; flagged in Needs Attention — `apps/api/test/sync-entities.test.ts` _(flag `pass_short` asserted; Needs Attention list not built)_
-- [ ] **43** Royalty · Balance below threshold → Dashboard alert _(partial: balance vs threshold data in `apps/api/test/sync-entities.test.ts`; alert not built)_
+- [x] **42** Royalty · Pass brass less than trip brass → Saved; flagged in Needs Attention — `apps/api/test/sync-entities.test.ts`, `apps/api/test/reports.test.ts` (`pass_short` listed)
+- [x] **43** Royalty · Balance below threshold → Dashboard alert — `apps/api/test/reports.test.ts` (`low_royalty` appears when purchases − passes drops under the threshold and clears after a purchase)
 - [x] **44** Boulder · 15 identical contractor trips → Bulk entry creates 15 rows with one batch ID — `apps/api/test/sync-entities.test.ts`
-- [x] **45** Boulder · Per Trip billing, vehicle has no tons-per-trip → Save allowed; stock estimate skipped; warning to set the vehicle value — `apps/api/test/sync-entities.test.ts` _(flag `tons_unknown`)_
-- [ ] **46** Stock · Material has no yield factor → Stock moves only on opening, sales and adjustments; low-stock alert hidden _(partial: adjustments + sales asserted in `apps/api/test/sync-entities.test.ts`; opening-stock posting and alert not built)_
-- [ ] **47** Masters · Material tons-per-brass changed → Past trips keep their snapshot factor; reports use each trip's own factor
+- [x] **45** Boulder · Per Trip billing, vehicle has no tons-per-trip → Save allowed; stock estimate skipped; warning to set the vehicle value — `apps/api/test/sync-entities.test.ts` _(flag `tons_unknown`; `apps/api/test/reports.test.ts` checks it is listed in Needs Attention, with the audit row written directly)_
+- [x] **46** Stock · Material has no yield factor → Stock moves only on opening, sales and adjustments; low-stock alert hidden — `apps/api/test/reports.test.ts` (alert only with a yield; opening posting re-derived on edit), `apps/api/test/slice4-gaps.test.ts` (create, edit, zero, delete, restore), `apps/api/test/sync-entities.test.ts`
+- [x] **47** Masters · Material tons-per-brass changed → Past trips keep their snapshot factor; reports use each trip's own factor — `apps/api/test/reports.test.ts` (ton report adds 2 brass × 4.5 t and 2 brass × 4.0 t)
 - [x] **48** Masters · Rate changed with a back date → Only trips saved after the change use it; existing trips never re-price — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
 - [ ] **49** Masters · Excel import with bad rows → Dry run lists row errors; commit is all-or-nothing per file _(import slice)_
-- [x] **50** Roles · Operator tries a report URL on web → 403 forbidden — `apps/api/test/cashbook.test.ts` _(money views (ledger, cash book, closing); `/v1/reports/*` not built)_
-- [x] **51** Roles · Hide Money user calls an API directly → Money fields absent from the response — `apps/api/test/lifecycle.test.ts`, `apps/api/test/trips.test.ts`, `apps/api/test/sync.test.ts`, `apps/api/test/cashbook.test.ts` _(endpoint-by-endpoint matrix still to do (§23))_
+- [x] **50** Roles · Operator tries a report URL on web → 403 forbidden — `apps/api/test/reports.test.ts` (all seven `/v1/reports/*`, dashboard, attention), `apps/api/test/permission-matrix.test.ts`, `apps/api/test/cashbook.test.ts`
+- [x] **51** Roles · Hide Money user calls an API directly → Money fields absent from the response — `apps/api/test/lifecycle.test.ts`, `apps/api/test/trips.test.ts`, `apps/api/test/sync.test.ts`, `apps/api/test/cashbook.test.ts`, `apps/api/test/permission-matrix.test.ts` (role × Hide Money for every Slice 4 endpoint; the other slices' endpoints are covered case by case)
 - [x] **52** Roles · Member removed while their device is offline → Next contact: `device_revoked`, local wipe — `apps/api/test/cashbook.test.ts` _(local wipe is device-side)_
-- [x] **53** Roles · Partner restricted to plant B opens all-plants dashboard → Only plant B data appears — `apps/api/test/cashbook.test.ts` _(cash book, trips, ledger; dashboard not built)_
-- [ ] **54** Plans · Single-plant account adds a second plant → Refused `plan_limit` with upgrade message
-- [ ] **55** Delete · Purge with one billed trip in the selection → Whole request refused; nothing purged _(purge slice)_
-- [ ] **56** Delete · Restore into a closed day → Owner must reopen the day first _(closed-day check exists on sync restore; no test)_
+- [x] **53** Roles · Partner restricted to plant B opens all-plants dashboard → Only plant B data appears — `apps/api/test/reports.test.ts` (dashboard `all`, plant A is 403, reports and Needs Attention scoped), `apps/api/test/cashbook.test.ts`
+- [x] **54** Plans · Single-plant account adds a second plant → Refused `plan_limit` with upgrade message — `apps/api/test/slice4-gaps.test.ts`
+- [x] **55** Delete · Purge with one billed trip in the selection → Whole request refused; nothing purged — `apps/api/test/recycle.test.ts` (`locked` with the billed ids; no file job)
+- [x] **56** Delete · Restore into a closed day → Owner must reopen the day first — `apps/api/test/recycle.test.ts` (`day_closed`; restores after the owner reopens with 2FA)
 - [ ] **57** Print · Printer off → Trip saved, "not printed" chip, retry later _(print/mobile slice)_
 - [ ] **58** Print · Marathi customer name on a cheap printer → Prints correctly (bitmap) _(golden bitmaps, `packages/print`)_
 - [ ] **59** OCR · Slip photo blurry → `low_confidence`; user types the weights _(OCR slice)_
@@ -133,31 +133,31 @@ CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + 
 - [ ] **64** Account · Owner forgets password and loses authenticator → Recovery by backup code; else verified reset of 2FA, logged
 - [x] **65** Trip · Hide Money operator enters a trip offline → Pushed with quantities only; server prices on receipt; slip prints without amounts — `apps/api/test/sync.test.ts` _(slip printing is device-side)_
 - [ ] **66** Numbering · Accountant enters a trip on the web → Online only; numbered from the plant's WEB series _(partial: WEB numbering in `apps/api/test/trips.test.ts`; accountant role path not exercised)_
-- [ ] **67** Billing · Two-material trip with billed freight and a royalty line → Invoice has 2 material lines, 1 freight, 1 royalty; total = trip total = ledger debit _(partial: line sum = trip total in `packages/shared/test/calc.test.ts`; invoice generation not built)_
+- [x] **67** Billing · Two-material trip with billed freight and a royalty line → Invoice has 2 material lines, 1 freight, 1 royalty; total = trip total = ledger debit — `apps/api/test/billing.test.ts`
 
-## §26.9 Diagnostic logging tests (0 / 22)
+## §26.9 Diagnostic logging tests (9 / 22)
 
 Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partitions, `/v1/diag/batch`, the retention job and the case upload (§26.10); consent, bundle and `support:bundle` rows belong to Phase 1.5.
 
-- [ ] **D1** Allow-list → A log call carrying a party name, vehicle number, amount, quantity, rate or phone writes none of them; an unknown data key is dropped and counted; a string over 64 characters is rejected; an unknown event name fails the build _(partial: `packages/shared/test/diag.test.ts`, `packages/shared/test/edge.test.ts` cover drop/64-char rules; counting and build-fail on unknown event not tested)_
+- [x] **D1** Allow-list → A log call carrying a party name, vehicle number, amount, quantity, rate or phone writes none of them; an unknown data key is dropped and counted; a string over 64 characters is rejected; an unknown event name fails the build — `apps/api/test/diag.test.ts`, `packages/shared/test/diag.test.ts` _(names, amounts, phones and plates never stored; unknown keys dropped and counted in `dropped_keys`; an unknown event name is a type error at build time (typecheck), and dropped as `unknown_event` if a device sends it anyway)_
 - [ ] **D2** Credentials → `password`, `otp`, `token`, `authorization` never appear in diag_logs, pino files or Sentry _(partial: pino only, `apps/api/test/app.test.ts`; diag_logs and Sentry not built)_
 - [ ] **D3** Sentry scrub → An exception with a party name and amount reaches Sentry with error class, code and location only; no request body or input breadcrumb _(Sentry not wired)_
 - [ ] **D4** Trace linking → One Save on a test device produces client, API, sync_ops, audit_log and worker rows with the same trace_id _(partial: push → `sync_ops` + `audit_log` in `apps/api/test/sync.test.ts`; client and worker rows missing)_
-- [ ] **D5** Partition routing → Lines with device_at 3 days ahead and 40 days back are stored in today's partition by received_at and never fail to insert
-- [ ] **D6** UNLOGGED → Every diag_logs partition is unlogged; a pgBackRest backup and WAL archive contain no diag_logs data; after a crash the retention job recreates today's and tomorrow's partitions _(partial: UNLOGGED asserted in `packages/db/test/db.test.ts`; backup, crash and retention job not tested)_
-- [ ] **D7** Idempotent upload → The same batch sent twice inserts each line once (last_seq); lines at or below last_seq insert nothing _(`POST /v1/diag/batch` not built)_
-- [ ] **D8** Offline report → A report made with no network uploads on reconnect and creates one case
-- [ ] **D9** Case upload after wipe → After diag_logs is emptied, a case upload still lands in support_case_logs in full
-- [ ] **D10** Budget → A device over 1 MB a day uploads only warn and error; a case upload still arrives in full; the server returns 429 above 2 MB
+- [x] **D5** Partition routing → Lines with device_at 3 days ahead and 40 days back are stored in today's partition by received_at and never fail to insert — `apps/api/test/diag.test.ts`
+- [ ] **D6** UNLOGGED → Every diag_logs partition is unlogged; a pgBackRest backup and WAL archive contain no diag_logs data; after a crash the retention job recreates today's and tomorrow's partitions _(partial: every partition is `relpersistence = 'u'` and today's exists in `apps/api/test/diag.test.ts`, `packages/db/test/db.test.ts`; backup, crash and the retention job are not tested)_
+- [x] **D7** Idempotent upload → The same batch sent twice inserts each line once (last_seq); lines at or below last_seq insert nothing — `apps/api/test/diag.test.ts`
+- [x] **D8** Offline report → A report made with no network uploads on reconnect and creates one case — `apps/api/test/diag.test.ts` _(server side: one case id sent twice is one case and one receipt; the offline queue is device-side)_
+- [x] **D9** Case upload after wipe → After diag_logs is emptied, a case upload still lands in support_case_logs in full — `apps/api/test/diag.test.ts`
+- [x] **D10** Budget → A device over 1 MB a day uploads only warn and error; a case upload still arrives in full; the server returns 429 above 2 MB — `apps/api/test/diag.test.ts` _(budget is a Valkey counter per device and IST day)_
 - [ ] **D11** Lead-up buffer → A forced error writes the 500 debug lines before it
 - [ ] **D12** Retention → The job drops exactly the partition older than 14 days, writes its summary rows, keeps summaries for 90 days; no per-account setting _(worker `diag-retention` job exists, untested)_
 - [ ] **D13** Case hold → A case's copied lines survive the partition drop and are deleted 30 days after the case closes, with the bundle folder
-- [ ] **D14** Purge: database → Purging a trip removes every diag_logs and support_case_logs line with that trip id; a billed trip is refused _(purge slice)_
+- [x] **D14** Purge: database → Purging a trip removes every diag_logs and support_case_logs line with that trip id; a billed trip is refused — `apps/api/test/recycle.test.ts` (diag_logs and support_case_logs lines with the trip id removed), `apps/api/test/recycle.test.ts` (billed trip refused, 55)
 - [ ] **D15** Purge: devices → Applying a tombstone deletes local diag_events lines and diag_event_entities rows, in SQLite and IndexedDB _(device-side)_
-- [ ] **D16** Purge: offline backlog → A batch from a phone that has not pulled the tombstone has its lines for the purged id dropped, and last_seq still advances
-- [ ] **D17** Purge: bundle folders → After a purge, /srv/support/<case_no>/ is deleted for a case touching the purged id; the worker retries after a forced failure
+- [x] **D16** Purge: offline backlog → A batch from a phone that has not pulled the tombstone has its lines for the purged id dropped, and last_seq still advances — `apps/api/test/diag.test.ts`
+- [x] **D17** Purge: bundle folders → After a purge, /srv/support/<case_no>/ is deleted for a case touching the purged id; the worker retries after a forced failure — `apps/api/test/recycle.test.ts` (case numbers and storage keys collected, job enqueued after commit with 48 attempts), `apps/api/test/worker-jobs.test.ts` (folder and files deleted, case marked, a second run is harmless) _(BullMQ's own retry timer is not exercised)_
 - [ ] **D18** Account closure → 30 days after closure, diag_logs, support_case_logs, support_cases rows and /srv/support/ folders for the account are gone
 - [ ] **D19** Owner consent → With data_consent none/declined the bundle has no entities/ folder and no amounts or names; after approval it does; phone approval writes owner_consent; consent ends when the case closes _(Phase 1.5 (bundle CLI))_
 - [ ] **D20** Clock order → Devices at +4 and −2 minutes produce a correctly ordered timeline.ndjson _(Phase 1.5 (bundle CLI))_
 - [ ] **D21** Bundle → For a seeded rejected trip the bundle has trace, reject code and error keys, audit_log metadata and a failing integrity check, with no values _(Phase 1.5 (bundle CLI))_
-- [ ] **D22** Access → support_reader cannot update or delete; app_user cannot select from diag_logs; every bundle build writes support_access_log _(partial: app_user/diag_writer grants in `packages/db/test/db.test.ts`; support_reader and access log not built)_
+- [ ] **D22** Access → support_reader cannot update or delete; app_user cannot select from diag_logs; every bundle build writes support_access_log _(partial: all three role checks in `apps/api/test/diag.test.ts` and `packages/db/test/db.test.ts`; `support_access_log` belongs to the bundle CLI, Phase 1.5)_

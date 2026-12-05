@@ -16,8 +16,21 @@ export const PASSWORD = "slice3-test-password-1";
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests
 export type Json = Record<string, any>;
 
+/** Jobs the API handed to the worker, recorded instead of queued. */
+export interface RecordedJob {
+  queue: string;
+  name: string;
+  data: Json;
+  opts?: Json | undefined;
+}
+
 export interface Harness {
   app: App;
+  /** diag_writer connection (the only role that writes diag_logs). */
+  diagDb: DbHandle;
+  /** Superuser connection: reads diag_logs and bypasses RLS, to assert what the app roles cannot see. */
+  admin: DbHandle;
+  jobs: RecordedJob[];
   auth: ReturnType<typeof createAuth>;
   dbh: DbHandle;
   redis: Redis;
@@ -36,6 +49,9 @@ export async function startHarness(): Promise<Harness> {
   });
   const dbh = createDb({ connectionString: env.DATABASE_URL, max: 8 });
   const redis = new Redis(env.VALKEY_URL);
+  const diagDb = createDb({ connectionString: inject("db").diagUrl, max: 4 });
+  const admin = createDb({ connectionString: inject("db").adminUrl, max: 2 });
+  const jobs: RecordedJob[] = [];
   const auth = createAuth({
     db: dbh.db,
     baseURL: env.PUBLIC_API_URL,
@@ -52,16 +68,28 @@ export async function startHarness(): Promise<Harness> {
     db: dbh.db,
     redis,
     auth,
+    diagDb: diagDb.db,
+    jobs: {
+      enqueue: async (queue, name, data, opts) => {
+        jobs.push({ queue, name, data, opts });
+      },
+      close: async () => {},
+    },
   });
   await app.ready();
   return {
     app,
+    diagDb,
+    admin,
+    jobs,
     auth,
     dbh,
     redis,
     close: async () => {
       await app.close();
       await dbh.close();
+      await diagDb.close();
+      await admin.close();
       await redis.quit();
     },
   };
@@ -79,12 +107,13 @@ export async function createTenant(
   name: string,
   phone: string,
   plantCode: string,
+  plan: "single_plant" | "multi_plant" = "multi_plant",
 ): Promise<Tenant> {
   const created = await createAccount(
     { db: h.dbh.db, auth: h.auth },
     {
       accountName: name,
-      plan: "multi_plant",
+      plan,
       status: "active",
       ownerName: "Owner",
       ownerPhone: phone,

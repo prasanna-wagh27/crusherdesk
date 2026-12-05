@@ -13,7 +13,8 @@ const GATED_BRANCHES = 85;
 const gate = { lines: GATED_LINES, branches: GATED_BRANCHES };
 
 // API "service/domain logic" = everything that is not HTTP wiring, boot or one-off admin scripts.
-const apiDomain = "apps/api/src/{cash,devices,masters,security,sync,trips}/**/*.ts";
+const apiDomain =
+  "apps/api/src/{billing,cash,devices,diag,masters,plants,recycle,reports,security,support,sync,trips}/**/*.ts";
 const gated = [
   "packages/shared/src/**/*.ts",
   "packages/sync/src/**/*.ts",
