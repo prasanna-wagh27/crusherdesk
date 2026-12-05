@@ -39,6 +39,7 @@ async function topOverdue(tx: Tx, member: Member, plants: string[], asOf: string
         isNull(schema.parties.deletedAt),
         or(isNull(pp.plantId), inArray(pp.plantId, plants)),
         lte(pp.businessDate, asOf),
+        isNull(pp.deletedAt),
       ),
     );
   const rows = [...Map.groupBy(posts, (p) => p.partyId).entries()].map(([partyId, list]) => {
@@ -84,6 +85,7 @@ async function stockStatus(tx: Tx, member: Member, plants: string[], asOf: strin
         eq(sp.accountId, member.accountId),
         inArray(sp.plantId, plants),
         lte(sp.businessDate, asOf),
+        isNull(sp.deletedAt),
         isNull(m.deletedAt),
         eq(m.active, true),
       ),
@@ -114,7 +116,7 @@ async function unclosedDays(tx: Tx, member: Member, plants: string[], date: stri
         )}) and business_date between ${from}::date and ${to}::date
       union all
       select plant_id, business_date from cash_postings
-        where account_id = ${member.accountId}
+        where account_id = ${member.accountId} and deleted_at is null
         and plant_id in (${sql.join(
           plants.map((p) => sql`${p}::uuid`),
           sql`, `,

@@ -17,7 +17,7 @@ import {
   priceTrip,
   UnitCode,
 } from "@crusherdesk/shared";
-import { and, between, eq, exists, ilike, inArray, isNull, notInArray, or, type SQL, sql } from "drizzle-orm";
+import { and, between, eq, exists, ilike, inArray, isNull, notInArray, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
@@ -125,18 +125,44 @@ export async function activeParty(
   return p;
 }
 
+type SavedItem = typeof schema.tripItems.$inferSelect;
+
+/**
+ * The saved line an edited line keeps its pricing snapshot from: same item id, same material, and
+ * no new rate typed (or the same one). Such a line keeps its rate, rate id, rate type, GST rate,
+ * tons-per-brass, unit, HSN and name as saved; only a new line, a changed material or a
+ * deliberately changed rate is priced from today's masters (calc-posting.md "Edits").
+ */
+function keptLine(saved: Map<string, SavedItem>, it: TripInput["items"][number]): SavedItem | undefined {
+  const o = it.id ? saved.get(it.id) : undefined;
+  if (!o || o.materialId !== it.material_id) return undefined;
+  return it.rate_paise === undefined || it.rate_paise === o.ratePaise ? o : undefined;
+}
+
+/** Item ids must be unique within a trip: a repeated id would price two lines and save one (finding 2). */
+export function assertUniqueItemIds(items: TripInput["items"]): void {
+  const seen = new Set<string>();
+  items.forEach((it, k) => {
+    if (!it.id) return;
+    if (seen.has(it.id)) throw invalid(`items/${k}/id`, "duplicate_item_id");
+    seen.add(it.id);
+  });
+}
+
 /**
  * Looks up plant, settings, party, site, vehicle, materials and rates, converts weight to
  * quantity and prices the trip. `gst` forces the series kind of an already numbered trip
- * (a slip printed as GST stays GST even if the customer's flag changed since).
+ * (a slip printed as GST stays GST even if the customer's flag changed since). `saved` are the
+ * trip's current items on an edit: unchanged lines keep their pricing snapshot (keptLine).
  */
 export async function resolveTrip(
   tx: Tx,
   member: Member,
   input: TripInput,
   businessDate: string,
-  opts: { gst?: boolean; createVehicle?: boolean } = {},
+  opts: { gst?: boolean; createVehicle?: boolean; saved?: SavedItem[] } = {},
 ) {
+  assertUniqueItemIds(input.items);
   const { accountId } = member;
   const flags: string[] = [];
 
@@ -209,21 +235,21 @@ export async function resolveTrip(
   }
   const vehicleRow = vehicle ?? newVehicle;
 
+  const savedById = new Map((opts.saved ?? []).filter((i) => !i.deletedAt).map((i) => [i.id, i]));
+  const kept = input.items.map((it) => keptLine(savedById, it));
   const materialIds = [...new Set(input.items.map((i) => i.material_id))];
   const materials = await tx
     .select()
     .from(schema.materials)
-    .where(
-      and(
-        eq(schema.materials.accountId, accountId),
-        inArray(schema.materials.id, materialIds),
-        isNull(schema.materials.deletedAt),
-        eq(schema.materials.active, true),
-        or(isNull(schema.materials.plantId), eq(schema.materials.plantId, plant.id)),
-      ),
-    );
+    .where(and(eq(schema.materials.accountId, accountId), inArray(schema.materials.id, materialIds)));
   const materialById = new Map(materials.map((m) => [m.id, m]));
-  if (materialById.size !== materialIds.length) throw new AppError("not_found", { entity: "material" });
+  // A new or changed line needs a live, active material of this plant; a kept line only its row
+  // (its snapshot stands even if the material was since deactivated).
+  input.items.forEach((it, k) => {
+    const m = materialById.get(it.material_id);
+    const usable = m && !m.deletedAt && m.active && (m.plantId === null || m.plantId === plant.id);
+    if (!m || (!kept[k] && !usable)) throw new AppError("not_found", { entity: "material" });
+  });
   const rates = await tx
     .select()
     .from(schema.rates)
@@ -247,13 +273,16 @@ export async function resolveTrip(
 
   const lines = input.items.map((it, k) => {
     const m = materialById.get(it.material_id)!;
+    const o = kept[k];
+    const unit = o ? o.unit : m.sellUnit;
+    const tpb = o ? o.tonsPerBrassMilli : m.tonsPerBrassMilli;
     let qtyMilli: number;
     if (it.qty_milli !== undefined) {
-      qtyMilli = convertQty(it.qty_milli, it.unit ?? m.sellUnit, m.sellUnit, m.tonsPerBrassMilli);
+      qtyMilli = convertQty(it.qty_milli, it.unit ?? unit, unit, tpb);
     } else if (single && net !== null) {
-      qtyMilli = convertQty(net, "ton", m.sellUnit, m.tonsPerBrassMilli); // net kg = ton milli
+      qtyMilli = convertQty(net, "ton", unit, tpb); // net kg = ton milli
     } else if (single && plant.mode === "brass_only" && vehicleRow?.capacityBrassMilli) {
-      qtyMilli = convertQty(vehicleRow.capacityBrassMilli, "brass", m.sellUnit, m.tonsPerBrassMilli);
+      qtyMilli = convertQty(vehicleRow.capacityBrassMilli, "brass", unit, tpb);
       weightSource = "capacity";
     } else {
       throw invalid(`items/${k}/qty_milli`, "required");
@@ -263,9 +292,21 @@ export async function resolveTrip(
       it.qty_milli !== undefined &&
       plant.mode === "brass_only" &&
       vehicleRow?.capacityBrassMilli &&
-      convertQty(qtyMilli, m.sellUnit, "brass", m.tonsPerBrassMilli) !== vehicleRow.capacityBrassMilli
+      convertQty(qtyMilli, unit, "brass", tpb) !== vehicleRow.capacityBrassMilli
     ) {
       flags.push("capacity_edited"); // scenario 6
+    }
+    const snapshot = { id: it.id, m, unit, tpb, qtyMilli };
+    if (o) {
+      return {
+        ...snapshot,
+        name: o.materialName,
+        hsn: o.hsn,
+        gstBp: o.gstBp,
+        ratePaise: o.ratePaise,
+        rateId: o.rateId,
+        rateType: o.rateType,
+      };
     }
 
     const found = lookupRate(
@@ -278,9 +319,10 @@ export async function resolveTrip(
     const ratePaise = it.rate_paise ?? lookedUp!;
     if (ratePaise !== lookedUp) flags.push("rate_override"); // scenarios 2, 3
     return {
-      id: it.id,
-      m,
-      qtyMilli,
+      ...snapshot,
+      name: m.nameMr,
+      hsn: m.hsn,
+      gstBp: m.gstBp,
       ratePaise,
       rateId: ratePaise === found?.ratePaise ? found.id : null,
       rateType: found?.type ?? ("ex_plant" as const),
@@ -298,11 +340,11 @@ export async function resolveTrip(
   const pricing = priceTrip({
     items: lines.map((l) => ({
       qtyMilli: l.qtyMilli,
-      unit: l.m.sellUnit,
-      tonsPerBrassMilli: l.m.tonsPerBrassMilli,
+      unit: l.unit,
+      tonsPerBrassMilli: l.tpb,
       rateType: l.rateType,
       ratePaise: l.ratePaise,
-      gstBp: l.m.gstBp,
+      gstBp: l.gstBp,
       royaltyRatePaise: l.m.royaltyRatePaise,
     })),
     discountPaise: input.discount_paise,
@@ -358,13 +400,13 @@ export async function resolveTrip(
   const itemValues = pricing.items.map((p, k) => ({
     id: lines[k]!.id,
     materialId: lines[k]!.m.id,
-    materialName: lines[k]!.m.nameMr,
-    hsn: lines[k]!.m.hsn,
+    materialName: lines[k]!.name,
+    hsn: lines[k]!.hsn,
     qtyMilli: p.qtyMilli,
-    unit: lines[k]!.m.sellUnit,
+    unit: lines[k]!.unit,
     qtyBrassMilli: p.qtyBrassMilli,
     qtyTonMilli: p.qtyTonMilli,
-    tonsPerBrassMilli: lines[k]!.m.tonsPerBrassMilli,
+    tonsPerBrassMilli: lines[k]!.tpb,
     rateId: lines[k]!.rateId,
     rateType: lines[k]!.rateType,
     ratePaise: lines[k]!.ratePaise,
@@ -398,6 +440,7 @@ export async function oversoldMaterial(tx: Tx, accountId: string, r: ResolvedTri
         eq(schema.stockPostings.accountId, accountId),
         eq(schema.stockPostings.plantId, r.plant.id),
         inArray(schema.stockPostings.materialId, [...sold.keys()]),
+        livePosting(schema.stockPostings),
       ),
     )
     .groupBy(schema.stockPostings.materialId);
@@ -523,29 +566,44 @@ type TripRow = typeof schema.trips.$inferSelect;
 type ItemRow = typeof schema.tripItems.$inferSelect;
 type PaymentRow = typeof schema.payments.$inferSelect;
 
+type PostingTable = typeof schema.partyPostings | typeof schema.cashPostings | typeof schema.stockPostings;
+
+/**
+ * Removes the live postings of a source. Soft: deleted_at is set and the stamp_row trigger gives
+ * each row a new server_seq, so GET /v1/sync/pull hands the removal to every device (an incremental
+ * pull then holds exactly what a fresh pull would). Postings are never updated in place otherwise.
+ */
+export async function retirePostings(tx: Tx, t: PostingTable, where: SQL): Promise<void> {
+  await tx
+    .update(t as typeof schema.partyPostings)
+    .set({ deletedAt: new Date() })
+    .where(and(where, isNull(t.deletedAt)));
+}
+
+/** Live postings only: every balance, report and check reads through this. */
+export const livePosting = (t: PostingTable) => isNull(t.deletedAt);
+
 /**
  * Trip postings (calc-posting.md "Posting rules"): never hand-edited; on any change of the
- * source they are deleted and derived again. Cancelled, rejected or deleted trips post nothing.
+ * source they are retired and derived again. Cancelled, rejected or deleted trips post nothing.
  */
 export async function deriveTripPostings(tx: Tx, trip: TripRow, items: ItemRow[]): Promise<void> {
-  await tx
-    .delete(schema.partyPostings)
-    .where(
-      and(
-        eq(schema.partyPostings.accountId, trip.accountId),
-        inArray(schema.partyPostings.sourceType, ["trip", "freight_payable"]),
-        eq(schema.partyPostings.sourceId, trip.id),
-      ),
-    );
-  await tx
-    .delete(schema.stockPostings)
-    .where(
-      and(
-        eq(schema.stockPostings.accountId, trip.accountId),
-        eq(schema.stockPostings.sourceType, "sold"),
-        eq(schema.stockPostings.sourceId, trip.id),
-      ),
-    );
+  const pp = schema.partyPostings;
+  const sp = schema.stockPostings;
+  await retirePostings(
+    tx,
+    pp,
+    and(
+      eq(pp.accountId, trip.accountId),
+      inArray(pp.sourceType, ["trip", "freight_payable"]),
+      eq(pp.sourceId, trip.id),
+    )!,
+  );
+  await retirePostings(
+    tx,
+    sp,
+    and(eq(sp.accountId, trip.accountId), eq(sp.sourceType, "sold"), eq(sp.sourceId, trip.id))!,
+  );
   if (trip.deletedAt || trip.status === "cancelled" || trip.status === "rejected") return;
 
   const posting = { accountId: trip.accountId, plantId: trip.plantId, businessDate: trip.businessDate };
@@ -589,8 +647,8 @@ export async function deriveTripPostings(tx: Tx, trip: TripRow, items: ItemRow[]
 export async function derivePaymentPostings(tx: Tx, p: PaymentRow): Promise<void> {
   const source = (t: typeof schema.partyPostings | typeof schema.cashPostings) =>
     and(eq(t.accountId, p.accountId), eq(t.sourceType, "payment"), eq(t.sourceId, p.id));
-  await tx.delete(schema.partyPostings).where(source(schema.partyPostings));
-  await tx.delete(schema.cashPostings).where(source(schema.cashPostings));
+  await retirePostings(tx, schema.partyPostings, source(schema.partyPostings)!);
+  await retirePostings(tx, schema.cashPostings, source(schema.cashPostings)!);
   if (p.deletedAt) return;
   const posting = { id: newId(), accountId: p.accountId, plantId: p.plantId, businessDate: p.businessDate };
   await tx.insert(schema.partyPostings).values({
@@ -617,7 +675,13 @@ export async function partyBalance(tx: Tx, accountId: string, partyId: string): 
       balance: sql<string>`coalesce(sum(${schema.partyPostings.debitPaise} - ${schema.partyPostings.creditPaise}), 0)`,
     })
     .from(schema.partyPostings)
-    .where(and(eq(schema.partyPostings.accountId, accountId), eq(schema.partyPostings.partyId, partyId)));
+    .where(
+      and(
+        eq(schema.partyPostings.accountId, accountId),
+        eq(schema.partyPostings.partyId, partyId),
+        livePosting(schema.partyPostings),
+      ),
+    );
   return Number(row!.balance);
 }
 
@@ -649,10 +713,12 @@ export async function tripItems(tx: Tx, accountId: string, tripId: string) {
 }
 
 /**
- * Who may change an existing trip: billed or cancelled/rejected trips and closed days are
- * locked; operators edit only their own trips inside their history window (13, 34).
+ * Who may change an existing trip: only members of its (stored) plant; billed or cancelled/rejected
+ * trips and closed days are locked; operators edit only their own trips inside their history window (13, 34).
  */
 export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) {
+  // The stored row's plant decides, never the payload's (finding 5).
+  if (!member.plantIds.includes(trip.plantId)) throw new AppError("forbidden");
   if (trip.invoiceId || trip.status === "billed" || trip.status === "cancelled" || trip.status === "rejected")
     throw new AppError("locked");
   const start = historyStart(member);

@@ -133,6 +133,7 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
       and(
         eq(pp.accountId, s.accountId),
         sql`(${pp.plantId} is null or ${inArray(pp.plantId, s.plantIds)})`,
+        isNull(pp.deletedAt),
         lte(pp.businessDate, s.to),
       ),
     )

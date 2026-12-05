@@ -242,7 +242,12 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
 
   const pp = schema.partyPostings;
   const scope = (partyCond: ReturnType<typeof eq> | undefined) =>
-    and(eq(pp.accountId, accountId), or(isNull(pp.plantId), inArray(pp.plantId, p.plant_ids)), partyCond);
+    and(
+      eq(pp.accountId, accountId),
+      or(isNull(pp.plantId), inArray(pp.plantId, p.plant_ids)),
+      isNull(pp.deletedAt),
+      partyCond,
+    );
 
   if (name === "dues_ageing") {
     const posts = await tx

@@ -68,6 +68,26 @@ export const purgeEvents = pgTable("purge_events", {
   entityCounts: jsonb().notNull(),
 });
 
+/**
+ * Purge outbox (§19 step 6): one row per stored file or /srv/support/<case_no>/ folder a purge
+ * left behind, written in the purge transaction itself so the clean-up survives a Valkey outage
+ * or a restart. The worker drains it (idempotent: a missing file counts as removed) and sets done_at.
+ */
+export const purgeCleanup = pgTable(
+  "purge_cleanup",
+  {
+    id: uuid().primaryKey(),
+    accountId: uuid().notNull(),
+    kind: text().notNull(), // file | support_case
+    target: text().notNull(), // storage key | case_no
+    createdAt: tstz().notNull().defaultNow(),
+    attempts: integer().notNull().default(0),
+    lastError: text(), // error class only
+    doneAt: tstz(),
+  },
+  (t) => [index("purge_cleanup_pending").on(t.accountId, t.createdAt).where(sql`done_at is null`)],
+);
+
 export const syncOps = pgTable(
   "sync_ops",
   {

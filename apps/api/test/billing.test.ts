@@ -168,7 +168,7 @@ describe("numbering: separate GST and non-GST series, per financial year", () =>
     expect(a.invoice_no).toMatch(new RegExp(`^B1/${fy}/\\d{4}$`));
     const b = j(await issue(owner, [ng.id], ng.totalPaise, { plant_id: NG }));
     expect(b).toMatchObject({ kind: "non_gst_bill", place_of_supply: null });
-    expect(b.invoice_no).toMatch(new RegExp(`^B2N/${fy}/0001$`));
+    expect(b.invoice_no).toMatch(new RegExp(`^B2-N/${fy}/0001$`));
     expect(b.cgst_paise + b.sgst_paise + b.igst_paise).toBe(0);
 
     const g2 = await trip({ party_id: ids.c1 });

@@ -3,11 +3,12 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
+import { fileTokenKey } from "../files/tokens.ts";
 import type { Jobs } from "../jobs.ts";
 import { loadMember } from "../member.ts";
 import { AttentionQuery, attention } from "../reports/attention.ts";
 import { DashboardQuery, dashboard } from "../reports/dashboard.ts";
-import { createExport, ExportBody, getExport } from "../reports/exports.ts";
+import { createExport, ExportBody, exportDownload, getExport } from "../reports/exports.ts";
 import {
   BoulderStockQuery,
   boulderStock,
@@ -26,8 +27,12 @@ import {
 } from "../reports/reports.ts";
 
 /** Dashboard, Needs Attention, live reports and export jobs (docs/spec/calc-posting.md §20). */
-export async function reportRoutes(base: FastifyInstance, opts: { db: Db; auth: Auth; jobs: Jobs }) {
+export async function reportRoutes(
+  base: FastifyInstance,
+  opts: { db: Db; auth: Auth; jobs: Jobs; root: string; secret: string },
+) {
   const app = base.withTypeProvider<ZodTypeProvider>();
+  const files = { db: opts.db, root: opts.root, tokenKey: fileTokenKey(opts.secret) };
   const who = (req: Parameters<typeof loadMember>[1]) => loadMember(opts, req);
 
   app.get("/v1/dashboard", { schema: { querystring: DashboardQuery } }, async (req) =>
@@ -64,5 +69,9 @@ export async function reportRoutes(base: FastifyInstance, opts: { db: Db; auth: 
   );
   app.get("/v1/exports/:id", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
     getExport(opts.db, await who(req), req.params.id),
+  );
+  // The finished file (CA workbook or report PDF): a signed 10-minute link, requester or owner only.
+  app.get("/v1/exports/:id/download", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
+    exportDownload(files, await who(req), req.params.id),
   );
 }

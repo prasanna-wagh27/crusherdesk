@@ -9,6 +9,11 @@ export const QUEUES = {
   diagRetention: "diag-retention",
 } as const;
 
+/** Job name on the purge-files queue: drain the purge_cleanup outbox (all accounts, idempotent). */
+export const PURGE_DRAIN_JOB = "purge-drain";
+/** The worker also drains the outbox on start and on this schedule, so no clean-up waits on the API. */
+export const PURGE_DRAIN_CRON = "*/15 * * * *";
+
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
 /** Nightly jobs run at 02:30 IST (Tech Doc §20). */

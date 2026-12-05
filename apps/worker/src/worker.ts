@@ -1,6 +1,6 @@
 import { createAiSdkExtractor } from "@crusherdesk/adapters/ai";
 import { createDb } from "@crusherdesk/db";
-import { BUSINESS_TZ, NIGHTLY_CRON, QUEUES } from "@crusherdesk/shared";
+import { BUSINESS_TZ, NIGHTLY_CRON, PURGE_DRAIN_CRON, PURGE_DRAIN_JOB, QUEUES } from "@crusherdesk/shared";
 import { type Job, Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { loadEnv } from "./env.ts";
@@ -9,7 +9,7 @@ import { ensureDiagPartitions, runDiagRetention } from "./jobs/diag-retention.ts
 import { runNightly } from "./jobs/nightly.ts";
 import { type OcrJobData, runOcr } from "./jobs/ocr.ts";
 import { type PdfJobData, type PdfJobName, runPdf } from "./jobs/pdf.ts";
-import { type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
+import { drainPurgeCleanup, type PurgeFilesData, purgeFiles } from "./jobs/purge-files.ts";
 import { createLogger, logEvent } from "./logger.ts";
 import { createPdfRenderer } from "./pdf/renderer.ts";
 
@@ -53,6 +53,35 @@ await diagQueue.upsertJobScheduler(
   "diag-retention-nightly",
   { pattern: NIGHTLY_CRON, tz: BUSINESS_TZ },
   { name: QUEUES.diagRetention, opts: { attempts: 1 } },
+);
+
+// Purge clean-up lives in the purge_cleanup outbox (written with the purge itself): drain what a
+// restart or a queue outage left behind, then keep draining on a schedule.
+const roots = { files: env.FILES_ROOT, support: env.SUPPORT_ROOT };
+async function drain(trigger: string) {
+  const started = Date.now();
+  const r = await drainPurgeCleanup(db, roots);
+  logEvent(log, r.failed > 0 ? "warn" : "info", "job.purge.drain", {
+    trigger,
+    done: r.done,
+    failed: r.failed,
+    dur_ms: Date.now() - started,
+  });
+  return r;
+}
+await drain("boot").catch((err) =>
+  logEvent(log, "error", "job.failed", {
+    queue: QUEUES.purgeFiles,
+    job_id: "boot",
+    attempt: 1,
+    error_class: (err as Error).name,
+  }),
+);
+const purgeQueue = new Queue(QUEUES.purgeFiles, { connection });
+await purgeQueue.upsertJobScheduler(
+  "purge-drain-15m",
+  { pattern: PURGE_DRAIN_CRON, tz: BUSINESS_TZ },
+  { name: PURGE_DRAIN_JOB, opts: { attempts: 1 } },
 );
 
 const nightlyQueue = new Queue(QUEUES.nightly, { connection });
@@ -99,8 +128,19 @@ const workers = [
   ),
   new Worker(
     QUEUES.purgeFiles,
-    async (job: Job<PurgeFilesData>) =>
-      purgeFiles(db, { files: env.FILES_ROOT, support: env.SUPPORT_ROOT }, job.data),
+    async (job: Job<Partial<PurgeFilesData>>) => {
+      // Jobs queued before the outbox existed still carry their own list of files.
+      if (job.data.storage_keys || job.data.case_nos)
+        await purgeFiles(db, roots, {
+          account_id: job.data.account_id!,
+          storage_keys: job.data.storage_keys ?? [],
+          case_nos: job.data.case_nos ?? [],
+        });
+      const r = await drain(job.name);
+      // A nudged drain that left failures is retried (PURGE_FILES_OPTS) and alerted; scheduled runs just recur.
+      if (r.failed > 0 && !job.repeatJobKey) throw new Error("purge_cleanup_incomplete");
+      return r;
+    },
     { connection, concurrency: 1 },
   ),
   new Worker(
@@ -155,6 +195,7 @@ async function shutdown(reason: string) {
   await Promise.allSettled([
     diagQueue.close(),
     nightlyQueue.close(),
+    purgeQueue.close(),
     renderer.close(),
     closeDb(),
     connection.quit(),

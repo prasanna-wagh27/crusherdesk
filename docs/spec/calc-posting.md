@@ -9,7 +9,7 @@ All formulas = pure functions in `packages/shared/calc`, unit-tested, imported b
 | Weight → qty | `net_kg = gross_kg − tare_kg` (>0, else validation error, scenario 5); `ton_milli = net_kg` |
 | Brass-only mode | `qty = vehicle.capacity_brass_milli` unless edited; edit sets audit flag `capacity_edited` (6) |
 | Item gross | `roundDiv(qty_milli × rate_paise, 1000)` |
-| Discount allocation | trip discount split across items ∝ item gross; remainder paise → largest item (ties: first item in line order, deterministic); parts sum exactly to discount |
+| Discount allocation | trip discount split across items ∝ item gross; remainder paise → largest item (ties: first item in line order, deterministic); parts sum exactly to discount. A share never exceeds its item's gross (taxable ≥ 0): shares are floored, then remainder paise go one by one in largest-gross order, skipping full items. Every aggregate (item, trip, invoice, report sums) is checked with `Number.isSafeInteger` (`safeSum` / `assertSafeInt`); an out-of-range value is `validation value_out_of_range` / `total_out_of_range`, never a rounded float |
 | Item taxable / tax | `taxable = gross − discount_share`; same state: `CGST = SGST = roundDiv(taxable×bp, 20000)`; other state: `IGST = roundDiv(taxable×bp, 10000)`; bp from item's material snapshot. State = `parties.state_code` vs `plants.state_code` |
 | Freight fixed | amount entered |
 | Freight per unit | `roundDiv(Q × freight_rate, 1000)`, Q = Σ item qty converted to `freight_unit` |
@@ -21,10 +21,10 @@ All formulas = pure functions in `packages/shared/calc`, unit-tested, imported b
 | Trip total | Σ item totals + billed freight + its tax + royalty line |
 | Hide Money device | pushes items qty-only; server prices with same functions at `business_date`, sets `pricing_source='server'` |
 
-Rate lookup: customer+site+material → customer+material → material default; `effective_from <= business_date`, newest first; snapshot rate id. Rate changes never re-price saved trips (48); material tons-per-brass change keeps trip's snapshot factor (47); customer GST toggle / material GST change keep snapshots (38, 39).
+Rate lookup: customer+site+material → customer+material → material default; `effective_from <= business_date`, newest first; snapshot rate id. Rate changes never re-price saved trips (48); material tons-per-brass change keeps trip's snapshot factor (47); customer GST toggle / material GST change keep snapshots (38, 39). **Edits:** a line with the same id and material and no new rate keeps its saved `gst_bp`, `tons_per_brass_milli`, `rate_paise`, `rate_id`, `hsn` and name (even if the material is now inactive); current master values apply only to new lines or a deliberate material/rate change. Duplicate line ids → `validation duplicate_item_id`. Invariant (tested): trip total = Σ item totals + billed charges = ledger debit = invoice total.
 
 ## Posting rules (server derives in the same tx; clients mirror offline)
-Postings are never hand-edited; on source change delete + re-derive.
+Postings are never hand-edited or updated; on source change the old rows are retired (`deleted_at` set, which bumps `server_seq` so devices pull the removal) and new rows derived. Every balance/report reads `deleted_at IS NULL`. Purge hard-deletes posting rows and writes tombstones for them.
 | Source | party_postings | cash_postings | stock_postings |
 |---|---|---|---|
 | Party opening dues **[BRD v3.2]** (one row per due) | debit (credit if negative) | — | — |
@@ -87,6 +87,8 @@ Postings are never hand-edited; on source change delete + re-derive.
 | Internal Royalty Register | royalty_purchases, royalty_passes, trips without pass | plant, range |
 | CA export (FR-D5) | invoices+lines, non-GST bills, payments out, expenses, payables, balances | plant, range; one XLSX, a sheet each |
 
+**Material Sales ↔ Daily Sales bridge:** both reports return `material_total_paise + freight_paise + freight_tax_paise + royalty_paise = trip_total_paise` with `reconciled: true` (Daily Sales per row and in totals, Material Sales as `bridge`). Royalty register filters `coalesce(issued_at, created_at)` on IST business days.
+
 Dashboard + short reports = live SQL over postings. Long reports and every PDF/XLSX = worker jobs writing a file + link (`export_jobs`; files kept 7 days).
 
 ## Endpoints (this area)
@@ -99,12 +101,12 @@ Dashboard + short reports = live SQL over postings. Long reports and every PDF/X
 | `POST /v1/day-closings`, `POST /v1/day-closings/:id/reopen` | per settings / owner+2FA | closing uses server time (23) |
 | `GET /v1/dashboard?plant=<id or all>&date=` | owner, partner | trips, qty, sales, cash, UPI, expenses, udhari, top overdue, royalty, stock, needs-attention |
 | `GET /v1/attention?date` | owner, partner | edits, overrides, deletes, unsigned, drawer differences, clock drift, offline breaches |
-| `POST /v1/exports → {job_id}`, `GET /v1/exports/:id` | money roles | PDF or XLSX |
+| `POST /v1/exports → {job_id}`, `GET /v1/exports/:id` (adds `download_url` when done), `GET /v1/exports/:id/download` | money roles; download: requester or owner, job plants within the member's plants (else 404) | PDF or XLSX; download returns a short-lived signed link; `locked export_not_ready` / `export_failed` otherwise |
 | `POST /v1/import/:entity` (xlsx) → dry-run; `POST /v1/import/:id/commit` | owner | customers, sites, rates, vehicles, materials, opening balances/dues; bad rows: dry run lists errors, commit is all-or-nothing per file (49, proposed) |
 | `GET /v1/masters/*` | by role | online search |
 | `GET/PUT /v1/plants/:id/settings`, `/members` | owner | role changes need 2FA |
 
-Queues: `ocr` (3 tries, exp backoff), `pdf` (3), `export` (2; files 7 d), `purge-files`, `postings-rebuild` (manual), `nightly` cron 02:30 IST (vehicle document expiry flags, low royalty/low stock flags, prune `sync_ops` > 30 d, verify postings totals per account), `diag-retention`, `diag-leak-scan` (Phase 1.5), `backup-check` (monthly). PDFs: HTML templates → Playwright Chromium in worker (one shared browser, one page at a time, Noto Sans Devanagari); no pdfkit/pdf-lib/react-pdf (matras); Typst fallback.
+Queues: `ocr` (3 tries, exp backoff), `pdf` (3), `export` (2; files 7 d), `purge-files` (drains the `purge_cleanup` outbox: on purge nudge, on boot, every 15 min), `postings-rebuild` (manual), `nightly` cron 02:30 IST (vehicle document expiry flags, low royalty/low stock flags, prune `sync_ops` > 30 d, verify postings totals per account), `diag-retention`, `diag-leak-scan` (Phase 1.5), `backup-check` (monthly). PDFs: HTML templates → Playwright Chromium in worker (one shared browser, one page at a time, Noto Sans Devanagari); no pdfkit/pdf-lib/react-pdf (matras); Typst fallback.
 
 ## Credit / stock / audit flags (named in scenarios)
 Audit flags: `rate_override`, `capacity_edited`, `credit_override`, `edited_after_print`, `concurrent_edit`, `credit_breach_offline`, `oversell_offline`. Errors: `credit_limit_block`, `oversell_block`, `stale_preview`, `locked`, `duplicate_key`, `plan_limit`, `day_closed`.

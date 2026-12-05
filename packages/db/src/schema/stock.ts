@@ -72,6 +72,8 @@ export const stockPostings = pgTable(
     businessDate: date({ mode: "string" }).notNull(),
     deltaBrassMilli: big().notNull(),
     serverSeq: big().notNull().default(0),
+    /** See party_postings.deleted_at. */
+    deletedAt: tstz(),
   },
   (t) => [
     index("stock_postings_material_date").on(t.accountId, t.plantId, t.materialId, t.businessDate),

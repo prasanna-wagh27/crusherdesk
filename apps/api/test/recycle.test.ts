@@ -1,7 +1,12 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { schema } from "@crusherdesk/db";
 import { newId } from "@crusherdesk/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { drainPurgeCleanup } from "../../worker/src/jobs/purge-files.ts";
 import {
   addMember,
   addPlant,
@@ -334,12 +339,24 @@ describe("purge", () => {
     ).rows;
     expect(caseLogs.map((r) => r.e)).toEqual([`{${other.id}}`]);
 
+    // the clean-up is in the durable outbox, committed with the purge; the job is only a nudge
+    const outbox = await as(h, T, (tx) =>
+      tx.select().from(schema.purgeCleanup).where(isNull(schema.purgeCleanup.doneAt)),
+    );
+    expect(outbox.map((o) => `${o.kind}:${o.target}`).sort()).toEqual([
+      `file:${keyA}`,
+      `support_case:${caseNo}`,
+    ]);
     const job = h.jobs.at(-1)!;
     expect(job).toMatchObject({
       queue: "purge-files",
-      data: { account_id: T.accountId, storage_keys: [keyA], case_nos: [caseNo] },
+      name: "purge-drain",
+      data: { account_id: T.accountId },
       opts: { attempts: 48 },
     });
+    // every posting the purge removed left a tombstone too, so a device that missed the retirement drops it
+    expect(left.tombs.some((t) => t.entity === "party_postings")).toBe(true);
+    expect(left.tombs.some((t) => t.entity === "cash_postings")).toBe(true);
 
     // devices learn of it on their next pull and delete their copy
     const pulled = await call(h, owner, "GET", "/v1/sync/pull?cursor=0");
@@ -402,5 +419,84 @@ describe("purge", () => {
     expect((await purge([t.id], bOwner, "123456")).statusCode).toBeGreaterThanOrEqual(400);
     const still = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
     expect(still).toHaveLength(1);
+  });
+});
+
+describe("purge clean-up outbox (finding 4)", () => {
+  it("files and support folders are removed by the drain even with no queue job; draining twice is a no-op", async () => {
+    const supportRoot = await mkdtemp(join(tmpdir(), "cd-support-"));
+    const roots = { files: h.filesRoot, support: supportRoot };
+    const t = await trip();
+    const key = `${T.accountId}/2026/12/${newId()}.jpg`;
+    await mkdir(dirname(join(h.filesRoot, key)), { recursive: true });
+    await writeFile(join(h.filesRoot, key), "jpeg");
+    await as(h, T, (tx) =>
+      tx.insert(schema.attachments).values({
+        id: newId(),
+        accountId: T.accountId,
+        ownerType: "trip",
+        ownerId: t.id,
+        kind: "slip",
+        storageKey: key,
+        status: "uploaded",
+      }),
+    );
+    const caseRes = await call(h, owner, "POST", "/v1/support/cases", {
+      id: newId(),
+      category: "print",
+      entity: "trips",
+      entity_id: t.id,
+    });
+    const caseNo = caseRes.json().case_no as string;
+    await mkdir(join(supportRoot, caseNo), { recursive: true });
+    await writeFile(join(supportRoot, caseNo, "bundle.json"), "{}");
+
+    await del("trips", t.id);
+    const jobsBefore = h.jobs.length;
+    expect((await purge([t.id])).statusCode).toBe(200);
+    // the queue is only a nudge: drop it, as if Valkey had been down when the purge committed
+    h.jobs.splice(jobsBefore);
+
+    // a cleanup target that cannot be removed stays pending with its error class and is retried
+    const bad = newId();
+    await as(h, T, (tx) =>
+      tx
+        .insert(schema.purgeCleanup)
+        .values({ id: bad, accountId: T.accountId, kind: "file", target: "../escape" }),
+    );
+
+    const first = await drainPurgeCleanup(h.dbh.db, roots);
+    expect(first.done).toBeGreaterThanOrEqual(2);
+    expect(first.failed).toBe(1);
+    expect(existsSync(join(h.filesRoot, key))).toBe(false);
+    expect(existsSync(join(supportRoot, caseNo))).toBe(false);
+    const [sc] = await as(h, T, (tx) =>
+      tx.select().from(schema.supportCases).where(eq(schema.supportCases.caseNo, caseNo)),
+    );
+    expect(sc?.bundleDeletedAt).not.toBeNull();
+    const [stuck] = await as(h, T, (tx) =>
+      tx.select().from(schema.purgeCleanup).where(eq(schema.purgeCleanup.id, bad)),
+    );
+    expect(stuck).toMatchObject({ attempts: 1, lastError: "storage_key_outside_root", doneAt: null });
+
+    const again = await drainPurgeCleanup(h.dbh.db, roots);
+    expect(again).toEqual({ done: 0, failed: 1 }); // only the bad row is tried again
+    await as(h, T, (tx) =>
+      tx.update(schema.purgeCleanup).set({ doneAt: new Date() }).where(eq(schema.purgeCleanup.id, bad)),
+    );
+    expect(await drainPurgeCleanup(h.dbh.db, roots)).toEqual({ done: 0, failed: 0 });
+  });
+
+  it("a delayed offline edit of a purged record is rejected deleted and never recreates it", async () => {
+    const t = await trip();
+    await del("trips", t.id);
+    expect((await purge([t.id])).statusCode).toBe(200);
+    // an upsert, a delete and a restore of the purged id all answer `deleted`
+    for (const action of ["upsert", "delete", "restore"]) {
+      const [r] = await push(h, owner, [op("trips", { plant_id: T.plantId }, { entity_id: t.id, action })]);
+      expect(r, action).toMatchObject({ status: "rejected", code: "deleted" });
+    }
+    const back = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
+    expect(back).toHaveLength(0);
   });
 });

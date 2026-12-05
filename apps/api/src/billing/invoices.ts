@@ -7,6 +7,8 @@ import {
   formatInvoiceNo,
   invoicePrefix,
   newId,
+  safeSum,
+  UnsafeIntegerError,
 } from "@crusherdesk/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -47,9 +49,9 @@ function assertBiller(member: Member, action: "invoice.create" | "invoice.cancel
   if (plantId && !member.plantIds.includes(plantId)) throw new AppError("forbidden");
 }
 
-const pgCode = (err: unknown): string | undefined => {
-  const e = err as { code?: string; cause?: { code?: string } };
-  return e?.cause?.code ?? e?.code;
+const pgError = (err: unknown) => {
+  const e = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } };
+  return { code: e?.cause?.code ?? e?.code, constraint: e?.cause?.constraint ?? e?.constraint };
 };
 
 /** One line per material item, plus one freight and one royalty line where the trip has them. */
@@ -103,10 +105,10 @@ export function linesOfTrip(trip: TripRow, items: ItemRow[]): LineValues[] {
   return lines;
 }
 
-const lineTotal = (l: LineValues) => l.taxablePaise + l.cgstPaise + l.sgstPaise + l.igstPaise;
+const lineTotal = (l: LineValues) => safeSum([l.taxablePaise, l.cgstPaise, l.sgstPaise, l.igstPaise]);
 
 function totals(lines: LineValues[]) {
-  const sum = (f: (l: LineValues) => number) => lines.reduce((n, l) => n + f(l), 0);
+  const sum = (f: (l: LineValues) => number) => safeSum(lines.map(f), "invoice_total");
   return {
     taxable_paise: sum((l) => l.taxablePaise),
     cgst_paise: sum((l) => l.cgstPaise),
@@ -316,8 +318,24 @@ async function nextInvoiceNo(
     .update(s)
     .set({ nextNo: series!.nextNo + 1, updatedBy: member.userId })
     .where(and(eq(s.accountId, member.accountId), eq(s.id, series!.id)));
-  return formatInvoiceNo(series!.prefix, fy, series!.nextNo);
+  let no: string;
+  try {
+    no = formatInvoiceNo(series!.prefix, fy, series!.nextNo);
+  } catch {
+    // past the 16-character limit (or 999,999): this series is full for the year
+    throw new AppError("validation", { keys: ["series_exhausted"] });
+  }
+  // A series created under the old non-GST prefix (`R1N/`) can meet plant R1N's GST series. The
+  // number is never reused or changed: refuse with a distinct error rather than "already billed".
+  const [taken] = await tx
+    .select({ id: schema.invoices.id })
+    .from(schema.invoices)
+    .where(and(eq(schema.invoices.accountId, member.accountId), eq(schema.invoices.invoiceNo, no)));
+  if (taken) throw invoiceNoTaken();
+  return no;
 }
+
+const invoiceNoTaken = () => new AppError("duplicate_key", { reason: "invoice_number_taken" });
 
 /**
  * POST /v1/invoices: one transaction under the account lock. Takes the number, copies the lines,
@@ -353,7 +371,10 @@ export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof Iss
 
       const lines = found.flatMap((c) => linesOfTrip(c.trip, c.items));
       const sum = totals(lines);
-      const tripSum = found.reduce((n, c) => n + c.trip.totalPaise, 0);
+      const tripSum = safeSum(
+        found.map((c) => c.trip.totalPaise),
+        "invoice_total",
+      );
       // Nothing is recomputed, so a gap here is data damage, never a user error.
       if (sum.total_paise !== tripSum) throw new AppError("internal", { reason: "lines_differ_from_trips" });
       if (tripSum !== b.expected_total_paise) throw new AppError("stale_preview");
@@ -413,9 +434,15 @@ export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof Iss
       return { ...invoiceView(invoice!, rows), warnings };
     });
   } catch (err) {
-    // The il_item / il_freight / il_royalty unique indexes: the second of two racing bills (36).
-    if (pgCode(err) === "23505" && !(err instanceof AppError))
-      throw new AppError("locked", { reason: "already_billed" });
+    // invoices_no: the number exists (see nextInvoiceNo). The il_item / il_freight / il_royalty
+    // unique indexes: the second of two racing bills (36).
+    // a bill whose total would pass 2^53 paise is refused, never stored rounded
+    if (err instanceof UnsafeIntegerError) throw new AppError("validation", { keys: ["total_out_of_range"] });
+    const pg = pgError(err);
+    if (pg.code === "23505" && !(err instanceof AppError))
+      throw pg.constraint === "invoices_no"
+        ? invoiceNoTaken()
+        : new AppError("locked", { reason: "already_billed" });
     throw err;
   }
 }

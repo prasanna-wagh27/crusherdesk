@@ -1,6 +1,6 @@
 import { schema } from "@crusherdesk/db";
 import { addDays, businessDateIST, newId, QUEUES } from "@crusherdesk/shared";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addMember,
@@ -332,7 +332,12 @@ describe("43 / 46: alerts", () => {
       low: false,
     });
     const postings = await as(h, T, (tx) =>
-      tx.select().from(schema.stockPostings).where(eq(schema.stockPostings.sourceId, stone.entity_id)),
+      tx
+        .select()
+        .from(schema.stockPostings)
+        .where(
+          and(eq(schema.stockPostings.sourceId, stone.entity_id), isNull(schema.stockPostings.deletedAt)),
+        ),
     );
     expect(postings).toHaveLength(1);
     expect(postings[0]).toMatchObject({ sourceType: "opening", deltaBrassMilli: 80_000 });

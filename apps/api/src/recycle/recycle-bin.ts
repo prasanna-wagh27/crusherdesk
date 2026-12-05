@@ -1,6 +1,6 @@
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, can, newId } from "@crusherdesk/shared";
-import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Member } from "../member.ts";
@@ -223,8 +223,11 @@ export async function restoreFromBin(db: Db, member: Member, ids: string[], trac
 export interface PurgeResult {
   purged: number;
   byEntity: Record<string, number>;
-  /** For the purge-files job, enqueued after commit. */
-  files: { storageKeys: string[]; caseNos: string[] };
+  /**
+   * Files and support folders still to remove: purge_records() wrote them to the purge_cleanup
+   * outbox in this transaction, so the worker drains them even if the queue is down right now.
+   */
+  pendingCleanup: number;
 }
 
 /**
@@ -241,25 +244,6 @@ export async function purgeFromBin(db: Db, member: Member, ids: string[]): Promi
       const blocked = items.filter((i) => !i.purgeable);
       if (blocked.length > 0)
         throw new AppError("validation", { fields: ["body/ids"], keys: ["entity_not_purgeable"] });
-      const all = items.map((i) => i.id);
-
-      // Collected before the rows go: the worker deletes these files and support folders afterwards.
-      const files = await tx
-        .select({ key: schema.attachments.storageKey })
-        .from(schema.attachments)
-        .where(
-          and(eq(schema.attachments.accountId, member.accountId), inArray(schema.attachments.ownerId, all)),
-        );
-      const sc = schema.supportCases;
-      const cases = await tx
-        .select({ caseNo: sc.caseNo })
-        .from(sc)
-        .where(
-          and(
-            eq(sc.accountId, member.accountId),
-            or(sql`${sc.touchedEntityIds} && ${uuidArray(all)}`, inArray(sc.entityId, all)),
-          ),
-        );
 
       const byEntity: Record<string, number> = {};
       for (const entity of [...new Set(items.map((i) => i.entity))]) {
@@ -269,10 +253,15 @@ export async function purgeFromBin(db: Db, member: Member, ids: string[]): Promi
         );
         byEntity[entity] = Number(res.rows[0]!.n);
       }
+      const pc = schema.purgeCleanup;
+      const [pending] = await tx
+        .select({ n: sql<string>`count(*)` })
+        .from(pc)
+        .where(and(eq(pc.accountId, member.accountId), isNull(pc.doneAt)));
       return {
         purged: Object.values(byEntity).reduce((n, v) => n + v, 0),
         byEntity,
-        files: { storageKeys: files.map((f) => f.key), caseNos: cases.map((c) => c.caseNo) },
+        pendingCleanup: Number(pending!.n),
       };
     });
   } catch (err) {

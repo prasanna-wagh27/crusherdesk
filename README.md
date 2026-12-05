@@ -54,7 +54,11 @@ CI fails if the schema and migrations disagree.
 - **Sync order**: one `server_seq` trigger on every synced/derived table takes the account's
   advisory lock, so `server_seq` follows commit order per account; it also bumps `version`.
 - **Soft deletes only**: `app_user` has no `DELETE` on business tables (only postings,
-  `sync_ops` and Better Auth tables). The owner purge will run as a definer function.
+  `sync_ops` and Better Auth tables). Re-derived postings are retired with `deleted_at` (never
+  deleted), so devices pull the removal. The owner purge runs as the `purge_records` definer
+  function; it tombstones every row it deletes and queues file/support-folder clean-up in the
+  `purge_cleanup` outbox in the same transaction, which the worker drains (after the purge,
+  on boot and every 15 min).
 - **Audit log** is insert + select only for `app_user`.
 - **Billing lock**: partial unique indexes on `invoice_lines` make double billing impossible.
 - **Diagnostics**: `diag_logs` day partitions are UNLOGGED (never in WAL or backups);
@@ -72,6 +76,8 @@ CI fails if the schema and migrations disagree.
 | Better Auth tables | Prefixed `auth_` | Better Auth's `account` (a login) vs our `accounts` (a tenant) |
 | Phone-only users | Placeholder email `<digits>@phone.invalid` | Better Auth requires a unique email |
 | Demo | Moved to `apps/demo`, excluded from lint, keeps TypeScript 5.9 | Next.js needs the TS 5 compiler API |
+| Non-GST invoice prefix | `{plant}-N/` (e.g. `A1-N/2627/0042`, 5-digit max); older `{plant}N/` series keep their prefix | `A1N/` equalled the GST prefix of a plant coded `A1N`; issued numbers never change |
+| esbuild 0.18.20 | pnpm override `@esbuild-kit/core-utils>esbuild` → 0.25.12 | drizzle-kit (dev-only) pulled a vulnerable esbuild; `drizzle-kit check/generate` still work |
 | Session → tenant | `member_accounts(auth_user_id)` SECURITY DEFINER fn returns account ids of active memberships | `memberships` is under RLS, so it cannot be read before `app.account_id` is known |
 | `POST /v1/trips` | Web devices only (`WEB` series); a typed vehicle reg is normalized and linked if the master exists, never auto-created | Offline devices number from their own blocks via sync |
 | Trip stock postings | `stock_postings.source_id` = trip id (one row per item) | Cancel/re-derive deletes by `(source_type, source_id)` |

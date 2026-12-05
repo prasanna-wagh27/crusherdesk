@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import { createDb, type DbHandle, schema, withTenant } from "@crusherdesk/db";
 import { addDays, businessDateIST, newId } from "@crusherdesk/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { Redis } from "ioredis";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { createAccount } from "../src/admin/create-account.ts";
@@ -426,7 +426,10 @@ describe("push", () => {
     ]);
     expect(edit).toMatchObject({ status: "rejected", code: "deleted" });
     const postings = await withTenant(dbh.db, ids.account, (tx) =>
-      tx.select().from(schema.partyPostings).where(eq(schema.partyPostings.sourceId, t.entity_id)),
+      tx
+        .select()
+        .from(schema.partyPostings)
+        .where(and(eq(schema.partyPostings.sourceId, t.entity_id), isNull(schema.partyPostings.deletedAt))),
     );
     expect(postings).toEqual([]);
   });
@@ -664,11 +667,17 @@ describe("pull", () => {
     const whole = await pull(phoneA, 0, 1000);
     expect(whole.has_more).toBe(false);
     const paged = await pullAll(phoneA, 0, 7);
-    const keys = (rows: Record<string, Json[]>) =>
+    // A first sync (cursor 0) never receives retired postings; later pages may, and a device just
+    // drops them. So the live rows match exactly, and anything extra is a retired posting.
+    const retired = (e: string, r: Json) => e.endsWith("_postings") && r.deletedAt !== null;
+    const keys = (rows: Record<string, Json[]>, live = true) =>
       Object.entries(rows)
-        .flatMap(([e, list]) => list.map((r) => `${e}:${r.id ?? r.plantId}`))
+        .flatMap(([e, list]) =>
+          list.filter((r) => !live || !retired(e, r)).map((r) => `${e}:${r.id ?? r.plantId}`),
+        )
         .sort();
     expect(keys(paged.rows)).toEqual(keys(whole.rows));
+    expect(keys(whole.rows, false)).toEqual(keys(whole.rows));
     expect(paged.cursor).toBe(whole.next_cursor);
     expect(whole.tombstones).toEqual([]); // soft deletes travel as rows; tombstones are purge-only
     const seqs = whole.rows.trips!.map((t) => t.serverSeq as number);

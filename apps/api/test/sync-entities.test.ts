@@ -67,16 +67,20 @@ beforeAll(async () => {
 afterAll(async () => h.close());
 
 const now = () => new Date().toISOString();
+/** Postings are retired (deleted_at), never removed: only live ones count. */
+const livePostings = (table: string) => (table.endsWith("_postings") ? " and deleted_at is null" : "");
 const sum = (table: string, col: string, where: string) =>
   as(h, T, async (tx) => {
     const r = await tx.execute<{ n: string }>(
-      sql.raw(`select coalesce(sum(${col}), 0) as n from ${table} where ${where}`),
+      sql.raw(`select coalesce(sum(${col}), 0) as n from ${table} where (${where})${livePostings(table)}`),
     );
     return Number(r.rows[0]!.n);
   });
 const count = (table: string, where: string) =>
   as(h, T, async (tx) => {
-    const r = await tx.execute<{ n: string }>(sql.raw(`select count(*) as n from ${table} where ${where}`));
+    const r = await tx.execute<{ n: string }>(
+      sql.raw(`select count(*) as n from ${table} where (${where})${livePostings(table)}`),
+    );
     return Number(r.rows[0]!.n);
   });
 const flagsOf = (entity: string, id: string) =>

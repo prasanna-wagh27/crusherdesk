@@ -14,7 +14,14 @@ import {
 import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
-import { activeParty, isDayClosed, money, normalizeReg, positive } from "../trips/trip-core.ts";
+import {
+  activeParty,
+  isDayClosed,
+  money,
+  normalizeReg,
+  positive,
+  retirePostings,
+} from "../trips/trip-core.ts";
 import {
   assertLive,
   audit,
@@ -107,9 +114,11 @@ async function replaceCashPosting(
   amount: number,
 ) {
   const cp = schema.cashPostings;
-  await tx
-    .delete(cp)
-    .where(and(eq(cp.accountId, e.accountId), eq(cp.sourceType, type), eq(cp.sourceId, e.id)));
+  await retirePostings(
+    tx,
+    cp,
+    and(eq(cp.accountId, e.accountId), eq(cp.sourceType, type), eq(cp.sourceId, e.id))!,
+  );
   if (e.deletedAt || amount === 0) return;
   await tx.insert(cp).values({
     id: newId(),
@@ -137,12 +146,16 @@ export const deriveTransferPostings = (tx: Tx, t: TransferRow) =>
 export async function deriveBoulderPostings(tx: Tx, e: BoulderRow): Promise<void> {
   const pp = schema.partyPostings;
   const sp = schema.stockPostings;
-  await tx
-    .delete(pp)
-    .where(and(eq(pp.accountId, e.accountId), eq(pp.sourceType, "boulder"), eq(pp.sourceId, e.id)));
-  await tx
-    .delete(sp)
-    .where(and(eq(sp.accountId, e.accountId), eq(sp.sourceType, "produced_est"), eq(sp.sourceId, e.id)));
+  await retirePostings(
+    tx,
+    pp,
+    and(eq(pp.accountId, e.accountId), eq(pp.sourceType, "boulder"), eq(pp.sourceId, e.id))!,
+  );
+  await retirePostings(
+    tx,
+    sp,
+    and(eq(sp.accountId, e.accountId), eq(sp.sourceType, "produced_est"), eq(sp.sourceId, e.id))!,
+  );
   if (e.deletedAt) return;
   const posting = { accountId: e.accountId, plantId: e.plantId, businessDate: e.businessDate };
   if (e.supplierId && e.amountPaise > 0) {
@@ -188,9 +201,11 @@ export async function deriveBoulderPostings(tx: Tx, e: BoulderRow): Promise<void
 
 export async function deriveAdjustmentPostings(tx: Tx, a: AdjustmentRow): Promise<void> {
   const sp = schema.stockPostings;
-  await tx
-    .delete(sp)
-    .where(and(eq(sp.accountId, a.accountId), eq(sp.sourceType, "adjustment"), eq(sp.sourceId, a.id)));
+  await retirePostings(
+    tx,
+    sp,
+    and(eq(sp.accountId, a.accountId), eq(sp.sourceType, "adjustment"), eq(sp.sourceId, a.id))!,
+  );
   if (a.deletedAt) return;
   await tx.insert(sp).values({
     id: newId(),
@@ -212,9 +227,11 @@ export async function deriveAdjustmentPostings(tx: Tx, a: AdjustmentRow): Promis
  */
 export async function deriveOpeningStock(tx: Tx, m: typeof schema.materials.$inferSelect): Promise<void> {
   const sp = schema.stockPostings;
-  await tx
-    .delete(sp)
-    .where(and(eq(sp.accountId, m.accountId), eq(sp.sourceType, "opening"), eq(sp.sourceId, m.id)));
+  await retirePostings(
+    tx,
+    sp,
+    and(eq(sp.accountId, m.accountId), eq(sp.sourceType, "opening"), eq(sp.sourceId, m.id))!,
+  );
   if (m.deletedAt || m.openingStockMilli === 0) return;
   let plantId = m.plantId;
   if (!plantId) {

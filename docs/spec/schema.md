@@ -222,21 +222,23 @@ create table day_closings (STD, plant_id uuid not null, business_date date not n
 create table party_postings (id uuid primary key, account_id uuid not null, plant_id uuid, party_id uuid not null,   -- derived
   source_type text not null,                                        -- opening|trip|payment|freight_payable|boulder
   source_id uuid not null, business_date date not null,
-  debit_paise bigint not null default 0, credit_paise bigint not null default 0, server_seq bigint not null);
+  debit_paise bigint not null default 0, credit_paise bigint not null default 0, server_seq bigint not null,
+  deleted_at timestamptz);                                          -- retired on re-derive (migration 0007); readers filter IS NULL
 create index on party_postings (account_id, party_id, business_date);
 create index on party_postings (source_type, source_id);
 create index on party_postings (account_id, server_seq);
 
 create table cash_postings (id uuid primary key, account_id uuid not null, plant_id uuid not null,                  -- derived
   source_type text not null,                                        -- payment|expense|transfer
-  source_id uuid not null, business_date date not null, amount_paise bigint not null, server_seq bigint not null);
+  source_id uuid not null, business_date date not null, amount_paise bigint not null, server_seq bigint not null,
+  deleted_at timestamptz);                                          -- retired on re-derive (0007)
 create index on cash_postings (account_id, plant_id, business_date);
 create index on cash_postings (source_type, source_id);
 create index on cash_postings (account_id, server_seq);
 
 create table invoice_series (STD, plant_id uuid not null, fy text not null,         -- '2627'
   kind text not null,                                               -- gst|non_gst
-  prefix text not null,                                             -- 'A1/' | 'A1N/'; number = prefix||fy||'/'||seq
+  prefix text not null,                                             -- 'A1/' | 'A1-N/' (legacy 'A1N/' kept); number = prefix||fy||'/'||seq
   next_no int not null default 1, unique (plant_id, fy, kind));
 
 create table invoices (STD, plant_id uuid not null, party_id uuid not null,
@@ -283,7 +285,8 @@ create table stock_adjustments (STD, plant_id uuid not null, material_id uuid no
 create table stock_postings (id uuid primary key, account_id uuid not null, plant_id uuid not null,   -- derived
   material_id uuid not null,
   source_type text not null,                                        -- opening|produced_est|produced|sold|adjustment
-  source_id uuid not null, business_date date not null, delta_brass_milli bigint not null, server_seq bigint not null);
+  source_id uuid not null, business_date date not null, delta_brass_milli bigint not null, server_seq bigint not null,
+  deleted_at timestamptz);                                          -- retired on re-derive (0007)
 create index on stock_postings (account_id, plant_id, material_id, business_date);
 create index on stock_postings (source_type, source_id);
 
@@ -336,6 +339,12 @@ create table entity_aliases (account_id uuid not null, entity text not null, fro
 create table tombstones (account_id uuid not null, entity text not null, entity_id uuid not null,
   server_seq bigint not null, primary key (account_id, entity, entity_id));        -- account-wide purges only
 create index on tombstones (account_id, server_seq);
+
+create table purge_cleanup (id uuid primary key, account_id uuid not null,   -- outbox, written inside purge_records (0007)
+  kind text not null,                                               -- file (storage_key) | support_case (case_no)
+  target text not null, created_at timestamptz not null default now(),
+  attempts int not null default 0, last_error text, done_at timestamptz);
+create index purge_cleanup_pending on purge_cleanup (account_id, created_at) where done_at is null;   -- RLS tenant_isolation
 
 create table ocr_results (id uuid primary key, account_id uuid not null, attachment_id uuid not null,
   kind text not null, status text not null, fields jsonb, model text, cost_micro_usd int, latency_ms int,

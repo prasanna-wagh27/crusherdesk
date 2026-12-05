@@ -69,6 +69,22 @@ Checklist (tick when the named test exists and passes):
 
 CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + Valkey service containers and uploads `coverage/` as an artifact.
 
+## Codex audit regressions (c52ed3a)
+
+- [x] **A1** Postings retired with `deleted_at`; incremental pulls converge with a fresh pull after edits, cancels, deletes and restores — `apps/api/test/audit-fixes.test.ts` (finding 1), `apps/api/test/sync.test.ts` (fresh pull holds no retired rows)
+- [x] **A2** Duplicate trip item ids rejected before pricing/writing; trip total = items + billed charges = ledger debit = invoice total — `apps/api/test/audit-fixes.test.ts` (finding 2)
+- [x] **A3** Routine edits keep each line's GST, tons/brass, rate, rate id and HSN snapshot; new or re-rated lines use today's master — `apps/api/test/audit-fixes.test.ts` (finding 3)
+- [x] **A4** Purged ids rejected `deleted` inside the push tx (upsert, delete, restore); file/support clean-up via `purge_cleanup` outbox with an idempotent drain; posting rows tombstoned — `apps/api/test/recycle.test.ts` (purge clean-up outbox (finding 4))
+- [x] **A5** Edit/delete/restore scoped by the stored row's plant; `payments.plant_id` immutable — `apps/api/test/audit-fixes.test.ts` (finding 5)
+- [x] **A6** Non-GST prefix `{plant}-N/` never equals a GST prefix; legacy series keep numbers; collision → `duplicate_key invoice_number_taken`; ≤16 chars — `apps/api/test/audit-fixes.test.ts` (finding 6), `packages/shared/test/audit.test.ts`, `apps/api/test/billing.test.ts`
+- [x] **A7** A stale offline status never un-signs a trip; offline `signed` stamps `signed_at/by` — `apps/api/test/audit-fixes.test.ts` (finding 7)
+- [x] **A8** Material Sales ↔ Daily Sales freight/tax/royalty bridge; royalty passes filtered on IST days — `apps/api/test/audit-fixes.test.ts` (finding 8)
+- [x] **A9** Authorized CA XLSX download (`GET /v1/exports/:id/download`); PDF exports were already implemented — `apps/api/test/audit-fixes.test.ts` (finding 9)
+- [x] **A10** Case numbers padded to ≥4 digits, never truncated (CD-10000) — `apps/api/test/audit-fixes.test.ts` (finding 10)
+- [x] **A11** Diag intake de-dupes a repeated seq within one batch and concurrent first uploads; 14-day detail / 90-day summary retention unchanged — `apps/api/test/audit-fixes.test.ts` (finding 11), `apps/api/test/nightly.test.ts`
+- [x] **A12** Discount never makes a line's taxable negative; aggregates past 2^53 refused — `packages/shared/test/audit.test.ts` (finding 12)
+- [x] **A13** `esbuild@0.18.20` (drizzle-kit → @esbuild-kit/core-utils) overridden to 0.25.12; `drizzle-kit check`/`generate` still pass
+
 ## §21 Scenario catalogue (57 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
@@ -159,7 +175,7 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [x] **D14** Purge: database → Purging a trip removes every diag_logs and support_case_logs line with that trip id; a billed trip is refused — `apps/api/test/recycle.test.ts` (diag_logs and support_case_logs lines with the trip id removed), `apps/api/test/recycle.test.ts` (billed trip refused, 55)
 - [ ] **D15** Purge: devices → Applying a tombstone deletes local diag_events lines and diag_event_entities rows, in SQLite and IndexedDB _(device-side)_
 - [x] **D16** Purge: offline backlog → A batch from a phone that has not pulled the tombstone has its lines for the purged id dropped, and last_seq still advances — `apps/api/test/diag.test.ts`
-- [x] **D17** Purge: bundle folders → After a purge, /srv/support/<case_no>/ is deleted for a case touching the purged id; the worker retries after a forced failure — `apps/api/test/recycle.test.ts` (case numbers and storage keys collected, job enqueued after commit with 48 attempts), `apps/api/test/worker-jobs.test.ts` (folder and files deleted, case marked, a second run is harmless) _(BullMQ's own retry timer is not exercised)_
+- [x] **D17** Purge: bundle folders → After a purge, /srv/support/<case_no>/ is deleted for a case touching the purged id; the worker retries after a forced failure — `apps/api/test/recycle.test.ts` (`purge_cleanup` outbox rows written in the purge transaction, drain job enqueued after commit; drain removes files and the case folder with no queue job, a `../escape` row fails with attempts 1 and `storage_key_outside_root`, a second drain is a no-op), `apps/api/test/worker-jobs.test.ts` (legacy payload: folder and files deleted, case marked, a second run is harmless) _(BullMQ's own retry timer is not exercised)_
 - [ ] **D18** Account closure → 30 days after closure, diag_logs, support_case_logs, support_cases rows and /srv/support/ folders for the account are gone _(not built: no closure date on `accounts` yet; retention step 5)_
 - [ ] **D19** Owner consent → With data_consent none/declined the bundle has no entities/ folder and no amounts or names; after approval it does; phone approval writes owner_consent; consent ends when the case closes _(Phase 1.5 (bundle CLI))_
 - [ ] **D20** Clock order → Devices at +4 and −2 minutes produce a correctly ordered timeline.ndjson _(Phase 1.5 (bundle CLI))_

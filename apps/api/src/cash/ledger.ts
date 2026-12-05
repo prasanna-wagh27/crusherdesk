@@ -25,6 +25,7 @@ export async function partyLedger(db: Db, member: Member, partyId: string, q: z.
     eq(pp.accountId, member.accountId),
     eq(pp.partyId, partyId),
     or(isNull(pp.plantId), inArray(pp.plantId, member.plantIds)),
+    isNull(pp.deletedAt),
   );
   return withTenant(db, member.accountId, async (tx) => {
     const [party] = await tx

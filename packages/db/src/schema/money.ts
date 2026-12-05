@@ -106,7 +106,12 @@ export const dayClosings = pgTable(
   ],
 );
 
-/** Derived, server-written: who owes whom. */
+/**
+ * Derived, server-written: who owes whom. Postings are never updated in place: a change of the
+ * source soft-deletes its live rows (deleted_at, new server_seq) and inserts new ones, so an
+ * incremental pull removes exactly what a fresh pull no longer has. Every reader filters
+ * `deleted_at IS NULL`.
+ */
 export const partyPostings = pgTable(
   "party_postings",
   {
@@ -120,6 +125,8 @@ export const partyPostings = pgTable(
     debitPaise: big().notNull().default(0),
     creditPaise: big().notNull().default(0),
     serverSeq: big().notNull().default(0),
+    /** Set when re-derivation or a cancel/delete removes the posting; pull delivers it so devices drop it. */
+    deletedAt: tstz(),
   },
   (t) => [
     index("party_postings_party_date").on(t.accountId, t.partyId, t.businessDate),
@@ -140,6 +147,8 @@ export const cashPostings = pgTable(
     businessDate: date({ mode: "string" }).notNull(),
     amountPaise: big().notNull(),
     serverSeq: big().notNull().default(0),
+    /** See party_postings.deleted_at. */
+    deletedAt: tstz(),
   },
   (t) => [
     index("cash_postings_plant_date").on(t.accountId, t.plantId, t.businessDate),
@@ -155,7 +164,7 @@ export const invoiceSeries = pgTable(
     plantId: uuid().notNull(),
     fy: text().notNull(), // '2627' = FY 2026-27
     kind: text().notNull(), // gst | non_gst
-    prefix: text().notNull(), // 'A1/' (gst) or 'A1N/' (non_gst); number = prefix || fy || '/' || seq
+    prefix: text().notNull(), // 'A1/' (gst) or 'A1-N/' (non_gst; older series keep 'A1N/'); number = prefix || fy || '/' || seq
     nextNo: integer().notNull().default(1),
   },
   (t) => [

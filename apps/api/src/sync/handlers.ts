@@ -29,6 +29,7 @@ import {
   activeParty,
   assertNoHiddenMoney,
   assertTripEditable,
+  assertUniqueItemIds,
   auditNewVehicle,
   derivePaymentPostings,
   deriveTripPostings,
@@ -193,6 +194,14 @@ function noHiddenMoney(member: Member) {
 
 function ownPlant(member: Member, plantId: string | null | undefined) {
   if (plantId && !member.plantIds.includes(plantId)) throw new AppError("forbidden");
+}
+
+/**
+ * Edits, deletes and restores are scoped by the plant of the row as stored, not by the payload:
+ * a member of plant A may not touch plant B's record by sending A's id in the body (finding 5).
+ */
+function assertStoredPlant(member: Member, row: Record<string, unknown>) {
+  ownPlant(member, row.plantId as string | null | undefined);
 }
 
 const MASTERS: Record<string, MasterSpec> = {
@@ -401,6 +410,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   }
 
   if (existing.deletedAt) throw new AppError("deleted");
+  assertStoredPlant(member, existing);
   if (!spec.perm && !can(member, "settings") && existing.createdBy !== userId)
     throw new AppError("forbidden");
   const [updated] = await tx
@@ -436,6 +446,23 @@ const SyncTripPayload = TripInput.extend({
 });
 
 type TripRow = typeof schema.trips.$inferSelect;
+
+const STATUS_RANK: Record<string, number> = { entered: 0, printed: 1, signed: 2 };
+
+/**
+ * The status a pushed full row may set. Cancel and reject always apply (with their reasons);
+ * otherwise the trip keeps the furthest of its stored and pushed status, and a stored signature
+ * keeps it `signed`, so a stale offline edit can never leave signed_at set on a printed trip.
+ */
+export function settledStatus(
+  existing: Pick<TripRow, "status" | "signedAt"> | undefined,
+  pushed: "entered" | "printed" | "signed" | "cancelled" | "rejected",
+): "entered" | "printed" | "signed" | "cancelled" | "rejected" {
+  if (!existing || pushed === "cancelled" || pushed === "rejected") return pushed;
+  if (existing.signedAt) return "signed";
+  const stored = STATUS_RANK[existing.status] ?? 0;
+  return stored > STATUS_RANK[pushed]! ? (existing.status as "printed" | "signed") : pushed;
+}
 
 /** Validates a device-numbered challan against the pushing device's own blocks. */
 async function useBlockNumber(
@@ -486,7 +513,9 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const flags: string[] = [];
   const deviceAt = new Date(p.device_at);
   let gst: boolean | undefined;
-  assertNoHiddenMoney(member, p); // before rate snapshots are filled in below
+  let saved: Awaited<ReturnType<typeof tripItems>> | undefined;
+  assertNoHiddenMoney(member, p);
+  assertUniqueItemIds(p.items); // before anything is priced or written
 
   if (existing) {
     if (existing.deletedAt) throw new AppError("deleted");
@@ -502,14 +531,9 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     gst = series?.gst;
     flags.push(...concurrent(op, existing.version));
     if (existing.status !== "entered") flags.push("edited_after_print"); // 13
-    if (member.hideMoney) {
-      // Qty-only edit: unchanged lines keep their rate snapshot (48); new lines are looked up.
-      const old = new Map((await tripItems(tx, accountId, existing.id)).map((i) => [i.id, i]));
-      p.items = p.items.map((i) => {
-        const o = i.id ? old.get(i.id) : undefined;
-        return o && o.materialId === i.material_id ? { ...i, rate_paise: o.ratePaise } : i;
-      });
-    }
+    // Unchanged lines keep their pricing snapshot (rate, GST, tons per brass, HSN), also for
+    // Hide Money qty-only edits (48); new or changed lines are priced from today's masters.
+    saved = await tripItems(tx, accountId, existing.id);
   } else {
     if (!can(member, "trip.create") || !member.plantIds.includes(p.plant_id)) throw new AppError("forbidden");
     // Web numbers from the WEB series online (POST /v1/trips); only coded devices push trips.
@@ -542,6 +566,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
 
   const r = await resolveTrip(tx, member, p, businessDate, {
     ...(gst === undefined ? {} : { gst }),
+    ...(saved ? { saved } : {}),
     createVehicle: !existing,
   });
   flags.push(...(member.hideMoney ? r.flags.filter((f) => f !== "rate_override") : r.flags));
@@ -588,8 +613,15 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     if (await hasRecentDuplicate(tx, accountId, r, deviceAt)) flags.push("duplicate_trip_warning"); // 17
   }
 
+  // Lifecycle never goes backwards from a stale device copy (finding 7): entered < printed <
+  // signed. A trip signed on the server stays signed, with its signature; a device that signed
+  // offline sends `signed` and the server stamps signed_at/by so status and signature agree.
+  const status = settledStatus(existing, p.status);
+  const signed = status === "signed" && !existing?.signedAt ? { signedAt: serverAt, signedBy: userId } : {};
+  if (existing && status !== p.status) flags.push("stale_status_ignored");
   const statusCols = {
-    status: p.status,
+    status,
+    ...signed,
     cancelledReason: p.status === "cancelled" ? p.cancelled_reason! : null,
     cancelledAt: p.status === "cancelled" ? serverAt : null,
     rejectedReason: p.status === "rejected" ? p.rejected_reason! : null,
@@ -740,6 +772,9 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   let row: typeof schema.payments.$inferSelect;
   if (existing) {
     if (existing.deletedAt) throw new AppError("deleted");
+    // A payment stays with the plant (drawer, day closing) it was taken at; moving it is a new receipt.
+    if (existing.plantId !== p.plant_id)
+      throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     if (await isDayClosed(tx, accountId, existing.plantId, existing.businessDate))
       throw new AppError("locked", { reason: "day_closed" });
     if (member.hideMoney && existing.createdBy !== userId) throw new AppError("forbidden");
@@ -797,6 +832,7 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const t = TABLES[op.entity]!;
   const existing = await findRow(tx, t, accountId, op.entity_id);
   if (!existing) throw new AppError("not_found", { entity: op.entity });
+  assertStoredPlant(member, existing);
   if (Boolean(existing.deletedAt) === del) return { status: "applied", version: existing.version };
   if (op.entity === "trips") {
     const trip = existing as unknown as TripRow;
@@ -833,9 +869,29 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   return { status: "applied", version: row!.version };
 }
 
+/**
+ * A purged id is never written again (§19): a delayed offline push for it would otherwise create
+ * the record anew. Read inside the op's transaction, which holds the account lock the purge also
+ * takes, so a purge cannot slip in between this check and the write.
+ */
+async function assertNotPurged(tx: Tx, accountId: string, op: Op) {
+  const [grave] = await tx
+    .select({ id: schema.tombstones.entityId })
+    .from(schema.tombstones)
+    .where(
+      and(
+        eq(schema.tombstones.accountId, accountId),
+        eq(schema.tombstones.entity, op.entity),
+        eq(schema.tombstones.entityId, op.entity_id),
+      ),
+    );
+  if (grave) throw new AppError("deleted", { reason: "purged" });
+}
+
 export async function applyOp(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   if (!(op.entity in TABLES))
     throw new AppError("validation", { fields: ["entity"], keys: ["entity_not_supported"] });
+  await assertNotPurged(tx, ctx.member.accountId, op);
   if (op.action !== "upsert") return deleteOrRestore(tx, ctx, op);
   if (isMaster(op.entity)) return upsertMaster(tx, ctx, op);
   if (isDatedOp(op.entity)) return upsertDated(tx, ctx, op);

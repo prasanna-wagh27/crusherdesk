@@ -45,7 +45,7 @@ Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at}
 ## Pull `GET /v1/sync/pull?cursor=<server_seq>&limit=1000`
 → `{rows:{entity:[...]}, tombstones:[...], next_cursor, has_more}`
 1. Rows with `server_seq > cursor` for the account, filtered by caller's plants, role, history window; money fields removed when Hide Money.
-2. Tombstones for **purged rows only**; device applying one also deletes local diag lines (SQLite `diag_events`, web IndexedDB) whose `entity_ids` contain the record. Rows leaving a member's history window are never sent; device prunes itself from its `history_days`. A change to the member's plants or role ⇒ full re-sync of their devices.
+2. Retired postings (`party_postings`, `cash_postings`, `stock_postings` get `deleted_at` when re-derived or their source is cancelled/deleted; never updated otherwise) come back as rows with `deleted_at` set and a new `server_seq`, so an incremental pull removes them; the client deletes such rows locally. A fresh pull (`cursor=0`) skips retired postings. Incremental and fresh pulls converge to the same live set (`apps/api/test/audit-fixes.test.ts`). Tombstones for **purged rows only** (purge also tombstones the posting rows it deletes); device applying one also deletes local diag lines (SQLite `diag_events`, web IndexedDB) whose `entity_ids` contain the record. Rows leaving a member's history window are never sent; device prunes itself from its `history_days`. A change to the member's plants or role ⇒ full re-sync of their devices.
 3. Client loops until `has_more=false`; one SQLite tx per page; replace local row when server version is higher.
 4. First sync on a new device: masters in full; transactional data only for history window (operators) or last 90 days (others); older on demand online.
 
@@ -57,6 +57,10 @@ Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at}
 | Edit, stale `base_version`, editable record | apply (last received wins); audit keeps old values + flag `concurrent_edit` |
 | Edit to billed / cancelled / day-closed trip by someone not allowed | reject `locked`; client restores server copy |
 | Edit to deleted record | reject `deleted` |
+| Upsert / delete / restore of a purged id (tombstone exists) | reject `deleted {reason: purged}`; checked inside every push transaction, before any write |
+| Stale offline status on a signed trip | stored `signed` (and its `signed_at/by`) wins; flag `stale_status_ignored`. Status only moves forward (`entered < printed < signed`); `cancelled`/`rejected` always apply. A push that signs stamps `signed_at/by` from the server |
+| Edit / delete / restore of a row in a plant outside the member's plants | `forbidden`, checked against the **stored** row's plant (not the payload); `payments.plant_id` is immutable (`validation immutable`) |
+| Duplicate item ids in one trip | `validation duplicate_item_id`, before pricing or writing |
 | Delete then edit from another device | edit rejected `deleted`; owner can restore from Recycle Bin |
 | Masters edited on two devices | last received wins; no field merge; audit keeps both |
 | Duplicate natural key (vehicle reg, pass number) created offline on two devices | second create → `duplicate_key` + `canonical_id`; server writes `entity_aliases` row, rewrites references to the duplicate in the rest of the same push (masters precede trips in outbox order) and in later pushes; client rewrites local rows + pending outbox payloads to canonical id, drops its copy |
@@ -83,12 +87,12 @@ Challan numbers: offline per-device blocks. Invoice numbers: server only, consec
 | Device reinstalled | new `devices` row, new code, never reuses old block (scenario 28) |
 | Web / server | only mobile/desktop get a code + blocks. Web trips (online-only) take numbers from per-plant server series code `WEB` allocated in the same tx as the trip. `WEB`/`SRV` can never be device codes (DB check). Implemented table: `server_challan_counters` |
 
-**Invoice format** `{prefix}{fy}/{seq}` e.g. `A1/2627/0042`; non-GST `A1N/2627/0042`; ≤16 chars (plant code ≤3, seq ≤6 digits).
+**Invoice format** `{prefix}{fy}/{seq}` e.g. `A1/2627/0042`; non-GST `A1-N/2627/0042`; ≤16 chars (plant code ≤3; the longest non-GST number `ABC-N/2627/99999` caps that series at 5 digits). The hyphen cannot occur in a plant code, so a non-GST prefix never equals another plant's GST prefix (the old `A1N/` equalled plant `A1N`'s). Series created before this change keep their stored prefix; already-issued numbers never change. A number that already exists returns `409 duplicate_key {reason: invoice_number_taken}`; a full series returns `validation series_exhausted`.
 - Assigned server-only inside the invoice tx: `select … for update` on `invoice_series`, take `next_no`, increment.
 - FY: new series row on 1 April (Asia/Kolkata), starting at 1.
 - Draft offline, issue online only; draft has no number.
 - Cancelled numbers stay used, shown cancelled in exports, never reissued.
-- Non-GST documents: separate `invoice_series` (`kind=non_gst`, prefix `A1N/`), printed "not a tax invoice".
+- Non-GST documents: separate `invoice_series` (`kind=non_gst`, prefix `A1-N/`), printed "not a tax invoice".
 
 ## Endpoints (this area)
 | Method + path | Who | Notes |

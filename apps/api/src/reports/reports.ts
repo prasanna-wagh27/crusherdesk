@@ -1,10 +1,13 @@
 import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import {
   AppError,
+  assertSafeInt,
+  BUSINESS_TZ,
   businessDateIST,
   fifoAgeing,
   overdueDays,
   PayMethod,
+  safeSum,
   TripStatus,
   UnitCode,
 } from "@crusherdesk/shared";
@@ -54,7 +57,31 @@ export function plantScope(member: Member, plant: string | undefined): string[] 
   return plant ? [plant] : member.plantIds;
 }
 
-const n = (v: unknown) => Number(v ?? 0);
+/** SQL sums arrive as strings: a value past 2^53 is refused, never rounded (finding 13). */
+const n = (v: unknown) => assertSafeInt(Number(v ?? 0), "aggregate");
+
+/**
+ * Material-Wise Sales vs Daily Sales Register (calc-posting.md "Reports"): material lines plus
+ * billed freight, its GST and the royalty bill line make the trip totals. Both reports return
+ * this bridge, and a gap is data damage, so it is reported, not hidden.
+ */
+function bridgeOf(x: {
+  material: number;
+  freight: number;
+  freightTax: number;
+  royalty: number;
+  total: number;
+}) {
+  const bridged = safeSum([x.material, x.freight, x.freightTax, x.royalty]);
+  return {
+    material_total_paise: x.material,
+    freight_paise: x.freight,
+    freight_tax_paise: x.freightTax,
+    royalty_paise: x.royalty,
+    trip_total_paise: x.total,
+    reconciled: bridged === x.total,
+  };
+}
 const sumOf = (col: unknown) => sql<string>`coalesce(sum(${col}), 0)`;
 
 /** Live, billable-or-not sales: not deleted, not cancelled or rejected. */
@@ -159,6 +186,11 @@ export async function dailySales(db: Db, member: Member, q: z.infer<typeof Daily
         sgst_paise: t.sgstPaise,
         igst_paise: t.igstPaise,
         total_paise: t.totalPaise,
+        // the bridge to Material-Wise Sales: total = material lines + billed freight + its tax + royalty line
+        material_total_paise: sql<string>`(select coalesce(sum(i.total_paise), 0) from trip_items i where i.trip_id = ${t.id} and i.deleted_at is null)`,
+        freight_paise: sql<string>`case when ${t.freightBilled} then ${t.freightAmountPaise} else 0 end`,
+        freight_tax_paise: sql<string>`${t.freightCgstPaise} + ${t.freightSgstPaise} + ${t.freightIgstPaise}`,
+        royalty_paise: t.royaltyLinePaise,
         qty_brass_milli: sql<string>`(select coalesce(sum(i.qty_brass_milli), 0) from trip_items i where i.trip_id = ${t.id} and i.deleted_at is null)`,
       })
       .from(t)
@@ -180,8 +212,14 @@ export async function dailySales(db: Db, member: Member, q: z.infer<typeof Daily
         ),
       )
       .orderBy(asc(t.businessDate), asc(t.challanNo), asc(t.id));
-    const out = rows.map((r) => ({ ...r, qty_brass_milli: n(r.qty_brass_milli) }));
-    const sum = (f: (r: (typeof out)[number]) => number) => out.reduce((x, r) => x + f(r), 0);
+    const out = rows.map((r) => ({
+      ...r,
+      qty_brass_milli: n(r.qty_brass_milli),
+      material_total_paise: n(r.material_total_paise),
+      freight_paise: n(r.freight_paise),
+      freight_tax_paise: n(r.freight_tax_paise),
+    }));
+    const sum = (f: (r: (typeof out)[number]) => number) => safeSum(out.map(f));
     return {
       rows: out,
       totals: {
@@ -189,6 +227,13 @@ export async function dailySales(db: Db, member: Member, q: z.infer<typeof Daily
         qty_brass_milli: sum((r) => r.qty_brass_milli),
         taxable_paise: sum((r) => r.taxable_paise),
         total_paise: sum((r) => r.total_paise),
+        ...bridgeOf({
+          material: sum((r) => r.material_total_paise),
+          freight: sum((r) => r.freight_paise),
+          freightTax: sum((r) => r.freight_tax_paise),
+          royalty: sum((r) => r.royalty_paise),
+          total: sum((r) => r.total_paise),
+        }),
       },
     };
   });
@@ -225,14 +270,34 @@ export async function materialSales(db: Db, member: Member, q: z.infer<typeof Ma
       total_paise: n(r.total_paise),
       trips: n(r.trips),
     }));
+    // Material lines alone leave out billed freight, its tax and the royalty bill line, which sit on
+    // the trip, not on an item. The bridge adds them back to the Daily Sales Register total.
+    const t = schema.trips;
+    const [b] = await tx
+      .select({
+        freight: sumOf(sql`case when ${t.freightBilled} then ${t.freightAmountPaise} else 0 end`),
+        freightTax: sumOf(sql`${t.freightCgstPaise} + ${t.freightSgstPaise} + ${t.freightIgstPaise}`),
+        royalty: sumOf(t.royaltyLinePaise),
+        total: sumOf(t.totalPaise),
+      })
+      .from(t)
+      .where(liveTrips(member.accountId, plants, q.from, q.to));
+    const material = safeSum(out.map((r) => r.total_paise));
     return {
       unit: q.unit,
       rows: out,
       totals: {
-        qty_milli: out.reduce((x, r) => x + r.qty_milli, 0),
-        taxable_paise: out.reduce((x, r) => x + r.taxable_paise, 0),
-        total_paise: out.reduce((x, r) => x + r.total_paise, 0),
+        qty_milli: safeSum(out.map((r) => r.qty_milli)),
+        taxable_paise: safeSum(out.map((r) => r.taxable_paise)),
+        total_paise: material,
       },
+      bridge: bridgeOf({
+        material,
+        freight: n(b!.freight),
+        freightTax: n(b!.freightTax),
+        royalty: n(b!.royalty),
+        total: n(b!.total),
+      }),
     };
   });
 }
@@ -263,6 +328,7 @@ export async function duesAgeing(db: Db, member: Member, q: z.infer<typeof DuesQ
           isNull(schema.parties.deletedAt),
           sql`(${pp.plantId} is null or ${inArray(pp.plantId, plants)})`,
           lte(pp.businessDate, asOf),
+          isNull(pp.deletedAt),
           q.party ? eq(pp.partyId, q.party) : undefined,
         ),
       )
@@ -343,6 +409,7 @@ export async function boulderStock(db: Db, member: Member, q: z.infer<typeof Bou
         and(
           eq(sp.accountId, member.accountId),
           inArray(sp.plantId, plants),
+          isNull(sp.deletedAt),
           q.material ? eq(sp.materialId, q.material) : undefined,
         ),
       )
@@ -494,15 +561,27 @@ export async function royaltyRegister(db: Db, member: Member, q: z.infer<typeof 
       )
       .orderBy(asc(rp.businessDate), asc(rp.id));
     const passes = await tx
-      .select({ id: ps.id, plant_id: ps.plantId, pass_no: ps.passNo, brass_milli: ps.brassMilli })
+      .select({
+        id: ps.id,
+        plant_id: ps.plantId,
+        pass_no: ps.passNo,
+        brass_milli: ps.brassMilli,
+        issued_at: ps.issuedAt,
+      })
       .from(ps)
       .where(
         and(
           eq(ps.accountId, member.accountId),
           inArray(ps.plantId, plants),
           isNull(ps.deletedAt),
-          q.from ? sql`${ps.createdAt} >= ${q.from}::date` : undefined,
-          q.to ? sql`${ps.createdAt} < (${q.to}::date + 1)` : undefined,
+          // the pass's own issue time (typed or read from the QR), else when it was entered, on IST
+          // business days: from 00:00 IST of `from` up to 00:00 IST of the day after `to`
+          q.from
+            ? sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) >= (${q.from}::date::timestamp at time zone ${BUSINESS_TZ})`
+            : undefined,
+          q.to
+            ? sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) < ((${q.to}::date + 1)::timestamp at time zone ${BUSINESS_TZ})`
+            : undefined,
         ),
       )
       .orderBy(asc(ps.passNo));

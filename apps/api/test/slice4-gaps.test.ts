@@ -1,6 +1,6 @@
 import { schema } from "@crusherdesk/db";
 import { newId } from "@crusherdesk/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   addMember,
@@ -51,7 +51,11 @@ const stockOf = async (materialId: string) =>
       .select()
       .from(schema.stockPostings)
       .where(
-        and(eq(schema.stockPostings.sourceId, materialId), eq(schema.stockPostings.sourceType, "opening")),
+        and(
+          eq(schema.stockPostings.sourceId, materialId),
+          eq(schema.stockPostings.sourceType, "opening"),
+          isNull(schema.stockPostings.deletedAt),
+        ),
       ),
   );
 const material = (over: Json = {}, opOver: Json = {}) =>

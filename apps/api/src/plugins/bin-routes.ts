@@ -1,5 +1,5 @@
 import type { Db } from "@crusherdesk/db";
-import { AppError, can, QUEUES } from "@crusherdesk/shared";
+import { AppError, can, PURGE_DRAIN_JOB, QUEUES } from "@crusherdesk/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -31,19 +31,21 @@ export async function binRoutes(
     if (!can(member, "record.purge")) throw new AppError("forbidden");
     await requireFresh2FA({ auth: opts.auth, redis: opts.redis }, member, req);
     const res = await purgeFromBin(opts.db, member, req.body.ids);
-    let files: "queued" | "none" | "enqueue_failed" = "none";
-    if (res.files.storageKeys.length > 0 || res.files.caseNos.length > 0) {
+    // "pending": the clean-up is in the purge_cleanup outbox (committed with the purge) but the
+    // queue could not be told; the worker's periodic drain picks it up all the same.
+    let files: "queued" | "none" | "pending" = "none";
+    if (res.pendingCleanup > 0) {
       try {
-        // After the commit: the worker deletes stored files and support folders, retrying until done.
+        // After the commit: a nudge so the worker drains the outbox now rather than at its next tick.
         await opts.jobs.enqueue(
           QUEUES.purgeFiles,
-          "purge-files",
-          { account_id: member.accountId, storage_keys: res.files.storageKeys, case_nos: res.files.caseNos },
+          PURGE_DRAIN_JOB,
+          { account_id: member.accountId },
           PURGE_FILES_OPTS,
         );
         files = "queued";
       } catch (err) {
-        files = "enqueue_failed";
+        files = "pending";
         logEvent(
           opts.log,
           "error",

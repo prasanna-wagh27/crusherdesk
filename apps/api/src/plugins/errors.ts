@@ -1,4 +1,4 @@
-import { AppError, type ErrorBody, type ErrorCode } from "@crusherdesk/shared";
+import { AppError, type ErrorBody, type ErrorCode, UnsafeIntegerError } from "@crusherdesk/shared";
 import type { FastifyError, FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
@@ -27,6 +27,10 @@ export const errorHandling = fp(
     app.setErrorHandler(async (error: FastifyError, req, reply) => {
       if (error instanceof AppError) {
         return reply.status(error.httpStatus).send(error.toBody());
+      }
+      // An amount or total past 2^53 is refused, never rounded (integer money, finding 13).
+      if ((error as Error) instanceof UnsafeIntegerError) {
+        return reply.status(400).send(body("validation", { keys: ["value_out_of_range"] }));
       }
 
       if (hasZodFastifySchemaValidationErrors(error)) {

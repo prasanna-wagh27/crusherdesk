@@ -128,7 +128,13 @@ export async function buildApp(deps: AppDeps) {
     root: deps.env.FILES_ROOT,
     secret: deps.env.BETTER_AUTH_SECRET,
   });
-  await app.register(reportRoutes, { db: deps.db, auth: deps.auth, jobs: deps.jobs ?? noJobs });
+  await app.register(reportRoutes, {
+    db: deps.db,
+    auth: deps.auth,
+    jobs: deps.jobs ?? noJobs,
+    root: deps.env.FILES_ROOT,
+    secret: deps.env.BETTER_AUTH_SECRET,
+  });
   await app.register(diagRoutes, {
     db: deps.db,
     diagDb: deps.diagDb ?? null,

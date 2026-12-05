@@ -50,6 +50,7 @@ export const DIAG_EVENTS = {
     keys: { created: count_, dropped: count_, summarized: count_, pruned_summaries: count_, dur_ms: "ms" },
   },
   "job.pdf": { keys: { kind: "code", bytes: "bytes", dur_ms: "ms" } },
+  "job.purge.drain": { keys: { trigger: "code", done: count_, failed: count_, dur_ms: "ms" } },
   "admin.script": { keys: { script: "code", result: "code" } },
   // Device events (Tech Doc §26.2). Codes and counts only: no record field is on any list.
   "nav.screen": { keys: { screen: "code" } },

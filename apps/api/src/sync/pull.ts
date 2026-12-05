@@ -45,6 +45,11 @@ interface PullSpec {
   where?: (s: Scope, c: Cols) => SQL | undefined;
   /** Role gate. */
   when?: (m: Member) => boolean;
+  /**
+   * Derived postings: a retired row (deleted_at set) is sent on incremental pulls so the device
+   * drops its copy; a first sync (cursor 0) has nothing to drop and never receives one.
+   */
+  posting?: boolean;
 }
 
 const own = (s: Scope, c: Cols) => (s.member.hideMoney ? eq(c.createdBy!, s.member.userId) : undefined);
@@ -95,9 +100,10 @@ const SPECS: PullSpec[] = [
   { entity: "royalty_purchases", table: schema.royaltyPurchases, plant: "required", dated: true },
   { entity: "stock_adjustments", table: schema.stockAdjustments, plant: "required", dated: true },
   // Postings in full (balances need every row); never to Hide Money members.
-  { entity: "party_postings", table: schema.partyPostings, plant: "nullable" },
-  { entity: "cash_postings", table: schema.cashPostings, plant: "required" },
-  { entity: "stock_postings", table: schema.stockPostings, plant: "required" },
+  // A posting with deleted_at set is a removal: the device deletes its row (sync-numbering.md "Pull").
+  { entity: "party_postings", table: schema.partyPostings, plant: "nullable", posting: true },
+  { entity: "cash_postings", table: schema.cashPostings, plant: "required", posting: true },
+  { entity: "stock_postings", table: schema.stockPostings, plant: "required", posting: true },
   {
     entity: "invoices",
     table: schema.invoices,
@@ -172,6 +178,7 @@ export async function pullRows(deps: { db: Db; log: Logger }, member: Member, q:
               plant,
               spec.dated && since ? gte(c.businessDate!, since) : undefined,
               spec.where?.(scope, c),
+              spec.posting && q.cursor === 0 ? isNull(c.deletedAt!) : undefined,
             ),
           )
           .orderBy(asc(c.serverSeq!))

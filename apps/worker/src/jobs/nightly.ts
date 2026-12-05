@@ -121,7 +121,7 @@ async function lowStock(tx: Tx, accountId: string): Promise<Wanted[]> {
     })
     .from(sp)
     .innerJoin(m, and(eq(m.id, sp.materialId), isNull(m.deletedAt), isNotNull(m.lowStockMilli)))
-    .where(eq(sp.accountId, accountId))
+    .where(and(eq(sp.accountId, accountId), isNull(sp.deletedAt)))
     .groupBy(sp.plantId, sp.materialId, m.lowStockMilli);
   return rows
     .filter((r) => Number(r.closing) < r.low!)
@@ -148,7 +148,8 @@ async function totalsMismatches(tx: Tx, accountId: string): Promise<Wanted[]> {
     where p.account_id = ${accountId} and p.deleted_at is null
       and p.amount_paise <> coalesce((select sum(case when p.direction = 'in' then pp.credit_paise else pp.debit_paise end)
             from party_postings pp
-            where pp.account_id = p.account_id and pp.source_type = 'payment' and pp.source_id = p.id), 0)`);
+            where pp.account_id = p.account_id and pp.source_type = 'payment' and pp.source_id = p.id
+              and pp.deleted_at is null), 0)`);
   return [
     ...bad.rows.map((r) => ({
       plantId: r.plant_id,

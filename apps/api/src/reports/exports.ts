@@ -2,6 +2,7 @@ import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, can, newId, QUEUES } from "@crusherdesk/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
+import { attachmentLink, type FilesDeps } from "../files/attachments.ts";
 import type { Jobs } from "../jobs.ts";
 import type { Member } from "../member.ts";
 import { audit } from "../sync/common.ts";
@@ -77,8 +78,8 @@ export async function createExport(
   return { job_id: id, status: "queued", format };
 }
 
-/** GET /v1/exports/:id: the requester (or the owner) of an export in this account; anyone else gets 404. */
-export async function getExport(db: Db, member: Member, id: string) {
+/** The export job if this member may see it: its requester or the owner; anyone else gets 404. */
+async function exportJobOf(db: Db, member: Member, id: string) {
   assertExporter(member);
   return withTenant(db, member.accountId, async (tx) => {
     const [job] = await tx
@@ -87,16 +88,44 @@ export async function getExport(db: Db, member: Member, id: string) {
       .where(and(eq(schema.exportJobs.accountId, member.accountId), eq(schema.exportJobs.id, id)));
     if (!job || (job.requestedBy !== member.userId && member.role !== "owner"))
       throw new AppError("not_found", { entity: "export" });
-    const params = job.params as { format?: string; from?: string; to?: string };
-    return {
-      id: job.id,
-      report: job.report,
-      format: params.format ?? null,
-      from: params.from ?? null,
-      to: params.to ?? null,
-      status: job.status,
-      attachment_id: job.attachmentId,
-      created_at: job.createdAt,
-    };
+    // a plant-scoped member never gets a workbook covering a plant they no longer have
+    const plants = (job.params as { plant_ids?: string[] }).plant_ids ?? [];
+    if (plants.some((p) => !member.plantIds.includes(p)))
+      throw new AppError("not_found", { entity: "export" });
+    return job;
   });
+}
+
+/**
+ * GET /v1/exports/:id/download: a completed export (CA workbook or report PDF) as a 10-minute
+ * signed link, re-checked against today's role and plants when it is opened. Not finished yet →
+ * `locked` (poll GET /v1/exports/:id); failed → `locked` with reason `export_failed`.
+ */
+export async function exportDownload(files: FilesDeps, member: Member, id: string) {
+  const job = await exportJobOf(files.db, member, id);
+  if (job.status === "failed") throw new AppError("locked", { reason: "export_failed" });
+  if (job.status !== "done" || !job.attachmentId)
+    throw new AppError("locked", { reason: "export_not_ready" });
+  return {
+    ...(await attachmentLink(files, member, job.attachmentId)),
+    export_id: job.id,
+    report: job.report,
+  };
+}
+
+/** GET /v1/exports/:id: status of an export the member may see (exportJobOf). */
+export async function getExport(db: Db, member: Member, id: string) {
+  const job = await exportJobOf(db, member, id);
+  const params = job.params as { format?: string; from?: string; to?: string };
+  return {
+    id: job.id,
+    report: job.report,
+    format: params.format ?? null,
+    from: params.from ?? null,
+    to: params.to ?? null,
+    status: job.status,
+    attachment_id: job.attachmentId,
+    download_url: job.status === "done" && job.attachmentId ? `/v1/exports/${job.id}/download` : null,
+    created_at: job.createdAt,
+  };
 }

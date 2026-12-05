@@ -104,13 +104,17 @@ const tripRow = (id: string) =>
 const balance = (partyId: string) =>
   as(h, T, async (tx) => {
     const r = await tx.execute<{ n: string }>(
-      sql`select coalesce(sum(debit_paise - credit_paise), 0) as n from party_postings where party_id = ${partyId}`,
+      sql`select coalesce(sum(debit_paise - credit_paise), 0) as n from party_postings where party_id = ${partyId} and deleted_at is null`,
     );
     return Number(r.rows[0]!.n);
   });
+/** Postings are retired (deleted_at), never removed: only live ones count. */
+const livePostings = (table: string) => (table.endsWith("_postings") ? " and deleted_at is null" : "");
 const count = (table: string, where: string) =>
   as(h, T, async (tx) => {
-    const r = await tx.execute<{ n: string }>(sql.raw(`select count(*) as n from ${table} where ${where}`));
+    const r = await tx.execute<{ n: string }>(
+      sql.raw(`select count(*) as n from ${table} where (${where})${livePostings(table)}`),
+    );
     return Number(r.rows[0]!.n);
   });
 const auditFlags = (entity: string, id: string, action?: string) =>

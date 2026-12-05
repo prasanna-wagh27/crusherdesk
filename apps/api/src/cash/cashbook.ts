@@ -1,6 +1,6 @@
 import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, businessDateIST } from "@crusherdesk/shared";
-import { and, asc, eq, lt, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { assertMoneyViewer } from "./ledger.ts";
@@ -24,6 +24,7 @@ export async function cashInHand(
         eq(cp.accountId, accountId),
         eq(cp.plantId, plantId),
         before ? lt(cp.businessDate, date) : sql`${cp.businessDate} <= ${date}`,
+        isNull(cp.deletedAt),
       ),
     );
   return Number(r!.n);
@@ -57,7 +58,14 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
         schema.cashTransfers,
         and(eq(cp.sourceType, "transfer"), eq(schema.cashTransfers.id, cp.sourceId)),
       )
-      .where(and(eq(cp.accountId, member.accountId), eq(cp.plantId, q.plant), eq(cp.businessDate, date)))
+      .where(
+        and(
+          eq(cp.accountId, member.accountId),
+          eq(cp.plantId, q.plant),
+          eq(cp.businessDate, date),
+          isNull(cp.deletedAt),
+        ),
+      )
       .orderBy(asc(cp.serverSeq), asc(cp.id));
     const dc = schema.dayClosings;
     const [closing] = await tx
