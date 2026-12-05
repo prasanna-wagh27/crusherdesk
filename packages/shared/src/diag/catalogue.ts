@@ -43,6 +43,13 @@ export const DIAG_EVENTS = {
   "sync.device.register": { keys: { platform: "code", blocks: "count" } },
   "sync.block.issued": { keys: { series_id: "id", start_no: "count", end_no: "count" } },
   "admin.script": { keys: { script: "code", result: "code" } },
+  // Device events (Tech Doc §26.2). Codes and counts only: no record field is on any list.
+  "nav.screen": { keys: { screen: "code" } },
+  "action.tap": { keys: { action: "code", ms: "ms" } },
+  "db.write": { keys: { entity: "code", op: "code", ms: "ms" } },
+  "print.result": { keys: { ok: "bool", code: "code", bytes: "count", ms: "ms" } },
+  "ocr.result": { keys: { ok: "bool", code: "code", ms: "ms" } },
+  "calc.branch": { keys: { branch: "code", reason: "code" } },
   "log.dropped_key": { keys: { evt: "code", keys: "codes" } },
 } as const satisfies Record<string, DiagEventSpec>;
 

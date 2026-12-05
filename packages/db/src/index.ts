@@ -1,3 +1,4 @@
+export { type CaScope, caSheets, type Sheet } from "./ca-export.ts";
 export {
   type CreateDbOptions,
   createDb,
