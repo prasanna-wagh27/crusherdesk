@@ -14,6 +14,8 @@ import { type Choice, MasterPicker, namedChoice, PlantField, Select } from "../o
 import { Period, Rows } from "../records.tsx";
 import { RoyaltyResults, StockResults } from "../stock/stock.tsx";
 
+import { saveReportFile } from "./report-files.ts";
+
 const reports = [
   "daily_sales",
   "material_sales",
@@ -138,6 +140,19 @@ export function ReportsScreen() {
               disabled={!to}
             />
           )}
+          {exporter &&
+            query.data &&
+            (["xlsx", "csv"] as const).map((format) => (
+              <Button
+                key={format}
+                variant="outline"
+                onClick={() => {
+                  if (query.data) saveReportFile(query.data.key, query.data.data, format);
+                }}
+              >
+                {t(`web.reports.download.${format}`)}
+              </Button>
+            ))}
           {exporter && downloadable && enabled && (
             <ExportButton
               kind={key}

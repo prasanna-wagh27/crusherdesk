@@ -10,7 +10,7 @@ import {
   WarningIcon,
 } from "@phosphor-icons/react";
 import { useQueries } from "@tanstack/react-query";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { PlantSelect } from "@/components/layout/plant-select.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
@@ -22,6 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { paymentSplit, sumCashInHand } from "@/lib/dashboard.ts";
 import { errorText } from "@/lib/errors.ts";
 import { useFormat, useT } from "@/lib/i18n.tsx";
+import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -89,8 +90,40 @@ export function DashboardScreen() {
   const split = d ? paymentSplit(d.cash_paise, d.upi_paise) : null;
   const plantName = (id: string | null) => identity.plants.find((p) => p.id === id)?.name ?? "";
 
+  const actions = [
+    ["/trips/new", "nav.newTrip", plants.some((p) => allowed(identity, "trip.create", p.id))],
+    [
+      "/stock?entry=boulder",
+      "web.stock.addBoulder",
+      plants.some((p) => identity.settings[p.id]?.boulderIntake && allowed(identity, "boulder.create", p.id)),
+    ],
+    [
+      "/cashbook?entry=expense",
+      "web.cash.expense",
+      plants.some((p) => allowed(identity, "expense.create", p.id)),
+    ],
+    [
+      "/customers?entry=payment",
+      "web.ledger.payment.in",
+      plants.some((p) => allowed(identity, "payment.in.create", p.id)),
+    ],
+    [
+      "/cashbook?entry=handover",
+      "web.cash.transfer.handover",
+      plants.some((p) => allowed(identity, "transfer.handover", p.id)),
+    ],
+  ] as const;
   return (
     <Page>
+      <div className="flex flex-wrap gap-2">
+        {actions
+          .filter(([, , permitted]) => permitted)
+          .map(([path, label]) => (
+            <Button key={path} variant="outline" asChild>
+              <Link to={path}>{t(label)}</Link>
+            </Button>
+          ))}
+      </div>
       <PageHeader
         title={t("nav.dashboard")}
         sub={`${f.date(`${date}T12:00:00+05:30`)} · ${choice === "all" ? t("plant.all") : plantName(choice)}`}

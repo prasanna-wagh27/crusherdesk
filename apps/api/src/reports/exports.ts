@@ -4,13 +4,19 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { attachmentLink, type FilesDeps } from "../files/attachments.ts";
 import type { Jobs } from "../jobs.ts";
-import type { Member } from "../member.ts";
+import { historyStart, type Member } from "../member.ts";
 import { audit } from "../sync/common.ts";
 import { assertExporter, assertExportReadable } from "./export-access.ts";
 import { plantScope } from "./reports.ts";
 
 /** The CA workbook is XLSX (export queue); every other report is a PDF (pdf queue). */
-export const EXPORT_REPORTS = ["ca_export", "daily_sales", "dues_ageing", "customer_statement"] as const;
+export const EXPORT_REPORTS = [
+  "ca_export",
+  "daily_sales",
+  "dues_ageing",
+  "customer_statement",
+  "customer_trips",
+] as const;
 
 export const ExportBody = z
   .object({
@@ -25,7 +31,7 @@ export const ExportBody = z
     path: ["to"],
     message: "pdf_date_range_too_long",
   })
-  .refine((b) => b.report !== "customer_statement" || b.party_id, {
+  .refine((b) => !["customer_statement", "customer_trips"].includes(b.report) || b.party_id, {
     path: ["party_id"],
     message: "required",
   });
@@ -43,6 +49,7 @@ export async function createExport(
 ) {
   assertExporter(member);
   const plantIds = plantScope(member, b.plant);
+  const earliest = b.report === "customer_trips" ? historyStart(member) : null;
   const id = newId();
   const format = b.report === "ca_export" ? "xlsx" : "pdf";
   await withTenantWrite(db, member.accountId, async (tx) => {
@@ -54,7 +61,7 @@ export async function createExport(
       params: {
         format,
         plant_ids: plantIds,
-        from: b.from,
+        from: earliest && earliest > b.from ? earliest : b.from,
         to: b.to,
         party_id: b.party_id ?? null,
         trace_id: traceId,

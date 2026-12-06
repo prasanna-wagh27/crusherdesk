@@ -6,6 +6,7 @@ import { and, eq, getTableName, isNull } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Member } from "../member.ts";
+import { plantWorkflows } from "../plants/workflows.ts";
 import { assertExportReadable } from "../reports/export-access.ts";
 import { EXT, head, insideRoot, matchesMime, remove, sizeOf, TooLargeError, writeStream } from "./storage.ts";
 import {
@@ -91,6 +92,11 @@ export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<t
   if (!member.plantIds.includes(b.plant_id)) throw new AppError("forbidden");
   const id = b.id ?? newId();
   const att = await withTenantWrite(deps.db, member.accountId, async (tx) => {
+    if (b.owner_type === "boulder") {
+      const settings = await plantWorkflows(tx, member, b.plant_id);
+      if (!settings.boulderIntake || !can(member, "boulder.create", b.plant_id))
+        throw new AppError("forbidden");
+    }
     // The record may not have synced yet (a photo can overtake its trip); when it has, plants must agree.
     const table = OWNER_TABLES[b.owner_type]!;
     const [purged] = await tx

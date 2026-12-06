@@ -1,6 +1,6 @@
 import type { Me } from "@crusherdesk/api-client";
 import type { Language } from "@crusherdesk/i18n";
-import { type Action, can, canCloseDay, type RoleCode } from "@crusherdesk/shared";
+import { type Action, can, canCloseDay, type RoleCode, type UnitCode } from "@crusherdesk/shared";
 
 export type PlantInfo = Omit<Me["plants"][number], "settings">;
 export type PaperSize = "80mm" | "58mm" | "a4";
@@ -15,11 +15,17 @@ export interface PlantPrintSettings {
   royaltyAsBillLine: boolean;
   gstEnabled: boolean;
   dayCloseRoles?: RoleCode[];
+  defaultUnit?: UnitCode;
+  defaultGstBp?: number;
+  photoRequired?: Record<string, boolean>;
+  rejectedLoadTracking?: boolean;
+  boulderIntake?: boolean;
 }
 
 export type Identity = Me["membership"] & {
   userId: string;
   twoFactorEnabled?: boolean;
+  language?: Language;
   plants: PlantInfo[];
   settings: Record<string, PlantPrintSettings>;
 };
@@ -29,6 +35,7 @@ export function identityFromMe(me: Me): Identity {
     ...me.membership,
     userId: me.user.id,
     twoFactorEnabled: me.twoFactorEnabled,
+    language: me.user.language === "en" || me.user.language === "hi" ? me.user.language : "mr",
     plants: me.plants.map(({ settings: _, ...plant }) => plant),
     settings: Object.fromEntries(
       me.plants.map(({ id, settings: s }) => [
@@ -43,6 +50,11 @@ export function identityFromMe(me: Me): Identity {
           royaltyAsBillLine: s?.royaltyAsBillLine === true,
           gstEnabled: s?.gstEnabled === true,
           dayCloseRoles: s?.dayCloseRoles,
+          defaultUnit: s?.defaultUnit === "ton" || s?.defaultUnit === "cft" ? s.defaultUnit : "brass",
+          defaultGstBp: s?.defaultGstBp,
+          photoRequired: s?.photoRequired as Record<string, boolean> | undefined,
+          rejectedLoadTracking: s?.rejectedLoadTracking,
+          boulderIntake: s?.boulderIntake,
         },
       ]),
     ),

@@ -175,6 +175,7 @@
     break-after: auto;
   }
 
+  .trip-print-58mm section { max-width: 50mm; margin-inline: auto; }
   .trip-print-80mm section {
     max-width: 72mm;
   }

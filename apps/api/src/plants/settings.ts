@@ -17,7 +17,7 @@ export const SettingsBody = z
     default_gst_bp: z.number().int().min(0).max(2800),
     royalty_mode: z.enum(["per_trip", "bulk", "off"]),
     royalty_as_bill_line: z.boolean(),
-    photo_required: z.record(z.string().max(30), z.boolean()),
+    photo_required: z.partialRecord(z.enum(["trip", "payment", "expense", "boulder"]), z.boolean()),
     signed_slip_tracking: z.boolean(),
     rejected_load_tracking: z.boolean(),
     boulder_intake: z.boolean(),

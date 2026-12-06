@@ -14,6 +14,7 @@ import type { PdfRenderer } from "../pdf/renderer.ts";
 import {
   type ChallanDoc,
   challanHtml,
+  customerTripsHtml,
   dailySalesHtml,
   duesHtml,
   type InvoiceDoc,
@@ -25,7 +26,13 @@ import { insideRoot } from "./purge-files.ts";
 
 export const PDF_MIME = "application/pdf";
 
-export type PdfJobName = "invoice" | "challan" | "daily_sales" | "dues_ageing" | "customer_statement";
+export type PdfJobName =
+  | "invoice"
+  | "challan"
+  | "daily_sales"
+  | "dues_ageing"
+  | "customer_statement"
+  | "customer_trips";
 export interface PdfJobData {
   account_id: string;
   invoice_id?: string;
@@ -222,6 +229,48 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
   const plantNames = plants.map((x) => x.name);
   const lang = await langOf(tx, accountId, p.plant_ids[0]);
 
+  if (name === "customer_trips") {
+    if (!p.party_id) throw new Error("party_missing");
+    const t = schema.trips;
+    const i = schema.tripItems;
+    const [party] = await tx
+      .select({ name: schema.parties.name })
+      .from(schema.parties)
+      .where(
+        and(
+          eq(schema.parties.accountId, accountId),
+          eq(schema.parties.id, p.party_id),
+          eq(schema.parties.type, "customer"),
+        ),
+      );
+    if (!party) throw new Error("party_missing");
+    const rows = await tx
+      .select({
+        date: t.businessDate,
+        challan: t.challanNo,
+        vehicle: t.vehicleReg,
+        material: i.materialName,
+        quantity: i.qtyMilli,
+        unit: i.unit,
+        rate: i.ratePaise,
+      })
+      .from(t)
+      .innerJoin(i, and(eq(i.accountId, t.accountId), eq(i.tripId, t.id), isNull(i.deletedAt)))
+      .where(
+        and(
+          eq(t.accountId, accountId),
+          eq(t.partyId, p.party_id),
+          inArray(t.plantId, p.plant_ids),
+          isNull(t.deletedAt),
+          gte(t.businessDate, p.from),
+          lte(t.businessDate, p.to),
+        ),
+      )
+      .orderBy(asc(t.businessDate), asc(t.id), asc(i.id))
+      .limit(PDF_REPORT_MAX_ROWS + 1);
+    if (rows.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
+    return customerTripsHtml({ lang, name: party.name, from: p.from, to: p.to, rows });
+  }
   if (name === "daily_sales") {
     const t = schema.trips;
     const rows = await tx

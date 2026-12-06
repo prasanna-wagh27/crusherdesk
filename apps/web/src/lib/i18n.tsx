@@ -48,7 +48,7 @@ const LangContext = createContext<LangContextValue | null>(null);
 export function LangProvider({ children }: { children: ReactNode }) {
   const [chosen, setChosen] = useState<Language | null>(stored);
   const [fallback, setFallback] = useState<Language | undefined>(undefined);
-  const lang = chosen ?? fallback ?? browserLanguage();
+  const lang = fallback ?? chosen ?? browserLanguage();
   const setLang = useCallback((next: Language) => {
     setChosen(next);
     try {

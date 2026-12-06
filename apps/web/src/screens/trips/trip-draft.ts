@@ -54,7 +54,7 @@ export function buildDraft(input: {
   const quantities = lines.map(({ material, quantity, rate }, index) => {
     if (!material) throw invalidInput();
     const manualQty = quantity ? requiredAmount(quantity, 3, 1) : undefined;
-    const unit = plant.mode === "brass_only" ? "brass" : material.sellUnit;
+    const unit = settings.defaultUnit ?? (plant.mode === "brass_only" ? "brass" : material.sellUnit);
     const qty =
       manualQty === undefined
         ? multiple

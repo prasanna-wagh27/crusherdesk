@@ -9,6 +9,7 @@ import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
 import { launchCameraAsync, requestCameraPermissionsAsync } from "expo-image-picker";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import * as SecureStore from "expo-secure-store";
+import { shareAsync } from "expo-sharing";
 import { defaultDatabaseDirectory, deleteDatabaseAsync, openDatabaseSync } from "expo-sqlite";
 import { Linking, PermissionsAndroid, Platform } from "react-native";
 import Bluetooth from "react-native-bluetooth-classic";
@@ -222,3 +223,12 @@ export const nativeFetch: typeof fetch = async (url, options) => {
     external?.removeEventListener("abort", propagate);
   }
 };
+
+export async function shareCustomerPdf(device: string, name: string, bytes: ArrayBuffer) {
+  const root = folder(device);
+  root.create({ intermediates: true, idempotent: true });
+  const file = new File(root, name === "statement" ? "customer-statement.pdf" : "customer-trips.pdf");
+  file.create({ overwrite: true });
+  file.write(new Uint8Array(bytes));
+  await shareAsync(file.uri, { mimeType: "application/pdf", UTI: "com.adobe.pdf" });
+}

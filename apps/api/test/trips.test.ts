@@ -241,7 +241,7 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
       pricingSource: "device",
     });
     expect(Number(t.serverSeq)).toBeGreaterThan(0);
-    expect(flags).toEqual([]);
+    expect(flags).toEqual(["oversell_warning"]);
 
     const rows = await withTenant(dbh.db, ids.account, async (tx) => ({
       party: await tx.select().from(schema.partyPostings).where(eq(schema.partyPostings.sourceId, t.id)),
@@ -286,7 +286,10 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
     );
     expect(res.statusCode).toBe(201);
     // Every trip here is the same truck, customer and material within minutes: that warning is its own test.
-    expect(res.json().flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual(["rate_override"]);
+    expect(res.json().flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual([
+      "rate_override",
+      "oversell_warning",
+    ]);
     expect(res.json().items[0].rateId).toBeNull();
   });
 
@@ -316,7 +319,10 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
     );
     expect(res.statusCode).toBe(201);
     const { trip: t, flags } = res.json();
-    expect(flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual(["capacity_edited"]);
+    expect(flags.filter((f: string) => f !== "duplicate_trip_warning")).toEqual([
+      "capacity_edited",
+      "oversell_warning",
+    ]);
     expect(t).toMatchObject({ freightAmountPaise: 150_000, freightBilled: false, totalPaise: 700_000 });
     const payable = await withTenant(dbh.db, ids.account, (tx) =>
       tx
@@ -358,7 +364,7 @@ describe("POST /v1/trips: credit, day close", () => {
     expect(blocked.json().code).toBe("credit_limit_block");
     const ok = await post(ownerHeaders, trip({ party_id: ids.tight, credit_override: true }));
     expect(ok.statusCode).toBe(201);
-    expect(ok.json().flags).toEqual(["credit_override"]);
+    expect(ok.json().flags).toEqual(["credit_override", "oversell_warning"]);
     const [p] = await withTenant(dbh.db, ids.account, (tx) =>
       tx.select().from(schema.parties).where(eq(schema.parties.id, ids.tight)),
     );

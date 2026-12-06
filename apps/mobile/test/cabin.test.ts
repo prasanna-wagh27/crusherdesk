@@ -474,3 +474,32 @@ it("finishes a pending secure-store PIN write before completing a revoked wipe",
   await Promise.all([write, finish]);
   expect(secrets.has(PIN_KEY)).toBe(false);
 });
+
+it("keeps unbilled ton-kilometre freight out of the customer total and queues the transporter", () => {
+  const billed = saveTrip(db(), "001", {
+    ...input(),
+    draft: { ...draft(), freight: "5", freightBasis: "per_ton_km", freightKm: "12.5", freightPayee: "own" },
+  });
+  const unbilled = saveTrip(db(), "001", {
+    ...input(),
+    draft: {
+      ...draft(),
+      freight: "5",
+      freightBasis: "per_ton_km",
+      freightKm: "12.5",
+      freightBilled: false,
+      freightPayee: "transporter",
+      transporter: "carrier",
+    },
+  });
+  expect(unbilled.payload.freight).toMatchObject({
+    basis: "per_ton_km",
+    rate_paise: 500,
+    km_x10: 125,
+    billed: false,
+    payee: "transporter",
+    transporter_id: "carrier",
+  });
+  expect(unbilled.slip.totalPaise).toBe(240000);
+  expect(billed.slip.totalPaise).toBe(296250);
+});

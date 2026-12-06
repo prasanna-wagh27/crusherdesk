@@ -349,7 +349,7 @@ function TripDetails({
   const [editing, setEditing] = useState(false);
   const [diversionSearch, setDiversionSearch] = useState("");
   const [diversion, setDiversion] = useState("");
-  const [reprint, setReprint] = useState<"80mm" | "a4">();
+  const [reprint, setReprint] = useState<"58mm" | "80mm" | "a4">();
   const pendingPrint = useRef<ReturnType<typeof upsert> | undefined>(undefined);
   const candidates = useQuery({
     ...apiQuery(api, ["trip-diversion", trip.plantId, diversionSearch], (a, o) =>
@@ -370,7 +370,7 @@ function TripDetails({
     },
   });
   const print = useMutation({
-    mutationFn: async (paper: "80mm" | "a4") => {
+    mutationFn: async (paper: "58mm" | "80mm" | "a4") => {
       if (trip.status === "entered") return job.print(trip, paper);
       pendingPrint.current ??= upsert("trips", { print_only: true }, trip.id);
       const { results } = await api.push([pendingPrint.current]);
@@ -392,7 +392,7 @@ function TripDetails({
   });
   const canPrint =
     allowed(identity, "trip.create", trip.plantId) || allowed(identity, "invoice.create", trip.plantId);
-  function requestPrint(paper: "80mm" | "a4") {
+  function requestPrint(paper: "58mm" | "80mm" | "a4") {
     if (trip.status === "entered") print.mutate(paper);
     else setReprint(paper);
   }
@@ -416,7 +416,11 @@ function TripDetails({
           <div className="flex flex-wrap gap-2">
             <StatusBadge tone={tone[trip.status]}>{t(`web.trips.status.${trip.status}`)}</StatusBadge>
             {flags
-              .filter((flag) => ["duplicate_trip_warning", "pass_short", "credit_override"].includes(flag))
+              .filter((flag) =>
+                ["duplicate_trip_warning", "pass_short", "credit_override", "oversell_warning"].includes(
+                  flag,
+                ),
+              )
               .map((flag) => (
                 <StatusBadge key={flag} tone="warning">
                   {t(`web.trips.flag.${flag}`)}
@@ -450,16 +454,30 @@ function TripDetails({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {printable && canPrint && (
-              <>
-                <Button variant="outline" disabled={print.isPending} onClick={() => requestPrint("80mm")}>
-                  {t("web.trips.print80")}
+            {printable &&
+              canPrint &&
+              [
+                ...new Set<"80mm" | "58mm" | "a4">([
+                  identity.settings[trip.plantId]?.paper ?? "80mm",
+                  "80mm",
+                  "a4",
+                ]),
+              ].map((paper, index) => (
+                <Button
+                  key={paper}
+                  variant={index === 0 ? "default" : "outline"}
+                  disabled={print.isPending}
+                  onClick={() => requestPrint(paper)}
+                >
+                  {t(
+                    paper === "a4"
+                      ? "web.trips.printA4"
+                      : paper === "58mm"
+                        ? "web.trips.print58"
+                        : "web.trips.print80",
+                  )}
                 </Button>
-                <Button variant="outline" disabled={print.isPending} onClick={() => requestPrint("a4")}>
-                  {t("web.trips.printA4")}
-                </Button>
-              </>
-            )}
+              ))}
             {printable && trip.status === "entered" && canPrint && (
               <Button disabled={action.isPending} onClick={() => action.mutate("markPrinted")}>
                 {t("web.trips.markPrinted")}
@@ -490,17 +508,19 @@ function TripDetails({
                 >
                   {t("web.trips.cancel")}
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={action.isPending}
-                  onClick={() => {
-                    setExit("reject");
-                    setReason("");
-                    action.reset();
-                  }}
-                >
-                  {t("web.trips.reject")}
-                </Button>
+                {identity.settings[trip.plantId]?.rejectedLoadTracking && (
+                  <Button
+                    variant="outline"
+                    disabled={action.isPending}
+                    onClick={() => {
+                      setExit("reject");
+                      setReason("");
+                      action.reset();
+                    }}
+                  >
+                    {t("web.trips.reject")}
+                  </Button>
+                )}
               </>
             )}
             {!trip.invoiceId && !identity.hideMoney && allowed(identity, "record.delete") && (

@@ -14,6 +14,7 @@ import {
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
+import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import {
   activeParty,
   isDayClosed,
@@ -460,6 +461,23 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
     throw new AppError("day_closed"); // 34: the owner reopens the day first
   }
 
+  const proofType =
+    op.entity === "boulder_entries" ? "boulder" : op.entity === "expenses" ? "expense" : undefined;
+  if (proofType) {
+    const settings = await plantWorkflows(tx, member, p.plant_id);
+    if (proofType === "boulder" && !settings.boulderIntake) throw new AppError("forbidden");
+    if (!existing)
+      await requireProof(
+        tx,
+        member,
+        p.plant_id,
+        settings.photoRequired,
+        proofType,
+        proofType === "boulder"
+          ? ((p as unknown as z.infer<typeof BoulderPayload>).batch_id ?? op.entity_id)
+          : op.entity_id,
+      );
+  }
   const built = await spec.build(tx, member, p as never);
   const common = { plantId: p.plant_id, updatedBy: userId, ...built.cols };
   let row: DatedRow;

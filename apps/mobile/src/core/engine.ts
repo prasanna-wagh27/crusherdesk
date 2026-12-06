@@ -31,6 +31,7 @@ export interface EngineState {
   pending: number;
   initializing: boolean;
   storageWarning: boolean;
+  stockWarning?: boolean;
   photosAllowed: boolean;
 }
 export interface Files extends PhotoFiles {
@@ -53,6 +54,11 @@ export function plantsFrom(me: Me): Plant[] {
     language: settings?.challanLang === "hi" || settings?.challanLang === "en" ? settings.challanLang : "mr",
     copies: settings?.copies && settings.copies >= 1 && settings.copies <= 3 ? settings.copies : 1,
     paper: settings?.paper ?? "58mm",
+    defaultUnit:
+      settings?.defaultUnit === "ton" || settings?.defaultUnit === "cft" ? settings.defaultUnit : "brass",
+    photoRequired: settings?.photoRequired as Record<string, boolean> | undefined,
+    boulderIntake: settings?.boulderIntake,
+    rejectedLoadTracking: settings?.rejectedLoadTracking,
   }));
 }
 export function cabinEngine(input: {
@@ -77,12 +83,24 @@ export function cabinEngine(input: {
   let background: Promise<void> | undefined;
   let nextDiag = 0;
   const fileJobs = new Set<Promise<unknown>>();
-  const loop = createSyncLoop(db, api, {
-    historyDays: () => session.me.membership.historyDays,
-    numberBlocks: () =>
-      session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.create", id)),
-    now,
-  });
+  let stockWarning = false;
+  const loop = createSyncLoop(
+    db,
+    {
+      ...api,
+      push: async (...args) => {
+        const result = await api.push(...args);
+        if (result.results.some((row) => row.flags?.includes("oversell_warning"))) stockWarning = true;
+        return result;
+      },
+    },
+    {
+      historyDays: () => session.me.membership.historyDays,
+      numberBlocks: () =>
+        session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.create", id)),
+      now,
+    },
+  );
 
   function update() {
     if (!active) return;
@@ -97,6 +115,7 @@ export function cabinEngine(input: {
       pending: pendingCount(db),
       initializing,
       storageWarning: storage.warn || storageFailed,
+      stockWarning,
       photosAllowed: storage.photosAllowed,
     });
   }
@@ -249,35 +268,69 @@ export function cabinEngine(input: {
       clearInterval(timer);
       await Promise.allSettled([syncing, background, ...fileJobs]);
     },
-    create(draft: Draft, plant: Plant, photo?: string) {
-      if (!active) throw new TripIssue("cabin.signIn");
-      const membership = session.me.membership;
-      if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
-      if (draft.gate && !can(membership, "payment.in.gate", plant.id))
-        throw new TripIssue("cabin.authFailed");
-      const receipt = saveTrip(db, session.device.code, {
-        draft,
-        plant,
-        hideMoney: membership.hideMoney,
-        canOverrideCredit: can(membership, "credit.override", plant.id),
-        rates: membership.hideMoney ? [] : rates(db, plant.id),
-        now: new Date(now()),
-      });
-      technical("trip.save", receipt.traceId, receipt.id);
-      if (photo)
-        void track(
-          (async () => {
-            const attachment = await preparePhoto(
-              photo,
-              { owner_type: "trip", owner_id: receipt.id, plant_id: plant.id, kind: "weigh_slip" },
-              receipt.traceId,
+    create(draft: Draft, plant: Plant, photo?: string, gatePhoto?: string) {
+      return track(
+        (async () => {
+          if (!active) throw new TripIssue("cabin.signIn");
+          const membership = session.me.membership;
+          if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
+          if (draft.gate && !can(membership, "payment.in.gate", plant.id))
+            throw new TripIssue("cabin.authFailed");
+          if (
+            (plant.photoRequired?.trip && !photo) ||
+            (draft.gate && plant.photoRequired?.payment && !gatePhoto)
+          )
+            throw new TripIssue("cabin.photoRequired");
+          const id = newId();
+          const gateId = newId();
+          const traceId = newId();
+          const payment =
+            draft.gate && gatePhoto
+              ? await preparePhoto(
+                  gatePhoto,
+                  { owner_type: "payment", owner_id: gateId, plant_id: plant.id, kind: "receipt" },
+                  traceId,
+                )
+              : undefined;
+          const tripPhoto =
+            photo && plant.photoRequired?.trip
+              ? await preparePhoto(
+                  photo,
+                  { owner_type: "trip", owner_id: id, plant_id: plant.id, kind: "weigh_slip" },
+                  traceId,
+                )
+              : undefined;
+          if (!active) throw new TripIssue("cabin.signIn");
+          const receipt = saveTrip(db, session.device.code, {
+            draft,
+            id,
+            traceId,
+            gateId,
+            proof: [tripPhoto, payment].filter((value): value is string => Boolean(value)),
+            gateProof: payment ? [payment] : undefined,
+            plant,
+            hideMoney: membership.hideMoney,
+            canOverrideCredit: can(membership, "credit.override", plant.id),
+            rates: membership.hideMoney ? [] : rates(db, plant.id),
+            now: new Date(now()),
+          });
+          technical("trip.save", receipt.traceId, receipt.id);
+          if (tripPhoto) addMedia(db, "ocr", receipt.id, tripPhoto, receipt.traceId);
+          else if (photo)
+            void track(
+              preparePhoto(
+                photo,
+                { owner_type: "trip", owner_id: id, plant_id: plant.id, kind: "weigh_slip" },
+                traceId,
+              )
+                .then((attachment) => addMedia(db, "ocr", receipt.id, attachment, receipt.traceId))
+                .catch(() => technical("photo.capture", receipt.traceId, receipt.id)),
             );
-            addMedia(db, "ocr", receipt.id, attachment, receipt.traceId);
-          })().catch(() => technical("photo.capture", receipt.traceId, receipt.id)),
-        );
-      update();
-      void tick();
-      return receipt;
+          update();
+          void tick();
+          return receipt;
+        })(),
+      );
     },
     sign(trip: { id: string; plant_id: string }, photo?: string) {
       if (
@@ -299,6 +352,31 @@ export function cabinEngine(input: {
           return addMedia(db, "sign", trip.id, attachment, traceId);
         })(),
       );
+    },
+    dismissStockWarning() {
+      stockWarning = false;
+      update();
+    },
+    preparePhoto,
+    async scanPass(plant: string, photo: string) {
+      const id = newId();
+      const traceId = newId();
+      const attachment = await preparePhoto(
+        photo,
+        { owner_type: "pass", owner_id: id, plant_id: plant, kind: "digitp" },
+        traceId,
+      );
+      const job = addMedia(db, "digitp", id, attachment, traceId);
+      db.setState(`cabin.digitp:${plant}`, JSON.stringify({ job, id }));
+      update();
+      void tick();
+      return { job, id };
+    },
+    passFields(job: string) {
+      const row = db.one<{ fields: string | null }>("SELECT fields FROM cabin_media WHERE id = ?", job);
+      return row?.fields
+        ? (JSON.parse(row.fields) as { pass_no?: string; brass?: number; pass_type?: string })
+        : undefined;
     },
     expensePhoto(expense: { id: string; traceId: string }, plant: string, photo: string) {
       return track(

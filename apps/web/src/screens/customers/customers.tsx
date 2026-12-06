@@ -13,6 +13,7 @@ import {
 } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
+import { useSearchParams } from "react-router";
 import {
   Button,
   DataTable,
@@ -35,6 +36,7 @@ import { allowed, type PlantInfo } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { invalidInput, PlantField, QueryFailure, Select, savePdf, scaled } from "../operations.tsx";
+import { ProofInput, uploadProof } from "../proof.tsx";
 
 type CreditState = "ok" | "warn" | "block";
 type Party = { id: string; name: string; type: PartyType; creditState: CreditState };
@@ -126,9 +128,23 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const [payment, setPayment] = useState<PayDirection>();
+  const [params] = useSearchParams();
+  const [payment, setPayment] = useState<PayDirection | undefined>(() =>
+    params.get("entry") === "payment" && plants.some((p) => allowed(identity, "payment.in.create", p.id))
+      ? "in"
+      : undefined,
+  );
   const [statement, setStatement] = useState(false);
+  const [showTrips, setShowTrips] = useState(false);
+  const [shareTrips, setShareTrips] = useState(false);
+  const [offset, setOffset] = useState(0);
   const rangeIsValid = Boolean(from && to && from <= to);
+  const trips = useQuery({
+    ...apiQuery(api, ["customer-trips", party.id, plant, from, to, offset], (a, opts) =>
+      a.trips({ party: party.id, plant, from, to, offset, limit: 30 }, opts),
+    ),
+    enabled: showTrips && rangeIsValid,
+  });
   const ledger = useQuery({
     ...apiQuery(api, ["ledger", party.id, plant, from, to], (a, opts) =>
       a.partyLedger(party.id, { from, to, plant }, opts),
@@ -173,6 +189,8 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
                 onChange={(e) => {
                   setFrom(e.target.value);
                   setStatement(false);
+                  setShareTrips(false);
+                  setOffset(0);
                 }}
               />
             </Field>
@@ -185,6 +203,8 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
                 onChange={(e) => {
                   setTo(e.target.value);
                   setStatement(false);
+                  setShareTrips(false);
+                  setOffset(0);
                 }}
               />
             </Field>
@@ -200,12 +220,73 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
                 {t("web.ledger.payment.out")}
               </Button>
             )}
+            {party.type === "customer" && (
+              <Button
+                variant="outline"
+                disabled={!rangeIsValid}
+                onClick={() => setShowTrips((open) => !open)}
+              >
+                {t("web.ledger.customerTrips")}
+              </Button>
+            )}
+            {showTrips && allowed(identity, "exports") && (
+              <Button variant="outline" disabled={!rangeIsValid} onClick={() => setShareTrips(true)}>
+                {t("web.ledger.tripListPdf")}
+              </Button>
+            )}
             {allowed(identity, "exports") && (
               <Button disabled={!rangeIsValid} onClick={() => setStatement(true)}>
                 {t("web.ledger.statement")}
               </Button>
             )}
           </div>
+          {shareTrips && (
+            <StatementPdf
+              key={`trips:${plant}:${from}:${to}`}
+              party={party}
+              from={from}
+              to={to}
+              plant={plant}
+              tripList
+            />
+          )}
+          {showTrips && (
+            <section className="grid gap-3 border-y py-3">
+              {trips.isError && <p role="alert">{errorText(t, trips.error)}</p>}
+              <DataTable
+                rows={trips.data?.trips.flatMap((trip) => trip.items.map((item) => ({ trip, item }))) ?? []}
+                loading={trips.isPending && rangeIsValid}
+                rowKey={({ item }) => item.id}
+                columns={[
+                  { key: "date", header: t("challan.date"), cell: ({ trip }) => f.date(trip.businessDate) },
+                  { key: "vehicle", header: t("challan.vehicle"), cell: ({ trip }) => trip.vehicleReg },
+                  { key: "material", header: t("web.trips.material"), cell: ({ item }) => item.materialName },
+                  {
+                    key: "qty",
+                    header: t("challan.qty"),
+                    cell: ({ item }) => `${f.qty(item.qtyMilli)} ${t(`units.${item.unit}`)}`,
+                  },
+                  {
+                    key: "rate",
+                    header: t("web.trips.rate"),
+                    cell: ({ item }) => (item.ratePaise == null ? "—" : f.paise(item.ratePaise)),
+                  },
+                ]}
+              />
+              <div className="flex gap-2">
+                <Button variant="outline" disabled={!offset} onClick={() => setOffset((n) => n - 30)}>
+                  {t("web.ops.previous")}
+                </Button>
+                <Button
+                  variant="outline"
+                  disabled={!trips.data?.has_more}
+                  onClick={() => setOffset((n) => n + 30)}
+                >
+                  {t("web.ops.next")}
+                </Button>
+              </div>
+            </section>
+          )}
           {statement && (
             <StatementPdf key={`${plant}:${from}:${to}`} party={party} from={from} to={to} plant={plant} />
           )}
@@ -323,7 +404,8 @@ function PaymentDrawer({
   onClose: () => void;
 }) {
   const t = useT();
-  const { api } = useReady();
+  const { api, identity } = useReady();
+  const [proof, setProof] = useState<File>();
   const cache = useQueryClient();
   const toast = useToast();
   const [plantId, setPlant] = useState(plants[0]?.id ?? "");
@@ -334,7 +416,8 @@ function PaymentDrawer({
   const paise = scaled(amount, 2);
   const save = useMutation({
     mutationFn: async () => {
-      if (!paise || !plantId) throw invalidInput();
+      if (!paise || !plantId || (identity.settings[plantId]?.photoRequired?.payment && !proof))
+        throw invalidInput();
       attempt.current ??= {
         op_id: newId(),
         entity_id: newId(),
@@ -350,6 +433,8 @@ function PaymentDrawer({
           device_at: new Date().toISOString(),
         },
       };
+      if (proof)
+        await uploadProof(api, proof, "payment", attempt.current.entity_id, plantId, attempt.current.op_id);
       const response = (await api.push([attempt.current])).results[0];
       if (!response) throw new Error("Missing payment sync result");
       if (response.status === "rejected") {
@@ -393,6 +478,10 @@ function PaymentDrawer({
         }}
       >
         <fieldset disabled={save.isPending || lockedToRetry} className="grid gap-3">
+          <ProofInput
+            onChange={setProof}
+            required={identity.settings[plantId]?.photoRequired?.payment && !lockedToRetry}
+          />
           <PlantField plants={plants} value={plantId} onChange={setPlant} />
           <Field label={t("common.amount")} htmlFor="ledger-pay-amount">
             <NumberInput id="ledger-pay-amount" value={amount} onChange={setAmount} decimal prefix="₹" />
@@ -428,18 +517,23 @@ function StatementPdf({
   from,
   to,
   plant,
+  tripList = false,
 }: {
   party: Party;
   from: string;
   to: string;
   plant?: string;
+  tripList?: boolean;
 }) {
   const t = useT();
   const { api } = useReady();
   const [jobId, setJob] = useState<string>();
   const [sharingError, setSharingError] = useState<unknown>();
   const start = useMutation({
-    mutationFn: () => api.requestStatement(party.id, { from, to, plant }),
+    mutationFn: () =>
+      tripList
+        ? api.createExport({ report: "customer_trips", party_id: party.id, from, to, plant })
+        : api.requestStatement(party.id, { from, to, plant }),
     onSuccess: ({ job_id }) => setJob(job_id),
   });
   const status = useQuery({

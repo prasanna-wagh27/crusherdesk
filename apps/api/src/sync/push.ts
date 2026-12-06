@@ -33,6 +33,7 @@ export interface OpResult {
   code?: ErrorCode;
   canonical_id?: string;
   assigned?: { challan_no: string };
+  flags?: string[];
 }
 
 const aliasKey = (entity: string, id: string) => `${entity}:${id}`;
@@ -183,6 +184,7 @@ export async function pushOps(
           op_id: raw.op_id,
           status: "applied",
           version: outcome.version,
+          ...(outcome.flags?.length ? { flags: outcome.flags } : {}),
           ...(outcome.assigned ? { assigned: outcome.assigned } : {}),
         };
       });

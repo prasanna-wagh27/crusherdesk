@@ -52,6 +52,11 @@ it("maps an authenticated membership and its accessible plants from /me", () => 
         handoverRecipients: [],
         settings: {
           dayCloseRoles: ["owner"],
+          defaultUnit: "brass",
+          defaultGstBp: 500,
+          photoRequired: {},
+          rejectedLoadTracking: false,
+          boulderIntake: true,
           challanLang: "hi",
           paper: "a4",
           copies: 2,

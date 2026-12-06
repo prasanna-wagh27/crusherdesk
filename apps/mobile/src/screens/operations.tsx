@@ -1,8 +1,9 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
-import { can, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
+import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
+import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import {
   BigNumericPad,
   CabinButton,
@@ -16,9 +17,13 @@ import {
 import type { Engine } from "../core/engine.ts";
 import {
   type BoulderDraft,
+  cabinEditItems,
   canEndTrip,
+  customerPdf,
+  editCabinTrip,
   endTrip,
-  lookupUnsigned,
+  findUnsigned,
+  type lookupUnsigned,
   operationMessage,
   operationParties,
   ownerDashboard,
@@ -100,6 +105,9 @@ export function TodayScreen({
   const entries = todayTrips(session.db, plant.id);
   const [target, setTarget] = useState<{ id: string; kind: "cancel" | "reject" }>();
   const [reason, setReason] = useState("");
+  const [editing, setEditing] = useState<string>();
+  const [quantities, setQuantities] = useState<Record<string, string>>({});
+  const editItems = editing ? cabinEditItems(session.db, editing) : [];
   const { busy, feedback, run } = useOperation(t);
   function open(id: string, kind: "cancel" | "reject") {
     setReason("");
@@ -140,22 +148,63 @@ export function TodayScreen({
                 {t("cabin.ocrMismatch")}
               </CabinText>
             )}
-            {receipt?.slip.challanNo && (
-              <CabinButton
-                disabled={printing}
-                title={t(receipt.status === "entered" ? "cabin.retryPrint" : "cabin.reprint")}
-                onPress={() => onPrint(receipt)}
-              />
-            )}
+            {receipt?.slip.challanNo &&
+              !["cancelled", "rejected"].includes(String(row.status)) &&
+              !session.db.one(
+                "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
+                id,
+              ) && (
+                <CabinButton
+                  disabled={printing}
+                  title={t(receipt.status === "entered" ? "cabin.retryPrint" : "cabin.reprint")}
+                  onPress={() => onPrint(receipt)}
+                />
+              )}
             {canEndTrip(session, row) && (
               <ChipRow>
+                {cabinEditItems(session.db, id).length > 0 && (
+                  <CabinButton
+                    title={t("web.work.edit")}
+                    onPress={() => {
+                      setQuantities({});
+                      setEditing(id);
+                    }}
+                  />
+                )}
                 <CabinButton title={t("cabin.cancelTrip")} onPress={() => open(id, "cancel")} />
-                <CabinButton title={t("cabin.returnLoad")} onPress={() => open(id, "reject")} />
+                {plant.rejectedLoadTracking && (
+                  <CabinButton title={t("cabin.returnLoad")} onPress={() => open(id, "reject")} />
+                )}
               </ChipRow>
             )}
           </CabinCard>
         );
       })}
+      {editing && (
+        <CabinSheet t={t} title={t("web.work.edit")} onClose={() => setEditing(undefined)}>
+          {editItems.map((line) => (
+            <Field
+              key={line.id}
+              label={`${line.name} · ${t(`units.${line.unit}`)}`}
+              value={quantities[line.id] ?? String(line.quantity / 1000)}
+              set={(value) => setQuantities((current) => ({ ...current, [line.id]: value }))}
+            />
+          ))}
+          {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+          <CabinButton
+            title={t("cabin.save")}
+            disabled={busy}
+            onPress={() =>
+              run(() => {
+                editCabinTrip(session, editing, quantities);
+                setEditing(undefined);
+                engine.update();
+                void engine.tick();
+              })
+            }
+          />
+        </CabinSheet>
+      )}
       {target && (
         <CabinSheet
           t={t}
@@ -172,10 +221,10 @@ export function TodayScreen({
             disabled={busy || !reason.trim()}
             onPress={() =>
               run(async () => {
-                await engine.tick();
                 await endTrip(session, target.id, target.kind, reason);
                 setTarget(undefined);
-                await engine.tick();
+                engine.update();
+                void engine.tick();
               })
             }
           />
@@ -220,7 +269,7 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
             disabled={busy || !number.trim()}
             onPress={() =>
               run(async () => {
-                setTrip(await lookupUnsigned(session.api, number));
+                setTrip(await findUnsigned(session, number));
                 setPhoto(undefined);
                 setJob(undefined);
               })
@@ -284,7 +333,14 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
   );
 }
 
-export function CashScreen({ t, session, plant, engine, photos }: Props & { photos: boolean }) {
+export function CashScreen({
+  t,
+  session,
+  plant,
+  engine,
+  photos,
+  entry,
+}: Props & { photos: boolean; entry?: "expense" | "in" | "handover" }) {
   const member = session.me.membership;
   const actions = [
     ...(can(member, "expense.create", plant.id) ? ["expense" as const] : []),
@@ -300,7 +356,7 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
       ? ["out" as const]
       : []),
   ];
-  const [choice, setChoice] = useState<(typeof actions)[number]>();
+  const [choice, setChoice] = useState<(typeof actions)[number] | undefined>(entry);
   const kind = choice && actions.includes(choice) ? choice : actions[0];
   const [amount, setAmount] = useState("");
   const [extra, setExtra] = useState("");
@@ -382,7 +438,7 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
               ))}
             </ChipRow>
           )}
-          {kind === "expense" && (
+          {kind !== "handover" && (
             <CabinButton
               title={t(photo ? "trip.retake" : "trip.addPhoto")}
               disabled={!photos || busy}
@@ -397,7 +453,21 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
             disabled={busy || !amount}
             onPress={() =>
               run(async () => {
-                const record = saveCash(
+                const id = newId();
+                const attachment =
+                  kind !== "handover" && photo
+                    ? await engine.preparePhoto(
+                        photo,
+                        {
+                          owner_type: kind === "expense" ? "expense" : "payment",
+                          owner_id: id,
+                          plant_id: plant.id,
+                          kind: "proof",
+                        },
+                        newId(),
+                      )
+                    : undefined;
+                saveCash(
                   session,
                   plant.id,
                   kind === "expense"
@@ -405,20 +475,14 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
                     : kind === "handover"
                       ? { kind, amount, note: extra, recipient: party }
                       : { kind, amount, method, party },
+                  new Date(),
+                  { id, attachment },
                 );
                 setAmount("");
                 setExtra("");
                 setPhoto(undefined);
                 engine.update();
                 void engine.tick();
-                if (kind === "expense" && photo) {
-                  try {
-                    await engine.expensePhoto(record, plant.id, photo);
-                  } catch {
-                    setFeedback(t("cabin.recordSavedPhotoFailed"));
-                    return;
-                  }
-                }
                 setFeedback(t("cabin.recordSaved"));
               })
             }
@@ -448,8 +512,21 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
     tons: "",
     rate: "",
   });
-  const [mode, setMode] = useState<"intake" | "qr">("intake");
+  const [photo, setPhoto] = useState<string>();
+  const [activeMode, setMode] = useState<"intake" | "qr">("intake");
+  const boulder = plant.boulderIntake !== false && can(session.me.membership, "boulder.create", plant.id);
+  const digiTp = plant.royaltyMode === "per_trip" && can(session.me.membership, "trip.create", plant.id);
+  const mode = !boulder ? "qr" : !digiTp ? "intake" : activeMode;
   const [raw, setRaw] = useState("");
+  const [kind, setKind] = useState<"tp" | "zrtp">("tp");
+  const [scan, setScan] = useState<{ id: string; job: string } | undefined>(
+    () => JSON.parse(session.db.state(`cabin.digitp:${plant.id}`) || "null") ?? undefined,
+  );
+  const [readApplied, setReadApplied] = useState(false);
+  const scanState = scan ? engine.mediaState(scan.job) : undefined;
+  const suggested =
+    scan && (scanState === "done" || scanState === "unclear") ? engine.passFields(scan.job) : undefined;
+  const [passCamera, setPassCamera] = useState(false);
   const [pass, setPass] = useState("");
   const [brass, setBrass] = useState("");
   const [camera, setCamera] = useState(false);
@@ -457,15 +534,17 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
   const update = <K extends keyof BoulderDraft>(field: K, value: BoulderDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
   const suppliers = operationParties(session.db, "supplier");
+  if (!boulder && !digiTp) return <CabinText>{t("cabin.forbidden")}</CabinText>;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
       <ChipRow>
         <CabinButton
           title={t("cabin.boulderIntake")}
+          disabled={!boulder}
           selected={mode === "intake"}
           onPress={() => setMode("intake")}
         />
-        {plant.royaltyMode === "per_trip" && (
+        {digiTp && (
           <CabinButton title={t("cabin.digiQr")} selected={mode === "qr"} onPress={() => setMode("qr")} />
         )}
       </ChipRow>
@@ -515,13 +594,23 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
           {!session.me.membership.hideMoney && (
             <Field label={t("cabin.rate")} value={draft.rate} set={(v) => update("rate", v)} max={12} />
           )}
+          <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
           <CabinButton
             tone="primary"
             title={t("cabin.save")}
             disabled={busy}
             onPress={() =>
-              run(() => {
-                saveBoulder(session, plant.id, draft);
+              run(async () => {
+                const id = newId();
+                const attachment = photo
+                  ? await engine.preparePhoto(
+                      photo,
+                      { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
+                      newId(),
+                    )
+                  : undefined;
+                saveBoulder(session, plant.id, draft, new Date(), { id, attachment });
+                setPhoto(undefined);
                 update("reg", "");
                 update("trips", "");
                 update("tons", "");
@@ -535,15 +624,50 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
       ) : (
         <>
           <CabinButton title={t(raw ? "cabin.qrCaptured" : "cabin.scanQr")} onPress={() => setCamera(true)} />
+          <CabinButton title={t("cabin.passPhoto")} onPress={() => setPassCamera(true)} />
+          {suggested && !readApplied && (
+            <CabinButton
+              title={t("cabin.usePassRead")}
+              onPress={() => {
+                if (suggested.pass_no) setPass(suggested.pass_no);
+                if (typeof suggested.brass === "number") setBrass(String(suggested.brass));
+                const suggestedType = suggested.pass_type?.toLowerCase();
+                if (suggestedType === "tp" || suggestedType === "zrtp") setKind(suggestedType);
+                setReadApplied(true);
+              }}
+            />
+          )}
+          {scanState && !suggested && (
+            <CabinText>
+              {t(scanState === "failed" || scanState === "unclear" ? "cabin.passFields" : "web.working")}
+            </CabinText>
+          )}
+          <ChipRow>
+            {(["tp", "zrtp"] as const).map((type) => (
+              <CabinButton
+                key={type}
+                title={type.toUpperCase()}
+                selected={type === kind}
+                onPress={() => setKind(type)}
+              />
+            ))}
+          </ChipRow>
           <Field label={t("cabin.passNumber")} value={pass} set={setPass} max={40} />
           <Field label={t("units.brass")} value={brass} set={setBrass} max={10} />
           <CabinButton
             tone="primary"
             title={t("cabin.save")}
-            disabled={busy || !raw || !pass || !brass}
+            disabled={busy || !pass || !brass}
             onPress={() =>
               run(() => {
-                savePass(session, plant.id, raw, pass, brass);
+                savePass(session, plant.id, raw, pass, brass, new Date(), {
+                  id: scan?.id,
+                  type: kind,
+                  fromOcr: readApplied,
+                });
+                session.db.setState(`cabin.digitp:${plant.id}`, "");
+                setScan(undefined);
+                setReadApplied(false);
                 setRaw("");
                 setPass("");
                 setBrass("");
@@ -556,20 +680,52 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
         </>
       )}
       {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+      {passCamera && (
+        <CabinCamera
+          t={t}
+          mode="photo"
+          device={session.device.id}
+          close={() => setPassCamera(false)}
+          result={(image) =>
+            run(async () => {
+              setScan(await engine.scanPass(plant.id, image));
+              setReadApplied(false);
+            })
+          }
+        />
+      )}
       {camera && (
         <CabinCamera
           t={t}
-          mode="qr"
+          mode={mode === "intake" ? "photo" : "qr"}
           device={session.device.id}
           close={() => setCamera(false)}
-          result={setRaw}
+          result={mode === "intake" ? setPhoto : setRaw}
         />
       )}
     </ScrollView>
   );
 }
 
-export function OwnerScreen({ t, session, plant, unlocked }: Props & { unlocked: () => boolean }) {
+export type QuickAction = "trip" | "royalty" | "expense" | "in" | "handover" | "customers";
+
+export function OwnerScreen({
+  t,
+  session,
+  plant,
+  unlocked,
+  open,
+}: Props & { unlocked: () => boolean; open: (action: QuickAction) => void }) {
+  const [selectedPlant, setPlant] = useState(plant.id);
+  const actor = session.me.membership;
+  const quick = [
+    ["trip", "nav.newTrip", can(actor, "trip.create", plant.id)],
+    ["royalty", "cabin.boulderIntake", plant.boulderIntake && can(actor, "boulder.create", plant.id)],
+    ["expense", "web.cash.expense", can(actor, "expense.create", plant.id)],
+    ["in", "web.ledger.payment.in", can(actor, "payment.in.create", plant.id)],
+    ["handover", "web.cash.transfer.handover", can(actor, "transfer.handover", plant.id)],
+    ["customers", "nav.customers", can(actor, "exports") && !actor.hideMoney],
+  ] as const;
   type Data = Awaited<ReturnType<typeof ownerDashboard>>;
   const [data, setData] = useState<Data>();
   const [target, setTarget] = useState<Data["operators"][number]>();
@@ -578,7 +734,8 @@ export function OwnerScreen({ t, session, plant, unlocked }: Props & { unlocked:
   const loader = useRef(() => {});
   loader.current = () =>
     run(async () => {
-      setData(await ownerDashboard(session, plant.id, unlocked));
+      const next = await ownerDashboard(session, selectedPlant, unlocked);
+      setData(next);
     });
   useEffect(() => {
     loader.current();
@@ -589,11 +746,33 @@ export function OwnerScreen({ t, session, plant, unlocked }: Props & { unlocked:
         ["cabin.todaySales", formatPaise(data.dashboard.sales_paise)],
         ["cabin.cashInHand", formatPaise(data.cash.cash_in_hand_paise)],
         ["cabin.cash.expense", formatPaise(data.dashboard.expenses_paise)],
+        ["units.brass", formatQuantity(data.dashboard.qty_brass_milli)],
+        ["units.ton", formatQuantity(data.dashboard.qty_ton_milli)],
+        ["web.dash.cashVsUpi", formatPaise(data.dashboard.upi_paise + data.dashboard.other_paise)],
+        ["web.dash.udhari", formatPaise(data.dashboard.udhari_paise)],
       ] as const)
     : [];
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
       <CabinText strong>{t("cabin.page.owner")}</CabinText>
+      <ChipRow>
+        {quick
+          .filter(([, , show]) => show)
+          .map(([action, label]) => (
+            <CabinButton key={action} title={t(label)} onPress={() => open(action)} />
+          ))}
+      </ChipRow>
+      <ChipRow>
+        {[{ id: "all", name: t("plant.all") }, ...session.me.plants].map((p) => (
+          <CabinButton
+            key={p.id}
+            title={p.name}
+            selected={p.id === selectedPlant}
+            disabled={busy}
+            onPress={() => setPlant(p.id)}
+          />
+        ))}
+      </ChipRow>
       <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current()} />
       {metrics.map(([name, value]) => (
         <CabinCard key={name} className="p-3">
@@ -603,6 +782,15 @@ export function OwnerScreen({ t, session, plant, unlocked }: Props & { unlocked:
       ))}
       {data && (
         <>
+          <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>
+          {data.dashboard.top_overdue.map((row) => {
+            const detail = [
+              row.party_name,
+              formatPaise(row.balance_paise),
+              t("dashboard.overdueDays", { n: row.overdue_days }),
+            ].join(" · ");
+            return <CabinText key={row.party_id}>{detail}</CabinText>;
+          })}
           <CabinText strong>{t("cabin.needsAttention")}</CabinText>
           {data.dashboard.alerts.some((alert) => alert.type === "low_royalty") && (
             <CabinText>{t("cabin.lowRoyalty")}</CabinText>
@@ -667,6 +855,65 @@ export function OwnerScreen({ t, session, plant, unlocked }: Props & { unlocked:
           )}
         </CabinSheet>
       )}
+    </ScrollView>
+  );
+}
+
+export function CustomerShare({
+  t,
+  session,
+  active,
+}: {
+  t: T;
+  session: CabinSession;
+  active: () => boolean;
+}) {
+  const [search, setSearch] = useState("");
+  const [party, setParty] = useState<string>();
+  const today = businessDateIST(new Date());
+  const [from, setFrom] = useState(addDays(today, -29));
+  const [to, setTo] = useState(today);
+  const { busy, feedback, run } = useOperation(t);
+  const customers = operationParties(session.db, "customer", search);
+  return (
+    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
+      <CabinText strong>{t("nav.customers")}</CabinText>
+      <Field label={t("cabin.chooseParty")} value={search} set={setSearch} />
+      <ChipRow>
+        {customers.map((p) => (
+          <CabinButton key={p.id} title={p.name} selected={party === p.id} onPress={() => setParty(p.id)} />
+        ))}
+      </ChipRow>
+      <Field label={t("web.ops.from")} value={from} set={setFrom} max={10} />
+      <Field label={t("web.ops.to")} value={to} set={setTo} max={10} />
+      {(["statement", "trips"] as const).map((kind) => (
+        <CabinButton
+          key={kind}
+          title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
+          disabled={
+            !party ||
+            busy ||
+            from > to ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(to)
+          }
+          onPress={() =>
+            run(async () => {
+              const bytes = await customerPdf(
+                session,
+                party!,
+                from,
+                to,
+                kind,
+                active,
+                (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+              );
+              if (active()) await shareCustomerPdf(session.device.id, kind, bytes);
+            })
+          }
+        />
+      ))}
+      {feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
     </ScrollView>
   );
 }

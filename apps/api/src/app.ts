@@ -1,5 +1,5 @@
 import type { Db } from "@crusherdesk/db";
-import { AppError, newId } from "@crusherdesk/shared";
+import { AppError, Language, newId } from "@crusherdesk/shared";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
 import swagger from "@fastify/swagger";
@@ -12,10 +12,11 @@ import {
 } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import type { Logger } from "pino";
+import { z } from "zod";
 import type { Auth } from "./auth.ts";
 import type { ApiEnv } from "./env.ts";
 import { type Jobs, noJobs } from "./jobs.ts";
-import { getMe } from "./member.ts";
+import { changeLanguage, getMe } from "./member.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
 import { billingRoutes } from "./plugins/billing-routes.ts";
 import { binRoutes } from "./plugins/bin-routes.ts";
@@ -107,6 +108,9 @@ export async function buildApp(deps: AppDeps) {
     reply.header("cache-control", "private, no-store");
     return getMe(deps, req);
   });
+  app.put("/v1/me/language", { schema: { body: z.object({ language: Language }).strict() } }, async (req) =>
+    changeLanguage(deps, req, req.body.language),
+  );
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
   await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
   await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });

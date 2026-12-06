@@ -7,7 +7,7 @@ import type { SupportCase } from "./session.ts";
 type Media = {
   id: string;
   trip_id: string;
-  kind: "sign" | "ocr";
+  kind: "sign" | "ocr" | "digitp";
   attachment: string | null;
   state: string;
   result_id: string | null;
@@ -52,7 +52,9 @@ export async function syncMedia(
         db.run("UPDATE cabin_media SET state = 'done' WHERE id = ?", row.id);
       } else if (!row.result_id && row.attachment) {
         const result = await api.requestOcr(
-          { attachment_id: row.attachment, kind: "slip", trip_id: row.trip_id },
+          row.kind === "digitp"
+            ? { attachment_id: row.attachment, kind: "digitp" }
+            : { attachment_id: row.attachment, kind: "slip", trip_id: row.trip_id },
           opts,
         );
         db.run(
@@ -74,8 +76,9 @@ export async function syncMedia(
                   ? "done"
                   : "reading";
         db.run(
-          "UPDATE cabin_media SET state = ?, next_attempt = ? WHERE id = ?",
+          "UPDATE cabin_media SET state = ?, fields = ?, next_attempt = ? WHERE id = ?",
           state,
+          row.kind === "digitp" && result.fields ? JSON.stringify(result.fields) : null,
           now + 15_000,
           row.id,
         );

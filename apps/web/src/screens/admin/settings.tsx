@@ -26,6 +26,7 @@ import { OwnerTotp } from "./owner-totp.tsx";
 
 type Settings = Awaited<ReturnType<ApiClient["plantSettings"]>>;
 type Patch = Parameters<ApiClient["putPlantSettings"]>[1];
+const proofTypes = ["trip", "payment", "expense", "boulder"] as const;
 const toggles = [
   "gst_enabled",
   "royalty_as_bill_line",
@@ -116,6 +117,33 @@ function PlantSettings({ settings }: { settings: Settings }) {
           value={patch.gstin === undefined ? (settings.gstin ?? "") : (patch.gstin ?? "")}
           onChange={(e) => setPatch((old) => ({ ...old, gstin: e.target.value || null }))}
         />
+        {proofTypes.map((type) => (
+          <label key={type} className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={Boolean(
+                ((patch.photo_required ?? settings.photo_required) as Record<string, boolean>)[type],
+              )}
+              onChange={(event) =>
+                setPatch((old) => ({
+                  ...old,
+                  photo_required: {
+                    ...(old.photo_required ??
+                      Object.fromEntries(
+                        proofTypes.map((key) => [
+                          key,
+                          Boolean((settings.photo_required as Record<string, boolean>)[key]),
+                        ]),
+                      )),
+                    [type]: event.target.checked,
+                  },
+                }))
+              }
+            />
+            {t(`web.settings.photo.${type}`)}
+          </label>
+        ))}
         {toggles.map((name) => (
           <label className="flex min-h-11 items-center gap-3" key={name}>
             <input

@@ -1,5 +1,11 @@
 import { formatQuantity } from "@crusherdesk/i18n";
-import { challanSeriesPrefix, convertQty, normalizeReg } from "@crusherdesk/shared";
+import {
+  challanSeriesPrefix,
+  convertQty,
+  FREIGHT_PAYEES,
+  normalizeReg,
+  UNIT_CODES,
+} from "@crusherdesk/shared";
 import { useRef, useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import {
@@ -63,7 +69,7 @@ export function TripScreen({
   numberAvailable: (prefix: string) => boolean;
   photosAllowed: boolean;
   storageWarning: boolean;
-  onSave: (draft: Draft, photo: string | undefined) => Promise<Receipt>;
+  onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
   capturePhoto: () => Promise<string | undefined>;
   onReceipt: (receipt: Receipt) => void;
   onPages?: () => void;
@@ -73,6 +79,7 @@ export function TripScreen({
   const [sheet, setSheet] = useState<Sheet>();
   const [plate, setPlate] = useState("");
   const [photo, setPhoto] = useState<string>();
+  const [gatePhoto, setGatePhoto] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [replaceNext, setReplaceNext] = useState(true);
@@ -108,14 +115,20 @@ export function TripScreen({
     const vehicle = data.vehicles.find((v) => v.reg === reg) ?? null;
     const hint = data.recent.find((r) => r.reg === reg);
     const lastMaterial = data.recent.find((r) => r.partyId === hint?.partyId)?.materialId;
-    setDraft(selectVehicle(vehicle, reg, hint, data.parties, data.materials, lastMaterial));
+    const next = selectVehicle(vehicle, reg, hint, data.parties, data.materials, lastMaterial);
+    if (next.brass && next.material && plant.defaultUnit && plant.defaultUnit !== "brass") {
+      next.brass = String(
+        convertQty(decimal(next.brass, 3)!, "brass", plant.defaultUnit, next.material.factor) / 1000,
+      );
+    } else if (next.brass && plant.defaultUnit && plant.defaultUnit !== "brass") next.brass = "";
+    setDraft(next);
     setReplaceNext(true);
     setSheet(undefined);
   }
-  function scanSlip() {
+  function scanSlip(forGate = false) {
     void capturePhoto()
       .then((result) => {
-        if (result) setPhoto(result);
+        if (result) (forGate ? setGatePhoto : setPhoto)(result);
       })
       .catch(() => {
         setSheet(undefined);
@@ -127,10 +140,11 @@ export function TripScreen({
     submitLock.current = true;
     setBusy(true);
     setError("");
-    void onSave(draft, photo)
+    void onSave(draft, photo, gatePhoto)
       .then((receipt) => {
         setDraft(emptyDraft());
         setPhoto(undefined);
+        setGatePhoto(undefined);
         setReplaceNext(true);
         onReceipt(receipt);
       })
@@ -199,7 +213,7 @@ export function TripScreen({
       </View>
       <View style={styles.row}>
         <CabinCard style={styles.readout}>
-          <CabinText strong>{t(brass ? "units.brass" : "cabin.gross")}</CabinText>
+          <CabinText strong>{t(brass ? `units.${plant.defaultUnit ?? "brass"}` : "cabin.gross")}</CabinText>
           <CabinText strong numberOfLines={1} style={styles.inputNumber}>
             {(brass ? draft.brass : draft.gross) || "—"}
           </CabinText>
@@ -228,7 +242,7 @@ export function TripScreen({
             {brass
               ? t("cabin.ton")
               : reading.brass !== null
-                ? `${formatQuantity(reading.brass)} ${t("units.brass")}`
+                ? `${formatQuantity(reading.brass)} ${t(`units.${plant.defaultUnit ?? "brass"}`)}`
                 : t("cabin.net")}
           </CabinText>
           <CabinText
@@ -240,7 +254,9 @@ export function TripScreen({
             style={styles.net}
           >
             {brass && reading.brass && draft.material
-              ? formatQuantity(convertQty(reading.brass, "brass", "ton", draft.material.factor))
+              ? formatQuantity(
+                  convertQty(reading.brass, plant.defaultUnit ?? "brass", "ton", draft.material.factor),
+                )
               : (reading.net ?? "—")}
           </CabinText>
         </CabinCard>
@@ -284,7 +300,7 @@ export function TripScreen({
         <CabinButton
           title={t(photo ? "trip.retake" : "cabin.scanSlip")}
           disabled={!photosAllowed}
-          onPress={scanSlip}
+          onPress={() => scanSlip()}
         />
         <CabinButton title={t("cabin.savedSlips")} onPress={onSlips} />
         {onPages && <CabinButton testID="cabin-more" title={t("nav.more")} onPress={onPages} />}
@@ -409,6 +425,71 @@ export function TripScreen({
           t={t}
           sheet={sheet}
           value={draft[sheet]}
+          freightFields={
+            sheet === "freight" ? (
+              <>
+                <ChipRow>
+                  {(["fixed", "per_unit", "per_ton_km"] as const).map((id) => (
+                    <CabinButton
+                      key={id}
+                      title={t(`web.trips.freight.${id}`)}
+                      selected={(draft.freightBasis ?? "fixed") === id}
+                      onPress={() => update("freightBasis", id)}
+                    />
+                  ))}
+                </ChipRow>
+                {draft.freightBasis === "per_unit" && (
+                  <ChipRow>
+                    {UNIT_CODES.map((unit) => (
+                      <CabinButton
+                        key={unit}
+                        title={t(`units.${unit}`)}
+                        selected={(draft.freightUnit ?? "ton") === unit}
+                        onPress={() => update("freightUnit", unit)}
+                      />
+                    ))}
+                  </ChipRow>
+                )}
+                {draft.freightBasis === "per_ton_km" && (
+                  <TextInput
+                    className="min-h-14 rounded-lg border border-border px-3 text-foreground"
+                    keyboardType="decimal-pad"
+                    accessibilityLabel={t("web.trips.distance")}
+                    placeholder={t("web.trips.distance")}
+                    value={draft.freightKm ?? ""}
+                    onChangeText={(value) => update("freightKm", value)}
+                  />
+                )}
+                <ChipRow>
+                  {FREIGHT_PAYEES.map((id) => (
+                    <CabinButton
+                      key={id}
+                      title={t(`web.reports.payee.${id}`)}
+                      selected={(draft.freightPayee ?? "own") === id}
+                      onPress={() => update("freightPayee", id)}
+                    />
+                  ))}
+                </ChipRow>
+                {draft.freightPayee === "transporter" && (
+                  <ChipRow>
+                    {data.transporters.map((p) => (
+                      <CabinButton
+                        key={p.id}
+                        title={p.name}
+                        selected={draft.transporter === p.id}
+                        onPress={() => update("transporter", p.id)}
+                      />
+                    ))}
+                  </ChipRow>
+                )}
+                <CabinButton
+                  title={t("web.trips.billFreight")}
+                  selected={draft.freightBilled ?? true}
+                  onPress={() => update("freightBilled", !(draft.freightBilled ?? true))}
+                />
+              </>
+            ) : undefined
+          }
           method={draft.method}
           onMethod={(method) => update("method", method)}
           onClose={() => setSheet(undefined)}
@@ -417,8 +498,8 @@ export function TripScreen({
             setSheet(undefined);
           }}
           canPhoto={photosAllowed}
-          photo={Boolean(photo)}
-          onPhoto={scanSlip}
+          photo={Boolean(sheet === "gate" ? gatePhoto : photo)}
+          onPhoto={() => scanSlip(sheet === "gate")}
         />
       )}
       {sheet === "extras" && (
@@ -481,6 +562,7 @@ function NumberSheet({
   canPhoto,
   photo,
   onPhoto,
+  freightFields,
 }: {
   t: T;
   sheet: EditNumber;
@@ -492,6 +574,7 @@ function NumberSheet({
   canPhoto: boolean;
   photo: boolean;
   onPhoto: () => void;
+  freightFields?: React.ReactNode;
 }) {
   const [number, setNumber] = useState(value);
   const [replace, setReplace] = useState(true);
@@ -501,6 +584,7 @@ function NumberSheet({
       <CabinText strong style={styles.numberModal}>
         {number || "—"}
       </CabinText>
+      {freightFields}
       {sheet === "gate" && (
         <View style={styles.row}>
           {(["cash", "upi"] as const).map((kind) => (
@@ -514,7 +598,7 @@ function NumberSheet({
           ))}
         </View>
       )}
-      {sheet === "tare" && (
+      {(sheet === "tare" || sheet === "gate") && (
         <CabinButton
           title={t(photo ? "trip.retake" : "trip.addPhoto")}
           disabled={!canPhoto}

@@ -54,7 +54,7 @@ function PrintRow({ row }: { row: SlipRow }) {
 
 export function useTripPrint() {
   const { api, identity } = useReady();
-  const [job, setJob] = useState<{ copies: SlipLayout[]; paper: "80mm" | "a4" }>();
+  const [job, setJob] = useState<{ copies: SlipLayout[]; paper: "58mm" | "80mm" | "a4" }>();
 
   useEffect(() => {
     const clear = () => setJob(undefined);
@@ -62,7 +62,7 @@ export function useTripPrint() {
     return () => window.removeEventListener("afterprint", clear);
   }, []);
 
-  async function print(trip: Trip, paper: "80mm" | "a4") {
+  async function print(trip: Trip, paper: "58mm" | "80mm" | "a4") {
     const pass = trip.royaltyPassId
       ? (await api.searchMasters("royalty_passes", { plant: trip.plantId, id: trip.royaltyPassId, limit: 1 }))
           .rows[0]
@@ -81,8 +81,8 @@ export function useTripPrint() {
       createPortal(
         <div className={`trip-print-document trip-print-${job.paper}`}>
           <style>
-            {job.paper === "80mm"
-              ? "@media print { @page { size: 80mm 297mm; size: 80mm auto; margin: 4mm } }"
+            {job.paper !== "a4"
+              ? `@media print { @page { size: ${job.paper} 297mm; size: ${job.paper} auto; margin: 4mm } }`
               : "@media print { @page { size: A4; margin: 12mm } }"}
           </style>
           {job.copies.map((copy, index) => (

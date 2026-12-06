@@ -201,3 +201,47 @@ test("sets up the owner authenticator and downloads backup codes after confirmin
   await expect(page.getByText("Authenticator verification is on.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Download backup codes" })).toHaveCount(0);
 });
+
+test("restores an unsent dispatch draft after a reload and clears it after saving", async ({ page }) => {
+  await login(page, PHONES.operations, "/trips/new");
+  let box = dialog(page);
+  await box.getByRole("button", { name: "MH12AB1234", exact: true }).first().click();
+  const customer = box.getByRole("button", { name: "Patil Builders", exact: true });
+  const material = box.getByRole("button", { name: "Aggregate", exact: true });
+  await expect(customer.or(material).first()).toBeVisible();
+  if ((await customer.count()) > 0) await customer.click();
+  await material.click();
+  await box.getByLabel("Gross weight (kg)").fill("14750");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<boolean>((resolve, reject) => {
+            const open = indexedDB.open("crusherdesk-trip-drafts", 1);
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const db = open.result;
+              const read = db.transaction("drafts").objectStore("drafts").getAll();
+              read.onsuccess = () => {
+                db.close();
+                resolve(read.result.some((draft) => draft.gross === "14750"));
+              };
+              read.onerror = () => reject(read.error);
+            };
+          }),
+      ),
+    )
+    .toBe(true);
+  await page.reload();
+  box = dialog(page);
+  await expect(box.getByLabel("Gross weight (kg)")).toHaveValue("14750");
+  const created = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/trips") && r.request().method() === "POST",
+  );
+  await box.getByRole("button", { name: "Save trip" }).click();
+  expect((await created).status()).toBe(201);
+  await expect(box.getByRole("button", { name: "Mark printed" })).toBeVisible();
+  await page.goto("/trips/new");
+  await expect(dialog(page).getByRole("button", { name: "MH12AB1234", exact: true }).first()).toBeVisible();
+  await expect(dialog(page).getByLabel("Gross weight (kg)")).toHaveCount(0);
+});

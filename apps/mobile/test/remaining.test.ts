@@ -1,6 +1,6 @@
 import { type ApiClient, createApiClient, type Me } from "@crusherdesk/api-client";
 import { newId } from "@crusherdesk/shared";
-import { pendingCount, recordDiagnostics, storeNumberBlocks } from "@crusherdesk/sync";
+import { pendingCount, readLocalRow, recordDiagnostics, storeNumberBlocks } from "@crusherdesk/sync";
 import { gunzipSync, strFromU8 } from "fflate";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openMemory } from "../../../packages/local-db/test/sqlite.ts";
@@ -9,6 +9,9 @@ import { catalog, installCabinTables } from "../src/core/catalog.ts";
 import { cabinEngine } from "../src/core/engine.ts";
 import {
   canEndTrip,
+  editCabinTrip,
+  endTrip,
+  findUnsigned,
   lookupUnsigned,
   resetOperator,
   saveBoulder,
@@ -296,7 +299,7 @@ it("makes the offline challan available before its optional Slip Scan finishes c
     },
   });
   try {
-    const trip = worker.create(
+    const trip = await worker.create(
       {
         ...emptyDraft(),
         reg: "MH12AB1234",
@@ -319,6 +322,9 @@ it("makes the offline challan available before its optional Slip Scan finishes c
     expect(pendingCount(db())).toBe(1);
     expect(receiptOf(db(), trip.id)?.slip).toMatchObject({ netKg: 9000, challanNo: "P1NR-001-000001" });
     expect(db().all("SELECT id FROM cabin_media")).toEqual([]);
+    await expect(findUnsigned(session("operator", true), trip.slip.challanNo!)).resolves.toMatchObject({
+      id: trip.id,
+    });
     compression.resolve({ localPath: "small.jpg", bytes: 200, width: 1280, height: 640, mime: "image/jpeg" });
     await vi.waitFor(() =>
       expect(db().one("SELECT kind, trip_id FROM cabin_media")).toEqual({ kind: "ocr", trip_id: trip.id }),
@@ -327,4 +333,61 @@ it("makes the offline challan available before its optional Slip Scan finishes c
     compression.resolve({ localPath: "small.jpg", bytes: 200, width: 1280, height: 640, mime: "image/jpeg" });
     await worker.stop();
   }
+});
+
+it("looks up a cached unsigned challan offline and queues trip changes with their original version", async () => {
+  const cabin = session();
+  cabin.api.lookupTrip = vi.fn().mockRejectedValue(new Error("offline"));
+  db().replace("trips", {
+    id: tripId,
+    plantId,
+    status: "printed",
+    businessDate: "2026-12-05",
+    version: 3,
+    vehicleReg: "MH12AB1234",
+    partyName: "Buyer",
+    createdBy: "driver",
+    challanNo: "P1NR-001-000001",
+  });
+  db().replace("trip_items", { id: "line", tripId, qtyMilli: 1000, unit: "brass", materialName: "Stone" });
+  await expect(findUnsigned(cabin, "p1nr-001-000001")).resolves.toMatchObject({
+    id: tripId,
+    items: [{ qty_milli: 1000, material_name: "Stone" }],
+  });
+  expect(cabin.api.lookupTrip).not.toHaveBeenCalled();
+  editCabinTrip(cabin, tripId, { line: "2.5" });
+  await endTrip(cabin, tripId, "reject", "Wrong site");
+  expect(operations()).toEqual([
+    { entity: "trips", body: { cabin_edit: { items: [{ id: "line", qty_milli: 2500 }] } } },
+    { entity: "trips", body: { trip_end: { kind: "reject", reason: "Wrong site" } } },
+  ]);
+  expect(readLocalRow(db(), "trips", tripId)?.status).toBe("rejected");
+  await expect(findUnsigned(cabin, "P1NR-001-000001")).rejects.toThrow("cabin.foundNothing");
+});
+
+it("keeps DigiTP OCR fields for confirmation and permits a typed ZRTP without a QR", async () => {
+  savePass(session(), plantId, "", "ZRTP-009", "1.25", now, { type: "zrtp" });
+  expect(operations()[0]?.body).toMatchObject({
+    capture_method: "typed",
+    pass_type: "zrtp",
+    brass_milli: 1250,
+  });
+  const job = addMedia(db(), "digitp", "pass", "photo", "trace");
+  const fields = { pass_no: "D-98", brass: 1.25, pass_type: "tp" };
+  const api = {
+    signTrip: vi.fn(),
+    requestOcr: vi.fn().mockResolvedValue({ id: "ocr" }),
+    ocrStatus: vi.fn().mockResolvedValue({ status: "done", fields }),
+  };
+  await syncMedia(db(), api, now.getTime());
+  expect(api.requestOcr).toHaveBeenCalledWith(
+    { attachment_id: "photo", kind: "digitp" },
+    { traceId: "trace" },
+  );
+  await syncMedia(db(), api, now.getTime() + 15_000);
+  expect(db().one("SELECT state, fields FROM cabin_media WHERE id = ?", job)).toEqual({
+    state: "done",
+    fields: JSON.stringify(fields),
+  });
+  expect(operations()).toHaveLength(1);
 });

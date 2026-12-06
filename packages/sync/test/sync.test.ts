@@ -432,3 +432,38 @@ it("keeps the batch pending if acknowledgements are reordered", async () => {
   ).rejects.toThrow("Malformed sync push result");
   expect(pendingCount(db())).toBe(2);
 });
+
+it("holds a trip and its dependent ops until the required photo uploads while unrelated rows sync", async () => {
+  db().run(
+    "INSERT INTO photo_queue (id, owner_type, owner_id, plant_id, kind, local_path, bytes, next_attempt_at, trace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "proof",
+    "trip",
+    "protected",
+    "p",
+    "proof",
+    "/private/photo.jpg",
+    128,
+    0,
+    "trace",
+  );
+  queue("protected", { proof_ids: ["proof"] });
+  stageOperation(db(), {
+    entity: "payments",
+    entityId: "gate",
+    action: "upsert",
+    payload: { trip_id: "protected" },
+  });
+  stageOperation(db(), {
+    entity: "trips",
+    entityId: "protected",
+    action: "upsert",
+    payload: { print_only: true },
+  });
+  queue("unrelated");
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  await expect(pushBatch(db(), { push })).resolves.toBe(1);
+  expect(push.mock.calls[0]?.[0].map((op) => op.entity_id)).toEqual(["unrelated"]);
+  db().run("DELETE FROM photo_queue WHERE id = ?", "proof");
+  await expect(pushBatch(db(), { push })).resolves.toBe(3);
+  expect(push.mock.calls[1]?.[0].map((op) => op.entity_id)).toEqual(["protected", "gate", "protected"]);
+});

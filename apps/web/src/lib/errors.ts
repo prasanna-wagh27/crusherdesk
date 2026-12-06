@@ -12,6 +12,12 @@ export function errorText(t: Translate, error: unknown): string {
       error.details.keys.includes("supplier_tax_details_required")
     )
       return t("web.error.supplierTaxDetails");
+    if (
+      error.code === "validation" &&
+      Array.isArray(error.details.keys) &&
+      error.details.keys.includes("photo_required")
+    )
+      return t("cabin.photoRequired");
     if (error.code === "locked") {
       const reason = error.details.reason;
       if (reason === "day_closed") return t("web.error.day_closed");

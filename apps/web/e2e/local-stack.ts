@@ -127,6 +127,7 @@ export default async function localStack() {
           { db: handle.db, auth },
           {
             accountName: name,
+            language: "en",
             ownerName: name,
             ownerPhone: phone,
             ownerPassword: PASSWORD,
@@ -185,7 +186,7 @@ export default async function localStack() {
             const id = newId();
             await tx
               .insert(schema.users)
-              .values({ id, authUserId: user.id, name: "Cabin", phone: PHONES.hidden });
+              .values({ id, authUserId: user.id, name: "Cabin", phone: PHONES.hidden, language: "en" });
             await tx.insert(schema.memberships).values({
               id: newId(),
               accountId,

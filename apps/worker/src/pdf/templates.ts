@@ -12,6 +12,7 @@ const T = {
   },
   challan: { mr: "चलन", hi: "चालान", en: "Challan" },
   statement: { mr: "ग्राहक खाते विवरण", hi: "ग्राहक खाता विवरण", en: "Customer Statement" },
+  customerTrips: { mr: "ग्राहकाच्या फेऱ्या", hi: "ग्राहक की ट्रिप", en: "Customer Trips" },
   dailySales: { mr: "दैनिक विक्री नोंदवही", hi: "दैनिक बिक्री रजिस्टर", en: "Daily Sales Register" },
   dues: { mr: "थकबाकी आणि वयोमान", hi: "बकाया और आयु", en: "Customer Dues & Ageing" },
   cancelled: { mr: "रद्द", hi: "रद्द", en: "CANCELLED" },
@@ -337,5 +338,38 @@ export function duesHtml(d: DuesDoc): string {
       .map((b) => `<th class="n">${esc(b)}</th>`)
       .join("")}</tr></thead>
 <tbody>${rows}<tr class="sum"><td>${t(l, "total")}</td><td class="n">${inr(due)}</td><td colspan="${d.bucketLabels.length}"></td></tr></tbody></table>`,
+  );
+}
+
+export function customerTripsHtml(d: {
+  lang: Lang;
+  name: string;
+  from: string;
+  to: string;
+  rows: {
+    date: string;
+    challan: string | null;
+    vehicle: string;
+    material: string;
+    quantity: number;
+    unit: string;
+    rate: number;
+  }[];
+}) {
+  const l = d.lang;
+  const headers = (["date", "challan", "vehicle", "item", "qty", "rate"] as const)
+    .map((label) => `<th>${t(l, label)}</th>`)
+    .join("");
+  const rows = d.rows
+    .map(
+      (r) =>
+        `<tr><td>${dmy(r.date)}</td><td>${esc(r.challan)}</td><td>${esc(r.vehicle)}</td><td>${esc(r.material)}</td><td class="n">${qty(r.quantity)} ${esc(r.unit)}</td><td class="n">${inr(r.rate)}</td></tr>`,
+    )
+    .join("");
+  return page(
+    l,
+    t(l, "customerTrips"),
+    `<h1>${t(l, "customerTrips")}</h1><h2>${esc(d.name)}</h2>
+    <p>${dmy(d.from)} – ${dmy(d.to)}</p><table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`,
   );
 }

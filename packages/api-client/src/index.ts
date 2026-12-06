@@ -261,6 +261,8 @@ export function createApiClient(options: ClientOptions) {
     openApi: (opts?: RequestOptions) =>
       get<{ openapi: string; paths: Record<string, unknown> }>("/v1/openapi.json", undefined, opts),
     me: (opts?: RequestOptions) => get<Me>("/v1/me", undefined, opts),
+    setLanguage: (language: "mr" | "hi" | "en", opts?: RequestOptions) =>
+      send<{ language: typeof language }>("PUT", "/v1/me/language", { language }, opts),
     invoices: (query: z.input<typeof ListInvoicesQuery> = {}, opts?: RequestOptions) =>
       get<Result<typeof listInvoices>>("/v1/invoices", query, opts),
     listDevices: (opts?: RequestOptions) =>

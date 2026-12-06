@@ -3,6 +3,7 @@ import { AppError, can, newId, TripStatus } from "@crusherdesk/shared";
 import { and, desc, eq, gte, ilike, inArray, isNull, lte, notInArray, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
+import { plantWorkflows } from "../plants/workflows.ts";
 import {
   assertTripEditable,
   deriveTripPostings,
@@ -249,8 +250,8 @@ export async function markPrinted(db: Db, member: Member, id: string, traceId: s
  * removed, and any gate payment stays in `payments` as the customer's advance until a refund
  * (payment out) is recorded (15). Editing rules are the trip's own (closed day, billed, window).
  */
-async function leave(
-  db: Db,
+export async function leaveTrip(
+  tx: Tx,
   member: Member,
   id: string,
   traceId: string,
@@ -258,50 +259,50 @@ async function leave(
   reason: string,
   divertedTripId?: string,
 ) {
-  return withTenantWrite(db, member.accountId, async (tx) => {
-    const trip = await tripOf(tx, member, id);
-    await assertTripEditable(tx, member, trip);
-    const diverted = divertedTripId ? await tripOf(tx, member, divertedTripId) : null;
-    if (diverted && (diverted.id === id || diverted.status === "cancelled" || diverted.status === "rejected"))
-      throw new AppError("validation", { fields: ["body/diverted_trip_id"], keys: ["invalid_diversion"] });
+  const trip = await tripOf(tx, member, id);
+  await assertTripEditable(tx, member, trip);
+  if (kind === "reject" && !(await plantWorkflows(tx, member, trip.plantId)).rejectedLoadTracking)
+    throw new AppError("forbidden");
+  const diverted = divertedTripId ? await tripOf(tx, member, divertedTripId) : null;
+  if (diverted && (diverted.id === id || diverted.status === "cancelled" || diverted.status === "rejected"))
+    throw new AppError("validation", { fields: ["body/diverted_trip_id"], keys: ["invalid_diversion"] });
 
-    const now = new Date();
-    const [updated] = await tx
-      .update(schema.trips)
-      .set(
-        kind === "cancel"
-          ? { status: "cancelled", cancelledReason: reason, cancelledAt: now, updatedBy: member.userId }
-          : {
-              status: "rejected",
-              rejectedReason: reason,
-              divertedTripId: diverted?.id ?? null,
-              divertedPartyId: diverted?.partyId ?? null,
-              divertedSiteId: diverted?.siteId ?? null,
-              updatedBy: member.userId,
-            },
-      )
-      .where(and(eq(schema.trips.accountId, member.accountId), eq(schema.trips.id, id)))
-      .returning();
-    await deriveTripPostings(tx, updated!, await tripItems(tx, member.accountId, id));
-    await refreshCreditState(tx, member.accountId, updated!.partyId, member.userId);
-    await audited(tx, member, id, kind, traceId, { reason, diverted_trip_id: diverted?.id ?? null });
+  const now = new Date();
+  const [updated] = await tx
+    .update(schema.trips)
+    .set(
+      kind === "cancel"
+        ? { status: "cancelled", cancelledReason: reason, cancelledAt: now, updatedBy: member.userId }
+        : {
+            status: "rejected",
+            rejectedReason: reason,
+            divertedTripId: diverted?.id ?? null,
+            divertedPartyId: diverted?.partyId ?? null,
+            divertedSiteId: diverted?.siteId ?? null,
+            updatedBy: member.userId,
+          },
+    )
+    .where(and(eq(schema.trips.accountId, member.accountId), eq(schema.trips.id, id)))
+    .returning();
+  await deriveTripPostings(tx, updated!, await tripItems(tx, member.accountId, id));
+  await refreshCreditState(tx, member.accountId, updated!.partyId, member.userId);
+  await audited(tx, member, id, kind, traceId, { reason, diverted_trip_id: diverted?.id ?? null });
 
-    const gate = await tx
-      .select({ id: schema.payments.id })
-      .from(schema.payments)
-      .where(
-        and(
-          eq(schema.payments.accountId, member.accountId),
-          eq(schema.payments.tripId, id),
-          isNull(schema.payments.deletedAt),
-        ),
-      );
-    return { trip: await presentOne(tx, member, updated!), gate_payment_ids: gate.map((g) => g.id) };
-  });
+  const gate = await tx
+    .select({ id: schema.payments.id })
+    .from(schema.payments)
+    .where(
+      and(
+        eq(schema.payments.accountId, member.accountId),
+        eq(schema.payments.tripId, id),
+        isNull(schema.payments.deletedAt),
+      ),
+    );
+  return { trip: await presentOne(tx, member, updated!), gate_payment_ids: gate.map((g) => g.id) };
 }
 
 export const cancelTrip = (db: Db, member: Member, id: string, reason: string, traceId: string) =>
-  leave(db, member, id, traceId, "cancel", reason);
+  withTenantWrite(db, member.accountId, (tx) => leaveTrip(tx, member, id, traceId, "cancel", reason));
 
 export const rejectTrip = (
   db: Db,
@@ -309,4 +310,7 @@ export const rejectTrip = (
   id: string,
   body: z.infer<typeof RejectBody>,
   traceId: string,
-) => leave(db, member, id, traceId, "reject", body.reason, body.diverted_trip_id);
+) =>
+  withTenantWrite(db, member.accountId, (tx) =>
+    leaveTrip(tx, member, id, traceId, "reject", body.reason, body.diverted_trip_id),
+  );

@@ -2,7 +2,7 @@ import { ApiError, type Trip, type TripCreate } from "@crusherdesk/api-client";
 import { apiQuery } from "@crusherdesk/api-client/query";
 import { businessDateIST, newId, normalizeReg, type UnitCode } from "@crusherdesk/shared";
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   AddChip,
   Button,
@@ -26,6 +26,8 @@ import {
   Select,
   scaled,
 } from "../operations.tsx";
+import { ProofInput, uploadProof } from "../proof.tsx";
+import { tripDraft } from "./drafts.ts";
 import { blankLine, buildDraft, type DraftLine, type DraftRate, type Material } from "./trip-draft.ts";
 
 type Vehicle = { id?: string; registration: string; capacity?: number | null };
@@ -72,10 +74,27 @@ export function TripEntry({
   const t = useT();
   const [plantId, setPlantId] = useState(plants[0]?.id ?? "");
   const plant = plants.find((p) => p.id === plantId) ?? plants[0];
+  const { identity } = useReady();
+  const key = `${identity.userId}:${plant?.id}:${identity.hideMoney}`;
+  const restored = useQuery({
+    queryKey: ["unsent-trip", key],
+    enabled: Boolean(plant),
+    staleTime: 0,
+    gcTime: 0,
+    queryFn: async () => ({ data: (await tripDraft(key, "read")) as Partial<StoredTrip> | undefined }),
+  });
   if (!plant) return null;
+  if (restored.isPending)
+    return (
+      <FormDrawer open title={t("nav.newTrip")} onOpenChange={onClose}>
+        {t("web.working")}
+      </FormDrawer>
+    );
   return (
     <TripEntryForm
-      key={plant.id}
+      key={key}
+      draftKey={key}
+      previous={restored.data?.data ?? {}}
       plant={plant}
       plants={plants}
       setPlantId={setPlantId}
@@ -86,7 +105,35 @@ export function TripEntry({
   );
 }
 
+type StoredTrip = {
+  vehicle: Vehicle | null;
+  plate: string;
+  partySelection: Choice | null | undefined;
+  siteSelection: Choice | null | undefined;
+  lines: (DraftLine & { id: string })[];
+  chips: Chip[];
+  gross: string;
+  tare: string;
+  discount: string;
+  freightBasis: Freight["basis"];
+  freightAmount: string;
+  freightKm: string;
+  freightUnit: UnitCode;
+  freightBilled: boolean;
+  freightPayee: NonNullable<Freight["payee"]>;
+  transporter: Choice | null;
+  proof?: File;
+  gateProof?: File;
+  ids?: { trip: string; payment: string; tripPhoto: string; paymentPhoto: string };
+  gateAmount: string;
+  gateMethod: "cash" | "upi";
+  pass: Choice | null;
+  override: boolean;
+};
+
 function TripEntryForm({
+  draftKey,
+  previous,
   plant,
   plants,
   setPlantId,
@@ -94,6 +141,8 @@ function TripEntryForm({
   onClose,
   onSaved,
 }: {
+  draftKey: string;
+  previous: Partial<StoredTrip>;
   plant: PlantInfo;
   plants: PlantInfo[];
   setPlantId: (id: string) => void;
@@ -105,26 +154,66 @@ function TripEntryForm({
   const { t, lang } = useLang();
   const f = useFormat();
   const config = identity.settings[plant.id]!;
-  const [vehicle, setVehicle] = useState<Vehicle | null>(null);
+  const [vehicle, setVehicle] = useState<Vehicle | null>(previous.vehicle ?? null);
   const [vehicleError, setVehicleError] = useState<unknown>(null);
-  const [plate, setPlate] = useState("");
-  const [partySelection, setParty] = useState<Choice | null | undefined>();
-  const [siteSelection, setSite] = useState<Choice | null | undefined>();
-  const [lines, setLines] = useState<(DraftLine & { id: string })[]>(() => [{ ...blankLine, id: newId() }]);
-  const [chips, setChips] = useState<Chip[]>([]);
-  const [gross, setGross] = useState("");
-  const [tare, setTare] = useState("");
-  const [discount, setDiscount] = useState("");
-  const [freightBasis, setFreightBasis] = useState<Freight["basis"]>("fixed");
-  const [freightAmount, setFreightAmount] = useState("");
-  const [freightKm, setFreightKm] = useState("");
-  const [freightUnit, setFreightUnit] = useState<UnitCode>("ton");
-  const [freightBilled, setFreightBilled] = useState(true);
-  const [transporter, setTransporter] = useState<Choice | null>(null);
-  const [gateAmount, setGateAmount] = useState("");
-  const [gateMethod, setGateMethod] = useState<"cash" | "upi">("cash");
-  const [pass, setPass] = useState<Choice | null>(null);
-  const [override, setOverride] = useState(false);
+  const [plate, setPlate] = useState(previous.plate ?? "");
+  const [partySelection, setParty] = useState<Choice | null | undefined>(previous.partySelection);
+  const [siteSelection, setSite] = useState<Choice | null | undefined>(previous.siteSelection);
+  const [lines, setLines] = useState<StoredTrip["lines"]>(
+    () => previous.lines ?? [{ ...blankLine, id: newId() }],
+  );
+  const [chips, setChips] = useState<Chip[]>(previous.chips ?? []);
+  const [gross, setGross] = useState(previous.gross ?? "");
+  const [tare, setTare] = useState(previous.tare ?? "");
+  const [discount, setDiscount] = useState(previous.discount ?? "");
+  const [freightBasis, setFreightBasis] = useState<Freight["basis"]>(previous.freightBasis ?? "fixed");
+  const [freightAmount, setFreightAmount] = useState(previous.freightAmount ?? "");
+  const [freightKm, setFreightKm] = useState(previous.freightKm ?? "");
+  const [freightUnit, setFreightUnit] = useState<UnitCode>(
+    previous.freightUnit ?? config.defaultUnit ?? "ton",
+  );
+  const [freightBilled, setFreightBilled] = useState(previous.freightBilled ?? true);
+  const [freightPayee, setFreightPayee] = useState<NonNullable<Freight["payee"]>>(
+    previous.freightPayee ?? "own",
+  );
+  const [transporter, setTransporter] = useState<Choice | null>(previous.transporter ?? null);
+  const [gateAmount, setGateAmount] = useState(previous.gateAmount ?? "");
+  const [gateMethod, setGateMethod] = useState<"cash" | "upi">(previous.gateMethod ?? "cash");
+  const [pass, setPass] = useState<Choice | null>(previous.pass ?? null);
+  const [override, setOverride] = useState(previous.override ?? false);
+  const [proof, setProof] = useState<File | undefined>(previous.proof);
+  const [gateProof, setGateProof] = useState<File | undefined>(previous.gateProof);
+  const [ids] = useState(
+    () => previous.ids ?? { trip: newId(), payment: newId(), tripPhoto: newId(), paymentPhoto: newId() },
+  );
+  const [draftError, setDraftError] = useState(false);
+  const snapshot = JSON.stringify({
+    vehicle,
+    plate,
+    partySelection,
+    siteSelection,
+    lines,
+    chips,
+    gross,
+    tare,
+    discount,
+    freightBasis,
+    freightAmount,
+    freightKm,
+    freightUnit,
+    freightBilled,
+    freightPayee,
+    transporter,
+    gateAmount,
+    gateMethod,
+    pass,
+    override,
+  });
+  useEffect(() => {
+    void tripDraft(draftKey, { ...JSON.parse(snapshot), proof, gateProof, ids }).catch(() =>
+      setDraftError(true),
+    );
+  }, [draftKey, snapshot, proof, gateProof, ids]);
   const selected = chips.includes.bind(chips);
   const money = !identity.hideMoney;
   const asOf = businessDateIST(new Date());
@@ -191,8 +280,29 @@ function TripEntryForm({
     })),
   });
   const save = useMutation({
-    mutationFn: (draft: TripCreate) => api.createTrip(draft),
-    onSuccess: ({ trip, items, flags }) => onSaved({ ...trip, items }, flags),
+    mutationFn: async (draft: TripCreate) => {
+      if (
+        (config.photoRequired?.trip && !proof) ||
+        (draft.gate_payment && config.photoRequired?.payment && !gateProof)
+      )
+        throw invalidInput();
+      if (proof) await uploadProof(api, proof, "trip", ids.trip, plant.id, ids.tripPhoto);
+      if (gateProof && draft.gate_payment)
+        await uploadProof(api, gateProof, "payment", ids.payment, plant.id, ids.paymentPhoto);
+      return api.createTrip({
+        ...draft,
+        id: ids.trip,
+        gate_payment: draft.gate_payment ? { ...draft.gate_payment, id: ids.payment } : undefined,
+      });
+    },
+    onSuccess: async ({ trip, items, flags }) => {
+      try {
+        await tripDraft(draftKey, "remove");
+      } catch {
+        setDraftError(true);
+      }
+      onSaved({ ...trip, items }, flags);
+    },
   });
 
   function chooseVehicle(value: Vehicle | null, vehicleTare?: number) {
@@ -244,8 +354,8 @@ function TripEntryForm({
           km_x10: freightBasis === "per_ton_km" ? distance : undefined,
           unit: freightBasis === "per_unit" ? freightUnit : undefined,
           billed: freightBilled,
-          payee: transporter ? "transporter" : undefined,
-          transporter_id: transporter?.id,
+          payee: freightPayee,
+          transporter_id: freightPayee === "transporter" ? transporter?.id : undefined,
         }
       : undefined;
   let draft: ReturnType<typeof buildDraft> | undefined;
@@ -254,7 +364,12 @@ function TripEntryForm({
     try {
       if (money && (!customer || rateResults.some((r) => r.data === undefined)))
         throw rateResults.find((r) => r.isError)?.error ?? partyDetails.error ?? invalidInput();
-      if (freight && (amount === undefined || (freight.basis === "per_ton_km" && !distance)))
+      if (
+        freight &&
+        (amount === undefined ||
+          (freight.basis === "per_ton_km" && !distance) ||
+          (freight.payee === "transporter" && !transporter))
+      )
         throw invalidInput();
       draft = buildDraft({
         plant,
@@ -433,7 +548,7 @@ function TripEntryForm({
                     {line.material && (plant.mode === "brass_only" || activeLines) && (
                       <Amount
                         label={t(
-                          plant.mode === "brass_only" ? "web.trips.brass" : `units.${line.material.sellUnit}`,
+                          `units.${config.defaultUnit ?? (plant.mode === "brass_only" ? "brass" : line.material.sellUnit)}`,
                         )}
                         value={line.quantity}
                         onChange={(quantity) => changeLine(i, { quantity })}
@@ -545,14 +660,25 @@ function TripEntryForm({
                           />
                           {t("web.trips.billFreight")}
                         </label>
-                        <MasterPicker
-                          entity="parties"
-                          label={t("web.trips.transporter")}
-                          selected={transporter}
-                          option={namedChoice}
-                          filters={{ type: "transporter", active: "true" }}
-                          onSelect={(row) => setTransporter(row ? namedChoice(row) : null)}
+                        <Select
+                          label={t("web.reports.payee")}
+                          value={freightPayee}
+                          options={(["own", "customer", "transporter"] as const).map((id) => ({
+                            id,
+                            label: t(`web.reports.payee.${id}`),
+                          }))}
+                          onChange={(value) => setFreightPayee(value as typeof freightPayee)}
                         />
+                        {freightPayee === "transporter" && (
+                          <MasterPicker
+                            entity="parties"
+                            label={t("web.trips.transporter")}
+                            selected={transporter}
+                            option={namedChoice}
+                            filters={{ type: "transporter", active: "true" }}
+                            onSelect={(row) => setTransporter(row ? namedChoice(row) : null)}
+                          />
+                        )}
                       </>
                     )}
                     {selected("gate") && (
@@ -587,6 +713,18 @@ function TripEntryForm({
             )}
           </>
         )}
+        <ProofInput onChange={setProof} required={config.photoRequired?.trip && !proof} />
+        {draft?.body.gate_payment && (
+          <ProofInput
+            name="gate-proof"
+            label={t("web.trips.gateProof")}
+            onChange={setGateProof}
+            required={config.photoRequired?.payment && !gateProof}
+          />
+        )}
+        {proof && <p>{proof.name}</p>}
+        {gateProof && <p>{gateProof.name}</p>}
+        {draftError && <p role="alert">{t("web.trips.draftUnavailable")}</p>}
         {draft?.price && <KpiCard label={t("challan.total")} value={f.paise(draft.price.totalPaise)} />}
         {showValidation && (
           <p role="status" className="text-sm text-muted-foreground">

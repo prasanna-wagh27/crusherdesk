@@ -3,6 +3,7 @@ import { apiQuery } from "@crusherdesk/api-client/query";
 import { addDays, businessDateIST, newId, normalizeReg } from "@crusherdesk/shared";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Button, EmptyState, KpiCard, Money, Page, PageHeader, StatusBadge } from "@/components/ui/index.ts";
 import { useFormat, useT } from "@/lib/i18n.tsx";
 import { allowed, type PlantInfo } from "@/lib/identity.ts";
@@ -17,6 +18,7 @@ import {
   Select,
   scaled,
 } from "../operations.tsx";
+import { ProofInput } from "../proof.tsx";
 import { Period, RecordDrawer, Rows, TextField, upsert, useSaveRecords, value } from "../records.tsx";
 
 type Stock = Awaited<ReturnType<ApiClient["boulderStock"]>>;
@@ -27,7 +29,14 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
   const t = useT();
   const { api, identity } = useReady();
   const { plants, choice } = usePlant();
-  const [action, setAction] = useState<Entity>();
+  const [params] = useSearchParams();
+  const [action, setAction] = useState<Entity | undefined>(() =>
+    params.get("entry") === "boulder" &&
+    !royalty &&
+    plants.some((p) => identity.settings[p.id]?.boulderIntake && allowed(identity, "boulder.create", p.id))
+      ? "boulder_entries"
+      : undefined,
+  );
   const [to, setTo] = useState(() => businessDateIST(new Date()));
   const [from, setFrom] = useState(() => addDays(businessDateIST(new Date()), -29));
   const plant = choice === "all" ? undefined : choice;
@@ -52,7 +61,9 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
   const purchasePlants = plants.filter(
     (p) => identity.settings[p.id]?.royaltyMode !== "off" && allowed(identity, "payment.out.create", p.id),
   );
-  const boulderPlants = plants.filter((p) => allowed(identity, "boulder.create", p.id));
+  const boulderPlants = plants.filter(
+    (p) => identity.settings[p.id]?.boulderIntake && allowed(identity, "boulder.create", p.id),
+  );
   const plantName = (id: string) => identity.plants.find((p) => p.id === id)?.name ?? "—";
   return (
     <Page>
@@ -290,7 +301,12 @@ function IntakeForm({
   const boulder = entity === "boulder_entries";
   const pass = entity === "royalty_passes";
   const [tons, setTons] = useState("");
-  const save = useSaveRecords([["reports"], ["masters"], ["dashboard"], ["ledger"], ["ageing"]], onClose);
+  const [proof, setProof] = useState<File>();
+  const save = useSaveRecords(
+    [["reports"], ["masters"], ["dashboard"], ["ledger"], ["ageing"]],
+    onClose,
+    proof,
+  );
   if (!plants.length)
     return (
       <RecordDrawer title={t("web.trips.noPlant")} onClose={onClose}>
@@ -337,18 +353,22 @@ function IntakeForm({
               if (boulder) {
                 const batch_id = billing === "bulk" ? newId() : null;
                 save.mutate(
-                  Array.from({ length: loads! }, () =>
-                    upsert(entity, {
-                      ...payload,
-                      billing: billing === "bulk" ? "per_trip" : billing,
-                      batch_id,
-                      vehicle_id: vehicle?.id,
-                      vehicle_reg: vehicle ? undefined : registration,
-                      supplier_id: supplier?.id,
-                      tons_milli: ton,
-                      rate_paise: identity.hideMoney ? undefined : amount,
-                      slip_no: value(form, "reference") || null,
-                    }),
+                  Array.from({ length: loads! }, (_, index) =>
+                    upsert(
+                      entity,
+                      {
+                        ...payload,
+                        billing: billing === "bulk" ? "per_trip" : billing,
+                        batch_id,
+                        vehicle_id: vehicle?.id,
+                        vehicle_reg: vehicle ? undefined : registration,
+                        supplier_id: supplier?.id,
+                        tons_milli: ton,
+                        rate_paise: identity.hideMoney ? undefined : amount,
+                        slip_no: value(form, "reference") || null,
+                      },
+                      index === 0 ? (batch_id ?? undefined) : undefined,
+                    ),
                   ),
                 );
               } else {
@@ -449,6 +469,12 @@ function IntakeForm({
             <TextField name="brass" label={t("units.brass")} inputMode="decimal" required />
             {!pass && <TextField name="amount" label={t("common.amount")} inputMode="decimal" required />}
           </>
+        )}
+        {boulder && plant && (
+          <ProofInput
+            onChange={setProof}
+            required={identity.settings[plant]?.photoRequired?.boulder && !save.retrying}
+          />
         )}
         {!pass && (
           <TextField name="reference" label={t("web.ledger.reference")} maxLength={boulder ? 40 : 60} />

@@ -428,3 +428,23 @@ it("rejects oversized PDF date ranges and caps posting rows before opening Chrom
   expect(render).not.toHaveBeenCalled();
   expect((await call(h, owner, "GET", `/v1/exports/${job.json().job_id}`)).json().status).toBe("failed");
 });
+
+it("renders a scoped, customer-filtered trip list PDF and refuses Hide Money exports", async () => {
+  const filter = { report: "customer_trips", party_id: party, plant: T.plantId, from: today, to: today };
+  const created = await trip();
+  const refused = await call(h, hideOp, "POST", "/v1/exports", filter);
+  expect(refused.statusCode).toBe(403);
+  const queued = await call(h, owner, "POST", "/v1/exports", filter);
+  expect(queued.statusCode).toBe(202);
+  const done = await renderQueued("customer_trips");
+  expect(done.attachmentId).toBeTruthy();
+  const link = (await call(h, owner, "GET", `/v1/attachments/${done.attachmentId}`)).json();
+  const bytes = await download(owner, { status: "ready", ...link });
+  if (canExtract) {
+    const content = await text(bytes);
+    expect(content).toContain(PARTY);
+    expect(content).toContain("MH12");
+  }
+  expect(isPdf(bytes)).toBe(true);
+  expect(created).toBeTruthy();
+});

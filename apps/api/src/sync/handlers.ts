@@ -25,6 +25,8 @@ import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
 import { historyStart, type Member } from "../member.ts";
+import { plantWorkflows, requireProof } from "../plants/workflows.ts";
+import { leaveTrip, ReasonBody } from "../trips/lifecycle.ts";
 import {
   activeParty,
   assertNoHiddenMoney,
@@ -584,13 +586,23 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     await audit(tx, ctx, { entity: "trips", entityId: existing.id, action: reprint ? "reprint" : "print" });
     return { status: "applied", version: printed!.version };
   }
-  const webEdit = op.payload.web_edit;
+  if (op.payload.trip_end !== undefined) {
+    const change = parse(ReasonBody.extend({ kind: z.enum(["cancel", "reject"]) }), op.payload.trip_end);
+    const { trip } = await leaveTrip(tx, member, op.entity_id, ctx.traceId, change.kind, change.reason);
+    return { status: "applied", version: trip.version };
+  }
+  const cabinEdit = op.payload.cabin_edit !== undefined;
+  const webEdit = op.payload.web_edit ?? op.payload.cabin_edit;
   let body: unknown = op.payload;
   if (webEdit !== undefined) {
     if (!existing || !member.plantIds.includes(existing.plantId))
       throw new AppError("not_found", { entity: "trip" });
     await assertTripEditable(tx, member, existing);
-    if (existing.version !== op.base_version) throw new AppError("stale_preview");
+    if (
+      existing.version !== op.base_version &&
+      !(cabinEdit && op.base_version === null && member.deviceCode && existing.deviceId === member.deviceId)
+    )
+      throw new AppError("stale_preview");
     body = await webEditPayload(tx, member, existing, webEdit);
   }
   const p = parse(SyncTripPayload, body);
@@ -654,6 +666,8 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     ...(saved ? { saved } : {}),
     createVehicle: !existing,
   });
+  if (p.status === "rejected" && !r.settings.rejectedLoadTracking) throw new AppError("forbidden");
+  if (!existing) await requireProof(tx, member, p.plant_id, r.settings.photoRequired, "trip", op.entity_id);
   flags.push(...(member.hideMoney ? r.flags.filter((f) => f !== "rate_override") : r.flags));
 
   if (!existing && challanNo === null) {
@@ -693,8 +707,8 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     ) {
       flags.push(r.party.creditPolicy === "block" ? "credit_breach_offline" : "credit_override");
     }
-    if (r.settings.oversell === "block" && (await oversoldMaterial(tx, accountId, r)))
-      flags.push("oversell_offline");
+    if (await oversoldMaterial(tx, accountId, r))
+      flags.push(r.settings.oversell === "block" ? "oversell_offline" : "oversell_warning");
     if (await hasRecentDuplicate(tx, accountId, r, deviceAt)) flags.push("duplicate_trip_warning"); // 17
   }
 
@@ -784,7 +798,12 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   });
   if (existing && trip.reprintCount > existing.reprintCount)
     await audit(tx, ctx, { entity: "trips", entityId: trip.id, action: "reprint" });
-  return { status: "applied", version: trip.version, ...(assigned ? { assigned } : {}) };
+  return {
+    status: "applied",
+    version: trip.version,
+    ...(flags.includes("oversell_warning") ? { flags: ["oversell_warning"] } : {}),
+    ...(assigned ? { assigned } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- payments
@@ -849,6 +868,10 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     .select()
     .from(schema.payments)
     .where(and(eq(schema.payments.accountId, accountId), eq(schema.payments.id, op.entity_id)));
+  if (!existing) {
+    const settings = await plantWorkflows(tx, member, p.plant_id);
+    await requireProof(tx, member, p.plant_id, settings.photoRequired, "payment", op.entity_id);
+  }
   const deviceAt = new Date(p.device_at);
   const cols = {
     plantId: p.plant_id,

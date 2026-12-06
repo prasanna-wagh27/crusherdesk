@@ -33,10 +33,18 @@ import { printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
 import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
-import { BoulderScreen, CashScreen, OwnerScreen, SignScreen, TodayScreen } from "./operations.tsx";
+import {
+  BoulderScreen,
+  CashScreen,
+  CustomerShare,
+  OwnerScreen,
+  type QuickAction,
+  SignScreen,
+  TodayScreen,
+} from "./operations.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
-type Page = "trip" | "today" | "sign" | "cash" | "royalty" | "owner" | "settings" | "support";
+type Page = "trip" | "today" | "sign" | "cash" | "royalty" | "owner" | "settings" | "support" | "customers";
 type Exit = "expired" | "revoked" | "scope" | "logout";
 type Pref = { address: string | null; profile: "58mm" | "80mm" };
 const initialState: EngineState = {
@@ -58,7 +66,7 @@ export function Workspace({
   const { db, vault } = session;
   const lockedRole = session.me.membership.role === "owner" || session.me.membership.role === "partner";
   const language =
-    lockedRole && (session.me.user.language === "hi" || session.me.user.language === "en")
+    session.me.user.language === "hi" || session.me.user.language === "en"
       ? session.me.user.language
       : operatorLanguage;
   const t = translator(language);
@@ -67,6 +75,7 @@ export function Workspace({
   const [state, setState] = useState(initialState);
   const [printOnline, setPrintOnline] = useState(false);
   const [page, setPage] = useState<Page>("trip");
+  const [cashEntry, setCashEntry] = useState<"expense" | "in" | "handover">();
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
   const [pin, setPin] = useState<Pin | null>(null);
   const [pinLoading, setPinLoading] = useState(lockedRole);
@@ -75,9 +84,14 @@ export function Workspace({
   const checkingPin = useRef(false);
   const denying = useRef(lockedRole);
   const [pinError, setPinError] = useState("");
+  const [languageError, setLanguageError] = useState(false);
+  const [languageBusy, setLanguageBusy] = useState(false);
   const [prefs, setPrefs] = useState<Pref>(() => {
     const raw = db.state("cabin.printer");
-    return raw ? (JSON.parse(raw) as Pref) : { address: null, profile: "58mm" };
+    const plant = session.me.plants.find((p) => p.id === plantId) ?? session.me.plants[0];
+    return raw
+      ? (JSON.parse(raw) as Pref)
+      : { address: null, profile: plant?.settings?.paper === "80mm" ? "80mm" : "58mm" };
   });
   const pref = useRef(prefs);
   const [printer] = useState(() =>
@@ -158,7 +172,15 @@ export function Workspace({
 
   function go(route: Page) {
     setPages(false);
+    setCashEntry(undefined);
     setPage(route);
+  }
+
+  function quick(action: QuickAction) {
+    if (action === "expense" || action === "in" || action === "handover") {
+      go("cash");
+      setCashEntry(action);
+    } else go(action);
   }
 
   function savePrinter(next: Pref) {
@@ -257,6 +279,12 @@ export function Workspace({
         onPrinter={showPrinter}
         onSupport={() => go("support")}
       >
+        {state.stockWarning && !locked && (
+          <CabinButton
+            title={t("web.trips.flag.oversell_warning")}
+            onPress={() => engine?.dismissStockWarning()}
+          />
+        )}
         {locked ? (
           <View className="flex-1" />
         ) : (
@@ -280,9 +308,9 @@ export function Workspace({
                 capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
                 onPages={compact ? openPages : undefined}
                 onSlips={() => setSlips(true)}
-                onSave={async (draft, photo) => {
+                onSave={async (draft, photo, gatePhoto) => {
                   if (denying.current || !engine.active) throw new TripIssue("cabin.signIn");
-                  return engine.create(draft, plant, photo);
+                  return engine.create(draft, plant, photo, gatePhoto);
                 }}
                 onReceipt={(receipt) => {
                   setFailedPrint(false);
@@ -300,6 +328,31 @@ export function Workspace({
                   {compact && <CabinButton title={t("nav.more")} onPress={openPages} />}
                 </View>
               )}
+            {page === "settings" && (
+              <ChipRow>
+                {(["mr", "hi", "en"] as const).map((id) => (
+                  <CabinButton
+                    key={id}
+                    title={translator(id)(`lang.${id}`)}
+                    selected={language === id}
+                    disabled={languageBusy}
+                    onPress={() => {
+                      setLanguageBusy(true);
+                      setLanguageError(false);
+                      void session.api
+                        .setLanguage(id)
+                        .then(({ language }) => {
+                          session.me = { ...session.me, user: { ...session.me.user, language } };
+                          db.setState("cabin.identity", JSON.stringify(session.me));
+                        })
+                        .catch(() => setLanguageError(true))
+                        .finally(() => setLanguageBusy(false));
+                    }}
+                  />
+                ))}
+              </ChipRow>
+            )}
+            {page === "settings" && languageError && <CabinText>{t("web.loadFailed")}</CabinText>}
             {page === "settings" && (
               <PrinterSettings
                 t={t}
@@ -363,6 +416,7 @@ export function Workspace({
                 plant={plant}
                 engine={engine}
                 photos={state.photosAllowed}
+                entry={cashEntry}
               />
             )}
             {page === "royalty" && engine && plant && (
@@ -375,8 +429,12 @@ export function Workspace({
                 session={session}
                 plant={plant}
                 engine={engine}
+                open={quick}
                 unlocked={() => engine.active && !denying.current}
               />
+            )}
+            {page === "customers" && engine && !hideMoney && can(session.me.membership, "exports") && (
+              <CustomerShare t={t} session={session} active={() => engine.active && !denying.current} />
             )}
             {["today", "cash", "royalty", "owner"].includes(page) && !plant && (
               <View className="flex-1 p-3">

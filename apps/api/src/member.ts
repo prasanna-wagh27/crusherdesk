@@ -1,4 +1,4 @@
-import { type Db, schema, withTenant } from "@crusherdesk/db";
+import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, addDays, businessDateIST, can, type RoleCode } from "@crusherdesk/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
@@ -141,6 +141,11 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           royaltyAsBillLine: settings.royaltyAsBillLine,
           gstEnabled: settings.gstEnabled,
           dayCloseRoles: settings.dayCloseRoles,
+          defaultUnit: settings.defaultUnit,
+          defaultGstBp: settings.defaultGstBp,
+          photoRequired: settings.photoRequired,
+          rejectedLoadTracking: settings.rejectedLoadTracking,
+          boulderIntake: settings.boulderIntake,
         },
       })
       .from(p)
@@ -177,5 +182,17 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           .map(({ id, name }) => ({ id, name })),
       })),
     };
+  });
+}
+
+export async function changeLanguage(
+  deps: { db: Db; auth: Auth },
+  req: FastifyRequest,
+  language: "mr" | "hi" | "en",
+) {
+  const member = await loadMember(deps, req);
+  return withTenantWrite(deps.db, member.accountId, async (tx) => {
+    await tx.update(schema.users).set({ language }).where(eq(schema.users.id, member.userId));
+    return { language };
   });
 }

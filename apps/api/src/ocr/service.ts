@@ -12,7 +12,7 @@ export const OCR_DAILY_BUDGET = 300;
 
 export const OcrBody = z.object({
   attachment_id: z.uuid(),
-  kind: OcrKind,
+  kind: z.union([OcrKind, z.literal("digitp")]).transform((value) => (value === "digitp" ? "pass" : value)),
   /** The trip the photo belongs to; its typed weights are compared with the scan, never changed. */
   trip_id: z.uuid().optional(),
 });

@@ -135,6 +135,12 @@ export async function createTenant(
       plantCode,
     },
   );
+  await withTenant(h.dbh.db, created.accountId, (tx) =>
+    tx
+      .update(schema.plantSettings)
+      .set({ boulderIntake: true, rejectedLoadTracking: true })
+      .where(sql`plant_id = ${created.plantId}`),
+  );
   return {
     accountId: created.accountId,
     plantId: created.plantId,
@@ -155,7 +161,13 @@ export async function addPlant(h: Harness, t: Tenant, code: string, settings: Js
       gstin: SUPPLIER_GSTIN,
       code,
     });
-    await tx.insert(schema.plantSettings).values({ plantId: id, accountId: t.accountId, ...settings });
+    await tx.insert(schema.plantSettings).values({
+      plantId: id,
+      accountId: t.accountId,
+      boulderIntake: true,
+      rejectedLoadTracking: true,
+      ...settings,
+    });
     await tx.execute(
       sql`update memberships set plant_ids = array_append(plant_ids, ${id}::uuid) where user_id = ${t.ownerUserId}`,
     );

@@ -50,9 +50,9 @@ function Ready() {
   const { setFallback } = useLang();
   // Operators read Marathi unless they pick another language (ux-print.md §25).
   useEffect(() => {
-    setFallback(identity.role === "operator" ? "mr" : undefined);
+    setFallback(identity.language);
     return () => setFallback(undefined);
-  }, [identity.role, setFallback]);
+  }, [identity.language, setFallback]);
   return (
     <PlantProvider>
       <ToastProvider>

@@ -297,3 +297,90 @@ it("edits a printed trip with one audited, replay-safe reprint and links a diver
   });
   expect(rejected.json().trip).toMatchObject({ status: "rejected", divertedTripId: diverted.id });
 });
+
+it("uses the signed-in user's saved language and rejects unknown locales", async () => {
+  expect((await call(h, operator, "PUT", "/v1/me/language", { language: "hi" })).statusCode).toBe(200);
+  expect((await call(h, operator, "GET", "/v1/me")).json()).toMatchObject({
+    user: { id: operatorId, language: "hi" },
+  });
+  expect((await call(h, owner, "GET", "/v1/me")).json().user.language).toBe("mr");
+  expect((await call(h, operator, "PUT", "/v1/me/language", { language: "fr" })).statusCode).toBe(400);
+});
+
+it("enforces trip photo proof and returns the plant's stock warning on REST and sync", async () => {
+  await updateSettings(h, tenant, second, { photoRequired: { trip: true }, oversell: "warn" });
+  try {
+    const blocked = await call(h, owner, "POST", "/v1/trips", draft(second));
+    expect(blocked.statusCode).toBe(400);
+    expect(blocked.json().details.keys).toContain("photo_required");
+    const online = { ...draft(second), id: op("trips", {}).entity_id };
+    const proof = (plantId: string) =>
+      as(h, tenant, (tx) =>
+        tx.insert(schema.attachments).values({
+          id: op("trips", {}).entity_id,
+          accountId: tenant.accountId,
+          plantId,
+          ownerId: online.id,
+          ownerType: "trip",
+          status: "uploaded",
+          kind: "proof",
+          mime: "image/jpeg",
+          storageKey: "test-proof.jpg",
+          createdBy: tenant.ownerUserId,
+          updatedBy: tenant.ownerUserId,
+        }),
+      );
+    await proof(tenant.plantId);
+    expect((await call(h, owner, "POST", "/v1/trips", online)).statusCode).toBe(400);
+    await proof(second);
+    const created = await call(h, owner, "POST", "/v1/trips", online);
+    const replay = await call(h, owner, "POST", "/v1/trips", online);
+    expect(replay.statusCode).toBe(201);
+    expect(replay.json().trip.challanNo).toBe(created.json().trip.challanNo);
+    expect(created.statusCode).toBe(201);
+    expect(created.json().flags).toContain("oversell_warning");
+    const android = await client(h, operator.phone, "android");
+    const pending = op("trips", { ...draft(second), challan_no: null });
+    expect((await push(h, android, [pending]))[0]).toMatchObject({ status: "rejected", code: "validation" });
+    await updateSettings(h, tenant, second, { photoRequired: {} });
+    const offline = await push(h, android, [op("trips", { ...draft(second), challan_no: null })]);
+    expect(offline[0]).toMatchObject({ status: "applied", flags: ["oversell_warning"] });
+  } finally {
+    await updateSettings(h, tenant, second, { photoRequired: {}, oversell: "warn" });
+  }
+});
+
+it("applies the boulder and rejected-load switches to REST and sync", async () => {
+  await updateSettings(h, tenant, second, { boulderIntake: false, rejectedLoadTracking: false });
+  try {
+    const trip = (await call(h, owner, "POST", "/v1/trips", draft(second))).json().trip;
+    const reject = { reason: "Wrong site" };
+    expect((await call(h, owner, "POST", `/v1/trips/${trip.id}/reject`, reject)).statusCode).toBe(403);
+    const supplier = await seedParty(h, tenant, "Boulder Source", { type: "supplier" });
+    const expense = op("boulder_entries", {
+      plant_id: second,
+      supplier_id: supplier,
+      billing: "per_ton",
+      tons_milli: 2000,
+      rate_paise: 500,
+      vehicle_reg: "MH12QR1441",
+      device_at: new Date().toISOString(),
+    });
+    const result = await push(h, owner, [
+      op("trips", { trip_end: { kind: "reject", ...reject } }, { entity_id: trip.id }),
+      expense,
+    ]);
+    expect(result.map((row) => row.code)).toEqual(["forbidden", "forbidden"]);
+    const proof = {
+      plant_id: second,
+      owner_type: "boulder",
+      owner_id: expense.entity_id,
+      kind: "proof",
+      mime: "image/jpeg",
+      bytes: 128,
+    };
+    expect((await call(h, owner, "POST", "/v1/uploads", proof)).statusCode).toBe(403);
+  } finally {
+    await updateSettings(h, tenant, second, { boulderIntake: true, rejectedLoadTracking: true });
+  }
+});

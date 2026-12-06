@@ -1499,5 +1499,20 @@
   "web.ownerTotp.done": "Done",
   "web.ownerTotp.useBackup": "Use a backup code",
   "web.ownerTotp.backupCode": "Backup code",
-  "web.ownerTotp.backupFailed": "Could not verify the backup code. Check it and try again."
+  "web.ownerTotp.backupFailed": "Could not verify the backup code. Check it and try again.",
+  "web.trips.flag.oversell_warning": "This load exceeds available stock.",
+  "web.trips.draftUnavailable": "The draft could not be backed up in this browser.",
+  "cabin.photoRequired": "Attach a photo before saving.",
+  "web.trips.gateProof": "Gate receipt photo",
+  "web.trips.print58": "Print 58 mm",
+  "web.settings.photo.trip": "Require trip photo",
+  "web.settings.photo.payment": "Require payment photo",
+  "web.settings.photo.expense": "Require expense photo",
+  "web.settings.photo.boulder": "Require boulder intake photo",
+  "cabin.passPhoto": "Photograph DigiTP",
+  "cabin.usePassRead": "Review suggested pass details",
+  "web.ledger.customerTrips": "Customer trips",
+  "web.ledger.tripListPdf": "Trip list PDF",
+  "web.reports.download.csv": "Download CSV",
+  "web.reports.download.xlsx": "Download XLSX"
 }

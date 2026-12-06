@@ -107,13 +107,14 @@ export async function salesFigures(tx: Tx, accountId: string, plants: string[], 
     .from(t)
     .where(liveTrips(accountId, plants, from, to));
   const [q] = await tx
-    .select({ brass: sumOf(schema.tripItems.qtyBrassMilli) })
+    .select({ brass: sumOf(schema.tripItems.qtyBrassMilli), ton: sumOf(schema.tripItems.qtyTonMilli) })
     .from(schema.tripItems)
     .innerJoin(t, eq(t.id, schema.tripItems.tripId))
     .where(and(liveTrips(accountId, plants, from, to), isNull(schema.tripItems.deletedAt)));
   return {
     trips: n(s!.trips),
     qty_brass_milli: n(q!.brass),
+    qty_ton_milli: n(q!.ton),
     taxable_paise: n(s!.taxable),
     sales_paise: n(s!.total),
   };

@@ -23,7 +23,7 @@ export interface OpCtx {
 }
 
 export type Outcome =
-  | { status: "applied"; version: number; assigned?: { challan_no: string } }
+  | { status: "applied"; version: number; assigned?: { challan_no: string }; flags?: string[] }
   | { status: "rejected"; code: "duplicate_key"; canonicalId: string };
 
 export const date = z.iso.date();

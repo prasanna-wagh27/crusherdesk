@@ -16,9 +16,10 @@ import { errorText } from "@/lib/errors.ts";
 import { useT } from "@/lib/i18n.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { QueryFailure } from "./operations.tsx";
+import { uploadRecordProof } from "./proof.tsx";
 
 /** A screen keeps one op ID across transport retries. Server refusals are final for that ID. */
-export function useSaveRecords(keys: readonly (readonly unknown[])[], onSaved: () => void) {
+export function useSaveRecords(keys: readonly (readonly unknown[])[], onSaved: () => void, proof?: File) {
   const { api } = useReady();
   const cache = useQueryClient();
   const pending = useRef<SyncOperation[] | undefined>(undefined);
@@ -27,6 +28,7 @@ export function useSaveRecords(keys: readonly (readonly unknown[])[], onSaved: (
   const save = useMutation({
     mutationFn: async (ops: SyncOperation[]) => {
       pending.current ??= ops;
+      if (proof) await uploadRecordProof(api, pending.current, proof);
       const { results } = await api.push(pending.current);
       if (results.length !== pending.current.length) throw new Error("Missing sync result");
       pending.current = undefined;

@@ -12,6 +12,7 @@ import {
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
+import { requireProof } from "../plants/workflows.ts";
 import {
   assertNoHiddenMoney,
   auditNewVehicle,
@@ -28,14 +29,18 @@ import {
   refreshCreditState,
   resolveTrip,
   TripInput,
+  tripItems,
   visibleTrip,
   visibleTripItem,
 } from "./trip-core.ts";
 
 export const CreateTripBody = TripInput.extend({
+  id: z.uuid().optional(),
   royalty_pass_id: z.uuid().optional(),
   device_at: z.iso.datetime({ offset: true }).optional(),
-  gate_payment: z.object({ method: z.enum(["cash", "upi"]), amount_paise: positive }).optional(),
+  gate_payment: z
+    .object({ id: z.uuid().optional(), method: z.enum(["cash", "upi"]), amount_paise: positive })
+    .optional(),
   credit_override: z.boolean().default(false),
 });
 export type CreateTripBody = z.infer<typeof CreateTripBody>;
@@ -64,10 +69,67 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
       .where(and(eq(schema.devices.accountId, accountId), eq(schema.devices.id, member.deviceId!)));
     // Offline devices number trips from their own blocks and arrive through sync.
     if (device?.platform !== "web") throw new AppError("forbidden", { reason: "web_only" });
+    if (body.id) {
+      const t = schema.trips;
+      const [existing] = await tx
+        .select()
+        .from(t)
+        .where(and(eq(t.accountId, accountId), eq(t.id, body.id)));
+      if (existing) {
+        if (
+          existing.deletedAt ||
+          existing.plantId !== body.plant_id ||
+          existing.createdBy !== member.userId ||
+          existing.deviceId !== member.deviceId
+        )
+          throw new AppError("not_found", { entity: "trip" });
+        const p = schema.payments;
+        const a = schema.auditLog;
+        const [items, [payment], [entry]] = await Promise.all([
+          tripItems(tx, accountId, existing.id),
+          body.gate_payment?.id
+            ? tx
+                .select({ id: p.id })
+                .from(p)
+                .where(
+                  and(
+                    eq(p.accountId, accountId),
+                    eq(p.tripId, existing.id),
+                    eq(p.id, body.gate_payment.id),
+                    isNull(p.deletedAt),
+                  ),
+                )
+            : [],
+          tx
+            .select({ flags: a.flags })
+            .from(a)
+            .where(
+              and(
+                eq(a.accountId, accountId),
+                eq(a.entity, "trips"),
+                eq(a.entityId, existing.id),
+                eq(a.action, "create"),
+              ),
+            )
+            .limit(1),
+        ]);
+        return {
+          trip: existing,
+          items: items.filter((item) => !item.deletedAt),
+          paymentId: payment?.id ?? null,
+          flags: entry?.flags ?? [],
+        };
+      }
+    }
     if (await isDayClosed(tx, accountId, body.plant_id, businessDate)) throw new AppError("day_closed");
 
     const r = await resolveTrip(tx, member, body, businessDate, { createVehicle: true });
     const flags = r.flags;
+    const recordId = body.id ?? newId();
+    await requireProof(tx, member, body.plant_id, r.settings.photoRequired, "trip", recordId);
+    const gateId = body.gate_payment?.id ?? newId();
+    if (body.gate_payment)
+      await requireProof(tx, member, body.plant_id, r.settings.photoRequired, "payment", gateId);
     if (body.royalty_pass_id) {
       if (r.settings.royaltyMode !== "per_trip") throw invalid("royalty_pass_id", "pass_not_enabled");
       const p = schema.royaltyPasses;
@@ -121,10 +183,10 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
       flags.push("credit_override");
     }
     // Oversell (scenario 11): stock = Σ stock_postings per plant + material.
-    if (r.settings.oversell === "block") {
-      const short = await oversoldMaterial(tx, accountId, r);
-      if (short) throw new AppError("oversell_block", { material_id: short });
-    }
+    const short = await oversoldMaterial(tx, accountId, r);
+    if (short && r.settings.oversell === "block")
+      throw new AppError("oversell_block", { material_id: short });
+    if (short) flags.push("oversell_warning");
 
     // Challan number from the plant's WEB server series, in this transaction.
     const series = await ensureSeries(tx, accountId, r.plant, r.gst, r.royalty, member.userId);
@@ -134,7 +196,7 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
       await nextServerNo(tx, accountId, series.id, WEB_SERIES_CODE),
     );
 
-    const tripId = newId();
+    const tripId = recordId;
     const audit = { createdBy: member.userId, updatedBy: member.userId };
     const [trip] = await tx
       .insert(schema.trips)
@@ -163,7 +225,7 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
 
     let paymentId: string | null = null;
     if (body.gate_payment) {
-      paymentId = newId();
+      paymentId = gateId;
       const [payment] = await tx
         .insert(schema.payments)
         .values({

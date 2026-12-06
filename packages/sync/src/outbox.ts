@@ -103,7 +103,14 @@ function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult) {
 
 export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "push">) {
   const batch = db.all<OutboxRow>(
-    "SELECT * FROM outbox WHERE state = 'pending' ORDER BY sequence LIMIT ?",
+    `SELECT o.* FROM outbox o WHERE o.state = 'pending'
+      AND NOT EXISTS (
+        SELECT 1 FROM outbox pending, json_each(pending.payload, '$.proof_ids') proof
+        JOIN photo_queue photos ON photos.id = proof.value
+        WHERE pending.state = 'pending' AND pending.sequence <= o.sequence
+          AND ((pending.entity = o.entity AND pending.entity_id = o.entity_id)
+            OR (pending.entity = 'trips' AND pending.entity_id = json_extract(o.payload, '$.trip_id')))
+      ) ORDER BY o.sequence LIMIT ?`,
     PUSH_LIMIT,
   );
   if (batch.length === 0) return 0;

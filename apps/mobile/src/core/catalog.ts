@@ -10,6 +10,8 @@ export function installCabinTables(db: LocalDatabase) {
   db.run(`CREATE TABLE IF NOT EXISTS cabin_media (
     id TEXT PRIMARY KEY, trip_id TEXT NOT NULL, kind TEXT NOT NULL, attachment TEXT,
     state TEXT NOT NULL, trace_id TEXT NOT NULL, result_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0)`);
+  if (!db.all<{ name: string }>("PRAGMA table_info(cabin_media)").some((column) => column.name === "fields"))
+    db.run("ALTER TABLE cabin_media ADD COLUMN fields TEXT");
   return db;
 }
 
@@ -58,6 +60,9 @@ export function catalog(db: LocalDatabase, plant: Plant, language: string) {
   const hints = [...new Map([...recent].reverse().map((r) => [r.reg, r])).values()].reverse().slice(0, 8);
   return {
     vehicles,
+    transporters: db.all<{ id: string; name: string }>(
+      "SELECT id, name FROM parties WHERE deleted_at IS NULL AND active = 1 AND type = 'transporter' ORDER BY name",
+    ),
     parties,
     materials,
     hints,

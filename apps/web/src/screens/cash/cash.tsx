@@ -3,7 +3,7 @@ import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
 import { businessDateIST, CashTransferKind, PAY_METHODS } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import {
   Button,
   EmptyState,
@@ -21,6 +21,7 @@ import { allowed, mayClosePlant } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { invalidInput, PlantField, Select, scaled } from "../operations.tsx";
+import { ProofInput } from "../proof.tsx";
 import { RecordDrawer, Rows, TextField, upsert, useSaveRecords, value } from "../records.tsx";
 
 type CashData = Awaited<ReturnType<ApiClient["cashbook"]>>;
@@ -37,7 +38,19 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
   const [date, setDate] = useState(() => businessDateIST(new Date()));
   const [count, setCount] = useState("");
   const [reason, setReason] = useState("");
-  const [action, setAction] = useState<CashAction>();
+  const [params] = useSearchParams();
+  const requested = params.get("entry");
+  const [action, setAction] = useState<CashAction | undefined>(() =>
+    !closing &&
+    requested === "expense" &&
+    selectedPlants.some((p) => allowed(identity, "expense.create", p.id))
+      ? "expenses"
+      : !closing &&
+          requested === "handover" &&
+          selectedPlants.some((p) => allowed(identity, "transfer.handover", p.id))
+        ? "cash_transfers"
+        : undefined,
+  );
   const plant =
     plants.find((p) => p.id === picked) ?? plants.find((p) => p.id === selectedPlants[0]?.id) ?? plants[0];
   const query = { plant: plant?.id ?? "", date };
@@ -249,6 +262,7 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
               key={`${plant.id}:${action}`}
               plant={plant.id}
               entity={action}
+              handoverDefault={requested === "handover"}
               onClose={() => setAction(undefined)}
             />
           )}
@@ -320,17 +334,30 @@ export function CashRows({ data }: { data: CashData }) {
   );
 }
 
-function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: string; onClose: () => void }) {
+function CashRecord({
+  entity,
+  plant,
+  onClose,
+  handoverDefault,
+}: {
+  entity: CashAction;
+  plant: string;
+  onClose: () => void;
+  handoverDefault?: boolean;
+}) {
   const t = useT();
   const { identity } = useReady();
-  const save = useSaveRecords([["cashbook"], ["closing"], ["reports"], ["dashboard"]], onClose);
+  const [proof, setProof] = useState<File>();
+  const save = useSaveRecords([["cashbook"], ["closing"], ["reports"], ["dashboard"]], onClose, proof);
   const [error, setError] = useState<unknown>();
   const expense = entity === "expenses";
   const kinds = CashTransferKind.options.filter((kind) =>
     allowed(identity, kind === "handover" ? "transfer.handover" : "transfer.create", plant),
   );
   const choices: readonly string[] = expense ? PAY_METHODS : kinds;
-  const [method, setMethod] = useState(choices[0] ?? "");
+  const [method, setMethod] = useState(
+    !expense && handoverDefault && choices.includes("handover") ? "handover" : (choices[0] ?? ""),
+  );
   const [recipient, setRecipient] = useState("");
   const recipients = identity.plants.find((p) => p.id === plant)?.handoverRecipients ?? [];
   const handover = !expense && method === "handover";
@@ -365,6 +392,12 @@ function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: str
       }}
     >
       <fieldset disabled={save.retrying || save.isPending} className="grid gap-3">
+        {expense && (
+          <ProofInput
+            onChange={setProof}
+            required={identity.settings[plant]?.photoRequired?.expense && !save.retrying}
+          />
+        )}
         {expense && <TextField name="category" label={t("web.cash.category")} required maxLength={60} />}
         <Select
           label={t(expense ? "web.ops.method" : "web.cash.transfer")}

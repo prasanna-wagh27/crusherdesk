@@ -1499,5 +1499,20 @@
   "web.ownerTotp.done": "झाले",
   "web.ownerTotp.useBackup": "बॅकअप कोड वापरा",
   "web.ownerTotp.backupCode": "बॅकअप कोड",
-  "web.ownerTotp.backupFailed": "बॅकअप कोड पडताळता आला नाही. कोड तपासून पुन्हा प्रयत्न करा."
+  "web.ownerTotp.backupFailed": "बॅकअप कोड पडताळता आला नाही. कोड तपासून पुन्हा प्रयत्न करा.",
+  "web.trips.flag.oversell_warning": "हा माल उपलब्ध साठ्यापेक्षा जास्त आहे.",
+  "web.trips.draftUnavailable": "या ब्राउझरमध्ये मसुदा जतन करता आला नाही.",
+  "cabin.photoRequired": "सेव्ह करण्यापूर्वी फोटो जोडा.",
+  "web.trips.gateProof": "गेटवरील पावतीचा फोटो",
+  "web.trips.print58": "५८ मिमी प्रिंट",
+  "web.settings.photo.trip": "ट्रिपचा फोटो आवश्यक",
+  "web.settings.photo.payment": "पेमेंटचा फोटो आवश्यक",
+  "web.settings.photo.expense": "खर्चाचा फोटो आवश्यक",
+  "web.settings.photo.boulder": "बोल्डर आवकचा फोटो आवश्यक",
+  "cabin.passPhoto": "डिजीटीपीचा फोटो काढा",
+  "cabin.usePassRead": "सुचवलेली पास माहिती तपासा",
+  "web.ledger.customerTrips": "ग्राहकाच्या ट्रिप्स",
+  "web.ledger.tripListPdf": "ट्रिप यादी PDF",
+  "web.reports.download.csv": "CSV डाउनलोड करा",
+  "web.reports.download.xlsx": "XLSX डाउनलोड करा"
 }

@@ -349,8 +349,19 @@ function ExpiryBadges({ row }: { row: Row }) {
 function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onClose: () => void }) {
   const t = useT();
   const { identity } = useReady();
+  const { formPlant } = usePlant();
+  const defaults = formPlant ? identity.settings[formPlant.id] : undefined;
   const fieldsOf = fields[entity];
-  const stored = (spec: Spec) => row?.[camel(spec.name)] ?? (row ? undefined : spec.initial);
+  const stored = (spec: Spec) =>
+    row?.[camel(spec.name)] ??
+    (row
+      ? undefined
+      : entity === "materials" && spec.name === "sell_unit"
+        ? (defaults?.defaultUnit ?? spec.initial)
+        : entity === "materials" && spec.name === "gst_bp"
+          ? String(defaults?.defaultGstBp ?? spec.initial)
+          : spec.initial);
+
   const [selected, setSelected] = useState<Record<string, string | boolean | null>>(() =>
     Object.fromEntries(
       fieldsOf

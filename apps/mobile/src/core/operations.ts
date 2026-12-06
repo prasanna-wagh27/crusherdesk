@@ -73,10 +73,111 @@ export async function endTrip(
   if (!trip || !canEndTrip(session, trip)) throw new TripIssue("cabin.cannotChange");
   const cleaned = reason.trim();
   if (!cleaned || cleaned.length > 200) throw new TripIssue("cabin.reason");
-  const options = { traceId: newId() };
-  await (action === "cancel"
-    ? session.api.cancelTrip(id, { reason: cleaned }, options)
-    : session.api.rejectTrip(id, { reason: cleaned }, options));
+  stageOperation(session.db, {
+    entity: "trips",
+    entityId: id,
+    action: "upsert",
+    payload: { trip_end: { kind: action, reason: cleaned } },
+    optimisticRow: { status: action === "cancel" ? "cancelled" : "rejected" },
+  });
+}
+
+export function cabinEditItems(db: LocalDatabase, id: string) {
+  const rows = db.all<{ id: string; name: string; unit: string; quantity: number }>(
+    "SELECT id, material_name AS name, unit, qty_milli AS quantity FROM trip_items WHERE trip_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
+    id,
+  );
+  if (rows.length) return rows;
+  const receipt = receiptOf(db, id);
+  const lines = receipt?.payload.items as { id: string }[] | undefined;
+  if (!receipt || !lines) return [];
+  return receipt.slip.items.flatMap((item, index) =>
+    lines[index]
+      ? [
+          {
+            id: lines[index].id,
+            name: item.materialName,
+            unit: item.unit,
+            quantity: item.qtyMilli,
+          },
+        ]
+      : [],
+  );
+}
+
+export function editCabinTrip(session: CabinSession, id: string, quantities: Record<string, string>) {
+  const trip = readLocalRow(session.db, "trips", id);
+  if (!trip || !canEndTrip(session, trip)) throw new TripIssue("cabin.cannotChange");
+  const items = cabinEditItems(session.db, id);
+  if (
+    !items.length ||
+    session.db.one(
+      `SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ?
+    AND state = 'pending' AND json_type(payload, '$.cabin_edit') IS NOT NULL`,
+      id,
+    )
+  )
+    throw new TripIssue("cabin.cannotChange");
+  stageOperation(session.db, {
+    entity: "trips",
+    entityId: id,
+    action: "upsert",
+    baseVersion: typeof trip.version === "number" ? trip.version : null,
+    payload: {
+      cabin_edit: {
+        items: items.map((item) => ({
+          id: item.id,
+          qty_milli: quantities[item.id] === undefined ? item.quantity : positive(quantities[item.id]!, 3),
+        })),
+      },
+    },
+  });
+}
+
+export async function findUnsigned(session: CabinSession, value: string) {
+  const number = value.trim().toUpperCase();
+  if (!number || number.length > 20) throw new TripIssue("cabin.lookupNumber");
+  const row =
+    session.db.one<{ id: string }>(
+      "SELECT id FROM trips WHERE challan_no = ? AND deleted_at IS NULL",
+      number,
+    ) ??
+    session.db.one<{ id: string }>(
+      `SELECT entity_id AS id FROM outbox
+       WHERE entity = 'trips' AND json_extract(optimistic_row, '$.challanNo') = ?
+       ORDER BY sequence DESC LIMIT 1`,
+      number,
+    );
+  if (!row) return lookupUnsigned(session.api, number);
+  const local = readLocalRow(session.db, "trips", row.id);
+  if (
+    !local ||
+    local.signedAt ||
+    session.db.one(
+      "SELECT id FROM cabin_media WHERE trip_id = ? AND kind = 'sign' AND state IN ('queued','done')",
+      row.id,
+    ) ||
+    ["signed", "cancelled", "rejected"].includes(String(local.status)) ||
+    typeof local.plantId !== "string" ||
+    !session.me.membership.plantIds.includes(local.plantId) ||
+    !can(session.me.membership, "trip.sign", local.plantId)
+  )
+    throw new TripIssue("cabin.foundNothing");
+  return {
+    id: row.id,
+    challan_no: number,
+    plant_id: local.plantId,
+    business_date: String(local.businessDate),
+    status: local.status as Awaited<ReturnType<typeof lookupUnsigned>>["status"],
+    vehicle_reg: String(local.vehicleReg),
+    party_name: String(local.partyName),
+    site_name: typeof local.siteName === "string" ? local.siteName : null,
+    items: cabinEditItems(session.db, row.id).map((line) => ({
+      material_name: line.name,
+      unit: line.unit as Awaited<ReturnType<typeof lookupUnsigned>>["items"][number]["unit"],
+      qty_milli: line.quantity,
+    })),
+  };
 }
 
 export function lookupUnsigned(api: Pick<ApiClient, "lookupTrip">, value: string) {
@@ -96,7 +197,7 @@ function checkPlant(session: CabinSession, plant: string) {
   if (!session.me.membership.plantIds.includes(plant)) throw new TripIssue("cabin.forbidden");
 }
 
-export function operationParties(db: LocalDatabase, type: "supplier" | null, search = "") {
+export function operationParties(db: LocalDatabase, type: "supplier" | "customer" | null, search = "") {
   return db.all<{ id: string; name: string }>(
     `SELECT id, name FROM parties WHERE deleted_at IS NULL AND active = 1
      AND (? IS NULL OR type = ?) AND (? = '' OR instr(lower(name), lower(?)) > 0)
@@ -113,7 +214,13 @@ type CashDraft =
   | { kind: "expense"; amount: string; method: PayMethod; category: string }
   | { kind: "handover"; amount: string; note: string; recipient: string }
   | { kind: "in" | "out"; amount: string; method: PayMethod; party: string };
-export function saveCash(session: CabinSession, plant: string, draft: CashDraft, now = new Date()) {
+export function saveCash(
+  session: CabinSession,
+  plant: string,
+  draft: CashDraft,
+  now = new Date(),
+  proof?: { id: string; attachment?: string },
+) {
   checkPlant(session, plant);
   const member = session.me.membership;
   const amount = positive(draft.amount, 2);
@@ -132,7 +239,7 @@ export function saveCash(session: CabinSession, plant: string, draft: CashDraft,
   )
     throw new TripIssue("cabin.forbidden");
   if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
-  const id = newId();
+  const id = proof?.id ?? newId();
   const traceId = newId();
   const base = { plant_id: plant, amount_paise: amount, device_at: now.toISOString() };
   let entity: "expenses" | "cash_transfers" | "payments";
@@ -157,7 +264,28 @@ export function saveCash(session: CabinSession, plant: string, draft: CashDraft,
     entity = "payments";
     payload = { ...base, direction: draft.kind, party_id: draft.party, method: draft.method };
   }
-  stageOperation(session.db, { entity, action: "upsert", entityId: id, payload, traceId }, now);
+  const key = draft.kind === "handover" ? null : draft.kind === "expense" ? "expense" : "payment";
+  if (
+    key &&
+    (
+      session.me.plants.find((p) => p.id === plant)?.settings?.photoRequired as
+        | Record<string, boolean>
+        | undefined
+    )?.[key] &&
+    !proof?.attachment
+  )
+    throw new TripIssue("cabin.photoRequired");
+  stageOperation(
+    session.db,
+    {
+      entity,
+      action: "upsert",
+      entityId: id,
+      payload: { ...payload, proof_ids: proof?.attachment ? [proof.attachment] : undefined },
+      traceId,
+    },
+    now,
+  );
   return { id, traceId };
 }
 
@@ -169,7 +297,13 @@ export type BoulderDraft = {
   tons: string;
   rate: string;
 };
-export function saveBoulder(session: CabinSession, plant: string, draft: BoulderDraft, now = new Date()) {
+export function saveBoulder(
+  session: CabinSession,
+  plant: string,
+  draft: BoulderDraft,
+  now = new Date(),
+  proof?: { id: string; attachment?: string },
+) {
   checkPlant(session, plant);
   const member = session.me.membership;
   if (!can(member, "boulder.create", plant)) throw new TripIssue("cabin.forbidden");
@@ -180,7 +314,12 @@ export function saveBoulder(session: CabinSession, plant: string, draft: Boulder
   if (count > 200) throw new TripIssue("cabin.batchLimit");
   const tons = draft.tons || draft.mode === "per_ton" ? positive(draft.tons, 3) : null;
   const rate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
-  const batch = draft.mode === "bulk" ? newId() : null;
+  const settings = session.me.plants.find((p) => p.id === plant)?.settings;
+  if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
+  if ((settings?.photoRequired as Record<string, boolean> | undefined)?.boulder && !proof?.attachment)
+    throw new TripIssue("cabin.photoRequired");
+  const firstId = proof?.id ?? newId();
+  const batch = draft.mode === "bulk" ? firstId : null;
   const traceId = newId();
   const vehicle = session.db.one<{ id: string }>(
     "SELECT id FROM vehicles WHERE reg_no = ? AND deleted_at IS NULL",
@@ -192,7 +331,7 @@ export function saveBoulder(session: CabinSession, plant: string, draft: Boulder
         session.db,
         {
           entity: "boulder_entries",
-          entityId: newId(),
+          entityId: i ? newId() : firstId,
           action: "upsert",
           traceId,
           payload: {
@@ -202,6 +341,7 @@ export function saveBoulder(session: CabinSession, plant: string, draft: Boulder
             vehicle_id: vehicle?.id,
             billing: draft.mode === "per_ton" ? "per_ton" : "per_trip",
             batch_id: batch,
+            proof_ids: proof?.attachment ? [proof.attachment] : undefined,
             tons_milli: tons,
             rate_paise: rate,
             device_at: now.toISOString(),
@@ -220,12 +360,13 @@ export function savePass(
   number: string,
   brass: string,
   now = new Date(),
+  options?: { id?: string; type?: "tp" | "zrtp"; fromOcr?: boolean },
 ) {
   checkPlant(session, plant);
   if (!can(session.me.membership, "trip.create", plant)) throw new TripIssue("cabin.forbidden");
   const pass = number.trim();
-  if (!raw.trim() || raw.length > 2000 || !pass || pass.length > 40) throw new TripIssue("cabin.passFields");
-  const id = newId();
+  if (raw.length > 2000 || !pass || pass.length > 40) throw new TripIssue("cabin.passFields");
+  const id = options?.id ?? newId();
   stageOperation(
     session.db,
     {
@@ -236,8 +377,9 @@ export function savePass(
         plant_id: plant,
         pass_no: pass,
         brass_milli: positive(brass, 3),
-        raw_qr: raw,
-        capture_method: "qr",
+        raw_qr: raw || undefined,
+        pass_type: options?.type ?? "tp",
+        capture_method: options?.fromOcr ? "ocr" : raw.trim() ? "qr" : "typed",
       },
       optimisticRow: { id, plantId: plant, passNo: pass },
     },
@@ -256,24 +398,31 @@ export function operationMessage(error: unknown) {
   return "cabin.operationFailed";
 }
 
-export async function ownerDashboard(session: CabinSession, plant: string, unlocked: () => boolean) {
-  checkPlant(session, plant);
+export async function ownerDashboard(session: CabinSession, plant: string | "all", unlocked: () => boolean) {
+  if (plant !== "all") checkPlant(session, plant);
   if (!unlocked() || session.me.membership.role !== "owner" || session.me.membership.hideMoney)
     throw new TripIssue("cabin.forbidden");
   const date = businessDateIST(new Date());
   const [dashboard, cash, attention, roster] = await Promise.all([
     session.api.dashboard({ plant, date }),
-    session.api.cashbook({ plant, date }),
+    Promise.all(
+      (plant === "all" ? session.me.membership.plantIds : [plant]).map((id) =>
+        session.api.cashbook({ plant: id, date }),
+      ),
+    ),
     session.api.attention({ date }),
     session.api.members(),
   ]);
   if (!unlocked()) throw new TripIssue("cabin.forbidden");
   return {
     dashboard,
-    cash,
-    items: attention.items.filter((item) => item.plant_id === plant || item.plant_id === null),
+    cash: { cash_in_hand_paise: cash.reduce((sum, c) => sum + c.cash_in_hand_paise, 0) },
+    items: attention.items.filter(
+      (item) => plant === "all" || item.plant_id === plant || item.plant_id === null,
+    ),
     operators: roster.members.filter(
-      (member) => member.active && member.role === "operator" && member.plant_ids.includes(plant),
+      (member) =>
+        member.active && member.role === "operator" && (plant === "all" || member.plant_ids.includes(plant)),
     ),
   };
 }
@@ -292,4 +441,31 @@ export async function resetOperator(
     throw new TripIssue("cabin.forbidden");
   const result = await session.api.resetOperatorPassword(operator.id, { traceId: newId() });
   return unlocked() ? result.temporary_password : undefined;
+}
+
+export async function customerPdf(
+  session: CabinSession,
+  customer: string,
+  from: string,
+  to: string,
+  kind: "statement" | "trips",
+  active: () => boolean,
+  delay: (ms: number) => Promise<void>,
+) {
+  const role = session.me.membership;
+  if (!active() || role.hideMoney || !can(role, "exports") || from > to)
+    throw new TripIssue("cabin.forbidden");
+  const { job_id } = await (kind === "statement"
+    ? session.api.requestStatement(customer, { from, to })
+    : session.api.createExport({ report: "customer_trips", party_id: customer, from, to }));
+  for (let attempt = 0; active() && attempt < 30; attempt++) {
+    const status = await session.api.exportStatus(job_id);
+    if (status.status === "failed") break;
+    if (status.status === "done") {
+      const link = await session.api.exportDownload(job_id);
+      return session.api.downloadFile(link.url);
+    }
+    await delay(1000);
+  }
+  throw new TripIssue("cabin.operationFailed");
 }

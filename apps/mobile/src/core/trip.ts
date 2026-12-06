@@ -4,6 +4,7 @@ import {
   businessDateIST,
   challanSeriesPrefix,
   convertQty,
+  type FreightPayee,
   lookupRate,
   netKg,
   newId,
@@ -50,6 +51,10 @@ export interface Plant {
   language: "mr" | "hi" | "en";
   paper: string;
   copies: number;
+  defaultUnit?: UnitCode;
+  photoRequired?: Record<string, boolean>;
+  boulderIntake?: boolean;
+  rejectedLoadTracking?: boolean;
 }
 export interface Hint {
   reg: string;
@@ -74,6 +79,12 @@ export interface Draft {
   brass: string;
   extras: Line[];
   freight: string;
+  freightBasis?: "fixed" | "per_unit" | "per_ton_km";
+  freightBilled?: boolean;
+  freightUnit?: UnitCode;
+  freightKm?: string;
+  freightPayee?: FreightPayee;
+  transporter?: string;
   discount: string;
   gate: string;
   method: Method;
@@ -126,7 +137,7 @@ export function selectParty(
   return { ...draft, party, site, material };
 }
 
-export function decimal(value: string, scale: 0 | 2 | 3) {
+export function decimal(value: string, scale: 0 | 1 | 2 | 3) {
   if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
   const [integer, fraction = ""] = value.split(".");
   if (fraction.length > scale) return null;
@@ -206,7 +217,7 @@ export function prepareTrip(input: {
   const businessDate = businessDateIST(now);
   const gst = plant.gst && party.gst === 1;
   const royalty = plant.royaltyMode !== "off";
-  const mainUnit = plant.mode === "weighbridge" ? "ton" : "brass";
+  const mainUnit = plant.mode === "weighbridge" ? "ton" : (plant.defaultUnit ?? "brass");
   const lines = [
     { material, raw: mainQuantity, unit: mainUnit as UnitCode },
     ...draft.extras.map((line) => ({
@@ -237,6 +248,12 @@ export function prepareTrip(input: {
   });
   const discount = hideMoney ? 0 : checkedAmount(draft.discount);
   const freight = hideMoney ? 0 : checkedAmount(draft.freight);
+  const basis = draft.freightBasis ?? "fixed";
+  const km = basis === "per_ton_km" ? decimal(draft.freightKm ?? "", 1) : null;
+  const payee = draft.freightPayee ?? "own";
+  const billed = draft.freightBilled ?? true;
+  if (freight && ((basis === "per_ton_km" && !km) || (payee === "transporter" && !draft.transporter)))
+    throw new TripIssue("web.trips.checkFields");
   const paid = checkedAmount(draft.gate);
   const price = hideMoney
     ? null
@@ -253,7 +270,14 @@ export function prepareTrip(input: {
         discountPaise: discount,
         gst,
         interState: party.state !== null && party.state !== plant.state,
-        freight: { basis: freight ? "fixed" : "none", billed: freight > 0, amountPaise: freight },
+        freight: {
+          basis: freight ? basis : "none",
+          billed: freight > 0 && billed,
+          amountPaise: basis === "fixed" ? freight : undefined,
+          ratePaise: basis === "fixed" ? undefined : freight,
+          unit: draft.freightUnit ?? "ton",
+          kmX10: km,
+        },
         royaltyAsBillLine: plant.billRoyalty,
       });
   const payMode = !paid ? "credit" : price && paid < price.totalPaise ? "partial" : draft.method;
@@ -267,7 +291,18 @@ export function prepareTrip(input: {
     tare_kg: quantity.tare ?? undefined,
     items: details.map((v) => ({ id: v.id, material_id: v.material.id, qty_milli: v.raw, unit: v.unit })),
     discount_paise: discount,
-    freight: freight ? { basis: "fixed", billed: true, amount_paise: freight } : undefined,
+    freight: freight
+      ? {
+          basis,
+          billed,
+          payee,
+          transporter_id: payee === "transporter" ? draft.transporter : undefined,
+          amount_paise: basis === "fixed" ? freight : undefined,
+          rate_paise: basis === "fixed" ? undefined : freight,
+          km_x10: basis === "per_ton_km" ? km : undefined,
+          unit: basis === "per_unit" ? (draft.freightUnit ?? "ton") : undefined,
+        }
+      : undefined,
     pay_mode: payMode,
     paid_now_paise: paid,
     royalty_pass_id: plant.royaltyMode === "per_trip" ? draft.pass?.id : undefined,
@@ -321,7 +356,15 @@ export function prepareTrip(input: {
   };
 }
 
-export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameters<typeof prepareTrip>[0]) {
+export function saveTrip(
+  db: LocalDatabase,
+  deviceCode: string,
+  input: Parameters<typeof prepareTrip>[0] & {
+    gateId?: string;
+    proof?: string[];
+    gateProof?: string[];
+  },
+) {
   const trip = prepareTrip(input);
   const seriesId =
     db.one<{ id: string }>(
@@ -350,7 +393,7 @@ export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameter
       seriesId,
       deviceCode,
       traceId: trip.traceId,
-      payload: trip.payload,
+      payload: { ...trip.payload, proof_ids: input.proof },
       optimisticRow: {
         id: trip.id,
         plantId: input.plant.id,
@@ -374,7 +417,7 @@ export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameter
             db,
             {
               entity: "payments",
-              entityId: newId(),
+              entityId: input.gateId ?? newId(),
               action: "upsert",
               traceId: trip.traceId,
               payload: {
@@ -384,6 +427,7 @@ export function saveTrip(db: LocalDatabase, deviceCode: string, input: Parameter
                 method: trip.method,
                 amount_paise: trip.paid,
                 trip_id: trip.id,
+                proof_ids: [...(input.proof ?? []), ...(input.gateProof ?? [])],
                 device_at: trip.slip.deviceAt,
               },
             },

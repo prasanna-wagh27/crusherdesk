@@ -1499,5 +1499,20 @@
   "web.ownerTotp.done": "हो गया",
   "web.ownerTotp.useBackup": "बैकअप कोड इस्तेमाल करें",
   "web.ownerTotp.backupCode": "बैकअप कोड",
-  "web.ownerTotp.backupFailed": "बैकअप कोड सत्यापित नहीं हुआ। कोड जाँचकर फिर कोशिश करें।"
+  "web.ownerTotp.backupFailed": "बैकअप कोड सत्यापित नहीं हुआ। कोड जाँचकर फिर कोशिश करें।",
+  "web.trips.flag.oversell_warning": "यह माल उपलब्ध स्टॉक से अधिक है।",
+  "web.trips.draftUnavailable": "इस ब्राउज़र में ड्राफ्ट सहेजा नहीं जा सका।",
+  "cabin.photoRequired": "सहेजने से पहले फ़ोटो जोड़ें।",
+  "web.trips.gateProof": "गेट की रसीद की फ़ोटो",
+  "web.trips.print58": "५८ मिमी प्रिंट",
+  "web.settings.photo.trip": "ट्रिप की फ़ोटो ज़रूरी",
+  "web.settings.photo.payment": "भुगतान की फ़ोटो ज़रूरी",
+  "web.settings.photo.expense": "खर्च की फ़ोटो ज़रूरी",
+  "web.settings.photo.boulder": "बोल्डर आवक की फ़ोटो ज़रूरी",
+  "cabin.passPhoto": "डिजीटीपी की फ़ोटो लें",
+  "cabin.usePassRead": "सुझाए गए पास विवरण जाँचें",
+  "web.ledger.customerTrips": "ग्राहक की ट्रिप",
+  "web.ledger.tripListPdf": "ट्रिप सूची PDF",
+  "web.reports.download.csv": "CSV डाउनलोड करें",
+  "web.reports.download.xlsx": "XLSX डाउनलोड करें"
 }

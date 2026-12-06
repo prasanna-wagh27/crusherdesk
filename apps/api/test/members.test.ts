@@ -105,14 +105,13 @@ describe("plant settings", () => {
       paper: "80mm",
       copies: 1,
       print_amounts: false,
-      version: 1,
     });
 
     const put = await call(h, owner, "PUT", `/v1/plants/${T.plantId}/settings`, {
       paper: "58mm",
       copies: 2,
       print_amounts: true,
-      photo_required: { slip: true },
+      photo_required: { expense: true },
       day_close_roles: ["owner"],
       low_royalty_alert_milli: 5000,
     });
@@ -121,12 +120,12 @@ describe("plant settings", () => {
       paper: "58mm",
       copies: 2,
       print_amounts: true,
-      photo_required: { slip: true },
+      photo_required: { expense: true },
       day_close_roles: ["owner"],
       low_royalty_alert_milli: 5000,
       gst_enabled: false, // untouched
     });
-    expect(put.json().version).toBeGreaterThan(1);
+    expect(put.json().version).toBeGreaterThan(got.json().version);
 
     const a = (await audit("plant_settings", "update")).find((row) => row.entityId === T.plantId);
     expect(a?.old).toMatchObject({ paper: "80mm", copies: 1 });
