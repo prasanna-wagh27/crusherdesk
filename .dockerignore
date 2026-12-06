@@ -1,0 +1,14 @@
+.git
+.github
+**/node_modules
+**/.turbo
+**/.expo
+**/coverage
+**/dist
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+apps/mobile/android
+data

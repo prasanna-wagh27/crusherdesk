@@ -8,6 +8,7 @@
     "dev": "expo start --dev-client",
     "android": "expo run:android",
     "build": "expo export --platform android",
+    "eas-build-post-install": "node scripts/check-build-env.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

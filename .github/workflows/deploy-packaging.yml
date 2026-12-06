@@ -1,0 +1,27 @@
+name: Deployment packaging
+
+on:
+  push:
+    paths:
+      - ".dockerignore"
+      - ".github/workflows/deploy-packaging.yml"
+      - "apps/api/**"
+      - "apps/worker/**"
+      - "apps/web/**"
+      - "apps/mobile/eas.json"
+      - "apps/mobile/scripts/check-build-env.mjs"
+      - "deploy/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+  workflow_dispatch:
+
+jobs:
+  containers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke test the production Compose stack
+        run: bash deploy/container-smoke.sh

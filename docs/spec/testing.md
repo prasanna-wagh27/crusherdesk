@@ -70,6 +70,10 @@ Checklist (tick when the named test exists and passes):
 
 CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + Valkey service containers and uploads `coverage/` as an artifact.
 
+## Deployment packaging
+
+The `Deployment packaging` workflow builds the production Compose images. Its smoke test checks database migration and role bootstrap, WAL archiving and an isolated pgBackRest restore, HTTP health and SPA fallback through Caddy, Marathi PDFs with packaged Chromium and fonts, and shared file access by the non-root API and worker. The [deploy runbook](../DEPLOY.md) covers the live S3 and Android signing checks.
+
 ## Pre-launch audit regressions
 
 | Area | Regression coverage |

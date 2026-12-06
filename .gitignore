@@ -18,3 +18,5 @@ apps/web/playwright-report/
 
 apps/mobile/.expo/
 apps/mobile/android/
+
+!deploy/.env.production.example

@@ -1,0 +1,177 @@
+name: crusherdesk
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+x-app-env: &app-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  APP_VERSION: ${APP_VERSION:-production}
+  DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+  VALKEY_URL: ${VALKEY_URL:?set VALKEY_URL}
+  FILES_ROOT: /srv/files
+
+x-files: &files
+  type: bind
+  source: ${FILES_HOST_PATH:-/srv/files/prod}
+  target: /srv/files
+  bind:
+    create_host_path: false
+
+services:
+  postgres:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.postgres
+    mem_limit: 2560m
+    shm_size: 256m
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    environment:
+      POSTGRES_DB: crusherdesk
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=40
+      - -c
+      - wal_level=replica
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300s
+      - -c
+      - archive_command=pgbackrest --stanza=crusherdesk archive-push "%p"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - type: bind
+        source: ${PGBACKREST_CONFIG_PATH:-/etc/crusherdesk/pgbackrest.conf}
+        target: /etc/pgbackrest/pgbackrest.conf
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "crusherdesk"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD:?set VALKEY_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - exec valkey-server --appendonly yes --maxmemory 160mb --maxmemory-policy noeviction --requirepass "$$VALKEY_PASSWORD"
+    volumes:
+      - valkey-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", 'REDISCLI_AUTH="$$VALKEY_PASSWORD" valkey-cli ping | grep -qx PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: ops
+    mem_limit: 256m
+    restart: "no"
+    logging: *logging
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_ADMIN_URL: ${DATABASE_ADMIN_URL:?set DATABASE_ADMIN_URL}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      DIAG_DB_PASSWORD: ${DIAG_DB_PASSWORD:?set DIAG_DB_PASSWORD}
+      SUPPORT_DB_PASSWORD: ${SUPPORT_DB_PASSWORD:-}
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+      target: runtime
+    mem_limit: 768m
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DIAG_DATABASE_URL: ${DIAG_DATABASE_URL:?set DIAG_DATABASE_URL}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?set BETTER_AUTH_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      RATE_LIMIT_PER_MIN: ${RATE_LIMIT_PER_MIN:-600}
+      SYNC_PUSH_PER_SEC: ${SYNC_PUSH_PER_SEC:-2}
+    volumes:
+      - *files
+
+  worker:
+    build:
+      context: ..
+      dockerfile: apps/worker/Dockerfile
+    mem_limit: 1536m
+    shm_size: 256m
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 60s
+    logging: *logging
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      valkey:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      SUPPORT_ROOT: /srv/support
+      OCR_MODEL: ${OCR_MODEL:-anthropic/claude-haiku-5-5}
+      OCR_PRICE_IN_MICRO_USD: ${OCR_PRICE_IN_MICRO_USD:-0}
+      OCR_PRICE_OUT_MICRO_USD: ${OCR_PRICE_OUT_MICRO_USD:-0}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+    volumes:
+      - *files
+      - support-data:/srv/support
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    mem_limit: 128m
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    expose:
+      - "8080"
+
+volumes:
+  postgres-data:
+  valkey-data:
+  support-data:
