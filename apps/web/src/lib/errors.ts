@@ -6,6 +6,14 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 export function errorText(t: Translate, error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "http_error" && error.status === 0) return t("web.error.network");
+    if (error.code === "locked") {
+      const reason = error.details.reason;
+      if (reason === "day_closed") return t("web.error.day_closed");
+      if (reason === "already_billed" || reason === "billed") return t("web.error.alreadyBilled");
+      if (reason === "history_window") return t("web.error.historyWindow");
+      if (reason === "number_pending") return t("web.error.numberPending");
+      if (reason === "trip_ended") return t("web.error.tripEnded");
+    }
     return t(`web.error.${error.code}`);
   }
   if (error instanceof TypeError) return t("web.error.network");

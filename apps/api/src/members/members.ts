@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { ACTIONS, AppError, can, newId } from "@crusherdesk/shared";
+import { ACTIONS, AppError, can, newId, type PermissionSubject } from "@crusherdesk/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
@@ -44,10 +44,6 @@ export const UpdateMemberBody = z
   .strict()
   .refine((b) => Object.keys(b).length > 0, { message: "empty" });
 
-/** Changes that need a fresh authenticator code: a role change or removing someone (§14 "Owner 2FA"). */
-export const needsStepUp = (b: z.infer<typeof UpdateMemberBody>) =>
-  b.role !== undefined || b.active === false;
-
 type MembershipRow = typeof schema.memberships.$inferSelect;
 type UserRow = typeof schema.users.$inferSelect;
 
@@ -64,7 +60,18 @@ const present = (m: MembershipRow, u: UserRow) => ({
 });
 
 function assertManager(member: Member) {
-  if (!can(member, "members")) throw new AppError("forbidden");
+  if ((member.role !== "owner" && member.role !== "partner") || !can(member, "members"))
+    throw new AppError("forbidden");
+}
+
+function assertPlantScope(member: Member, plants: string[]) {
+  if (plants.some((plant) => !member.plantIds.includes(plant))) throw new AppError("forbidden");
+}
+
+function increasesPrivileges(member: Member, before: PermissionSubject, after: PermissionSubject) {
+  const increased = ACTIONS.some((action) => can(after, action) && !can(before, action));
+  if (increased && member.role !== "owner") throw new AppError("forbidden");
+  return increased;
 }
 
 /** Plants must be live plants of this account, and ones the person granting them has. */
@@ -81,8 +88,7 @@ async function assertPlants(tx: Tx, member: Member, plantIds: string[]) {
       ),
     );
   if (live.length !== unique.length) throw new AppError("not_found", { entity: "plant" });
-  if (member.role !== "owner" && unique.some((p) => !member.plantIds.includes(p)))
-    throw new AppError("forbidden");
+  assertPlantScope(member, unique);
   return unique;
 }
 
@@ -91,6 +97,7 @@ function assertManageable(member: Member, target: MembershipRow) {
   if (target.role === "owner") throw new AppError("forbidden");
   if (member.role !== "owner" && (target.role === "partner" || target.userId === member.userId))
     throw new AppError("forbidden");
+  assertPlantScope(member, target.plantIds);
 }
 
 async function target(tx: Tx, member: Member, userId: string) {
@@ -101,6 +108,19 @@ async function target(tx: Tx, member: Member, userId: string) {
     .where(and(eq(schema.memberships.accountId, member.accountId), eq(schema.memberships.userId, userId)));
   if (!row) throw new AppError("not_found", { entity: "member" });
   return row;
+}
+
+async function currentManager(tx: Tx, member: Member): Promise<Member> {
+  const { m } = await target(tx, member, member.userId);
+  if (!m.active) throw new AppError("forbidden");
+  const actor = {
+    ...member,
+    role: m.role,
+    plantIds: m.plantIds,
+    permissions: m.permissions as Member["permissions"],
+  };
+  assertManager(actor);
+  return actor;
 }
 
 /** GET /v1/members: everyone in the account; a partner sees those who share one of their plants. */
@@ -127,9 +147,12 @@ export async function createMember(
   member: Member,
   b: z.infer<typeof CreateMemberBody>,
   traceId: string,
+  stepUp: () => Promise<void>,
 ) {
   assertManager(member);
   if (member.role !== "owner" && b.role === "partner") throw new AppError("forbidden");
+  if (ACTIONS.some((action) => can(b, action) && !can(member, action))) throw new AppError("forbidden");
+  if (increasesPrivileges(member, { role: b.role }, b)) await stepUp();
   const ctx = await deps.auth.$context;
   if (await ctx.internalAdapter.findUserByEmail(placeholderEmailForPhone(b.phone)))
     throw new AppError("duplicate_key", { fields: ["body/phone"] });
@@ -148,7 +171,14 @@ export async function createMember(
     });
     const userId = newId();
     const row = await withTenantWrite(deps.db, member.accountId, async (tx) => {
-      const plantIds = await assertPlants(tx, member, b.plant_ids);
+      const actor = await currentManager(tx, member);
+      if (
+        (b.role === "partner" && actor.role !== "owner") ||
+        ACTIONS.some((action) => can(b, action) && !can(actor, action))
+      )
+        throw new AppError("forbidden");
+      increasesPrivileges(actor, { role: b.role }, b);
+      const plantIds = await assertPlants(tx, actor, b.plant_ids);
       const [u] = await tx
         .insert(schema.users)
         .values({ id: userId, authUserId: authUser.id, name: b.name, phone: b.phone })
@@ -221,8 +251,8 @@ async function revokeDevicesOf(tx: Tx, member: Member, userId: string) {
 }
 
 /**
- * PUT /v1/members/:id. The route has already asked for a fresh authenticator code when the body
- * changes a role or removes someone. Removing a member revokes all their devices (52); their next
+ * PUT /v1/members/:id. Check privilege changes against the current locked membership.
+ * Removing a member revokes all their devices (52); their next
  * contact is `device_revoked` and the app wipes its local data.
  */
 export async function updateMember(
@@ -231,13 +261,24 @@ export async function updateMember(
   userId: string,
   b: z.infer<typeof UpdateMemberBody>,
   traceId: string,
+  stepUp: () => Promise<void>,
 ) {
   assertManager(member);
   return withTenantWrite(db, member.accountId, async (tx) => {
+    const actor = await currentManager(tx, member);
     const { m: before, u } = await target(tx, member, userId);
-    assertManageable(member, before);
-    if (b.role !== undefined && member.role !== "owner") throw new AppError("forbidden");
-    const plantIds = b.plant_ids ? await assertPlants(tx, member, b.plant_ids) : undefined;
+    assertManageable(actor, before);
+    if (b.role !== undefined && actor.role !== "owner") throw new AppError("forbidden");
+    const plantIds = b.plant_ids ? await assertPlants(tx, actor, b.plant_ids) : undefined;
+    const role = b.role ?? before.role;
+    const increased =
+      b.permissions !== undefined &&
+      increasesPrivileges(
+        actor,
+        { role, permissions: before.permissions as PermissionSubject["permissions"] },
+        { role, permissions: b.permissions },
+      );
+    if (b.role !== undefined || b.active === false || increased) await stepUp();
 
     const [after] = await tx
       .update(schema.memberships)
@@ -301,26 +342,33 @@ export async function resetOperatorPassword(
 ) {
   if (member.role !== "owner") throw new AppError("forbidden");
   const ctx = await deps.auth.$context;
-  const { authUserId, membershipId } = await withTenant(deps.db, member.accountId, async (tx) => {
-    const { m, u } = await target(tx, member, userId);
-    if (m.role !== "operator" || !m.active) throw new AppError("forbidden", { reason: "not_an_operator" });
-    return { authUserId: u.authUserId, membershipId: m.id };
-  });
-
   const password = temporaryPassword();
-  await ctx.internalAdapter.updatePassword(authUserId, await ctx.password.hash(password));
-  await ctx.internalAdapter.deleteUserSessions(authUserId);
-  await withTenantWrite(deps.db, member.accountId, (tx) =>
-    tx.insert(schema.auditLog).values({
+  const hash = await ctx.password.hash(password);
+  await withTenantWrite(deps.db, member.accountId, async (tx) => {
+    const actor = await currentManager(tx, member);
+    if (actor.role !== "owner") throw new AppError("forbidden");
+    const { m, u } = await target(tx, member, userId);
+    assertManageable(actor, m);
+    if (m.role !== "operator" || !m.active) throw new AppError("forbidden", { reason: "not_an_operator" });
+    const [credential] = await tx
+      .update(schema.authAccount)
+      .set({ password: hash })
+      .where(
+        and(eq(schema.authAccount.userId, u.authUserId), eq(schema.authAccount.providerId, "credential")),
+      )
+      .returning({ id: schema.authAccount.id });
+    if (!credential) throw new AppError("internal");
+    await tx.delete(schema.authSession).where(eq(schema.authSession.userId, u.authUserId));
+    await tx.insert(schema.auditLog).values({
       id: newId(),
       accountId: member.accountId,
       entity: "memberships",
-      entityId: membershipId,
+      entityId: m.id,
       action: "password_reset",
       actorUserId: member.userId,
       deviceId: member.deviceId,
       traceId,
-    }),
-  );
+    });
+  });
   return { id: userId, temporary_password: password };
 }

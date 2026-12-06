@@ -8,7 +8,16 @@ import { catalog, installCabinTables } from "../src/core/catalog.ts";
 import { cabinEngine, type Files } from "../src/core/engine.ts";
 import { checkPin, createPin, mustLock } from "../src/core/pin.ts";
 import { type PrinterPort, printerController, printReceipt } from "../src/core/printer.ts";
-import { type CabinSession, loginPhone, PIN_KEY, sessionService, type Vault } from "../src/core/session.ts";
+import {
+  type CabinSession,
+  loginPhone,
+  PIN_KEY,
+  replicaScope,
+  resetReplica,
+  sessionService,
+  type Vault,
+  writePin,
+} from "../src/core/session.ts";
 import {
   appendDigit,
   type Material,
@@ -295,7 +304,7 @@ it("locks after two minutes and requires full sign-in after five PIN failures", 
 
 it("logs in with an Indian phone, completes TOTP, registers the device and opens the cached identity", async () => {
   const { vault } = secureStore();
-  const transport = vi.fn<typeof fetch>(async (request, options) => {
+  const transport = vi.fn(async (request: unknown, options?: RequestInit) => {
     const path = new URL(String(request)).pathname;
     const headers = new Headers(options?.headers);
     if (path.endsWith("/sign-in/phone-number")) {
@@ -374,4 +383,93 @@ it("stops syncing after revocation, clears access immediately and retries interr
   } finally {
     await engine.stop();
   }
+});
+
+it("rebuilds on a permission change while retaining staged work across a failed network retry", async () => {
+  const { vault } = secureStore();
+  const before: Me = { ...me, membership: { ...me.membership, role: "operator" } };
+  const after: Me = { ...before, membership: { ...before.membership, permissions: { "day.close": true } } };
+  expect(replicaScope(before)).not.toBe(replicaScope(after));
+  expect(replicaScope(before)).toBe(
+    replicaScope({
+      ...before,
+      membership: {
+        ...before.membership,
+        permissions: { "trip.create": true },
+      },
+    }),
+  );
+  db().setState("cursor", "81");
+  db().replace("rates", { id: "old-rate", ratePaise: 999 });
+  db().run("INSERT INTO cached_files VALUES ('old-file', 'old-path')");
+  addBlock();
+  const receipt = saveTrip(db(), device.code, input());
+  const queued = db().one<{ op_id: string }>("SELECT op_id FROM outbox")!;
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe: vi.fn() },
+    vi.fn(),
+  );
+  await vault.set("cabin.login", JSON.stringify({ token: "secret", device }));
+  db().setState("cabin.identity", JSON.stringify(before));
+  const saved = (await service.resume())!;
+  const push = vi.fn(async (_ops: SyncOperation[]) => {
+    throw new TypeError("offline");
+  });
+  const changed = { ...after, membership: { ...after.membership, hideMoney: true } };
+  const api = { ...saved.api, me: async () => changed, push };
+  const onExit = vi.fn(async (reason: string, scope?: Me) => {
+    expect(reason).toBe("scope");
+    resetReplica(db(), scope!);
+  });
+  const engine = cabinEngine({
+    session: { ...saved, api },
+    files: silentFiles,
+    onChange: vi.fn(),
+    onIdentity: vi.fn(),
+    onExit,
+  });
+  try {
+    engine.network(true);
+    await engine.tick();
+    await vi.waitFor(() => expect(onExit).toHaveResolved());
+    expect(db().state("cursor")).toBeUndefined();
+    expect(db().row("rates", "old-rate")).toBeUndefined();
+    expect(db().one("SELECT * FROM file_cleanup")).toMatchObject({ attachment_id: "old-file" });
+    expect(receiptOf(db(), receipt.id)).toBeNull();
+    expect(pendingCount(db())).toBe(1);
+    await expect(pushBatch(db(), api)).rejects.toThrow("offline");
+    expect(push.mock.calls[0]?.[0][0]).toMatchObject({ op_id: queued.op_id, entity_id: receipt.id });
+    expect(JSON.stringify(push.mock.calls[0]?.[0][0]?.payload)).not.toContain("rate_paise");
+    expect(pendingCount(db())).toBe(1);
+  } finally {
+    await engine.stop();
+  }
+});
+
+it("finishes a pending secure-store PIN write before completing a revoked wipe", async () => {
+  const { vault, secrets } = secureStore();
+  await vault.set("cabin.login", JSON.stringify({ token: "secret", device }));
+  await vault.set(PIN_KEY, "old");
+  db().setState("cabin.identity", JSON.stringify(me));
+  const wipe = vi.fn(async () => {});
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe },
+    vi.fn(),
+  );
+  const session = (await service.resume())!;
+  const allowWrite = Promise.withResolvers<void>();
+  const write = writePin(vault, async () => {
+    await allowWrite.promise;
+    await vault.set(PIN_KEY, "pending");
+  });
+  const finish = service.leave(session, true);
+  await vi.waitFor(() => expect(wipe).toHaveBeenCalledWith(device.id));
+  expect(secrets.get(PIN_KEY)).toBe("old");
+  allowWrite.resolve();
+  await Promise.all([write, finish]);
+  expect(secrets.has(PIN_KEY)).toBe(false);
 });

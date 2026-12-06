@@ -1,11 +1,20 @@
+import type { Me } from "@crusherdesk/api-client";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { drainFileCleanup } from "@crusherdesk/sync";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { databases, nativeFetch, vault } from "./adapters/platform.android.ts";
+import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.android.ts";
 import { CabinText } from "./components/cabin.tsx";
-import { type CabinSession, readPin, revoked, sessionService } from "./core/session.ts";
+import {
+  type CabinSession,
+  readPin,
+  replicaScope,
+  resetReplica,
+  revoked,
+  sessionService,
+} from "./core/session.ts";
 import { LoginScreen } from "./screens/access.tsx";
 import { Workspace } from "./screens/workspace.tsx";
 
@@ -75,13 +84,18 @@ function Access() {
   }, []);
 
   const leave = useCallback(
-    async (current: CabinSession, reason: "revoked" | "expired" | "scope" | "logout") => {
+    async (current: CabinSession, reason: "revoked" | "expired" | "scope" | "logout", scope?: Me) => {
       setBusy(true);
       setSession(undefined);
       setError(reason === "revoked" ? "cabin.deviceRevoked" : reason === "scope" ? "cabin.scopeChanged" : "");
       try {
-        await service?.leave(current, reason === "revoked" || reason === "scope");
+        if (reason === "scope" && scope) {
+          resetReplica(current.db, scope);
+          await drainFileCleanup(current.db, imageFiles(current.device.id).remove);
+          setSession({ ...current, me: scope });
+        } else await service?.leave(current, reason === "revoked");
       } catch {
+        if (reason === "scope") await service?.leave(current, false);
         setError("cabin.setup");
       } finally {
         setBusy(false);
@@ -129,7 +143,7 @@ function Access() {
         <CabinText>{loginText("cabin.working")}</CabinText>
       </View>
     );
-  if (session) return <Workspace session={session} leave={leave} />;
+  if (session) return <Workspace key={replicaScope(session.me)} session={session} leave={leave} />;
   return (
     <LoginScreen
       t={loginText}

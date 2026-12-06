@@ -57,6 +57,13 @@
       "when": 1796476046192,
       "tag": "0007_posting_soft_delete_purge_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796544277188,
+      "tag": "0008_diag_partition_lock",
+      "breakpoints": true
     }
   ]
 }

@@ -61,7 +61,7 @@ export function cabinEngine(input: {
   onChange: (state: EngineState) => void;
   onIdentity: (me: Me) => void;
   onClosing?: () => void;
-  onExit: (reason: ExitReason) => Promise<void>;
+  onExit: (reason: ExitReason, scope?: Me) => Promise<void>;
   now?: () => number;
 }) {
   const { session, files } = input;
@@ -77,7 +77,11 @@ export function cabinEngine(input: {
   let background: Promise<void> | undefined;
   let nextDiag = 0;
   const fileJobs = new Set<Promise<unknown>>();
-  const loop = createSyncLoop(db, api, { historyDays: () => session.me.membership.historyDays, now });
+  const loop = createSyncLoop(db, api, {
+    historyDays: () => session.me.membership.historyDays,
+    numberBlocks: () => can(session.me.membership, "trip.create"),
+    now,
+  });
 
   function update() {
     if (!active) return;
@@ -144,7 +148,7 @@ export function cabinEngine(input: {
     }
   }
 
-  function exit(reason: ExitReason) {
+  function exit(reason: ExitReason, scope?: Me) {
     if (!active) return;
     active = false;
     clearInterval(timer);
@@ -152,7 +156,8 @@ export function cabinEngine(input: {
     // Schedule teardown after current handlers return, so no worker awaits itself.
     void Promise.resolve().then(async () => {
       await Promise.allSettled([syncing, background, ...fileJobs]);
-      await input.onExit(reason);
+      if (scope) await input.onExit(reason, scope);
+      else await input.onExit(reason);
     });
   }
 
@@ -200,7 +205,7 @@ export function cabinEngine(input: {
       syncing = (async () => {
         const me = await api.me();
         if (replicaScope(me) !== replicaScope(session.me)) {
-          exit("scope");
+          exit("scope", me);
           return;
         }
         session.me = me;

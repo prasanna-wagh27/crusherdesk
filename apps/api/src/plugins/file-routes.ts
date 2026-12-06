@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import type { Db } from "@crusherdesk/db";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -49,7 +50,7 @@ export async function fileRoutes(
         member,
         req.params.id,
         req.query.token,
-        req.body as NodeJS.ReadableStream,
+        req.body as Readable,
         Number.isFinite(declared) ? declared : null,
       );
     },

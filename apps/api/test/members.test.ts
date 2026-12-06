@@ -80,6 +80,23 @@ const audit = (entity: string, action: string) =>
   );
 
 describe("plant settings", () => {
+  it("makes newly enabled GST and royalty series available to existing handsets", async () => {
+    const updated = await call(h, owner, "PUT", `/v1/plants/${P2}/settings`, {
+      gst_enabled: true,
+      royalty_mode: "per_trip",
+    });
+    expect(updated.statusCode).toBe(200);
+    const pull = await call(h, owner, "GET", "/v1/sync/pull?cursor=0");
+    expect(pull.statusCode).toBe(200);
+    const rows = (pull.json().rows.challan_series as Json[]).filter((row) => row.plantId === P2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ gst: true, royalty: true }),
+        expect.objectContaining({ gst: false, royalty: true }),
+      ]),
+    );
+  });
+
   it("GET returns the plant's settings to its members; PUT changes only what is sent and audits old and new", async () => {
     const got = await call(h, opHM, "GET", `/v1/plants/${T.plantId}/settings`);
     expect(got.statusCode).toBe(200);
@@ -111,7 +128,7 @@ describe("plant settings", () => {
     });
     expect(put.json().version).toBeGreaterThan(1);
 
-    const [a] = await audit("plant_settings", "update");
+    const a = (await audit("plant_settings", "update")).find((row) => row.entityId === T.plantId);
     expect(a?.old).toMatchObject({ paper: "80mm", copies: 1 });
     expect(a?.new).toMatchObject({ paper: "58mm", copies: 2 });
     expect(a?.entityId).toBe(T.plantId);
@@ -229,6 +246,9 @@ describe("members: create and list", () => {
       });
     expect((await mk({ role: "partner", password: "abc12345" })).statusCode).toBe(403);
     expect((await mk({ plant_ids: [P2] })).statusCode).toBe(403); // not their plant
+    expect((await mk({ permissions: { "record.purge": true } })).statusCode).toBe(403);
+    // Even a permission the partner holds cannot be added through an override without an owner.
+    expect((await mk({ permissions: { "day.close": true } })).statusCode).toBe(403);
     expect((await mk({})).statusCode).toBe(201);
     // without the permission, no access at all
     const asNo = await call(h, partnerNo, "POST", "/v1/members", {
@@ -256,14 +276,17 @@ describe("members: create and list", () => {
 });
 
 describe("members: update, role changes and removal", () => {
-  it("changes plants, Hide Money, window, permissions and name without a code", async () => {
-    const res = await call(h, owner, "PUT", `/v1/members/${ids.operatorUser}`, {
+  it("steps up for actual permission increases, including removing an explicit denial", async () => {
+    const url = `/v1/members/${ids.operatorUser}`;
+    const patch = {
       name: "Renamed",
       plant_ids: [T.plantId, P2],
       hide_money: true,
       history_days: 5,
       permissions: { "day.close": true },
-    });
+    };
+    expect((await call(h, owner, "PUT", url, patch)).json().code).toBe("needs_2fa");
+    const res = await call(h, owner, "PUT", url, patch, await code());
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       name: "Renamed",
@@ -273,13 +296,19 @@ describe("members: update, role changes and removal", () => {
       permissions: { "day.close": true },
       revoked_devices: 0,
     });
-    // and back
-    await call(h, owner, "PUT", `/v1/members/${ids.operatorUser}`, {
-      plant_ids: [T.plantId],
-      hide_money: false,
-      history_days: 2,
-      permissions: {},
-    });
+    expect((await call(h, partner, "PUT", url, { name: "Out of scope" })).statusCode).toBe(403);
+    expect(
+      (
+        await call(h, owner, "PUT", url, {
+          plant_ids: [T.plantId],
+          hide_money: false,
+          history_days: 2,
+          permissions: { "trip.create": false },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect((await call(h, owner, "PUT", url, { permissions: {} })).json().code).toBe("needs_2fa");
+    expect((await call(h, owner, "PUT", url, { permissions: {} }, await code())).statusCode).toBe(200);
   });
 
   it("a role change needs a fresh authenticator code, and the code is single use", async () => {
@@ -370,6 +399,15 @@ describe("operator password reset (UX rule 5)", () => {
     const id = made.json().id;
     const phone = await client(h, "+919800002301", "android");
     expect((await call(h, phone, "GET", "/v1/trips")).statusCode).toBe(200);
+    const login = await h.app.inject({
+      method: "POST",
+      url: "/v1/auth/sign-in/phone-number",
+      payload: { phoneNumber: "+919800002301", password: PASSWORD },
+    });
+    const cookies = login.headers["set-cookie"];
+    const cookie = (Array.isArray(cookies) ? cookies : [cookies]).map((c) => c?.split(";")[0]).join("; ");
+    const useBrowser = () => h.app.inject({ method: "GET", url: "/v1/me", headers: { cookie } });
+    expect((await useBrowser()).statusCode).toBe(200);
 
     const res = await call(h, owner, "POST", `/v1/members/${id}/reset-password`);
     expect(res.statusCode).toBe(200);
@@ -380,6 +418,7 @@ describe("operator password reset (UX rule 5)", () => {
 
     // old sessions are gone; the old password no longer works; the temporary one does
     expect((await call(h, phone, "GET", "/v1/trips")).statusCode).toBe(401);
+    expect((await useBrowser()).statusCode).toBe(401);
     const old = await h.app.inject({
       method: "POST",
       url: "/v1/auth/sign-in/phone-number",

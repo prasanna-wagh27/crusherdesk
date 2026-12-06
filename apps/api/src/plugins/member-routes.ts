@@ -1,5 +1,4 @@
 import type { Db } from "@crusherdesk/db";
-import { AppError, can } from "@crusherdesk/shared";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -10,7 +9,6 @@ import {
   CreateMemberBody,
   createMember,
   listMembers,
-  needsStepUp,
   resetOperatorPassword,
   UpdateMemberBody,
   updateMember,
@@ -31,15 +29,18 @@ export async function memberRoutes(base: FastifyInstance, opts: { db: Db; auth: 
   );
 
   app.get("/v1/members", async (req) => listMembers(opts.db, await loadMember(opts, req)));
-  app.post("/v1/members", { schema: { body: CreateMemberBody } }, async (req, reply) =>
-    reply.status(201).send(await createMember(opts, await loadMember(opts, req), req.body, req.traceId)),
-  );
+  app.post("/v1/members", { schema: { body: CreateMemberBody } }, async (req, reply) => {
+    const member = await loadMember(opts, req);
+    const created = await createMember(opts, member, req.body, req.traceId, () =>
+      requireFresh2FA(opts, member, req),
+    );
+    return reply.status(201).send(created);
+  });
   app.put("/v1/members/:id", { schema: { params: id, body: UpdateMemberBody } }, async (req) => {
     const member = await loadMember(opts, req);
-    if (!can(member, "members")) throw new AppError("forbidden");
-    // Role changes and removals need a fresh authenticator code, not just a signed-in owner.
-    if (needsStepUp(req.body)) await requireFresh2FA(opts, member, req);
-    return updateMember(opts.db, member, req.params.id, req.body, req.traceId);
+    return updateMember(opts.db, member, req.params.id, req.body, req.traceId, () =>
+      requireFresh2FA(opts, member, req),
+    );
   });
 
   app.post("/v1/members/:id/reset-password", { schema: { params: id } }, async (req, reply) => {

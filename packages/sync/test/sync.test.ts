@@ -369,6 +369,35 @@ it("top ups at 70% and preserves allocation across repeated block delivery", asy
   );
 });
 
+it("requests an initial block for a newly synced series without a local block", async () => {
+  db().replace("plant_settings", { plantId: "p", gstEnabled: true, royaltyMode: "per_trip" });
+  db().replace("challan_series", {
+    id: "series-gst",
+    plantId: "p",
+    prefix: "P1GR",
+    gst: true,
+    royalty: true,
+  });
+  db().replace("challan_series", { id: "old", plantId: "p", prefix: "P1N-", gst: false, royalty: false });
+  db().setState("cursor", "20");
+  const topUp = vi.fn(async () => ({
+    block: {
+      id: "block",
+      series_id: "series-gst",
+      plant_id: "p",
+      prefix: "P1GR",
+      start_no: 1,
+      end_no: 10,
+      next_no: 1,
+    },
+  }));
+  await topUpNumberBlocks(db(), { topUp });
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).toHaveBeenCalledExactlyOnceWith("series-gst", undefined);
+  const trip = stageNewTrip(db(), { entityId: "t", seriesId: "series-gst", deviceCode: "001" });
+  expect(trip.challanNo).toBe("P1GR-001-000001");
+});
+
 it("keeps one active loop and enforces client-side spacing across batches", async () => {
   for (let i = 0; i < 201; i++) queue(`batch${i}`);
   let stamp = 0;

@@ -1,14 +1,15 @@
 import { readFile } from "node:fs/promises";
 import type { OcrExtractor } from "@crusherdesk/adapters/ai";
-import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { newId, validatePass, validateSlip, weightDifferences } from "@crusherdesk/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { insideRoot } from "./purge-files.ts";
 
 export interface OcrJobData {
   ocr_id: string;
   account_id: string;
   trace_id?: string | null;
+  generation?: number;
 }
 
 /**
@@ -25,13 +26,29 @@ export async function runOcr(
   opts: { final: boolean },
 ) {
   const accountId = data.account_id;
-  const found = await withTenant(db, accountId, async (tx) => {
+  const currentJob = and(
+    eq(schema.ocrResults.accountId, accountId),
+    eq(schema.ocrResults.id, data.ocr_id),
+    data.generation === undefined ? undefined : eq(schema.ocrResults.serverSeq, data.generation),
+  );
+  async function load(tx: Tx) {
     const [r] = await tx
       .select({ result: schema.ocrResults, att: schema.attachments })
       .from(schema.ocrResults)
       .innerJoin(schema.attachments, eq(schema.attachments.id, schema.ocrResults.attachmentId))
-      .where(and(eq(schema.ocrResults.accountId, accountId), eq(schema.ocrResults.id, data.ocr_id)));
-    if (!r) return null;
+      .where(
+        and(
+          eq(schema.ocrResults.accountId, accountId),
+          eq(schema.ocrResults.id, data.ocr_id),
+          isNull(schema.attachments.deletedAt),
+        ),
+      );
+    if (r?.att.status !== "uploaded" || !r.att.plantId) return null;
+    if (
+      r.att.ownerType !== "pass" &&
+      (!(r.att.ownerType === "trip" || r.att.ownerType === "slip") || r.att.ownerId !== r.result.tripId)
+    )
+      return null;
     const [trip] = r.result.tripId
       ? await tx
           .select({
@@ -41,12 +58,27 @@ export async function runOcr(
             netKg: schema.trips.netKg,
           })
           .from(schema.trips)
-          .where(and(eq(schema.trips.accountId, accountId), eq(schema.trips.id, r.result.tripId)))
+          .where(
+            and(
+              eq(schema.trips.accountId, accountId),
+              eq(schema.trips.id, r.result.tripId),
+              eq(schema.trips.plantId, r.att.plantId),
+              r.att.ownerType === "pass" ? eq(schema.trips.royaltyPassId, r.att.ownerId) : undefined,
+              isNull(schema.trips.deletedAt),
+              notInArray(schema.trips.status, ["cancelled", "rejected"]),
+            ),
+          )
       : [];
+    if (r.result.tripId && !trip) return null;
     return { ...r, trip };
-  });
+  }
+  const found = await withTenant(db, accountId, load);
   if (!found) throw new Error("ocr_result_missing");
-  if (found.result.status === "done" || found.result.status === "low_confidence") return found.result.status;
+  if (
+    found.result.status !== "queued" ||
+    (data.generation !== undefined && data.generation !== found.result.serverSeq)
+  )
+    return found.result.status;
 
   const started = Date.now();
   try {
@@ -71,6 +103,8 @@ export async function runOcr(
     const status = reasons.length === 0 ? "done" : "low_confidence";
 
     await withTenantWrite(db, accountId, async (tx) => {
+      const live = await load(tx);
+      if (live?.result.status !== "queued" || live.result.serverSeq !== found.result.serverSeq) return;
       await tx
         .update(schema.ocrResults)
         .set({
@@ -82,7 +116,7 @@ export async function runOcr(
           costMicroUsd: out.costMicroUsd,
           latencyMs: Date.now() - started,
         })
-        .where(eq(schema.ocrResults.id, found.result.id));
+        .where(currentJob);
       if (differences.length > 0 && found.result.tripId) {
         await tx.insert(schema.auditLog).values({
           id: newId(),
@@ -104,7 +138,7 @@ export async function runOcr(
         tx
           .update(schema.ocrResults)
           .set({ status: "failed", latencyMs: Date.now() - started })
-          .where(eq(schema.ocrResults.id, found.result.id)),
+          .where(and(currentJob, eq(schema.ocrResults.status, "queued"))),
       );
     throw err;
   }

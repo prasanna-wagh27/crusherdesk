@@ -99,7 +99,16 @@ export async function topUpNumberBlocks(
 ) {
   const blocks = db.all<Block>("SELECT * FROM local_number_blocks ORDER BY series_id, start_no");
   const bySeries = new Map<string, Block[]>();
+  const eligible = db.all<{ id: string }>(`SELECT s.id FROM challan_series s
+    LEFT JOIN plant_settings p ON p.plant_id = s.plant_id
+    WHERE s.deleted_at IS NULL AND
+      (p.plant_id IS NULL OR
+        ((s.gst = 0 OR p.gst_enabled = 1) AND s.royalty = (p.royalty_mode <> 'off')))
+    ORDER BY s.id`);
+  for (const { id } of eligible) bySeries.set(id, []);
+  const replicated = db.state("cursor") !== undefined;
   for (const block of blocks) {
+    if (replicated && !bySeries.has(block.series_id)) continue;
     const existing = bySeries.get(block.series_id) ?? [];
     existing.push(block);
     bySeries.set(block.series_id, existing);

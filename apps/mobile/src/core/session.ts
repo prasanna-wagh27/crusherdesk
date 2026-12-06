@@ -5,9 +5,9 @@ import {
   type Me,
   type RequestOptions,
 } from "@crusherdesk/api-client";
-import type { LocalDatabase } from "@crusherdesk/local-db";
-import { isAssignableDeviceCode } from "@crusherdesk/shared";
-import { storeNumberBlocks } from "@crusherdesk/sync";
+import { type LocalDatabase, syncedTables } from "@crusherdesk/local-db";
+import { ACTIONS, can, isAssignableDeviceCode } from "@crusherdesk/shared";
+import { retireFile, storeNumberBlocks } from "@crusherdesk/sync";
 import { installCabinTables } from "./catalog.ts";
 import type { Pin, PinHash } from "./pin.ts";
 
@@ -45,14 +45,67 @@ const LOGIN_KEY = "cabin.login";
 const DEVICE_KEY = "cabin.device";
 const WIPE_KEY = "cabin.wipe";
 const REPLICA = "cabin.identity";
+const REPLICA_SCHEMA = "cabin.replicaSchema";
 export const VERSION = "0.1.0";
+const pinWrites = new WeakMap<Vault, Promise<unknown>>();
 
 export const revoked = (error: unknown) => error instanceof ApiError && error.code === "device_revoked";
 export const sessionExpired = (error: unknown) =>
   error instanceof ApiError && error.status === 401 && !revoked(error);
 
 export function replicaScope({ membership: m }: Me) {
-  return JSON.stringify([m.role, m.hideMoney, m.historyDays, [...m.plantIds].sort()]);
+  return JSON.stringify([
+    m.role,
+    m.hideMoney,
+    m.historyDays,
+    [...m.plantIds].sort(),
+    ACTIONS.filter((action) => can(m, action)),
+  ]);
+}
+
+export function resetReplica(db: LocalDatabase, identity: Me) {
+  const membership = identity.membership;
+  db.transaction(() => {
+    const files = db.all<{ id: string }>("SELECT attachment_id AS id FROM cached_files");
+    for (const { id } of files) retireFile(db, id);
+    const pendingPhotos = db.all<{ id: string; plant_id: string; owner_type: string }>(
+      "SELECT id, plant_id, owner_type FROM photo_queue",
+    );
+    for (const photo of pendingPhotos) {
+      const action =
+        photo.owner_type === "slip"
+          ? "trip.sign"
+          : photo.owner_type === "expense"
+            ? "expense.create"
+            : "trip.create";
+      if (!membership.plantIds.includes(photo.plant_id) || !can(membership, action)) {
+        db.run("DELETE FROM cabin_media WHERE attachment = ?", photo.id);
+        retireFile(db, photo.id);
+      }
+    }
+    db.run(
+      `DELETE FROM cabin_media WHERE state NOT IN ('queued', 'reading')
+      OR trip_id IN (SELECT id FROM trips WHERE plant_id NOT IN (SELECT value FROM json_each(?)))`,
+      JSON.stringify(membership.plantIds),
+    );
+    // The server reauthorizes unchanged operation IDs on the next push. Drop old views and
+    // receipts so a pending operation cannot display data from the previous membership.
+    db.run("UPDATE outbox SET optimistic_row = NULL");
+    if (membership.hideMoney) {
+      db.run(`UPDATE outbox SET payload = json_remove(payload, '$.discount_paise', '$.freight.rate_paise',
+        '$.freight.amount_paise', '$.credit_override')
+        WHERE entity = 'trips' AND state = 'pending' AND json_type(payload, '$.items') = 'array'`);
+      db.run(`UPDATE outbox SET payload = json_set(payload, '$.items', json((
+        SELECT json_group_array(json_remove(item.value, '$.rate_paise')) FROM json_each(outbox.payload, '$.items') item
+      ))) WHERE entity = 'trips' AND state = 'pending' AND json_type(payload, '$.items') = 'array'`);
+    }
+    for (const table of Object.keys(syncedTables)) db.run(`DELETE FROM "${table}"`);
+    db.run("DELETE FROM cabin_receipts");
+    db.run("DELETE FROM diag_events");
+    db.run("DELETE FROM sync_state WHERE key = 'cursor'");
+    db.setState(REPLICA, JSON.stringify(identity));
+    db.setState(REPLICA_SCHEMA, "2");
+  });
 }
 
 export function loginPhone(value: string) {
@@ -77,6 +130,16 @@ export const readPin = async (vault: Vault): Promise<Pin | null> => {
   return pin ? (JSON.parse(pin) as Pin) : null;
 };
 
+export function writePin<T>(vault: Vault, write: () => Promise<T>): Promise<T> {
+  const pending = (pinWrites.get(vault) ?? Promise.resolve()).catch(() => undefined).then(write);
+  pinWrites.set(vault, pending);
+  const complete = () => {
+    if (pinWrites.get(vault) === pending) pinWrites.delete(vault);
+  };
+  void pending.then(complete, complete);
+  return pending;
+}
+
 export function sessionService(
   origin: string,
   vault: Vault,
@@ -95,6 +158,7 @@ export function sessionService(
     if (!id) return;
     await vault.remove(LOGIN_KEY);
     await databases.wipe(id);
+    await Promise.allSettled([pinWrites.get(vault)]);
     await vault.remove(PIN_KEY);
     await vault.remove(DEVICE_KEY);
     await vault.remove(WIPE_KEY);
@@ -105,43 +169,21 @@ export function sessionService(
     const starter = apiWith(token);
     const raw = await vault.get(DEVICE_KEY);
     const original = raw ? (JSON.parse(raw) as Device) : null;
-    let saved = original;
-    const identity = await starter.me().catch(async (error: unknown) => {
-      if (original && revoked(error)) {
-        await vault.set(WIPE_KEY, original.id);
-        await finishWipe();
-      }
-      throw error;
-    });
+    const saved = original;
+    const identity = await apiWith(token, saved?.id)
+      .me()
+      .catch(async (error: unknown) => {
+        if (original && revoked(error)) {
+          await vault.set(WIPE_KEY, original.id);
+          await finishWipe();
+        }
+        throw error;
+      });
     if (saved && (identity.user.id !== saved.userId || origin !== saved.origin))
       throw new Error("cabin.accountMismatch");
-    if (saved) {
-      const previous = databases.open(saved.id);
-      let stored: string | undefined;
-      try {
-        stored = previous.db.state(REPLICA);
-      } finally {
-        previous.close();
-      }
-      if (stored && replicaScope(JSON.parse(stored) as Me) !== replicaScope(identity)) {
-        await vault.set(WIPE_KEY, saved.id);
-        await finishWipe();
-        saved = null;
-      }
-    }
     let device: Device;
     let blocks: Awaited<ReturnType<ApiClient["registerDevice"]>>["blocks"] = [];
     if (saved) {
-      const savedId = saved.id;
-      await apiWith(token, savedId)
-        .me()
-        .catch(async (error: unknown) => {
-          if (revoked(error)) {
-            await vault.set(WIPE_KEY, savedId);
-            await finishWipe();
-          }
-          throw error;
-        });
       device = saved;
     } else {
       const registered = await starter.registerDevice({ platform: "android", app_version: VERSION });
@@ -152,6 +194,11 @@ export function sessionService(
     const opened = databases.open(device.id);
     try {
       installCabinTables(opened.db);
+      const stored = opened.db.state(REPLICA);
+      if (stored && replicaScope(JSON.parse(stored) as Me) !== replicaScope(identity))
+        resetReplica(opened.db, identity);
+      if (identity.membership.hideMoney && opened.db.state(REPLICA_SCHEMA) !== "2")
+        resetReplica(opened.db, identity);
       opened.db.transaction(() => {
         storeNumberBlocks(opened.db, blocks);
         opened.db.setState(REPLICA, JSON.stringify(identity));
@@ -197,6 +244,7 @@ export function sessionService(
         }
         const me = JSON.parse(rawIdentity) as Me;
         if (me.user.id !== device.userId) throw new Error("cabin.setup");
+        if (me.membership.hideMoney && opened.db.state(REPLICA_SCHEMA) !== "2") resetReplica(opened.db, me);
         return { ...opened, device, me, vault, api: apiWith(token, device.id) };
       } catch (error) {
         opened.close();

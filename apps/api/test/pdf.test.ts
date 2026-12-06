@@ -3,9 +3,9 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schema } from "@crusherdesk/db";
-import { businessDateIST, newId } from "@crusherdesk/shared";
-import { eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { addDays, businessDateIST, newId, PDF_REPORT_MAX_ROWS } from "@crusherdesk/shared";
+import { eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runPdf } from "../../worker/src/jobs/pdf.ts";
 import { createPdfRenderer, type PdfRenderer } from "../../worker/src/pdf/renderer.ts";
 import {
@@ -390,4 +390,38 @@ describe("pages carry data, never markup", () => {
       runPdf(h.dbh.db, deps, "daily_sales", { account_id: T.accountId, job_id: newId() }),
     ).rejects.toThrow("export_job_missing");
   });
+});
+
+it("rejects oversized PDF date ranges and caps posting rows before opening Chromium", async () => {
+  const tooLong = await call(h, owner, "POST", "/v1/exports", {
+    report: "daily_sales",
+    from: addDays(today, -366),
+    to: today,
+  });
+  expect(tooLong.statusCode).toBe(400);
+  const job = await call(h, owner, "POST", "/v1/exports", {
+    report: "customer_statement",
+    party_id: party,
+    from: today,
+    to: today,
+  });
+  expect(job.statusCode).toBe(202);
+  await as(h, T, (tx) =>
+    tx.execute(sql`
+    insert into party_postings (id, account_id, plant_id, party_id, source_type, source_id, business_date, debit_paise)
+    select gen_random_uuid(), ${T.accountId}::uuid, ${T.plantId}::uuid, ${party}::uuid,
+      'opening', gen_random_uuid(), ${today}::date, 1 from generate_series(1, ${PDF_REPORT_MAX_ROWS + 1})
+  `),
+  );
+  const render = vi.fn<Parameters<typeof runPdf>[1]["renderer"]["render"]>();
+  await expect(
+    runPdf(
+      h.dbh.db,
+      { renderer: { render, close: async () => {} }, filesRoot: h.filesRoot },
+      "customer_statement",
+      { account_id: T.accountId, job_id: job.json().job_id },
+    ),
+  ).rejects.toThrow("pdf_row_limit");
+  expect(render).not.toHaveBeenCalled();
+  expect((await call(h, owner, "GET", `/v1/exports/${job.json().job_id}`)).json().status).toBe("failed");
 });

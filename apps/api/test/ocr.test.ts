@@ -1,6 +1,7 @@
 import { createMockExtractor } from "@crusherdesk/adapters/ai";
 import { schema } from "@crusherdesk/db";
 import { businessDateIST, newId } from "@crusherdesk/shared";
+import { Queue } from "bullmq";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { runOcr } from "../../worker/src/jobs/ocr.ts";
@@ -169,20 +170,31 @@ describe("POST /v1/ocr + job: a readable slip", () => {
     expect(row?.latencyMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("asking again for the same photo returns the same result and queues nothing new", async () => {
+  it("retries a stuck queued result with an ID that real BullMQ accepts and deduplicates", async () => {
     const tripId = await typedTrip();
     const att = await photo(operator, tripId);
     const first = await call(h, operator, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" });
-    const jobs = h.jobs.length;
-    const again = await call(h, operator, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" });
+    const initial = h.jobs.at(-1)!;
+    const again = await call(h, operator, "GET", `/v1/ocr/${first.json().id}`);
     expect(again.json().id).toBe(first.json().id);
-    expect(h.jobs.length).toBe(jobs);
+    const retry = h.jobs.at(-1)!;
+    expect(retry).not.toBe(initial);
+    expect(retry.opts?.jobId).toBe(initial.opts?.jobId);
+    expect(retry.opts?.removeOnFail).toBe(true);
+    const queue = new Queue(`test-ocr-${newId()}`, { connection: h.redis });
+    try {
+      for (const job of [initial, retry]) await queue.add(job.name, job.data, job.opts);
+      expect(await queue.getWaitingCount()).toBe(1);
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
     // the trip is taken from the slip photo's owner when not given
     expect(first.json().trip_id).toBe(tripId);
   });
 
   it("works for a Hide Money operator (a slip photo carries no money)", async () => {
-    const att = await photo(hideOp, newId());
+    const att = await photo(hideOp, await typedTrip());
     const res = await call(h, hideOp, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" });
     expect(res.statusCode).toBe(202);
     expect(JSON.stringify(res.json())).not.toMatch(/paise|rate|amount/);
@@ -249,7 +261,7 @@ describe("QA 60: result after the operator typed different weights", () => {
   });
 
   it("a scan with no typed weights to compare raises nothing", async () => {
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip({ gross_kg: undefined, tare_kg: undefined }));
     const { got } = await readIt(operator, { attachment_id: att, kind: "slip" }, slip());
     expect(got).toMatchObject({ status: "done", differences: [] });
   });
@@ -292,7 +304,7 @@ describe("pass photos", () => {
 
 describe("provider failure: 3 tries, then failed", () => {
   it("stays queued while retries remain, ends failed on the last, and a new request re-queues", async () => {
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip());
     const res = await call(h, operator, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" });
     const id = res.json().id;
     const queued = h.jobs.at(-1)!;
@@ -311,10 +323,11 @@ describe("provider failure: 3 tries, then failed", () => {
     const again = await call(h, operator, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" });
     expect(again.json()).toMatchObject({ id, status: "queued" });
     expect(h.jobs.at(-1)!.data.ocr_id).toBe(id);
+    expect(h.jobs.at(-1)!.opts?.jobId).not.toBe(queued.opts?.jobId);
   });
 
   it("a finished result is not read twice if the job is delivered again", async () => {
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip());
     const { extractor, queued } = await readIt(operator, { attachment_id: att, kind: "slip" }, slip());
     await runOcr(h.dbh.db, { filesRoot: h.filesRoot, extractor }, queued[0]!.data as never, { final: true });
     expect(extractor.calls).toHaveLength(1);
@@ -333,9 +346,33 @@ describe("provider failure: 3 tries, then failed", () => {
 });
 
 describe("access and budget", () => {
+  it("requires attachment read access and the photo's live trip", async () => {
+    const trip = await typedTrip();
+    const other = await typedTrip();
+    const att = await photo(operator, trip);
+    const body = { attachment_id: att, kind: "slip" };
+    expect((await call(h, operator, "POST", "/v1/ocr", { ...body, trip_id: other })).statusCode).toBe(404);
+    const hidden = await photo(owner, trip, { kind: "slip_money" });
+    expect((await call(h, hideOp, "POST", "/v1/ocr", { ...body, attachment_id: hidden })).statusCode).toBe(
+      403,
+    );
+    const result = await call(h, operator, "POST", "/v1/ocr", body);
+    expect(result.statusCode).toBe(202);
+    const job = h.jobs.at(-1)!;
+    await as(h, T, (tx) =>
+      tx.update(schema.trips).set({ deletedAt: new Date() }).where(eq(schema.trips.id, trip)),
+    );
+    expect((await call(h, operator, "GET", `/v1/ocr/${result.json().id}`)).statusCode).toBe(404);
+    const extractor = createMockExtractor(() => slip());
+    await expect(
+      runOcr(h.dbh.db, { filesRoot: h.filesRoot, extractor }, job.data as never, { final: true }),
+    ).rejects.toThrow("ocr_result_missing");
+    expect(extractor.calls).toHaveLength(0);
+  });
+
   it("the daily budget is 300 reads per account; a retry of the same photo does not spend it", async () => {
     const key = `crusherdesk:ocr:budget:${T.accountId}:${businessDateIST(new Date())}`;
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip());
     await h.redis.set(key, "299");
     expect(
       (await call(h, operator, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" })).statusCode,
@@ -347,19 +384,19 @@ describe("access and budget", () => {
     ).toBe(202);
     expect(await h.redis.get(key)).toBe("300");
     // a new photo is over budget
-    const att2 = await photo(operator, newId());
+    const att2 = await photo(operator, await typedTrip());
     const over = await call(h, operator, "POST", "/v1/ocr", { attachment_id: att2, kind: "slip" });
     expect(over.statusCode).toBe(429);
     // another account is unaffected
-    const theirs = await photo(strangerOwner, newId(), { plant_id: U.plantId });
+    const theirs = await photo(strangerOwner, newId(), { plant_id: U.plantId, owner_type: "pass" });
     expect(
-      (await call(h, strangerOwner, "POST", "/v1/ocr", { attachment_id: theirs, kind: "slip" })).statusCode,
+      (await call(h, strangerOwner, "POST", "/v1/ocr", { attachment_id: theirs, kind: "pass" })).statusCode,
     ).toBe(202);
     await h.redis.del(key);
   });
 
   it("other plants and other accounts cannot start or read a read", async () => {
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip());
     expect(
       (await call(h, operatorP2, "POST", "/v1/ocr", { attachment_id: att, kind: "slip" })).statusCode,
     ).toBe(404);
@@ -391,7 +428,7 @@ describe("access and budget", () => {
     const pending = await call(h, operator, "POST", "/v1/ocr", { attachment_id: up.json().id, kind: "slip" });
     expect(pending.statusCode).toBe(404);
 
-    const att = await photo(operator, newId());
+    const att = await photo(operator, await typedTrip());
     const otherTrip = await call(h, operator, "POST", "/v1/ocr", {
       attachment_id: att,
       kind: "slip",

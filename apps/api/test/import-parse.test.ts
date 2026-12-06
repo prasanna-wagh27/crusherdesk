@@ -100,6 +100,30 @@ const WORKBOOK = (target: string) => ({
 });
 
 describe("readXlsx", () => {
+  it("checks workbook dimensions before allocating sparse rows or cells", () => {
+    const make = (rows: string) =>
+      zip({
+        "xl/workbook.xml": "<workbook/>",
+        "xl/worksheets/sheet1.xml": wrap(rows),
+      });
+    expect(readXlsx(make('<row r="10001"><c r="BL10001"><v>1</v></c></row>')).at(-1)).toHaveLength(64);
+    expect(() => readXlsx(make('<row r="10002"><c r="A10002"><v>1</v></c></row>'))).toThrow(
+      expect.objectContaining({ reason: "sheet_too_large" }),
+    );
+    expect(() => readXlsx(make('<row r="1"><c r="BM1"><v>1</v></c></row>'))).toThrow(
+      expect.objectContaining({ reason: "sheet_too_large" }),
+    );
+  });
+
+  it("applies the decompression budget across XML parts", () => {
+    const padding = " ".repeat(11 * 1024 * 1024);
+    const bytes = zip({
+      "xl/workbook.xml": `<workbook>${padding}</workbook>`,
+      "xl/worksheets/sheet1.xml": wrap(padding),
+    });
+    expect(() => readXlsx(bytes)).toThrow(expect.objectContaining({ reason: "sheet_too_large" }));
+  });
+
   it("reads shared strings (with rich text and entities), numbers, sparse cells, and the sheet the workbook names", () => {
     const bytes = zip({
       ...WORKBOOK("worksheets/data1.xml"),

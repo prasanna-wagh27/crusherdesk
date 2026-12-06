@@ -19,6 +19,7 @@ export function createSyncLoop(
   api: Pick<ApiClient, "topUp" | "push" | "pull">,
   options: {
     historyDays: () => number | null;
+    numberBlocks?: () => boolean;
     now?: () => number;
     wait?: (milliseconds: number) => Promise<void>;
   },
@@ -38,7 +39,7 @@ export function createSyncLoop(
     }
     await pullAll(db, api);
     pruneHistory(db, options.historyDays(), new Date(now()));
-    await topUpNumberBlocks(db, api);
+    if (options.numberBlocks?.() ?? true) await topUpNumberBlocks(db, api);
   }
 
   // Call upon a save, connectivity/focus changes and on the interval while online.

@@ -1,10 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { dictionaries } from "@crusherdesk/i18n";
+import { ApiError } from "@crusherdesk/api-client";
+import { dictionaries, translator } from "@crusherdesk/i18n";
 import { ERROR_HTTP_STATUS } from "@crusherdesk/shared";
 import { expect, it } from "vitest";
 import { toPhoneE164 } from "../src/lib/auth.ts";
 import { attentionCategories, paymentSplit } from "../src/lib/dashboard.ts";
+import { errorText } from "../src/lib/errors.ts";
 import { type Identity, identityFromMe } from "../src/lib/identity.ts";
 import { canSee, homePath, isActivePath, navFor, navItem } from "../src/lib/nav.ts";
 
@@ -19,6 +21,19 @@ const identity = (over: Partial<Identity>): Identity => ({
   plants: [],
   settings: {},
   ...over,
+});
+
+it("explains trip edit refusals using localized reasons without operator jargon", () => {
+  const message = (reason?: string, lang: "mr" | "hi" | "en" = "en") =>
+    errorText(translator(lang), new ApiError(409, "locked", "", { reason }, "", null));
+  expect(message("day_closed")).toContain("already closed");
+  expect(message("already_billed")).toContain("already been billed");
+  expect(message("history_window")).toContain("older than");
+  expect(message("number_pending")).toContain("challan number");
+  expect(message("trip_ended")).toContain("load was returned");
+  expect(message()).toBe("You can no longer change this record.");
+  expect(message("already_billed", "mr")).toContain("बिल");
+  expect(message("already_billed", "hi")).toContain("बिल");
 });
 
 it("maps an authenticated membership and its accessible plants from /me", () => {

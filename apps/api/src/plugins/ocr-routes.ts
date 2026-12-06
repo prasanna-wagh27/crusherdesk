@@ -20,6 +20,6 @@ export async function ocrRoutes(
   );
 
   app.get("/v1/ocr/:id", { schema: { params: z.object({ id: z.uuid() }) } }, async (req) =>
-    getOcr(opts, await loadMember(opts, req), req.params.id),
+    getOcr(opts, await loadMember(opts, req), req.params.id, req.traceId),
   );
 }

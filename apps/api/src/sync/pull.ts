@@ -92,7 +92,27 @@ const SPECS: PullSpec[] = [
     where: (s, c) =>
       inArray(c.tripId!, sql`(select ${schema.trips.id} from ${schema.trips} where ${tripScope(s)})`),
   },
-  { entity: "payments", table: schema.payments, plant: "required", dated: true, where: own },
+  {
+    entity: "payments",
+    table: schema.payments,
+    plant: "required",
+    dated: true,
+    where: (s, c) => {
+      if (!s.member.hideMoney) return undefined;
+      const t = schema.trips;
+      return and(
+        own(s, c),
+        eq(c.direction!, "in"),
+        sql`exists (select 1 from ${t} where ${and(
+          eq(t.id, c.tripId!),
+          eq(t.accountId, s.member.accountId),
+          eq(t.plantId, c.plantId!),
+          eq(t.createdBy, s.member.userId),
+          isNull(t.deletedAt),
+        )})`,
+      );
+    },
+  },
   { entity: "expenses", table: schema.expenses, plant: "required", dated: true, where: own },
   { entity: "cash_transfers", table: schema.cashTransfers, plant: "required", dated: true },
   { entity: "day_closings", table: schema.dayClosings, plant: "required", dated: true },

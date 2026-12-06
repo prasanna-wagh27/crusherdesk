@@ -1,9 +1,12 @@
-import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { rename } from "node:fs/promises";
+import type { Readable } from "node:stream";
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, can, newId } from "@crusherdesk/shared";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, getTableName, isNull } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Member } from "../member.ts";
+import { assertExportReadable } from "../reports/export-access.ts";
 import { EXT, head, insideRoot, matchesMime, remove, sizeOf, TooLargeError, writeStream } from "./storage.ts";
 import {
   DOWNLOAD_TOKEN_TTL_S,
@@ -68,11 +71,7 @@ function pathOf(deps: FilesDeps, key: string): string {
   return path;
 }
 
-async function ownAttachment(
-  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
-  member: Member,
-  id: string,
-) {
+export async function ownAttachment(tx: Tx, member: Member, id: string) {
   const [att] = await tx
     .select()
     .from(schema.attachments)
@@ -94,6 +93,17 @@ export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<t
   const att = await withTenantWrite(deps.db, member.accountId, async (tx) => {
     // The record may not have synced yet (a photo can overtake its trip); when it has, plants must agree.
     const table = OWNER_TABLES[b.owner_type]!;
+    const [purged] = await tx
+      .select({ id: schema.tombstones.entityId })
+      .from(schema.tombstones)
+      .where(
+        and(
+          eq(schema.tombstones.accountId, member.accountId),
+          eq(schema.tombstones.entity, getTableName(table)),
+          eq(schema.tombstones.entityId, b.owner_id),
+        ),
+      );
+    if (purged) throw new AppError("not_found", { entity: b.owner_type });
     const [owner] = await tx
       .select({ plantId: table.plantId })
       .from(table)
@@ -107,7 +117,16 @@ export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<t
       .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id)));
     if (existing) {
       // Same upload asked for again (retry): only the uploader, only while it is still pending.
-      if (existing.status !== "pending" || existing.createdBy !== member.userId)
+      if (
+        existing.status !== "pending" ||
+        existing.createdBy !== member.userId ||
+        existing.deletedAt ||
+        existing.plantId !== b.plant_id ||
+        existing.ownerType !== b.owner_type ||
+        existing.ownerId !== b.owner_id ||
+        existing.kind !== b.kind ||
+        existing.mime !== b.mime
+      )
         throw new AppError("duplicate_key", { fields: ["body/id"] });
       return existing;
     }
@@ -154,6 +173,15 @@ function claimsFor(deps: FilesDeps, member: Member, id: string, token: string, p
     throw tokenError();
 }
 
+function assertUploader(member: Member, att: AttachmentRow) {
+  if (att.createdBy !== member.userId || !att.plantId || !member.plantIds.includes(att.plantId))
+    throw new AppError("not_found", { entity: "attachment" });
+}
+
+function assertPending(att: AttachmentRow) {
+  if (att.status !== "pending") throw new AppError("locked", { reason: "already_confirmed" });
+}
+
 /**
  * PUT /v1/files/:id: streams the body to the files root. The token proves the upload was asked
  * for; the session proves who is sending it. Over 2 MB, or content that does not look like the
@@ -164,39 +192,47 @@ export async function putFile(
   member: Member,
   id: string,
   token: string,
-  body: NodeJS.ReadableStream,
+  body: Readable,
   declaredBytes: number | null,
 ) {
   claimsFor(deps, member, id, token, "upload");
   const att = await withTenant(deps.db, member.accountId, (tx) => ownAttachment(tx, member, id));
-  if (att.createdBy !== member.userId) throw new AppError("not_found", { entity: "attachment" });
-  if (att.status !== "pending") throw new AppError("locked", { reason: "already_confirmed" });
+  assertUploader(member, att);
+  assertPending(att);
   const path = pathOf(deps, att.storageKey);
 
-  let bytes: number;
+  let upload: Awaited<ReturnType<typeof writeStream>>;
   try {
     // A declared length over the limit is refused without reading; otherwise count while streaming.
     if (declaredBytes !== null && declaredBytes > MAX_UPLOAD_BYTES) throw new TooLargeError();
-    bytes = await writeStream(path, body, MAX_UPLOAD_BYTES);
+    upload = await writeStream(path, body, MAX_UPLOAD_BYTES);
   } catch (err) {
     if (err instanceof TooLargeError) {
       throw Object.assign(new Error("file_too_large"), { statusCode: 413, code: "file_too_large" });
     }
     throw err;
   }
-  if (bytes === 0 || !matchesMime(att.mime ?? "", await head(path))) {
-    await remove(path);
-    throw new AppError("validation", {
-      fields: ["body"],
-      keys: [bytes === 0 ? "empty_file" : "mime_mismatch"],
+  const { temporary, bytes } = upload;
+  try {
+    if (bytes === 0 || !matchesMime(att.mime ?? "", await head(temporary))) {
+      throw new AppError("validation", {
+        fields: ["body"],
+        keys: [bytes === 0 ? "empty_file" : "mime_mismatch"],
+      });
+    }
+    await withTenantWrite(deps.db, member.accountId, async (tx) => {
+      const current = await ownAttachment(tx, member, id);
+      assertUploader(member, current);
+      assertPending(current);
+      await tx
+        .update(schema.attachments)
+        .set({ bytes, updatedBy: member.userId })
+        .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id)));
+      await rename(temporary, path);
     });
+  } finally {
+    await remove(temporary);
   }
-  await withTenantWrite(deps.db, member.accountId, (tx) =>
-    tx
-      .update(schema.attachments)
-      .set({ bytes, updatedBy: member.userId })
-      .where(and(eq(schema.attachments.accountId, member.accountId), eq(schema.attachments.id, id))),
-  );
   return { id, bytes };
 }
 
@@ -204,8 +240,9 @@ export async function putFile(
 export async function confirmUpload(deps: FilesDeps, member: Member, id: string) {
   return withTenantWrite(deps.db, member.accountId, async (tx) => {
     const att = await ownAttachment(tx, member, id);
-    if (att.createdBy !== member.userId) throw new AppError("not_found", { entity: "attachment" });
+    assertUploader(member, att);
     if (att.status === "uploaded") return { id, status: "uploaded", bytes: att.bytes }; // retry-safe
+    assertPending(att);
     const size = await sizeOf(pathOf(deps, att.storageKey));
     if (size === null || size === 0 || size !== att.bytes)
       throw new AppError("validation", { fields: ["id"], keys: ["file_missing"] });
@@ -222,29 +259,26 @@ export async function confirmUpload(deps: FilesDeps, member: Member, id: string)
  * and for money-carrying files a money role that is not Hide Money; an expense or payment
  * photo is also visible to the person who took it. Exports go to whoever asked for them or the owner.
  */
-async function assertReadable(
-  tx: Parameters<Parameters<typeof withTenant>[2]>[0],
-  member: Member,
-  att: AttachmentRow,
-) {
+export async function assertReadable(tx: Tx, member: Member, att: AttachmentRow) {
   const notFound = () => new AppError("not_found", { entity: "attachment" });
   if (att.status !== "uploaded") throw notFound();
   if (att.plantId && !member.plantIds.includes(att.plantId)) throw notFound();
+  if (att.ownerType === "export") {
+    const [job] = await tx
+      .select()
+      .from(schema.exportJobs)
+      .where(
+        and(eq(schema.exportJobs.accountId, member.accountId), eq(schema.exportJobs.attachmentId, att.id)),
+      );
+    assertExportReadable(member, job);
+    return;
+  }
 
   const money = MONEY_OWNERS.has(att.ownerType) || att.kind.endsWith("_money");
   if (!money) return;
   if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
   if (att.createdBy === member.userId && (att.ownerType === "expense" || att.ownerType === "payment")) return;
   if (!can(member, "reports.view")) throw new AppError("forbidden");
-  if (att.ownerType === "export" && member.role !== "owner") {
-    const [job] = await tx
-      .select({ requestedBy: schema.exportJobs.requestedBy })
-      .from(schema.exportJobs)
-      .where(
-        and(eq(schema.exportJobs.accountId, member.accountId), eq(schema.exportJobs.attachmentId, att.id)),
-      );
-    if (job?.requestedBy !== member.userId) throw notFound();
-  }
 }
 
 /** GET /v1/attachments/:id without a token: checks access and hands back a 10-minute link. */

@@ -16,6 +16,7 @@ export interface JobOptions {
   backoff?: { type: "fixed" | "exponential"; delay: number };
   /** Stable id: adding the same job twice is a no-op. */
   jobId?: string;
+  removeOnFail?: boolean;
 }
 
 export function createJobs(redis: Redis): Jobs {
@@ -34,7 +35,7 @@ export function createJobs(redis: Redis): Jobs {
         attempts: opts.attempts ?? 3,
         backoff: opts.backoff ?? { type: "exponential", delay: 5000 },
         removeOnComplete: 1000,
-        removeOnFail: 5000,
+        removeOnFail: opts.removeOnFail ?? 5000,
         ...(opts.jobId ? { jobId: opts.jobId } : {}),
       });
     },

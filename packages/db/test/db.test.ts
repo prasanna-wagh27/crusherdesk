@@ -65,6 +65,14 @@ describe("catalogue guarantees", () => {
     const { rows } = await admin.query("select diag_ensure_partitions(2) as created");
     expect(rows[0].created).toBe(0);
   });
+
+  it("serializes concurrent partition recovery", async () => {
+    const results = await Promise.all([
+      admin.query("select diag_ensure_partitions(3) as created"),
+      app.pool.query("select diag_ensure_partitions(3) as created"),
+    ]);
+    expect(results.map(({ rows }) => rows[0].created).sort()).toEqual([0, 1]);
+  });
 });
 
 describe("app_user privileges", () => {

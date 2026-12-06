@@ -70,6 +70,16 @@ Checklist (tick when the named test exists and passes):
 
 CI (`.github/workflows/ci.yml`) runs `pnpm test:coverage` against Postgres 16 + Valkey service containers and uploads `coverage/` as an artifact.
 
+## Pre-launch audit regressions
+
+| Area | Regression coverage |
+|---|---|
+| Member administration | `apps/api/test/members.test.ts` covers scoped delegation, permission ceilings, fresh owner 2FA for effective grants, and immediate invalidation of browser cookies and bearer sessions on operator reset. |
+| Mobile scope and numbering | `apps/mobile/test/cabin.test.ts` covers preserving pending work through a scope change and failed push, retiring cached files, stripping pricing for Hide Money, and waiting for an in-flight PIN write before a revoked wipe. `packages/sync/test/sync.test.ts` covers the initial block for a new series. |
+| Files and Hide Money | `apps/api/test/files.test.ts` covers export authorization at link creation and download, confirming during an overlapping upload, and aborted streams. `apps/api/test/sync.test.ts` covers the gate receipt's direction and trip owner on push and pull. |
+| OCR and import | `apps/api/test/ocr.test.ts` submits actual OCR job IDs to Valkey through BullMQ and checks deduplication, retry, and live-trip and attachment scope. `apps/api/test/import-parse.test.ts` checks sheet dimensions and the aggregate decompression budget. |
+| Worker and web | `apps/api/test/pdf.test.ts` checks the inclusive 366-day date limit and rejects exports over 2,000 source rows before rendering. `packages/db/test/db.test.ts` calls partition recovery concurrently. `apps/web/test/web.test.ts` checks localized operator refusal messages. |
+
 ## Codex audit regressions (c52ed3a)
 
 - [x] **A1** Postings retired with `deleted_at`; incremental pulls converge with a fresh pull after edits, cancels, deletes and restores — `apps/api/test/audit-fixes.test.ts` (finding 1), `apps/api/test/sync.test.ts` (fresh pull holds no retired rows)

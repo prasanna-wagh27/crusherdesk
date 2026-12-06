@@ -1,9 +1,12 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { schema } from "@crusherdesk/db";
 import { newId } from "@crusherdesk/shared";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { putFile } from "../src/files/attachments.ts";
+import { writeStream } from "../src/files/storage.ts";
 import { fileTokenKey, signFileToken } from "../src/files/tokens.ts";
 import {
   addMember,
@@ -123,11 +126,65 @@ describe("upload flow", () => {
 
   it("asking again with the same id re-issues the token while pending; a confirmed id is taken", async () => {
     const id = newId();
-    expect((await request(operator, { id })).statusCode).toBe(201);
-    expect((await request(operator, { id })).statusCode).toBe(201);
-    expect((await request(owner, { id })).json().code).toBe("duplicate_key"); // someone else's pending upload
+    const owner_id = newId();
+    expect((await request(operator, { id, owner_id })).statusCode).toBe(201);
+    expect((await request(operator, { id, owner_id })).statusCode).toBe(201);
+    expect((await request(operator, { id, owner_id, kind: "other" })).json().code).toBe("duplicate_key");
+    expect((await request(owner, { id, owner_id })).json().code).toBe("duplicate_key");
     const done = await uploaded(operator);
     expect((await request(operator, { id: done })).json().code).toBe("duplicate_key");
+  });
+
+  it("keeps the confirmed bytes when an in-flight retry finishes later", async () => {
+    const { id, upload_url } = (await request(owner)).json();
+    expect((await put(owner, upload_url, JPEG)).statusCode).toBe(200);
+    const members = {
+      accountId: A.accountId,
+      userId: A.ownerUserId,
+      role: "owner" as const,
+      plantIds: [A.plantId],
+      historyDays: null,
+      hideMoney: false,
+      permissions: {},
+      twoFactor: false,
+      deviceId: owner.deviceId,
+      deviceCode: owner.code,
+    };
+    const body = new PassThrough();
+    const token = new URL(upload_url, "http://localhost").searchParams.get("token")!;
+    const retry = putFile({ db: h.dbh.db, root: h.filesRoot, tokenKey: key }, members, id, token, body, null);
+    const [att] = await as(h, A, (tx) =>
+      tx.select().from(schema.attachments).where(eq(schema.attachments.id, id)),
+    );
+    const path = join(h.filesRoot, att!.storageKey);
+    await vi.waitFor(async () =>
+      expect(await readdir(join(path, ".."))).toContainEqual(expect.stringMatching(/\.part$/)),
+    );
+    expect((await call(h, owner, "POST", `/v1/uploads/${id}/confirm`)).statusCode).toBe(200);
+    body.end(Buffer.concat([JPEG, Buffer.from([0])]));
+    await expect(retry).rejects.toMatchObject({ code: "locked" });
+    expect(await readFile(path)).toEqual(JPEG);
+    expect((await readdir(join(path, ".."))).filter((entry) => entry.endsWith(".part"))).toEqual([]);
+  });
+
+  it("cleans up only its own temporary file when the upload source aborts", async () => {
+    const path = join(h.filesRoot, "batch", "photo.jpg");
+    const first = new PassThrough();
+    const pending = writeStream(path, first, 20);
+    await vi.waitFor(async () => expect(await readdir(join(h.filesRoot, "batch"))).toHaveLength(1));
+    const completed = await writeStream(path, Readable.from([Buffer.from("image")]), 20);
+    first.destroy();
+    await expect(pending).rejects.toThrow("Upload aborted");
+    expect(await readFile(completed.temporary, "utf8")).toBe("image");
+    expect(await readdir(join(h.filesRoot, "batch"))).toHaveLength(1);
+  });
+
+  it("refuses a photo queued before its trip was purged", async () => {
+    const owner_id = newId();
+    await as(h, A, (tx) =>
+      tx.insert(schema.tombstones).values({ accountId: A.accountId, entity: "trips", entityId: owner_id }),
+    );
+    expect((await request(owner, { owner_id, owner_type: "slip" })).statusCode).toBe(404);
   });
 
   it("refuses a declared size over 2 MB and types that are not photos or PDFs", async () => {
@@ -324,13 +381,56 @@ describe("who may read what", () => {
         accountId: A.accountId,
         requestedBy: (await tx.select().from(schema.users))[0]!.id,
         report: "ca_export",
-        params: {},
+        params: { plant_ids: [A.plantId] },
         status: "done",
         attachmentId: attId,
       });
     });
     expect((await call(h, owner, "GET", `/v1/attachments/${attId}`)).statusCode).toBe(200);
     expect((await call(h, accountantC, "GET", `/v1/attachments/${attId}`)).statusCode).toBe(404);
+  });
+
+  it("checks current export plants and permissions when issuing or opening a signed link", async () => {
+    const requester = (await call(h, accountantC, "GET", "/v1/me")).json().user.id;
+    const job = newId();
+    const att = newId();
+    const storageKey = `${att}.xlsx`;
+    await writeFile(join(h.filesRoot, storageKey), "workbook");
+    await as(h, A, async (tx) => {
+      await tx.insert(schema.attachments).values({
+        id: att,
+        accountId: A.accountId,
+        ownerType: "export",
+        ownerId: job,
+        kind: "xlsx",
+        status: "uploaded",
+        storageKey,
+        mime: "application/octet-stream",
+      });
+      await tx.insert(schema.exportJobs).values({
+        id: job,
+        accountId: A.accountId,
+        attachmentId: att,
+        requestedBy: requester,
+        report: "ca_export",
+        params: { plant_ids: [plantB] },
+        status: "done",
+      });
+    });
+    const route = `/v1/attachments/${att}`;
+    const link = (await call(h, accountantC, "GET", route)).json().url;
+    const open = () => call(h, accountantC, "GET", link);
+    expect((await open()).statusCode).toBe(200);
+    const change = (values: { plantIds?: string[]; permissions?: Record<string, boolean> }) =>
+      as(h, A, (tx) =>
+        tx.update(schema.memberships).set(values).where(eq(schema.memberships.userId, requester)),
+      );
+    await change({ plantIds: [A.plantId] });
+    expect((await call(h, accountantC, "GET", route)).statusCode).toBe(404);
+    expect((await open()).statusCode).toBe(404);
+    await change({ plantIds: [A.plantId, plantB], permissions: { exports: false } });
+    expect((await call(h, accountantC, "GET", route)).statusCode).toBe(403);
+    expect((await open()).statusCode).toBe(403);
   });
 
   it("needs a session at all", async () => {

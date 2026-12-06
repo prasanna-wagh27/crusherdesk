@@ -1,8 +1,9 @@
-import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
+import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, businessDateIST, newId, OcrKind, QUEUES } from "@crusherdesk/shared";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, notInArray } from "drizzle-orm";
 import type { Redis } from "ioredis";
 import { z } from "zod";
+import { assertReadable, ownAttachment } from "../files/attachments.ts";
 import type { Jobs } from "../jobs.ts";
 import type { Member } from "../member.ts";
 
@@ -40,6 +41,48 @@ function present(r: typeof schema.ocrResults.$inferSelect) {
   };
 }
 
+async function readablePhoto(tx: Tx, member: Member, id: string) {
+  const photo = await ownAttachment(tx, member, id);
+  if (!photo.plantId || !member.plantIds.includes(photo.plantId) || photo.status !== "uploaded")
+    throw new AppError("not_found", { entity: "attachment" });
+  if (!OCR_OWNERS.has(photo.ownerType))
+    throw new AppError("validation", { fields: ["attachment_id"], keys: ["not_a_slip_photo"] });
+  await assertReadable(tx, member, photo);
+  return photo;
+}
+
+async function linkedTrip(tx: Tx, photo: Awaited<ReturnType<typeof readablePhoto>>, requested?: string) {
+  const tripId = photo.ownerType === "pass" ? requested : photo.ownerId;
+  if (!tripId) return null; // A pass can be scanned independently before a trip exists.
+  const [trip] = await tx
+    .select({ id: schema.trips.id })
+    .from(schema.trips)
+    .where(
+      and(
+        eq(schema.trips.accountId, photo.accountId),
+        eq(schema.trips.id, tripId),
+        eq(schema.trips.plantId, photo.plantId!),
+        photo.ownerType === "pass" ? eq(schema.trips.royaltyPassId, photo.ownerId) : undefined,
+        isNull(schema.trips.deletedAt),
+        notInArray(schema.trips.status, ["cancelled", "rejected"]),
+      ),
+    );
+  if (!trip || (requested && requested !== trip.id)) throw new AppError("not_found", { entity: "trip" });
+  return trip.id;
+}
+
+async function enqueueQueued(jobs: Jobs, row: typeof schema.ocrResults.$inferSelect, traceId: string | null) {
+  if (row.status !== "queued") return;
+  // A second request for this generation is deduplicated by BullMQ. Resetting a failed row
+  // stamps a new server sequence, so the old failed job cannot suppress a new attempt.
+  await jobs.enqueue(
+    QUEUES.ocr,
+    "ocr",
+    { ocr_id: row.id, account_id: row.accountId, generation: row.serverSeq, trace_id: traceId },
+    { jobId: `ocr-${row.id}-${row.serverSeq}`, removeOnFail: true },
+  );
+}
+
 /**
  * POST /v1/ocr: queue a read of an uploaded photo. Never blocks the gate (§25 rule 4): the client
  * polls `GET /v1/ocr/:id`. Asking again for the same photo and kind returns the same result.
@@ -50,31 +93,9 @@ export async function requestOcr(
   b: z.infer<typeof OcrBody>,
   traceId: string | null,
 ) {
-  const created = await withTenantWrite(deps.db, member.accountId, async (tx) => {
-    const [att] = await tx
-      .select()
-      .from(schema.attachments)
-      .where(
-        and(
-          eq(schema.attachments.accountId, member.accountId),
-          eq(schema.attachments.id, b.attachment_id),
-          isNull(schema.attachments.deletedAt),
-        ),
-      );
-    if (att?.status !== "uploaded" || !att.plantId || !member.plantIds.includes(att.plantId))
-      throw new AppError("not_found", { entity: "attachment" });
-    if (!OCR_OWNERS.has(att.ownerType))
-      throw new AppError("validation", { fields: ["attachment_id"], keys: ["not_a_slip_photo"] });
-
-    const tripId = b.trip_id ?? (att.ownerType === "trip" || att.ownerType === "slip" ? att.ownerId : null);
-    if (b.trip_id) {
-      const [trip] = await tx
-        .select({ plantId: schema.trips.plantId })
-        .from(schema.trips)
-        .where(and(eq(schema.trips.accountId, member.accountId), eq(schema.trips.id, b.trip_id)));
-      if (!trip || !member.plantIds.includes(trip.plantId))
-        throw new AppError("not_found", { entity: "trip" });
-    }
+  const result = await withTenantWrite(deps.db, member.accountId, async (tx) => {
+    const att = await readablePhoto(tx, member, b.attachment_id);
+    const tripId = await linkedTrip(tx, att, b.trip_id);
 
     const [existing] = await tx
       .select()
@@ -86,7 +107,10 @@ export async function requestOcr(
           eq(schema.ocrResults.kind, b.kind),
         ),
       );
-    if (existing && existing.status !== "failed") return { row: existing, fresh: false };
+    if (existing && existing.status !== "failed") {
+      if (existing.tripId !== tripId) throw new AppError("not_found", { entity: "ocr" });
+      return existing;
+    }
 
     // The budget is spent only by a new read; a retry of the same request costs nothing.
     const key = budgetKey(member.accountId);
@@ -100,7 +124,7 @@ export async function requestOcr(
         .set({ status: "queued", reasons: null, differences: null, fields: null, tripId })
         .where(eq(schema.ocrResults.id, existing.id))
         .returning();
-      return { row: row!, fresh: true };
+      return row!;
     }
     const [row] = await tx
       .insert(schema.ocrResults)
@@ -113,29 +137,31 @@ export async function requestOcr(
         tripId,
       })
       .returning();
-    return { row: row!, fresh: true };
+    return row!;
   });
 
-  if (created.fresh)
-    await deps.jobs.enqueue(
-      QUEUES.ocr,
-      "ocr",
-      { ocr_id: created.row.id, account_id: member.accountId, trace_id: traceId },
-      { jobId: `${created.row.id}:${Date.now()}` },
-    );
-  return present(created.row);
+  await enqueueQueued(deps.jobs, result, traceId);
+  return present(result);
 }
 
 /** GET /v1/ocr/:id: status and, once read, the suggested values with the reasons they are doubtful. */
-export async function getOcr(deps: Pick<OcrDeps, "db">, member: Member, id: string) {
-  return withTenant(deps.db, member.accountId, async (tx) => {
+export async function getOcr(
+  deps: Pick<OcrDeps, "db" | "jobs">,
+  member: Member,
+  id: string,
+  traceId: string,
+) {
+  const result = await withTenant(deps.db, member.accountId, async (tx) => {
     const [row] = await tx
-      .select({ r: schema.ocrResults, plantId: schema.attachments.plantId })
+      .select()
       .from(schema.ocrResults)
-      .innerJoin(schema.attachments, eq(schema.attachments.id, schema.ocrResults.attachmentId))
       .where(and(eq(schema.ocrResults.accountId, member.accountId), eq(schema.ocrResults.id, id)));
-    if (!row?.plantId || !member.plantIds.includes(row.plantId))
+    if (!row) throw new AppError("not_found", { entity: "ocr" });
+    const photo = await readablePhoto(tx, member, row.attachmentId);
+    if ((await linkedTrip(tx, photo, row.tripId ?? undefined)) !== row.tripId)
       throw new AppError("not_found", { entity: "ocr" });
-    return present(row.r);
+    return row;
   });
+  await enqueueQueued(deps.jobs, result, traceId);
+  return present(result);
 }

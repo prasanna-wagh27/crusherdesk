@@ -1,7 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+import { mkdir, open, rm, stat } from "node:fs/promises";
 import { dirname, resolve, sep } from "node:path";
-import { Transform } from "node:stream";
+import { type Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 /** A path under `root`, or null when the key tries to leave it (no `..`, no absolute paths). */
@@ -20,17 +21,16 @@ export class TooLargeError extends Error {
 }
 
 /**
- * Streams `body` to `path` through a temp file and renames it into place, so a reader never sees
- * half a file. Aborts and removes the temp file the moment more than `maxBytes` arrive, even
- * without a Content-Length header.
+ * Stream into a private file next to the final path. The caller validates, publishes and
+ * removes it. On a failed stream, this function removes the partial file itself.
  */
 export async function writeStream(
   path: string,
-  body: NodeJS.ReadableStream,
+  body: Readable,
   maxBytes: number,
-): Promise<number> {
+): Promise<{ temporary: string; bytes: number }> {
   await mkdir(dirname(path), { recursive: true });
-  const tmp = `${path}.part`;
+  const temporary = `${path}.${randomUUID()}.part`;
   let bytes = 0;
   const counter = new Transform({
     transform(chunk: Buffer, _enc, cb) {
@@ -39,16 +39,27 @@ export async function writeStream(
       else cb(null, chunk);
     },
   });
+  const abort = (error?: Error) => counter.destroy(error ?? new Error("Upload aborted"));
+  const onClose = () => {
+    if (!body.readableEnded) abort();
+  };
+  body.once("error", abort);
+  body.once("close", onClose);
   try {
     // `body` is only piped, never handed to pipeline(): a failure must not destroy the request
     // (the socket), or the client would see a reset instead of the 413 that follows.
-    body.pipe(counter);
-    await pipeline(counter, createWriteStream(tmp, { flags: "w" }));
-    await rename(tmp, path);
-    return bytes;
+    const writing = pipeline(counter, createWriteStream(temporary, { flags: "wx" }));
+    if (body.destroyed && !body.readableEnded) abort();
+    else body.pipe(counter);
+    await writing;
+    return { temporary, bytes };
   } catch (err) {
-    await rm(tmp, { force: true });
+    await rm(temporary, { force: true });
     throw err;
+  } finally {
+    body.unpipe(counter);
+    body.off("error", abort);
+    body.off("close", onClose);
   }
 }
 

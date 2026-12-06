@@ -30,7 +30,7 @@ import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
 import { printerController, printReceipt } from "../core/printer.ts";
-import { type CabinSession, PIN_KEY, readPin, type SupportCase } from "../core/session.ts";
+import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
 import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { BoulderScreen, CashScreen, OwnerScreen, SignScreen, TodayScreen } from "./operations.tsx";
@@ -53,7 +53,7 @@ export function Workspace({
   leave,
 }: {
   session: CabinSession;
-  leave: (session: CabinSession, reason: Exit) => Promise<void>;
+  leave: (session: CabinSession, reason: Exit, scope?: CabinSession["me"]) => Promise<void>;
 }) {
   const { db, vault } = session;
   const lockedRole = session.me.membership.role === "owner" || session.me.membership.role === "partner";
@@ -106,7 +106,7 @@ export function Workspace({
         denying.current = true;
         setClosing(true);
       },
-      onExit: (reason) => leave(session, reason),
+      onExit: (reason, scope) => leave(session, reason, scope),
     });
     setEngine(live);
     live.update();
@@ -209,9 +209,10 @@ export function Workspace({
     checkingPin.current = true;
     setPinBusy(true);
     setPinError("");
-    void (async () => {
+    void writePin(vault, async () => {
       const next = pin ? await checkPin(code, pin, vault.hash) : null;
       const record = next?.record ?? (await createPin(code, vault.salt(), vault.hash));
+      if (!engine.active) return;
       await vault.set(PIN_KEY, JSON.stringify(record));
       if (!engine.active) return;
       setPin(record);
@@ -222,7 +223,7 @@ export function Workspace({
         denying.current = false;
         setLocked(false);
       } else setPinError("cabin.pinWrong");
-    })()
+    })
       .catch(() => setPinError("cabin.setup"))
       .finally(() => {
         checkingPin.current = false;

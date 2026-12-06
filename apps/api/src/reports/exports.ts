@@ -1,11 +1,12 @@
 import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { AppError, can, newId, QUEUES } from "@crusherdesk/shared";
+import { AppError, newId, pdfReportRangeFits, QUEUES } from "@crusherdesk/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { attachmentLink, type FilesDeps } from "../files/attachments.ts";
 import type { Jobs } from "../jobs.ts";
 import type { Member } from "../member.ts";
 import { audit } from "../sync/common.ts";
+import { assertExporter, assertExportReadable } from "./export-access.ts";
 import { plantScope } from "./reports.ts";
 
 /** The CA workbook is XLSX (export queue); every other report is a PDF (pdf queue). */
@@ -20,14 +21,14 @@ export const ExportBody = z
     party_id: z.uuid().optional(),
   })
   .refine((b) => b.from <= b.to, { path: ["to"], message: "before_from" })
+  .refine((b) => b.report === "ca_export" || pdfReportRangeFits(b.from, b.to), {
+    path: ["to"],
+    message: "pdf_date_range_too_long",
+  })
   .refine((b) => b.report !== "customer_statement" || b.party_id, {
     path: ["party_id"],
     message: "required",
   });
-
-function assertExporter(member: Member) {
-  if (!can(member, "exports") || member.hideMoney) throw new AppError("forbidden");
-}
 
 /**
  * POST /v1/exports → {job_id}. Records the job, then hands it to the worker after commit; the
@@ -86,12 +87,7 @@ async function exportJobOf(db: Db, member: Member, id: string) {
       .select()
       .from(schema.exportJobs)
       .where(and(eq(schema.exportJobs.accountId, member.accountId), eq(schema.exportJobs.id, id)));
-    if (!job || (job.requestedBy !== member.userId && member.role !== "owner"))
-      throw new AppError("not_found", { entity: "export" });
-    // a plant-scoped member never gets a workbook covering a plant they no longer have
-    const plants = (job.params as { plant_ids?: string[] }).plant_ids ?? [];
-    if (plants.some((p) => !member.plantIds.includes(p)))
-      throw new AppError("not_found", { entity: "export" });
+    assertExportReadable(member, job);
     return job;
   });
 }

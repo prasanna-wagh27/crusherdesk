@@ -759,7 +759,11 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   if (!party) throw new AppError("not_found", { entity: "party" });
   if (p.trip_id) {
     const [trip] = await tx
-      .select({ partyId: schema.trips.partyId, plantId: schema.trips.plantId })
+      .select({
+        partyId: schema.trips.partyId,
+        plantId: schema.trips.plantId,
+        createdBy: schema.trips.createdBy,
+      })
       .from(schema.trips)
       .where(
         and(
@@ -769,6 +773,8 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
         ),
       );
     if (!trip) throw new AppError("not_found", { entity: "trip" });
+    if (member.hideMoney && trip.createdBy !== userId)
+      throw new AppError("forbidden", { reason: "hide_money" });
     if (trip.partyId !== p.party_id || trip.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/trip_id"], keys: ["trip_mismatch"] });
   }
@@ -797,7 +803,11 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     if (await isDayClosed(tx, accountId, existing.plantId, existing.businessDate))
       throw new AppError("locked", { reason: "day_closed" });
-    if (member.hideMoney && existing.createdBy !== userId) throw new AppError("forbidden");
+    if (
+      member.hideMoney &&
+      (existing.createdBy !== userId || existing.direction !== "in" || existing.tripId !== p.trip_id)
+    )
+      throw new AppError("forbidden", { reason: "hide_money" });
     [row] = (await tx
       .update(schema.payments)
       .set(cols)

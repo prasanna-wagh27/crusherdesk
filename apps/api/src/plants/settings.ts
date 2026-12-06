@@ -3,6 +3,7 @@ import { AppError, can, Language, newId, RoleCode, UnitCode } from "@crusherdesk
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
+import { ensureSeries } from "../trips/trip-core.ts";
 
 // GET/PUT /v1/plants/:id/settings (docs/spec/schema.md plant_settings).
 
@@ -121,6 +122,15 @@ export async function putSettings(
         and(eq(schema.plantSettings.accountId, member.accountId), eq(schema.plantSettings.plantId, plantId)),
       )
       .returning();
+    const royalty = after!.royaltyMode !== "off";
+    if (before.gstEnabled !== after!.gstEnabled || (before.royaltyMode !== "off") !== royalty) {
+      const [plant] = await tx
+        .select({ id: schema.plants.id, code: schema.plants.code })
+        .from(schema.plants)
+        .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
+      for (const gst of after!.gstEnabled ? [false, true] : [false])
+        await ensureSeries(tx, member.accountId, plant!, gst, royalty, member.userId);
+    }
     await tx.insert(schema.auditLog).values({
       id: newId(),
       accountId: member.accountId,

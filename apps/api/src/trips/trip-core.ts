@@ -735,8 +735,9 @@ export async function tripItems(tx: Tx, accountId: string, tripId: string) {
 export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) {
   // The stored row's plant decides, never the payload's (finding 5).
   if (!member.plantIds.includes(trip.plantId)) throw new AppError("forbidden");
-  if (trip.invoiceId || trip.status === "billed" || trip.status === "cancelled" || trip.status === "rejected")
-    throw new AppError("locked");
+  if (trip.invoiceId || trip.status === "billed") throw new AppError("locked", { reason: "already_billed" });
+  if (trip.status === "cancelled" || trip.status === "rejected")
+    throw new AppError("locked", { reason: "trip_ended" });
   const start = historyStart(member);
   if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
   if (await isDayClosed(tx, member.accountId, trip.plantId, trip.businessDate))

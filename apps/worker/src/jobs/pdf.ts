@@ -1,7 +1,14 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { type Db, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
-import { AGEING_BUCKET_LABELS, type AgeingPosting, fifoAgeing, newId } from "@crusherdesk/shared";
+import {
+  AGEING_BUCKET_LABELS,
+  type AgeingPosting,
+  fifoAgeing,
+  newId,
+  PDF_REPORT_MAX_ROWS,
+  pdfReportRangeFits,
+} from "@crusherdesk/shared";
 import { and, asc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import type { PdfRenderer } from "../pdf/renderer.ts";
 import {
@@ -210,6 +217,7 @@ interface ExportParams {
 }
 
 async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: ExportParams): Promise<string> {
+  if (!pdfReportRangeFits(p.from, p.to)) throw new Error("pdf_date_range_too_long");
   const plants = await plantsOf(tx, accountId, p.plant_ids);
   const plantNames = plants.map((x) => x.name);
   const lang = await langOf(tx, accountId, p.plant_ids[0]);
@@ -236,7 +244,9 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
           lte(t.businessDate, p.to),
         ),
       )
-      .orderBy(asc(t.businessDate), asc(t.challanNo), asc(t.id));
+      .orderBy(asc(t.businessDate), asc(t.challanNo), asc(t.id))
+      .limit(PDF_REPORT_MAX_ROWS + 1);
+    if (rows.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
     return dailySalesHtml({ lang, plantNames, from: p.from, to: p.to, rows });
   }
 
@@ -268,7 +278,9 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
           lte(pp.businessDate, p.to),
         ),
       )
-      .orderBy(asc(pp.businessDate), asc(pp.serverSeq));
+      .orderBy(asc(pp.businessDate), asc(pp.serverSeq))
+      .limit(PDF_REPORT_MAX_ROWS + 1);
+    if (posts.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
     const rows = [...Map.groupBy(posts, (x) => x.partyId).values()]
       .map((list) => {
         const a = fifoAgeing(list as AgeingPosting[], p.to);
@@ -308,7 +320,9 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
     )
     .leftJoin(schema.payments, and(eq(pp.sourceType, "payment"), eq(schema.payments.id, pp.sourceId)))
     .where(and(only, gte(pp.businessDate, p.from), lte(pp.businessDate, p.to)))
-    .orderBy(asc(pp.businessDate), asc(pp.serverSeq), asc(pp.id));
+    .orderBy(asc(pp.businessDate), asc(pp.serverSeq), asc(pp.id))
+    .limit(PDF_REPORT_MAX_ROWS + 1);
+  if (posts.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
   let running = opening;
   const rows = posts.map((r) => {
     running += r.debitPaise - r.creditPaise;

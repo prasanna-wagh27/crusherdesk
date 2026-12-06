@@ -656,6 +656,51 @@ describe("Hide Money (65)", () => {
     expect(rows.payments!.map((p) => p.createdBy)).toEqual([ids.operatorUser]);
   });
 
+  it("only sends and accepts incoming gate payments on the Hide Money operator's own trips", async () => {
+    const otherTrip = op("trips", tripPayload());
+    expect((await pushOk(phoneA, [otherTrip]))[0]?.status).toBe("applied");
+    const payment = {
+      plant_id: ids.plant,
+      party_id: ids.customer,
+      method: "cash",
+      amount_paise: 500,
+      device_at: new Date().toISOString(),
+    };
+    const invalid = [
+      { ...payment, direction: "in" },
+      { ...payment, direction: "out", trip_id: otherTrip.entity_id },
+      { ...payment, direction: "in", trip_id: otherTrip.entity_id },
+    ] as const;
+    expect(
+      (
+        await pushOk(
+          operatorPhone,
+          invalid.map((p) => op("payments", p)),
+        )
+      ).map((r) => r.code),
+    ).toEqual(["forbidden", "forbidden", "forbidden"]);
+    const before = (await pullAll(operatorPhone)).rows.payments?.map((p) => p.id);
+    await withTenant(dbh.db, ids.account, (tx) =>
+      tx.insert(schema.payments).values(
+        invalid.map((p): typeof schema.payments.$inferInsert => ({
+          id: newId(),
+          accountId: ids.account,
+          createdBy: ids.operatorUser,
+          plantId: ids.plant,
+          partyId: ids.customer,
+          businessDate: today(),
+          deviceAt: new Date(),
+          serverAt: new Date(),
+          direction: p.direction,
+          tripId: "trip_id" in p ? p.trip_id : null,
+          method: "cash",
+          amountPaise: 500,
+        })),
+      ),
+    );
+    expect((await pullAll(operatorPhone)).rows.payments?.map((p) => p.id)).toEqual(before);
+  });
+
   it("a Hide Money qty edit keeps the trip's rate snapshot", async () => {
     const t = op(
       "trips",

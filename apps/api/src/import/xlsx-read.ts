@@ -3,8 +3,9 @@ import { strFromU8, unzipSync } from "fflate";
 /** A cell as the import sees it: text, a number, or empty. Dates arrive as Excel serial numbers. */
 export type Cell = string | number | null;
 
-/** Decompressed XML parts above this size are not read (a zip bomb would otherwise fill memory). */
-const MAX_PART_BYTES = 20 * 1024 * 1024;
+const MAX_XML_BYTES = 20 * 1024 * 1024;
+const MAX_ROWS = 10_001; // Includes the header.
+const MAX_COLUMNS = 64;
 const WANTED = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
@@ -27,8 +28,8 @@ function columnIndex(ref: string): number {
 }
 
 export class XlsxError extends Error {
-  readonly reason: "not_xlsx" | "no_sheet";
-  constructor(reason: "not_xlsx" | "no_sheet") {
+  readonly reason: "not_xlsx" | "no_sheet" | "sheet_too_large";
+  constructor(reason: XlsxError["reason"]) {
     super(reason);
     this.name = "XlsxError";
     this.reason = reason;
@@ -42,9 +43,20 @@ export class XlsxError extends Error {
  */
 export function readXlsx(bytes: Uint8Array): Cell[][] {
   let parts: Record<string, Uint8Array>;
+  let remaining = MAX_XML_BYTES;
   try {
-    parts = unzipSync(bytes, { filter: (f) => WANTED.test(f.name) && f.originalSize <= MAX_PART_BYTES });
-  } catch {
+    parts = unzipSync(bytes, {
+      filter: (f) => {
+        if (!WANTED.test(f.name)) return false;
+        // Stored entries are allocated by compressed size; deflated entries by original size.
+        remaining -= f.compression === 0 ? f.size : f.originalSize;
+        if (remaining < 0 || (f.compression === 8 && f.originalSize === 0))
+          throw new XlsxError("sheet_too_large");
+        return true;
+      },
+    });
+  } catch (error) {
+    if (error instanceof XlsxError) throw error;
     throw new XlsxError("not_xlsx");
   }
   const workbook = parts["xl/workbook.xml"];
@@ -57,7 +69,7 @@ export function readXlsx(bytes: Uint8Array): Cell[][] {
   const rels = parts["xl/_rels/workbook.xml.rels"];
   if (rid && rels) {
     for (const m of strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)) {
-      if (new RegExp(`\\bId="${rid}"`).test(m[0])) {
+      if (/\bId="([^"]+)"/.exec(m[0])?.[1] === rid) {
         const target = /\bTarget="([^"]+)"/.exec(m[0])?.[1];
         if (target) path = target.startsWith("/") ? target.slice(1) : `xl/${target}`;
       }
@@ -75,10 +87,13 @@ export function readXlsx(bytes: Uint8Array): Cell[][] {
   for (const rm of strFromU8(sheet).matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const rAttr = /\br="(\d+)"/.exec(rm[1]!)?.[1];
     const rowNo = rAttr ? Number(rAttr) : rows.length + 1;
+    if (!Number.isSafeInteger(rowNo) || rowNo < 1 || rowNo > MAX_ROWS) throw new XlsxError("sheet_too_large");
     const cells: Cell[] = [];
     for (const cm of (rm[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cm[1]!;
       const ref = /\br="([A-Z]+)\d+"/.exec(attrs)?.[1];
+      const col = ref ? columnIndex(ref) : cells.length;
+      if (!Number.isSafeInteger(col) || col < 0 || col >= MAX_COLUMNS) throw new XlsxError("sheet_too_large");
       const type = /\bt="([^"]+)"/.exec(attrs)?.[1];
       const body = cm[2] ?? "";
       const v = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
@@ -89,7 +104,6 @@ export function readXlsx(bytes: Uint8Array): Cell[][] {
       else if (type === "b") value = v === "1" ? 1 : 0;
       else if (v !== undefined && v !== "") value = Number(v);
       if (typeof value === "string") value = value.trim() === "" ? null : value;
-      const col = ref ? columnIndex(ref) : cells.length;
       while (cells.length < col) cells.push(null);
       cells[col] = value;
     }
