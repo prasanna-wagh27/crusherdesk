@@ -11,13 +11,16 @@ async function login(page: Page, phone: string, path: string) {
   await page.getByLabel(/password/i).fill(PASSWORD);
   const identity = page.waitForResponse((r) => r.url().endsWith("/v1/me") && r.ok());
   await page.locator('button[type="submit"]').click();
-  if (phone === PHONES.security) await confirmTotp(page, 0);
+  if (phone === PHONES.closing || phone === PHONES.purge) await confirmTotp(page, phone);
   return identity;
 }
 
-async function confirmTotp(page: Page, offset: number) {
+async function confirmTotp(page: Page, phone: typeof PHONES.closing | typeof PHONES.purge) {
   const box = dialog(page);
-  await box.getByLabel(/code/i).fill(codeAt(process.env.WEB_E2E_TOTP!, offset));
+  const input = box.getByLabel(/code/i);
+  await expect(input).toBeEditable();
+  const secret = process.env[phone === PHONES.closing ? "WEB_E2E_CLOSING_TOTP" : "WEB_E2E_PURGE_TOTP"]!;
+  await input.fill(codeAt(secret));
   await box.locator('button[type="submit"]').click();
 }
 
@@ -105,19 +108,22 @@ test("generates and downloads a customer statement through the real PDF worker",
 });
 
 test("closes the cash day with a reason and reopens it with a fresh authenticator code", async ({ page }) => {
-  await login(page, PHONES.security, "/day-closing");
+  await login(page, PHONES.closing, "/day-closing");
   await page.getByLabel("Counted cash").fill("25");
   await page.getByLabel("Reason").fill("Drawer count");
   await button(page, "Close day").click();
   await expect(page.getByText("Day closed", { exact: true })).toBeVisible();
   await expect(page.getByText(/Drawer count/)).toBeVisible();
   await button(page, "Reopen day").click();
-  await confirmTotp(page, -1);
+  const reopening = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/reopen"));
+  await confirmTotp(page, PHONES.closing);
+  const reopened = await reopening;
+  expect(reopened.ok(), await reopened.text()).toBe(true);
   await expect(page.getByText("Day open", { exact: true })).toBeVisible();
 });
 
 test("moves a trip to the bin and purges it only after legal notice and fresh 2FA", async ({ page }) => {
-  await login(page, PHONES.security, "/trips");
+  await login(page, PHONES.purge, "/trips");
   const trip = await enterTrip(page, false);
   await dialog(page).getByRole("button", { name: "Move trip to recycle bin" }).click();
   await dialog(page).getByRole("button", { name: "Confirm move to recycle bin" }).click();
@@ -129,7 +135,7 @@ test("moves a trip to the bin and purges it only after legal notice and fresh 2F
     dialog(page).getByText("Keeping records required by law is your responsibility."),
   ).toBeVisible();
   await dialog(page).getByRole("button", { name: "Continue to verification" }).click();
-  await confirmTotp(page, 0);
+  await confirmTotp(page, PHONES.purge);
   await expect(page.getByText(trip.challanNo, { exact: true })).toHaveCount(0);
   await expect(page.getByText("1 record(s) purged", { exact: true })).toBeVisible();
 });

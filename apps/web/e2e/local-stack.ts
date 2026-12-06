@@ -15,19 +15,20 @@ const API = "http://127.0.0.1:3101";
 export const PASSWORD = "Browser-test-password";
 export const PHONES = {
   operations: "+919810100001",
-  security: "+919810100002",
+  closing: "+919810100002",
   hidden: "+919810100003",
   enrollment: "+919810100004",
+  purge: "+919810100005",
 };
 
-export function codeAt(secret: string, offset = 0) {
+export function codeAt(secret: string) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   const bits = [...secret.toUpperCase().replace(/=+$/, "")]
     .map((char) => alphabet.indexOf(char).toString(2).padStart(5, "0"))
     .join("");
   const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + offset));
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
   const digest = createHmac("sha1", key).update(counter).digest();
   const index = digest[19]! & 15;
   return String((digest.readUInt32BE(index) & 0x7fffffff) % 1_000_000).padStart(6, "0");
@@ -120,7 +121,8 @@ export default async function localStack() {
       });
       for (const [name, phone] of [
         ["Operations", PHONES.operations],
-        ["Security", PHONES.security],
+        ["Closing", PHONES.closing],
+        ["Purge", PHONES.purge],
         ["Enrollment", PHONES.enrollment],
       ] as const) {
         const account = await createAccount(
@@ -137,7 +139,7 @@ export default async function localStack() {
             status: "active",
           },
         );
-        if (phone === PHONES.security) {
+        if (phone === PHONES.closing || phone === PHONES.purge) {
           const session = await auth.api.signInPhoneNumber({
             body: { phoneNumber: phone, password: PASSWORD },
             returnHeaders: true,
@@ -152,7 +154,7 @@ export default async function localStack() {
           if (enrolled.method !== "totp") throw new Error("Expected TOTP enrollment");
           const totp = new URL(enrolled.totpURI).searchParams.get("secret")!;
           await auth.api.verifyTOTP({ body: { code: codeAt(totp) }, headers: authorization });
-          process.env.WEB_E2E_TOTP = totp;
+          process.env[phone === PHONES.closing ? "WEB_E2E_CLOSING_TOTP" : "WEB_E2E_PURGE_TOTP"] = totp;
         }
         const accountId = account.accountId;
         await withTenantWrite(handle.db, accountId, async (tx) => {

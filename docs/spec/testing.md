@@ -70,7 +70,7 @@ Checklist (tick when the named test exists and passes):
 - `apps/mobile/test/cabin.test.ts` checks ton-kilometre freight with a transporter and ensures unbilled freight stays out of the customer total.
 - `apps/mobile/test/remaining.test.ts` checks offline challan lookup, trip edit and rejection staging, typed ZRTP and DigiTP OCR confirmation. The optional slip OCR test also confirms that compression can finish after the trip is saved.
 - `apps/api/test/core-compliance.test.ts` checks server-side photo enforcement, stock warnings on REST and sync, and per-user language. `apps/api/test/pdf.test.ts` renders the scoped customer trip list using Chromium and checks Hide Money access.
-- `apps/web/test/report-files.test.ts` checks spreadsheet rows, totals and CSV formula escaping. `apps/web/e2e/operations.spec.ts` checks that a draft survives reload and clears after saving. Android camera capture, the native share sheet and device reconnect still need a physical-device pass.
+- `apps/web/test/report-files.test.ts` checks spreadsheet rows, totals and CSV formula escaping. `apps/web/e2e/operations.spec.ts` checks that a draft survives reload and clears after saving. The day-reopen and purge browser tests use separate enrolled owners to isolate one-use authenticator codes and test data. Android camera capture, the native share sheet and device reconnect still need a physical-device pass.
 
 ## Coverage gates
 
