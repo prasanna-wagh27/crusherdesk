@@ -9,6 +9,7 @@ COPY packages/i18n/package.json packages/i18n/
 COPY packages/print/package.json packages/print/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @crusherdesk/web...
+COPY tsconfig.base.json ./
 COPY apps/web apps/web
 COPY packages/api-client/src packages/api-client/src
 COPY packages/i18n/src packages/i18n/src

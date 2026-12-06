@@ -6,7 +6,7 @@ COPY apps/api/package.json apps/api/
 COPY packages/adapters/package.json packages/adapters/
 COPY packages/db/package.json packages/db/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter @crusherdesk/api...
+RUN pnpm install --frozen-lockfile --prod --no-optional --ignore-scripts --filter @crusherdesk/api...
 
 FROM node:26.14.0-bookworm-slim AS base
 WORKDIR /app
