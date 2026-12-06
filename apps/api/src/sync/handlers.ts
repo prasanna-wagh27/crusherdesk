@@ -24,7 +24,7 @@ import {
 import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
-import type { Member } from "../member.ts";
+import { historyStart, type Member } from "../member.ts";
 import {
   activeParty,
   assertNoHiddenMoney,
@@ -446,6 +446,58 @@ const SyncTripPayload = TripInput.extend({
 });
 
 type TripRow = typeof schema.trips.$inferSelect;
+const WebTripEdit = z
+  .object({
+    items: z
+      .array(z.object({ id: z.uuid(), qty_milli: positive, rate_paise: money.optional() }))
+      .min(1)
+      .max(10),
+    gross_kg: positive.optional(),
+    tare_kg: positive.optional(),
+    discount_paise: money.optional(),
+  })
+  .strict();
+
+async function webEditPayload(tx: Tx, member: Member, trip: TripRow, changes: unknown) {
+  const edit = parse(WebTripEdit, changes);
+  if (
+    member.hideMoney &&
+    (edit.discount_paise !== undefined || edit.items.some((i) => i.rate_paise !== undefined))
+  )
+    throw new AppError("forbidden", { reason: "hide_money" });
+  const lines = (await tripItems(tx, member.accountId, trip.id)).filter((i) => !i.deletedAt);
+  const byId = new Map(edit.items.map((i) => [i.id, i]));
+  if (byId.size !== lines.length || edit.items.length !== lines.length || !lines.every((i) => byId.has(i.id)))
+    throw new AppError("stale_preview");
+  return {
+    plant_id: trip.plantId,
+    vehicle_id: trip.vehicleId ?? undefined,
+    vehicle_reg: trip.vehicleReg,
+    party_id: trip.partyId,
+    site_id: trip.siteId ?? undefined,
+    gross_kg: edit.gross_kg ?? trip.grossKg ?? undefined,
+    tare_kg: edit.tare_kg ?? trip.tareKg ?? undefined,
+    items: lines.map((i) => ({ ...byId.get(i.id)!, material_id: i.materialId, unit: i.unit })),
+    discount_paise: edit.discount_paise ?? trip.discountPaise,
+    freight: {
+      basis: trip.freightBasis,
+      payee: trip.freightPayee ?? undefined,
+      transporter_id: trip.transporterId ?? undefined,
+      unit: trip.freightUnit ?? undefined,
+      km_x10: trip.freightKmX10 ?? undefined,
+      rate_paise: trip.freightRatePaise ?? undefined,
+      amount_paise: trip.freightBasis === "fixed" ? trip.freightAmountPaise : undefined,
+      billed: trip.freightBilled,
+    },
+    pay_mode: trip.payMode,
+    paid_now_paise: trip.paidNowPaise,
+    royalty_pass_id: trip.royaltyPassId,
+    device_at: trip.deviceAt.toISOString(),
+    challan_no: trip.challanNo,
+    status: trip.status,
+    reprint_count: trip.reprintCount,
+  };
+}
 
 const STATUS_RANK: Record<string, number> = { entered: 0, printed: 1, signed: 2 };
 
@@ -513,7 +565,10 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   if (op.payload.print_only === true) {
     if (!existing || existing.deletedAt || !member.plantIds.includes(existing.plantId))
       throw new AppError("not_found", { entity: "trip" });
-    if (!can(member, "trip.create") && !can(member, "invoice.create")) throw new AppError("forbidden");
+    if (!can(member, "trip.create", existing.plantId) && !can(member, "invoice.create", existing.plantId))
+      throw new AppError("forbidden");
+    const start = historyStart(member);
+    if (start && existing.businessDate < start) throw new AppError("locked", { reason: "history_window" });
     if (!existing.challanNo || existing.status === "cancelled" || existing.status === "rejected")
       throw new AppError("locked");
     const reprint = existing.status !== "entered";
@@ -529,17 +584,26 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     await audit(tx, ctx, { entity: "trips", entityId: existing.id, action: reprint ? "reprint" : "print" });
     return { status: "applied", version: printed!.version };
   }
-  const p = parse(SyncTripPayload, op.payload);
+  const webEdit = op.payload.web_edit;
+  let body: unknown = op.payload;
+  if (webEdit !== undefined) {
+    if (!existing || !member.plantIds.includes(existing.plantId))
+      throw new AppError("not_found", { entity: "trip" });
+    await assertTripEditable(tx, member, existing);
+    if (existing.version !== op.base_version) throw new AppError("stale_preview");
+    body = await webEditPayload(tx, member, existing, webEdit);
+  }
+  const p = parse(SyncTripPayload, body);
   const flags: string[] = [];
   const deviceAt = new Date(p.device_at);
   let gst: boolean | undefined;
   let saved: Awaited<ReturnType<typeof tripItems>> | undefined;
-  assertNoHiddenMoney(member, p);
+  if (webEdit === undefined) assertNoHiddenMoney(member, p);
   assertUniqueItemIds(p.items); // before anything is priced or written
 
   if (existing) {
     if (existing.deletedAt) throw new AppError("deleted");
-    await assertTripEditable(tx, member, existing);
+    if (webEdit === undefined) await assertTripEditable(tx, member, existing);
     if (p.plant_id !== existing.plantId)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     const [series] = await tx
@@ -555,7 +619,8 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     // Hide Money qty-only edits (48); new or changed lines are priced from today's masters.
     saved = await tripItems(tx, accountId, existing.id);
   } else {
-    if (!can(member, "trip.create") || !member.plantIds.includes(p.plant_id)) throw new AppError("forbidden");
+    if (!can(member, "trip.create", p.plant_id) || !member.plantIds.includes(p.plant_id))
+      throw new AppError("forbidden");
     // Web numbers from the WEB series online (POST /v1/trips); only coded devices push trips.
     if (!member.deviceCode) throw new AppError("forbidden", { reason: "offline_device_only" });
   }
@@ -742,7 +807,8 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const p = parse(SyncPaymentPayload, op.payload);
   const gate = Boolean(p.trip_id) && p.direction === "in";
   const action = gate ? "payment.in.gate" : p.direction === "in" ? "payment.in.create" : "payment.out.create";
-  if (!can(member, action) || !member.plantIds.includes(p.plant_id)) throw new AppError("forbidden");
+  if (!can(member, action, p.plant_id) || !member.plantIds.includes(p.plant_id))
+    throw new AppError("forbidden");
   // Hide Money members type only the gate cash of their own trips.
   if (member.hideMoney && !gate) throw new AppError("forbidden", { reason: "hide_money" });
 

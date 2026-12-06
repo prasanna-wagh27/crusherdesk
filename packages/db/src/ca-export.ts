@@ -102,6 +102,23 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
     )
     .orderBy(asc(p.businessDate), asc(p.id));
 
+  const b = schema.boulderEntries;
+  const purchases = await tx
+    .select({ b, supplier: party.name, plant: schema.plants.name })
+    .from(b)
+    .innerJoin(party, and(eq(party.accountId, b.accountId), eq(party.id, b.supplierId)))
+    .innerJoin(schema.plants, and(eq(schema.plants.accountId, b.accountId), eq(schema.plants.id, b.plantId)))
+    .where(
+      and(
+        eq(b.accountId, s.accountId),
+        inArray(b.plantId, s.plantIds),
+        isNull(b.deletedAt),
+        gte(b.businessDate, s.from),
+        lte(b.businessDate, s.to),
+      ),
+    )
+    .orderBy(asc(b.businessDate), asc(b.id));
+
   const e = schema.expenses;
   const expenses = await tx
     .select()
@@ -185,6 +202,20 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
       name: "Non-GST bills",
       header: invoiceHeader,
       rows: invoices.filter((r) => r.i.kind === "non_gst_bill").map(invoiceRow),
+    },
+    {
+      name: "Purchases",
+      header: ["Date", "Plant", "Supplier", "Reference", "Quantity", "Unit", "Rate", "Amount"],
+      rows: purchases.map(({ b: row, plant, supplier }) => [
+        row.businessDate,
+        plant,
+        supplier,
+        row.slipNo,
+        row.billing === "per_trip" ? 1 : row.tonsMilli === null ? null : row.tonsMilli / 1000,
+        row.billing === "per_trip" ? "Trip" : "Ton",
+        rupees(row.ratePaise),
+        rupees(row.amountPaise),
+      ]),
     },
     {
       name: "Payments out",

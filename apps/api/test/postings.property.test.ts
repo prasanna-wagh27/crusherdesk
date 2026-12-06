@@ -90,6 +90,7 @@ it("matches the ledger, cash drawer and stock for generated days and re-derives 
         op("cash_transfers", {
           ...base,
           kind: t.kind,
+          ...(t.kind === "handover" ? { to_user_id: tenant.ownerUserId } : {}),
           amount_paise: t.amount,
         }),
       );

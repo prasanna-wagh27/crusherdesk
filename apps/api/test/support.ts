@@ -15,6 +15,8 @@ import { createLogger } from "../src/logger.ts";
 
 // Shared by the slice 3 tests: one app + database per test file, one tenant per scenario group.
 
+export const SUPPLIER_GSTIN = "27AAPFU0939F1ZV";
+export const SUPPLIER_ADDRESS = "Plot 4, Pune, Maharashtra";
 export const PASSWORD = "slice3-test-password-1";
 // biome-ignore lint/suspicious/noExplicitAny: response bodies are read loosely in tests
 export type Json = Record<string, any>;
@@ -128,6 +130,8 @@ export async function createTenant(
       ownerPhone: phone,
       ownerPassword: PASSWORD,
       plantName: "Main",
+      plantAddress: SUPPLIER_ADDRESS,
+      plantGstin: SUPPLIER_GSTIN,
       plantCode,
     },
   );
@@ -143,7 +147,14 @@ export async function createTenant(
 export async function addPlant(h: Harness, t: Tenant, code: string, settings: Json = {}): Promise<string> {
   const id = newId();
   await withTenant(h.dbh.db, t.accountId, async (tx) => {
-    await tx.insert(schema.plants).values({ id, accountId: t.accountId, name: `Plant ${code}`, code });
+    await tx.insert(schema.plants).values({
+      id,
+      accountId: t.accountId,
+      name: `Plant ${code}`,
+      address: SUPPLIER_ADDRESS,
+      gstin: SUPPLIER_GSTIN,
+      code,
+    });
     await tx.insert(schema.plantSettings).values({ plantId: id, accountId: t.accountId, ...settings });
     await tx.execute(
       sql`update memberships set plant_ids = array_append(plant_ids, ${id}::uuid) where user_id = ${t.ownerUserId}`,
@@ -286,7 +297,7 @@ export async function push(h: Harness, c: Client, ops: object[]): Promise<Json[]
 // ------------------------------------------------------------------ TOTP
 
 /** Raw secret bytes of an otpauth URI's base32 `secret` (Better Auth base32-encodes its raw secret). */
-function base32Decode(input: string): string {
+export function base32Decode(input: string): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
   let bits = "";
   for (const ch of input.replace(/=+$/, "").toUpperCase())

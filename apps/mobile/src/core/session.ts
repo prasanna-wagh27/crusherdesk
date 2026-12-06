@@ -59,7 +59,7 @@ export function replicaScope({ membership: m }: Me) {
     m.hideMoney,
     m.historyDays,
     [...m.plantIds].sort(),
-    ACTIONS.filter((action) => can(m, action)),
+    [...m.plantIds].sort().map((id) => ACTIONS.filter((action) => can(m, action, id))),
   ]);
 }
 
@@ -78,7 +78,7 @@ export function resetReplica(db: LocalDatabase, identity: Me) {
           : photo.owner_type === "expense"
             ? "expense.create"
             : "trip.create";
-      if (!membership.plantIds.includes(photo.plant_id) || !can(membership, action)) {
+      if (!membership.plantIds.includes(photo.plant_id) || !can(membership, action, photo.plant_id)) {
         db.run("DELETE FROM cabin_media WHERE attachment = ?", photo.id);
         retireFile(db, photo.id);
       }

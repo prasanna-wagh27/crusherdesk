@@ -38,6 +38,7 @@ it("explains trip edit refusals using localized reasons without operator jargon"
 
 it("maps an authenticated membership and its accessible plants from /me", () => {
   const result = identityFromMe({
+    twoFactorEnabled: false,
     user: { id: "u", name: "User", phone: null, language: "mr" },
     membership: { plantIds: [P1], role: "partner", hideMoney: true, historyDays: 7, permissions: {} },
     plants: [
@@ -48,7 +49,9 @@ it("maps an authenticated membership and its accessible plants from /me", () => 
         mode: "brass_only",
         address: null,
         stateCode: "27",
+        handoverRecipients: [],
         settings: {
+          dayCloseRoles: ["owner"],
           challanLang: "hi",
           paper: "a4",
           copies: 2,
@@ -133,4 +136,34 @@ it("has a translation in every language for each key the screens use", () => {
   for (const key of dynamic) used.add(key);
   for (const lang of ["en", "hi", "mr"] as const)
     expect([...used].filter((k) => !(k in dictionaries[lang]))).toEqual([]);
+});
+
+it("shows Day Closing only when an assigned plant allows the operator", () => {
+  const operator = identity({ role: "operator" });
+  const plantSettings = {
+    paper: "80mm",
+    challanLang: "mr",
+    copies: 1,
+    printAmounts: false,
+    gstEnabled: false,
+    royaltyMode: "off",
+    royaltyAsBillLine: false,
+    signedSlipTracking: false,
+    dayCloseRoles: ["owner", "operator"],
+  } as const;
+  const settings: Identity["settings"] = { [P1]: { ...plantSettings, dayCloseRoles: ["owner", "operator"] } };
+  expect(canSee(navItem("day-closing"), operator)).toBe(false);
+  expect(canSee(navItem("day-closing"), { ...operator, settings })).toBe(true);
+  expect(canSee(navItem("day-closing"), { ...operator, settings, hideMoney: true })).toBe(false);
+  expect(
+    canSee(navItem("day-closing"), {
+      ...operator,
+      settings,
+      permissions: {
+        plants: {
+          [P1]: { "day.close": false },
+        },
+      },
+    }),
+  ).toBe(false);
 });

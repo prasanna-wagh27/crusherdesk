@@ -17,6 +17,7 @@ import type { Cell } from "./xlsx-read.ts";
 
 export const IMPORT_ENTITIES = [
   "customers",
+  "suppliers",
   "sites",
   "materials",
   "vehicles",
@@ -175,12 +176,12 @@ function dup(r: Reader, column: string, key: string, seen: Set<string>, existing
   seen.add(key);
 }
 
-const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: RowFn }> = {
-  customers: {
+function partySheet(supplier: boolean): { required: string[]; known: string[]; row: RowFn } {
+  return {
     required: ["name"],
     known: [
       "name",
-      "type",
+      ...(!supplier ? ["type"] : []),
       "phone",
       "gstin",
       "address",
@@ -192,7 +193,7 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
     ],
     row(r, refs, seen) {
       const name = r.get("name", (v) => text(v, 120), true);
-      const type = r.get("type", (v) => oneOf(v, PARTY_TYPES)) ?? "customer";
+      const type = supplier ? "supplier" : (r.get("type", (v) => oneOf(v, PARTY_TYPES)) ?? "customer");
       const ph = r.get("phone", phone);
       const gstin = r.get("gstin", (v) => {
         const g = text(v, 15)!.toUpperCase();
@@ -229,7 +230,12 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
       }
       return r.ok ? row : null;
     },
-  },
+  };
+}
+
+const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: RowFn }> = {
+  customers: partySheet(false),
+  suppliers: partySheet(true),
   sites: {
     required: ["customer", "site_name"],
     known: ["customer", "site_name", "contact_name", "contact_phone", "distance_km"],

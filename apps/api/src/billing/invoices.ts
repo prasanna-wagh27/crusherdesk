@@ -13,6 +13,7 @@ import {
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
+import { validGstin } from "../plants/supplier.ts";
 import { audit as auditRow } from "../sync/common.ts";
 
 // Billing lifecycle (docs/spec/calc-posting.md §18). Invoice lines copy the trips' own figures;
@@ -73,7 +74,10 @@ export async function listInvoices(db: Db, member: Member, q: z.infer<typeof Lis
         and(
           eq(i.accountId, member.accountId),
           isNull(i.deletedAt),
-          inArray(i.plantId, q.plant ? [q.plant] : member.plantIds),
+          inArray(
+            i.plantId,
+            q.plant ? [q.plant] : member.plantIds.filter((id) => can(member, "invoice.create", id)),
+          ),
           q.party_id ? eq(i.partyId, q.party_id) : undefined,
         ),
       )
@@ -88,7 +92,11 @@ export const CancelBody = z.object({ reason: z.string().trim().min(1).max(200) }
 
 /** Invoices are money: owner/partner/accountant with the permission, never Hide Money, own plants only. */
 function assertBiller(member: Member, action: "invoice.create" | "invoice.cancel", plantId?: string) {
-  if (!can(member, action) || member.hideMoney) throw new AppError("forbidden");
+  if (
+    member.hideMoney ||
+    !(plantId ? can(member, action, plantId) : member.plantIds.some((id) => can(member, action, id)))
+  )
+    throw new AppError("forbidden");
   if (plantId && !member.plantIds.includes(plantId)) throw new AppError("forbidden");
 }
 
@@ -395,7 +403,13 @@ export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof Iss
     return await withTenantWrite(db, member.accountId, async (tx) => {
       const party = await customer(tx, member, b.party_id);
       const [plant] = await tx
-        .select({ id: schema.plants.id, code: schema.plants.code, stateCode: schema.plants.stateCode })
+        .select({
+          id: schema.plants.id,
+          code: schema.plants.code,
+          stateCode: schema.plants.stateCode,
+          address: schema.plants.address,
+          gstin: schema.plants.gstin,
+        })
         .from(schema.plants)
         .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, b.plant_id)));
       if (!plant) throw new AppError("not_found", { entity: "plant" });
@@ -411,6 +425,15 @@ export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof Iss
       if (new Set(found.map((c) => c.gst)).size > 1)
         throw new AppError("validation", { fields: ["body/trip_ids"], keys: ["mixed_gst"] });
       const gst = found[0]!.gst;
+      if (
+        gst &&
+        (!plant.address?.trim() ||
+          !plant.gstin ||
+          !validGstin(plant.gstin) ||
+          !plant.gstin.startsWith(plant.stateCode))
+      ) {
+        throw new AppError("validation", { keys: ["supplier_tax_details_required"] });
+      }
 
       const lines = found.flatMap((c) => linesOfTrip(c.trip, c.items));
       const sum = totals(lines);
@@ -506,6 +529,7 @@ export async function cancelInvoice(db: Db, member: Member, id: string, reason: 
       .for("update");
     if (!invoice || !member.plantIds.includes(invoice.plantId))
       throw new AppError("not_found", { entity: "invoice" });
+    assertBiller(member, "invoice.cancel", invoice.plantId);
     if (invoice.status === "cancelled") throw new AppError("locked", { reason: "already_cancelled" });
     if (invoice.invoiceDate !== businessDateIST(new Date()))
       throw new AppError("locked", { reason: "credit_note_needed" });
@@ -587,6 +611,7 @@ export async function getInvoice(db: Db, member: Member, id: string) {
       );
     if (!invoice || !member.plantIds.includes(invoice.plantId))
       throw new AppError("not_found", { entity: "invoice" });
+    assertBiller(member, "invoice.create", invoice.plantId);
     const lines = await tx
       .select()
       .from(schema.invoiceLines)

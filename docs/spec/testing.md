@@ -58,6 +58,13 @@ Checklist (tick when the named test exists and passes):
 - [x] Operator window, Hide Money, purge 2FA: rows 16, 50–53, 55 ✓; `permission-matrix.test.ts` (Slice 4 endpoints) and `recycle.test.ts` (purge needs a fresh code)
 - [x] Boulder, royalty, CA export reconcile: `apps/api/test/reports.test.ts` (dashboard tiles = Daily Sales, Material Sales, Expenses and Dues totals for the same date and plant), `apps/api/test/worker-jobs.test.ts` (workbook sheets carry the invoices, payments and balances)
 
+## PRD / BRD core compliance
+
+- `apps/api/test/core-compliance.test.ts` exercises browser TOTP confirmation and owner step-up, plant-scoped actions and operator day closing, GST supplier validation, billed and cancelled ageing, billed unsigned slips, cash recipient validation, audited trip edits, reprint replay and diversion.
+- `apps/api/test/{import,worker-jobs,nightly,pdf}.test.ts` covers supplier import, separate purchases and payments in the CA workbook, customer vehicle expiry cleanup and the supplier fields in the rendered invoice.
+- `apps/web/test/web.test.ts` checks the day-close navigation for eligible operators, including Hide Money and explicit denial. `apps/mobile/test/remaining.test.ts` checks the recipient saved on a cabin handover.
+- `apps/web/e2e/operations.spec.ts` opens owner Settings, confirms the authenticator and downloads the backup codes from the one-time screen.
+
 ## Coverage gates
 
 `pnpm test:coverage` runs every package's tests (`vitest.config.mts`, one project per app/package, one merged v8 report in `coverage/`) and fails below:

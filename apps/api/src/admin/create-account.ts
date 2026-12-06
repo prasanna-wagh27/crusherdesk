@@ -6,6 +6,8 @@ import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
 /** Plants per plan (PRD §13: ₹25k = 1 plant, ₹40k = 2–3 plants). */
 export const MAX_PLANTS: Record<PlanCode, number> = { single_plant: 1, multi_plant: 3 };
 
+import { supplierFields } from "../plants/supplier.ts";
+
 export const CreateAccountInput = z.object({
   accountName: z.string().trim().min(1),
   plan: PlanCode,
@@ -15,6 +17,8 @@ export const CreateAccountInput = z.object({
   ownerPhone: z.string().regex(PHONE_E164_IN, "phone must be +91 followed by 10 digits"),
   ownerEmail: z.email().optional(),
   ownerPassword: z.string().min(8, "owner passwords need at least 8 characters").max(128),
+  plantAddress: supplierFields.address,
+  plantGstin: supplierFields.gstin,
   plantName: z.string().trim().min(1),
   plantCode: z.string().regex(PLANT_CODE_RE, "plant code is 1–3 uppercase letters or digits"),
   plantStateCode: z
@@ -92,6 +96,8 @@ export async function createAccount(
         accountId,
         name: input.plantName,
         code: input.plantCode,
+        address: input.plantAddress,
+        gstin: input.plantGstin,
         stateCode: input.plantStateCode,
         mode: input.plantMode,
         createdBy: ownerUserId,

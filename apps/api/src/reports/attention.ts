@@ -122,7 +122,7 @@ export async function attentionItems(
         inArray(t.plantId, plants),
         isNull(t.deletedAt),
         isNull(t.signedAt),
-        eq(t.status, "printed"),
+        inArray(t.status, ["printed", "billed"]),
         lte(t.businessDate, date),
         eq(schema.plantSettings.signedSlipTracking, true),
       ),

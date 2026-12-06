@@ -5,7 +5,10 @@ import { z } from "zod";
 import type { Member } from "../member.ts";
 import { audit } from "../sync/common.ts";
 
+import { supplierFields } from "./supplier.ts";
+
 export const CreatePlantBody = z.object({
+  ...supplierFields,
   name: z.string().trim().min(1).max(80),
   code: z.string().regex(PLANT_CODE_RE),
   state_code: z
@@ -59,6 +62,8 @@ export async function createPlant(
         accountId: member.accountId,
         name: b.name,
         code: b.code,
+        address: b.address,
+        gstin: b.gstin,
         stateCode: b.state_code,
         mode: b.mode,
         createdBy: member.userId,
@@ -80,6 +85,14 @@ export async function createPlant(
       { member, traceId, serverAt: new Date() },
       { entity: "plants", entityId: id, action: "create" },
     );
-    return { id, name: plant!.name, code: plant!.code, state_code: plant!.stateCode, mode: plant!.mode };
+    return {
+      id,
+      name: plant!.name,
+      code: plant!.code,
+      state_code: plant!.stateCode,
+      address: plant!.address,
+      gstin: plant!.gstin,
+      mode: plant!.mode,
+    };
   });
 }

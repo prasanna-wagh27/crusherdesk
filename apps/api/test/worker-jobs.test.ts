@@ -67,7 +67,7 @@ describe("ca-export job", () => {
     const jobId = res.json().job_id;
     const queued = h.jobs.at(-1)!;
     const out = await runCaExport(h.dbh.db, root, queued.data as { job_id: string; account_id: string });
-    expect(out.sheets).toBe(7);
+    expect(out.sheets).toBe(8);
 
     const got = (await call(h, owner, "GET", `/v1/exports/${jobId}`)).json();
     expect(got).toMatchObject({ status: "done" });
@@ -82,13 +82,14 @@ describe("ca-export job", () => {
       "Tax invoices",
       "Invoice lines",
       "Non-GST bills",
+      "Purchases",
       "Payments out",
       "Expenses",
       "Payables",
       "Balances",
     ])
       expect(wb).toContain(`name="${name}"`);
-    const expenses = Object.entries(parts).find(([k]) => k.endsWith("sheet5.xml"))![1];
+    const expenses = Object.entries(parts).find(([k]) => k.endsWith("sheet6.xml"))![1];
     expect(strFromU8(expenses)).toContain("diesel");
   });
 
@@ -120,6 +121,16 @@ describe("ca-export job", () => {
     });
     expect(inv.statusCode).toBe(201);
     await push(h, ownerApp, [
+      op("boulder_entries", {
+        plant_id: T.plantId,
+        supplier_id: supplier,
+        vehicle_reg: "MH12AB1234",
+        billing: "per_ton",
+        tons_milli: 5000,
+        rate_paise: 25000,
+        slip_no: "SUP-33",
+        device_at: new Date().toISOString(),
+      }),
       op("payments", {
         plant_id: T.plantId,
         party_id: supplier,
@@ -144,9 +155,12 @@ describe("ca-export job", () => {
     expect(sheet(1)).toContain(inv.json().invoice_no);
     expect(sheet(1)).toContain("Patil Builders");
     expect(sheet(2)).toContain(inv.json().invoice_no); // invoice lines
-    expect(sheet(4)).toContain("UTR-77");
-    expect(sheet(6)).toContain("Boulder Supplier");
-    expect(sheet(7)).toContain("Patil Builders");
+    expect(sheet(4)).toContain("Boulder Supplier");
+    expect(sheet(4)).toContain("SUP-33");
+    expect(sheet(4)).toContain("<v>1250</v>");
+    expect(sheet(5)).toContain("UTR-77");
+    expect(sheet(7)).toContain("Boulder Supplier");
+    expect(sheet(8)).toContain("Patil Builders");
     expect((await call(h, owner, "GET", `/v1/exports/${res.json().job_id}`)).json().status).toBe("done");
   });
 

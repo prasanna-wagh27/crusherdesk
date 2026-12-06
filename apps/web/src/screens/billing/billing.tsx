@@ -29,8 +29,9 @@ const LIMIT = 30;
 export function BillingScreen() {
   const t = useT();
   const f = useFormat();
-  const { api } = useReady();
-  const { choice, plants } = usePlant();
+  const { api, identity } = useReady();
+  const { choice, plants: selectedPlants } = usePlant();
+  const plants = selectedPlants.filter((p) => allowed(identity, "invoice.create", p.id));
   const [offset, setOffset] = useState(0);
   const [partyId, setPartyId] = useState<string>();
   const [writing, setWriting] = useState(false);
@@ -140,8 +141,9 @@ function BillPreview({
 }) {
   const t = useT();
   const f = useFormat();
-  const { api } = useReady();
-  const { plants } = usePlant();
+  const { api, identity } = useReady();
+  const { plants: selectedPlants } = usePlant();
+  const plants = selectedPlants.filter((p) => allowed(identity, "invoice.create", p.id));
   const cache = useQueryClient();
   const today = businessDateIST(new Date());
   const [rawPlant, setPlant] = useState(plants[0]?.id ?? "");
@@ -445,7 +447,7 @@ function InvoiceDetails({ id, onClose }: { id: string; onClose: () => void }) {
                   ? t("web.billing.download")
                   : t("web.billing.preparePdf")}
             </Button>
-            {!canceled && sameDay && !late && allowed(identity, "invoice.cancel") && (
+            {!canceled && sameDay && !late && allowed(identity, "invoice.cancel", row?.plant_id) && (
               <Button variant="outline" onClick={() => setCancelling(true)}>
                 {t("web.billing.cancel")}
               </Button>

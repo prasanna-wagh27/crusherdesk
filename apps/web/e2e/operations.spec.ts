@@ -182,3 +182,22 @@ test("loads vehicle expiry badges and records a support case", async ({ page }) 
   await button(page, "Send report").click();
   await expect(page.getByText(/Case number CD-\d+/)).toBeVisible();
 });
+
+test("sets up the owner authenticator and downloads backup codes after confirming it", async ({ page }) => {
+  await login(page, PHONES.enrollment, "/settings");
+  await button(page, "Set up authenticator").click();
+  const box = dialog(page);
+  await box.getByLabel("Password", { exact: true }).fill(PASSWORD);
+  await box.getByRole("button", { name: "Set up authenticator", exact: true }).click();
+  await expect(box.getByRole("img", { name: "Authenticator setup QR code" })).toBeVisible();
+  const secret = (await box.locator("p.font-mono").textContent())!;
+  await box.getByLabel("Six-digit code").fill(codeAt(secret));
+  await box.getByRole("button", { name: "Verify and enable" }).click();
+  await expect(box.getByRole("listitem").first()).toBeVisible();
+  const download = page.waitForEvent("download");
+  await box.getByRole("button", { name: "Download backup codes" }).click();
+  expect((await download).suggestedFilename()).toBe("crusherdesk-recovery-codes.txt");
+  await box.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Authenticator verification is on.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Download backup codes" })).toHaveCount(0);
+});

@@ -11,4 +11,5 @@ export {
   withTenantWrite,
 } from "./client.ts";
 export { diagLogs } from "./diag-logs.ts";
+export { ageingPostings } from "./dues-ageing.ts";
 export * as schema from "./schema/index.ts";

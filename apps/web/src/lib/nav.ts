@@ -1,5 +1,5 @@
 import type { Action } from "@crusherdesk/shared";
-import { allowed, type Identity } from "./identity.ts";
+import { allowed, type Identity, mayClosePlant } from "./identity.ts";
 
 /**
  * One list drives the sidebar, the phone tab bar and the route guards. A screen being built later
@@ -211,6 +211,7 @@ export const NAV: readonly NavItem[] = [
 export function canSee(item: NavItem, identity: Identity): boolean {
   if (item.money && identity.hideMoney) return false;
   if (item.roles && !item.roles.includes(identity.role)) return false;
+  if (item.action === "day.close") return identity.plantIds.some((id) => mayClosePlant(identity, id));
   if (item.action && !allowed(identity, item.action)) return false;
   return true;
 }

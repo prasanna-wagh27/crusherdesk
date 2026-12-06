@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/index.ts";
 import { errorText } from "@/lib/errors.ts";
 import { useT } from "@/lib/i18n.tsx";
-import { allowed } from "@/lib/identity.ts";
+import { allowed, mayClosePlant } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { invalidInput, PlantField, Select, scaled } from "../operations.tsx";
@@ -29,7 +29,8 @@ type CashAction = "expenses" | "cash_transfers";
 export function CashScreen({ closing = false }: { closing?: boolean }) {
   const t = useT();
   const { api, identity } = useReady();
-  const { plants } = usePlant();
+  const { plants: selectedPlants } = usePlant();
+  const plants = closing ? identity.plants.filter((p) => mayClosePlant(identity, p.id)) : selectedPlants;
   const cache = useQueryClient();
   const step = useStepUp();
   const [picked, setPicked] = useState("");
@@ -37,7 +38,8 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
   const [count, setCount] = useState("");
   const [reason, setReason] = useState("");
   const [action, setAction] = useState<CashAction>();
-  const plant = plants.find((p) => p.id === picked) ?? plants[0];
+  const plant =
+    plants.find((p) => p.id === picked) ?? plants.find((p) => p.id === selectedPlants[0]?.id) ?? plants[0];
   const query = { plant: plant?.id ?? "", date };
   const book = useQuery({
     ...apiQuery(api, ["cashbook", query], (a, o) => a.cashbook(query, o)),
@@ -73,8 +75,9 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
   const difference = counted !== undefined && expected !== undefined ? counted - expected : undefined;
   const today = businessDateIST(new Date());
   const error = closing ? preview.error : book.error;
-  const canExpense = allowed(identity, "expense.create");
-  const canTransfer = allowed(identity, "transfer.handover") || allowed(identity, "transfer.create");
+  const canExpense = allowed(identity, "expense.create", plant?.id);
+  const canTransfer =
+    allowed(identity, "transfer.handover", plant?.id) || allowed(identity, "transfer.create", plant?.id);
   return (
     <Page>
       <PageHeader
@@ -104,7 +107,7 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
                     {t("web.cash.transfer")}
                   </Button>
                 )}
-                {allowed(identity, "day.close") && (
+                {identity.plantIds.some((id) => mayClosePlant(identity, id)) && (
                   <Button asChild variant="outline">
                     <Link to="/day-closing">{t("nav.dayClosing")}</Link>
                   </Button>
@@ -286,7 +289,9 @@ export function CashRows({ data }: { data: CashData }) {
             header: t("web.ledger.entry"),
             cell: (r) =>
               r.category ??
-              (r.kind ? t(`web.cash.transfer.${r.kind}`) : t(`web.cash.direction.${r.direction ?? "in"}`)),
+              (r.kind
+                ? [t(`web.cash.transfer.${r.kind}`), r.recipient_name].filter(Boolean).join(" · ")
+                : t(`web.cash.direction.${r.direction ?? "in"}`)),
           },
           {
             key: "amount",
@@ -322,10 +327,13 @@ function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: str
   const [error, setError] = useState<unknown>();
   const expense = entity === "expenses";
   const kinds = CashTransferKind.options.filter((kind) =>
-    allowed(identity, kind === "handover" ? "transfer.handover" : "transfer.create"),
+    allowed(identity, kind === "handover" ? "transfer.handover" : "transfer.create", plant),
   );
   const choices: readonly string[] = expense ? PAY_METHODS : kinds;
   const [method, setMethod] = useState(choices[0] ?? "");
+  const [recipient, setRecipient] = useState("");
+  const recipients = identity.plants.find((p) => p.id === plant)?.handoverRecipients ?? [];
+  const handover = !expense && method === "handover";
   return (
     <RecordDrawer
       title={t(expense ? "web.cash.expense" : "web.cash.transfer")}
@@ -335,7 +343,10 @@ function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: str
       action={save.retrying ? t("web.ops.retry") : undefined}
       onSave={(form) => {
         const paise = scaled(value(form, "amount"), 2);
-        if (!save.retrying && (!paise || !method)) {
+        if (
+          !save.retrying &&
+          (!paise || !method || (handover && !recipients.some((r) => r.id === recipient)))
+        ) {
           setError(invalidInput());
           return;
         }
@@ -346,7 +357,9 @@ function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: str
             device_at: new Date().toISOString(),
             amount_paise: paise,
             note: value(form, "note") || null,
-            ...(expense ? { category: value(form, "category"), method } : { kind: method }),
+            ...(expense
+              ? { category: value(form, "category"), method }
+              : { kind: method, to_user_id: handover ? recipient : null }),
           }),
         ]);
       }}
@@ -362,6 +375,14 @@ function CashRecord({ entity, plant, onClose }: { entity: CashAction; plant: str
           }))}
           onChange={setMethod}
         />
+        {handover && (
+          <Select
+            label={t("web.cash.recipient")}
+            value={recipient}
+            options={recipients.map(({ id, name }) => ({ id, label: name }))}
+            onChange={setRecipient}
+          />
+        )}
         <TextField name="amount" inputMode="decimal" label={t("common.amount")} required />
         <TextField name="note" label={t("web.work.note")} maxLength={300} />
       </fieldset>

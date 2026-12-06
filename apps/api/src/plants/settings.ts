@@ -5,10 +5,13 @@ import { z } from "zod";
 import type { Member } from "../member.ts";
 import { ensureSeries } from "../trips/trip-core.ts";
 
+import { supplierFields } from "./supplier.ts";
+
 // GET/PUT /v1/plants/:id/settings (docs/spec/schema.md plant_settings).
 
 export const SettingsBody = z
   .object({
+    ...supplierFields,
     default_unit: UnitCode,
     gst_enabled: z.boolean(),
     default_gst_bp: z.number().int().min(0).max(2800),
@@ -32,7 +35,8 @@ export const SettingsBody = z
 
 type SettingsRow = typeof schema.plantSettings.$inferSelect;
 
-const present = (s: SettingsRow) => ({
+const present = (s: SettingsRow, supplier: { address: string | null; gstin: string | null }) => ({
+  ...supplier,
   plant_id: s.plantId,
   default_unit: s.defaultUnit,
   gst_enabled: s.gstEnabled,
@@ -61,7 +65,7 @@ async function plantSettingsOf(
   id: string,
 ) {
   const [plant] = await tx
-    .select({ id: schema.plants.id })
+    .select({ address: schema.plants.address, gstin: schema.plants.gstin })
     .from(schema.plants)
     .where(
       and(
@@ -77,11 +81,14 @@ async function plantSettingsOf(
     .from(schema.plantSettings)
     .where(and(eq(schema.plantSettings.accountId, member.accountId), eq(schema.plantSettings.plantId, id)));
   if (!row) throw new AppError("not_found", { entity: "plant_settings" });
-  return row;
+  return { row, supplier: plant };
 }
 
 export const getSettings = (db: Db, member: Member, plantId: string) =>
-  withTenant(db, member.accountId, async (tx) => present(await plantSettingsOf(tx, member, plantId)));
+  withTenant(db, member.accountId, async (tx) => {
+    const { row, supplier } = await plantSettingsOf(tx, member, plantId);
+    return present(row, supplier);
+  });
 
 /**
  * PUT /v1/plants/:id/settings: the fields sent change, the rest stay. Settings change what every
@@ -96,7 +103,17 @@ export async function putSettings(
 ) {
   if (!can(member, "settings")) throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
-    const before = await plantSettingsOf(tx, member, plantId);
+    const { row: before, supplier } = await plantSettingsOf(tx, member, plantId);
+    if (b.address !== undefined || b.gstin !== undefined) {
+      await tx
+        .update(schema.plants)
+        .set({ address: b.address, gstin: b.gstin, updatedBy: member.userId })
+        .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
+    }
+    const updatedSupplier = {
+      address: b.address === undefined ? supplier.address : b.address,
+      gstin: b.gstin === undefined ? supplier.gstin : b.gstin,
+    };
     const [after] = await tx
       .update(schema.plantSettings)
       .set({
@@ -140,9 +157,9 @@ export async function putSettings(
       actorUserId: member.userId,
       deviceId: member.deviceId,
       traceId,
-      old: present(before),
-      new: present(after!),
+      old: present(before, supplier),
+      new: present(after!, updatedSupplier),
     });
-    return present(after!);
+    return present(after!, updatedSupplier);
   });
 }

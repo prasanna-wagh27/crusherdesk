@@ -560,3 +560,20 @@ describe("the other sheets", () => {
     expect(res.json().details).toMatchObject({ row: 2 });
   });
 });
+
+it("imports supplier masters through the dry-run and rejects repeat or foreign commits", async () => {
+  const data = book(["Name", "Address"], [["Supplier Demo", "Pune"]]);
+  const dryRun = await upload(owner, "suppliers", data);
+  expect(dryRun.statusCode).toBe(201);
+  expect(dryRun.json()).toMatchObject({ entity: "suppliers", can_commit: true });
+  expect((await commit(otherOwner, dryRun.json().id)).statusCode).toBe(404);
+  expect((await commit(owner, dryRun.json().id)).statusCode).toBe(200);
+  expect(await parties()).toContainEqual(
+    expect.objectContaining({ name: "Supplier Demo", type: "supplier", address: "Pune" }),
+  );
+  expect((await upload(owner, "suppliers", data)).json().errors).toContainEqual({
+    row: 2,
+    column: "name",
+    code: "duplicate_existing",
+  });
+});

@@ -77,8 +77,24 @@ const open = async (t: Tenant, code: string) => (await flags(t, code)).filter((f
 const attention = async (c: Client) => (await call(h, c, "GET", "/v1/attention")).json().items as Json[];
 
 describe("vehicle document expiry flags", () => {
+  it("keeps hired vehicles and clears a stale flag when a vehicle becomes customer-owned", async () => {
+    const hired = await seedVehicle(h, T, "MH12NT0010", { ownerType: "hired", pucUntil: today });
+    const customer = await seedVehicle(h, T, "MH12NT0011", { ownerType: "customer", pucUntil: today });
+    await nightly();
+    const active = () => open(T, "vehicle_doc_expiry");
+    expect((await active()).some((r) => r.entityId === hired)).toBe(true);
+    expect((await active()).some((r) => r.entityId === customer)).toBe(false);
+    await as(h, T, (tx) =>
+      tx.update(schema.vehicles).set({ ownerType: "customer" }).where(eq(schema.vehicles.id, hired)),
+    );
+    await nightly();
+    expect((await active()).some((r) => r.entityId === hired)).toBe(false);
+    expect((await flags(T, "vehicle_doc_expiry")).find((r) => r.entityId === hired)?.clearedOn).toBe(today);
+  });
+
   it("flags documents expiring within 15 days (or already expired), once per document, and clears them on renewal", async () => {
     const v = await seedVehicle(h, T, "MH12NT0001", {
+      ownerType: "own",
       pucUntil: addDays(today, 10),
       taxUntil: addDays(today, 16), // outside the window
       insuranceUntil: addDays(today, -3), // already expired
@@ -128,7 +144,7 @@ describe("vehicle document expiry flags", () => {
   });
 
   it("does not look at other accounts' vehicles", async () => {
-    await seedVehicle(h, U, "MH12NT0002", { pucUntil: addDays(today, 1) });
+    await seedVehicle(h, U, "MH12NT0002", { ownerType: "hired", pucUntil: addDays(today, 1) });
     await nightly(T);
     expect(await flags(U)).toHaveLength(0);
     await nightly(U);
@@ -361,7 +377,7 @@ describe("pruning", () => {
 
 describe("the nightly job over all accounts", () => {
   it("visits every open account, skips closed ones and reports counts", async () => {
-    await seedVehicle(h, V, "MH12NT0003", { pucUntil: addDays(today, 1) });
+    await seedVehicle(h, V, "MH12NT0003", { ownerType: "own", pucUntil: addDays(today, 1) });
     await h.admin.db.execute(sql`update accounts set status = 'closed' where id = ${V.accountId}::uuid`);
     const r = await runNightly(h.dbh.db);
     expect(r.accounts).toBeGreaterThanOrEqual(2);

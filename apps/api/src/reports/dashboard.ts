@@ -1,6 +1,6 @@
-import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { ageingPostings, type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, addDays, businessDateIST, fifoAgeing, overdueDays } from "@crusherdesk/shared";
-import { and, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { assertDashboardViewer } from "./access.ts";
@@ -20,28 +20,7 @@ const OPEN_DAYS_LOOKBACK = 7;
 
 /** Customers with the longest-overdue dues, ageing from FIFO. */
 async function topOverdue(tx: Tx, member: Member, plants: string[], asOf: string) {
-  const pp = schema.partyPostings;
-  const posts = await tx
-    .select({
-      partyId: pp.partyId,
-      name: schema.parties.name,
-      creditDays: schema.parties.creditDays,
-      businessDate: pp.businessDate,
-      debitPaise: pp.debitPaise,
-      creditPaise: pp.creditPaise,
-    })
-    .from(pp)
-    .innerJoin(schema.parties, eq(schema.parties.id, pp.partyId))
-    .where(
-      and(
-        eq(pp.accountId, member.accountId),
-        eq(schema.parties.type, "customer"),
-        isNull(schema.parties.deletedAt),
-        or(isNull(pp.plantId), inArray(pp.plantId, plants)),
-        lte(pp.businessDate, asOf),
-        isNull(pp.deletedAt),
-      ),
-    );
+  const posts = await ageingPostings(tx, { accountId: member.accountId, plants, asOf });
   const rows = [...Map.groupBy(posts, (p) => p.partyId).entries()].map(([partyId, list]) => {
     const a = fifoAgeing(list, asOf);
     return {

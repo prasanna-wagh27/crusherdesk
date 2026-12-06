@@ -1,6 +1,15 @@
 import { randomInt } from "node:crypto";
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { ACTIONS, AppError, can, newId, type PermissionSubject } from "@crusherdesk/shared";
+import {
+  ACTIONS,
+  AppError,
+  can,
+  canCloseDay,
+  newId,
+  type PermissionSubject,
+  PLANT_ACTIONS,
+  plantPermissions,
+} from "@crusherdesk/shared";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
@@ -12,6 +21,7 @@ import type { Member } from "../member.ts";
 /** Owners are created by Outgrid; one owner per account in Phase 1. */
 const MANAGED_ROLES = ["partner", "operator", "accountant"] as const;
 const permissions = z.partialRecord(z.enum(ACTIONS), z.boolean());
+const plantOverrides = z.record(z.uuid(), z.partialRecord(z.enum(PLANT_ACTIONS), z.boolean()));
 
 /** Operators may use six digits; every other role needs 8+ characters (Tech Doc §14). */
 export const passwordFits = (role: string, password: string) =>
@@ -27,6 +37,7 @@ export const CreateMemberBody = z
     hide_money: z.boolean().default(false),
     history_days: z.number().int().min(1).max(365).nullable().optional(),
     permissions: permissions.default({}),
+    plant_permissions: plantOverrides.optional(),
   })
   .refine((b) => passwordFits(b.role, b.password), { path: ["password"], message: "too_short" });
 
@@ -38,6 +49,7 @@ export const UpdateMemberBody = z
     hide_money: z.boolean(),
     history_days: z.number().int().min(1).max(365).nullable(),
     permissions: permissions,
+    plant_permissions: plantOverrides,
     active: z.boolean(),
   })
   .partial()
@@ -56,6 +68,10 @@ const present = (m: MembershipRow, u: UserRow) => ({
   hide_money: m.hideMoney,
   history_days: m.historyDays,
   permissions: m.permissions,
+  plant_permissions: plantPermissions({
+    role: m.role,
+    permissions: m.permissions as PermissionSubject["permissions"],
+  }),
   active: m.active,
 });
 
@@ -68,10 +84,40 @@ function assertPlantScope(member: Member, plants: string[]) {
   if (plants.some((plant) => !member.plantIds.includes(plant))) throw new AppError("forbidden");
 }
 
-function increasesPrivileges(member: Member, before: PermissionSubject, after: PermissionSubject) {
-  const increased = ACTIONS.some((action) => can(after, action) && !can(before, action));
+function increasesPrivileges(
+  member: Member,
+  before: PermissionSubject,
+  after: PermissionSubject,
+  plants: string[] = [],
+) {
+  const increased =
+    ACTIONS.some((action) => can(after, action) && !can(before, action)) ||
+    plants.some(
+      (plant) =>
+        PLANT_ACTIONS.some((action) => can(after, action, plant) && !can(before, action, plant)) ||
+        (canCloseDay(after, plant, [after.role]) && !canCloseDay(before, plant, [before.role])),
+    );
   if (increased && member.role !== "owner") throw new AppError("forbidden");
   return increased;
+}
+
+function assertGrantCeiling(actor: Member, subject: PermissionSubject, plants: string[]) {
+  if (actor.role === "owner") return;
+  if (
+    ACTIONS.some(
+      (action) =>
+        !PLANT_ACTIONS.some((scoped) => scoped === action) && can(subject, action) && !can(actor, action),
+    ) ||
+    plants.some((plant) =>
+      PLANT_ACTIONS.some((action) => can(subject, action, plant) && !can(actor, action, plant)),
+    )
+  ) {
+    throw new AppError("forbidden");
+  }
+}
+
+function assertOverridePlants(overrides: Record<string, unknown> | undefined, plants: string[]) {
+  if (Object.keys(overrides ?? {}).some((id) => !plants.includes(id))) throw new AppError("forbidden");
 }
 
 /** Plants must be live plants of this account, and ones the person granting them has. */
@@ -151,8 +197,13 @@ export async function createMember(
 ) {
   assertManager(member);
   if (member.role !== "owner" && b.role === "partner") throw new AppError("forbidden");
-  if (ACTIONS.some((action) => can(b, action) && !can(member, action))) throw new AppError("forbidden");
-  if (increasesPrivileges(member, { role: b.role }, b)) await stepUp();
+  assertOverridePlants(b.plant_permissions, b.plant_ids);
+  const subject = {
+    role: b.role,
+    permissions: { ...b.permissions, ...(b.plant_permissions && { plants: b.plant_permissions }) },
+  };
+  assertGrantCeiling(member, subject, b.plant_ids);
+  if (increasesPrivileges(member, { role: b.role }, subject, b.plant_ids)) await stepUp();
   const ctx = await deps.auth.$context;
   if (await ctx.internalAdapter.findUserByEmail(placeholderEmailForPhone(b.phone)))
     throw new AppError("duplicate_key", { fields: ["body/phone"] });
@@ -172,13 +223,10 @@ export async function createMember(
     const userId = newId();
     const row = await withTenantWrite(deps.db, member.accountId, async (tx) => {
       const actor = await currentManager(tx, member);
-      if (
-        (b.role === "partner" && actor.role !== "owner") ||
-        ACTIONS.some((action) => can(b, action) && !can(actor, action))
-      )
-        throw new AppError("forbidden");
-      increasesPrivileges(actor, { role: b.role }, b);
+      if (b.role === "partner" && actor.role !== "owner") throw new AppError("forbidden");
       const plantIds = await assertPlants(tx, actor, b.plant_ids);
+      assertGrantCeiling(actor, subject, plantIds);
+      increasesPrivileges(actor, { role: b.role }, subject, plantIds);
       const [u] = await tx
         .insert(schema.users)
         .values({ id: userId, authUserId: authUser.id, name: b.name, phone: b.phone })
@@ -194,7 +242,7 @@ export async function createMember(
           hideMoney: b.hide_money,
           // operators see two days of history unless the owner says otherwise (Tech Doc §14)
           historyDays: b.history_days === undefined ? (b.role === "operator" ? 2 : null) : b.history_days,
-          permissions: b.permissions,
+          permissions: subject.permissions,
           createdBy: member.userId,
           updatedBy: member.userId,
         })
@@ -271,13 +319,33 @@ export async function updateMember(
     if (b.role !== undefined && actor.role !== "owner") throw new AppError("forbidden");
     const plantIds = b.plant_ids ? await assertPlants(tx, actor, b.plant_ids) : undefined;
     const role = b.role ?? before.role;
+    const scope = plantIds ?? before.plantIds;
+    assertOverridePlants(b.plant_permissions, scope);
+    const previous = {
+      role: before.role,
+      permissions: before.permissions as PermissionSubject["permissions"],
+    };
+    const kept = Object.fromEntries(
+      Object.entries(plantPermissions(previous)).filter(([id]) => scope.includes(id)),
+    );
+    const overrides = b.plant_permissions ?? kept;
+    const nextPermissions = {
+      ...(b.permissions ?? previous.permissions),
+      ...(b.plant_permissions || Object.keys(kept).length || previous.permissions?.plants
+        ? { plants: overrides }
+        : {}),
+    };
+    const next = { role, permissions: nextPermissions };
+    if (
+      b.permissions !== undefined ||
+      b.plant_permissions !== undefined ||
+      plantIds?.some((id) => !before.plantIds.includes(id))
+    ) {
+      assertGrantCeiling(actor, next, scope);
+    }
     const increased =
-      b.permissions !== undefined &&
-      increasesPrivileges(
-        actor,
-        { role, permissions: before.permissions as PermissionSubject["permissions"] },
-        { role, permissions: b.permissions },
-      );
+      (b.permissions !== undefined || b.plant_permissions !== undefined) &&
+      increasesPrivileges(actor, previous, next, scope);
     if (b.role !== undefined || b.active === false || increased) await stepUp();
 
     const [after] = await tx
@@ -287,7 +355,9 @@ export async function updateMember(
         ...(plantIds && { plantIds }),
         ...(b.hide_money !== undefined && { hideMoney: b.hide_money }),
         ...(b.history_days !== undefined && { historyDays: b.history_days }),
-        ...(b.permissions !== undefined && { permissions: b.permissions }),
+        ...((b.permissions !== undefined || b.plant_permissions !== undefined || plantIds) && {
+          permissions: nextPermissions,
+        }),
         ...(b.active !== undefined && { active: b.active }),
         updatedBy: member.userId,
       })
@@ -315,7 +385,12 @@ export async function updateMember(
       traceId,
       // roles and flags only; no names, phones or passwords
       old: { role: before.role, active: before.active, hide_money: before.hideMoney },
-      new: { role: after!.role, active: after!.active, hide_money: after!.hideMoney },
+      new: {
+        role: after!.role,
+        active: after!.active,
+        hide_money: after!.hideMoney,
+        permissions: after!.permissions,
+      },
     });
     return { ...present(after!, name), revoked_devices: revoked };
   });

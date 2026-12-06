@@ -1,6 +1,6 @@
 import type { Me } from "@crusherdesk/api-client";
 import type { Language } from "@crusherdesk/i18n";
-import { type Action, can } from "@crusherdesk/shared";
+import { type Action, can, canCloseDay, type RoleCode } from "@crusherdesk/shared";
 
 export type PlantInfo = Omit<Me["plants"][number], "settings">;
 export type PaperSize = "80mm" | "58mm" | "a4";
@@ -14,10 +14,12 @@ export interface PlantPrintSettings {
   royaltyMode: string;
   royaltyAsBillLine: boolean;
   gstEnabled: boolean;
+  dayCloseRoles?: RoleCode[];
 }
 
 export type Identity = Me["membership"] & {
   userId: string;
+  twoFactorEnabled?: boolean;
   plants: PlantInfo[];
   settings: Record<string, PlantPrintSettings>;
 };
@@ -26,6 +28,7 @@ export function identityFromMe(me: Me): Identity {
   return {
     ...me.membership,
     userId: me.user.id,
+    twoFactorEnabled: me.twoFactorEnabled,
     plants: me.plants.map(({ settings: _, ...plant }) => plant),
     settings: Object.fromEntries(
       me.plants.map(({ id, settings: s }) => [
@@ -39,6 +42,7 @@ export function identityFromMe(me: Me): Identity {
           royaltyMode: s?.royaltyMode ?? "off",
           royaltyAsBillLine: s?.royaltyAsBillLine === true,
           gstEnabled: s?.gstEnabled === true,
+          dayCloseRoles: s?.dayCloseRoles,
         },
       ]),
     ),
@@ -46,5 +50,15 @@ export function identityFromMe(me: Me): Identity {
 }
 
 /** Same check the server runs (shared `can`). */
-export const allowed = (identity: Pick<Identity, "role" | "permissions">, action: Action) =>
-  can({ role: identity.role, permissions: identity.permissions }, action);
+export const allowed = (
+  identity: Pick<Identity, "role" | "permissions"> & Partial<Pick<Identity, "plantIds">>,
+  action: Action,
+  plant?: string,
+) =>
+  plant
+    ? can(identity, action, plant)
+    : (identity.plantIds?.some((id) => can(identity, action, id)) ?? can(identity, action));
+
+export const mayClosePlant = (identity: Identity, plant: string) =>
+  !identity.hideMoney &&
+  canCloseDay(identity, plant, identity.settings[plant]?.dayCloseRoles ?? ["owner", "partner", "accountant"]);

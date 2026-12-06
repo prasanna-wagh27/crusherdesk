@@ -1,4 +1,4 @@
-import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { ageingPostings, type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import {
   AppError,
   assertSafeInt,
@@ -308,31 +308,8 @@ export async function duesAgeing(db: Db, member: Member, q: z.infer<typeof DuesQ
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
   const asOf = q.as_of ?? businessDateIST(new Date());
-  const pp = schema.partyPostings;
   return withTenant(db, member.accountId, async (tx) => {
-    const posts = await tx
-      .select({
-        partyId: pp.partyId,
-        name: schema.parties.name,
-        creditDays: schema.parties.creditDays,
-        businessDate: pp.businessDate,
-        debitPaise: pp.debitPaise,
-        creditPaise: pp.creditPaise,
-      })
-      .from(pp)
-      .innerJoin(schema.parties, eq(schema.parties.id, pp.partyId))
-      .where(
-        and(
-          eq(pp.accountId, member.accountId),
-          eq(schema.parties.type, "customer"),
-          isNull(schema.parties.deletedAt),
-          sql`(${pp.plantId} is null or ${inArray(pp.plantId, plants)})`,
-          lte(pp.businessDate, asOf),
-          isNull(pp.deletedAt),
-          q.party ? eq(pp.partyId, q.party) : undefined,
-        ),
-      )
-      .orderBy(asc(pp.businessDate), asc(pp.serverSeq));
+    const posts = await ageingPostings(tx, { accountId: member.accountId, plants, asOf, partyId: q.party });
     const byParty = Map.groupBy(posts, (p) => p.partyId);
     const rows = [...byParty.entries()]
       .map(([partyId, list]) => {

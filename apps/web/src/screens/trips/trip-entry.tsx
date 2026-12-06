@@ -290,7 +290,7 @@ function TripEntryForm({
   const availableChips: Chip[] = [
     ...(money ? (["freight", "discount"] as const) : []),
     "other",
-    ...(allowed(identity, "payment.in.gate") ? (["gate"] as const) : []),
+    ...(allowed(identity, "payment.in.gate", plant.id) ? (["gate"] as const) : []),
     ...(config.royaltyMode === "per_trip" ? (["pass"] as const) : []),
   ];
 
@@ -594,7 +594,7 @@ function TripEntryForm({
           </p>
         )}
         {save.isError && <p role="alert">{errorText(t, save.error)}</p>}
-        {creditBlocked && allowed(identity, "credit.override") && (
+        {creditBlocked && allowed(identity, "credit.override", plant.id) && (
           <label className="flex min-h-12 items-center gap-2">
             <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
             {t("web.trips.creditOverride")}

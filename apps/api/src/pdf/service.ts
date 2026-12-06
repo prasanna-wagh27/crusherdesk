@@ -50,7 +50,8 @@ const ready = async (deps: PdfDeps, member: Member, attachmentId: string) => ({
  * Hide Money. A cancelled invoice has no stored file; its next render carries the CANCELLED stamp.
  */
 export async function invoicePdf(deps: PdfDeps, member: Member, id: string, traceId: string) {
-  if (!can(member, "invoice.create") || member.hideMoney) throw new AppError("forbidden");
+  if (!member.plantIds.some((plant) => can(member, "invoice.create", plant)) || member.hideMoney)
+    throw new AppError("forbidden");
   const inv = await withTenant(deps.db, member.accountId, async (tx) => {
     const [row] = await tx
       .select({
@@ -69,6 +70,7 @@ export async function invoicePdf(deps: PdfDeps, member: Member, id: string, trac
     return row;
   });
   if (!inv || !member.plantIds.includes(inv.plantId)) throw new AppError("not_found", { entity: "invoice" });
+  if (!can(member, "invoice.create", inv.plantId)) throw new AppError("forbidden");
   if (inv.pdf) return { code: 200 as const, body: await ready(deps, member, inv.pdf) };
   await enqueueOnce(deps, member, "invoice", id, { invoice_id: id }, traceId);
   return { code: 202 as const, body: { status: "queued" as const } };

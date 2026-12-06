@@ -11,7 +11,7 @@ import {
   PayMethod,
   producedBrassMilli,
 } from "@crusherdesk/shared";
-import { and, asc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
 import {
@@ -294,7 +294,8 @@ export async function assertRowEditable(
   if (start && row.businessDate < start) throw new AppError("locked", { reason: "history_window" });
   if (await isDayClosed(tx, member.accountId, row.plantId, row.businessDate))
     throw new AppError("locked", { reason: "day_closed" });
-  if (!can(member, "trip.edit.any") && row.createdBy !== member.userId) throw new AppError("forbidden");
+  if (!can(member, "trip.edit.any", row.plantId) && row.createdBy !== member.userId)
+    throw new AppError("forbidden");
 }
 
 const SPECS: Record<string, DatedSpec<never>> = {
@@ -324,6 +325,8 @@ const SPECS: Record<string, DatedSpec<never>> = {
     perm: (p: z.infer<typeof TransferPayload>) =>
       p.kind === "handover" ? "transfer.handover" : "transfer.create",
     build: async (tx, member, p: z.infer<typeof TransferPayload>) => {
+      if (p.kind === "handover" && !p.to_user_id)
+        throw new AppError("validation", { fields: ["payload/to_user_id"], keys: ["recipient_required"] });
       if (p.to_user_id) {
         const [m] = await tx
           .select({ id: schema.memberships.id })
@@ -332,6 +335,8 @@ const SPECS: Record<string, DatedSpec<never>> = {
             and(
               eq(schema.memberships.accountId, member.accountId),
               eq(schema.memberships.userId, p.to_user_id),
+              eq(schema.memberships.active, true),
+              sql`${p.plant_id}::uuid = any(${schema.memberships.plantIds})`,
             ),
           );
         if (!m) throw new AppError("not_found", { entity: "member" });
@@ -435,7 +440,8 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
   const { member, serverAt } = ctx;
   const { accountId, userId } = member;
   const p = parse(spec.payload, op.payload);
-  if (!can(member, spec.perm(p)) || !member.plantIds.includes(p.plant_id)) throw new AppError("forbidden");
+  if (!can(member, spec.perm(p), p.plant_id) || !member.plantIds.includes(p.plant_id))
+    throw new AppError("forbidden");
   if (spec.money && member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
 
   const t = spec.table as unknown as typeof schema.expenses; // dated columns are common to all

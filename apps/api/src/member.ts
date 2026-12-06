@@ -1,5 +1,5 @@
 import { type Db, schema, withTenant } from "@crusherdesk/db";
-import { AppError, addDays, businessDateIST, type RoleCode } from "@crusherdesk/shared";
+import { AppError, addDays, businessDateIST, can, type RoleCode } from "@crusherdesk/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.ts";
@@ -140,16 +140,42 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           royaltyMode: settings.royaltyMode,
           royaltyAsBillLine: settings.royaltyAsBillLine,
           gstEnabled: settings.gstEnabled,
+          dayCloseRoles: settings.dayCloseRoles,
         },
       })
       .from(p)
       .leftJoin(settings, and(eq(settings.plantId, p.id), eq(settings.accountId, accountId)))
       .where(and(eq(p.accountId, accountId), inArray(p.id, member.plantIds), isNull(p.deletedAt)))
       .orderBy(asc(p.code));
+    const m = schema.memberships;
+    const handoverPlants = plants.filter(({ id }) => !hideMoney && can(member, "transfer.handover", id));
+    const recipients = handoverPlants.length
+      ? await tx
+          .select({ id: schema.users.id, name: schema.users.name, plantIds: m.plantIds })
+          .from(m)
+          .innerJoin(schema.users, eq(schema.users.id, m.userId))
+          .where(
+            and(
+              eq(m.accountId, accountId),
+              eq(m.active, true),
+              sql`${m.plantIds} && array[${sql.join(
+                handoverPlants.map(({ id }) => sql`${id}::uuid`),
+                sql`, `,
+              )}]`,
+            ),
+          )
+          .orderBy(asc(schema.users.name), asc(schema.users.id))
+      : [];
     return {
       user,
+      twoFactorEnabled: member.twoFactor,
       membership: { role, hideMoney, historyDays, permissions, plantIds: plants.map((plant) => plant.id) },
-      plants,
+      plants: plants.map((plant) => ({
+        ...plant,
+        handoverRecipients: recipients
+          .filter((r) => r.plantIds.includes(plant.id))
+          .map(({ id, name }) => ({ id, name })),
+      })),
     };
   });
 }

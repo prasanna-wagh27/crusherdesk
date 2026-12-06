@@ -57,6 +57,7 @@ async function vehicleDocs(tx: Tx, accountId: string, today: string): Promise<Wa
       and(
         eq(v.accountId, accountId),
         isNull(v.deletedAt),
+        inArray(v.ownerType, ["own", "hired"]),
         or(...Object.values(DOC_COLUMNS).map((c) => and(isNotNull(c), lte(c, limit)))),
       ),
     );

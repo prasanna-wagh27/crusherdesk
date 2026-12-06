@@ -50,14 +50,27 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
         direction: schema.payments.direction,
         category: schema.expenses.category,
         kind: schema.cashTransfers.kind,
+        recipient_name: schema.users.name,
       })
       .from(cp)
       .leftJoin(schema.payments, and(eq(cp.sourceType, "payment"), eq(schema.payments.id, cp.sourceId)))
       .leftJoin(schema.expenses, and(eq(cp.sourceType, "expense"), eq(schema.expenses.id, cp.sourceId)))
       .leftJoin(
         schema.cashTransfers,
-        and(eq(cp.sourceType, "transfer"), eq(schema.cashTransfers.id, cp.sourceId)),
+        and(
+          eq(cp.sourceType, "transfer"),
+          eq(schema.cashTransfers.accountId, cp.accountId),
+          eq(schema.cashTransfers.id, cp.sourceId),
+        ),
       )
+      .leftJoin(
+        schema.memberships,
+        and(
+          eq(schema.memberships.accountId, cp.accountId),
+          eq(schema.memberships.userId, schema.cashTransfers.toUserId),
+        ),
+      )
+      .leftJoin(schema.users, eq(schema.users.id, schema.memberships.userId))
       .where(
         and(
           eq(cp.accountId, member.accountId),

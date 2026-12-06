@@ -27,6 +27,7 @@ export async function authRoutes(app: FastifyInstance, opts: { auth: Auth; baseU
       for (const [key, value] of res.headers) {
         if (key.toLowerCase() !== "set-cookie") reply.header(key, value);
       }
+      reply.header("cache-control", "no-store");
       const cookies = res.headers.getSetCookie();
       if (cookies.length > 0) reply.header("set-cookie", cookies);
       return reply.send(res.body ? Buffer.from(await res.arrayBuffer()) : null);

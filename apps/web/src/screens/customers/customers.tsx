@@ -145,8 +145,12 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
     label: label.replace("-", "–"),
     amount: ageing.data.rows[0]?.buckets_paise[index] ?? 0,
   }));
-  const canIn = allowed(identity, "payment.in.create");
-  const canOut = allowed(identity, "payment.out.create");
+  const eligible = {
+    in: plants.filter((p) => allowed(identity, "payment.in.create", p.id)),
+    out: plants.filter((p) => allowed(identity, "payment.out.create", p.id)),
+  };
+  const canIn = eligible.in.length > 0;
+  const canOut = eligible.out.length > 0;
 
   return (
     <>
@@ -299,7 +303,7 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
         <PaymentDrawer
           party={party}
           direction={payment}
-          plants={plants}
+          plants={eligible[payment]}
           onClose={() => setPayment(undefined)}
         />
       )}

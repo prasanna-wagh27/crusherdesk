@@ -1,5 +1,5 @@
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { AppError, businessDateIST, can, newId } from "@crusherdesk/shared";
+import { AppError, businessDateIST, canCloseDay, newId } from "@crusherdesk/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
@@ -43,7 +43,7 @@ async function audited(
  * device's (23). Closing a reopened day overwrites its row: the day needs a new count (34).
  */
 export async function closeDay(db: Db, member: Member, body: z.infer<typeof CloseDayBody>, traceId: string) {
-  if (!can(member, "day.close") || !member.plantIds.includes(body.plant_id)) throw new AppError("forbidden");
+  if (!member.plantIds.includes(body.plant_id)) throw new AppError("forbidden");
   // The count is money; a Hide Money member never sees the expected figure it is compared with.
   if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
   const now = new Date();
@@ -63,7 +63,7 @@ export async function closeDay(db: Db, member: Member, body: z.infer<typeof Clos
       );
     if (!settings) throw new AppError("not_found", { entity: "plant" });
     // Per plant settings: only the listed roles close (the owner always can).
-    if (member.role !== "owner" && !settings.roles.includes(member.role)) throw new AppError("forbidden");
+    if (!canCloseDay(member, body.plant_id, settings.roles)) throw new AppError("forbidden");
 
     const dc = schema.dayClosings;
     const [existing] = await tx
@@ -150,8 +150,7 @@ export async function reopenDay(db: Db, member: Member, id: string, traceId: str
 
 /** Drawer figures for a member allowed to close the day, independent of access to the cash book. */
 export async function closingPreview(db: Db, member: Member, q: z.infer<typeof CashbookQuery>) {
-  if (!can(member, "day.close") || member.hideMoney || !member.plantIds.includes(q.plant))
-    throw new AppError("forbidden");
+  if (member.hideMoney || !member.plantIds.includes(q.plant)) throw new AppError("forbidden");
   const date = q.date ?? businessDateIST(new Date());
   return withTenant(db, member.accountId, async (tx) => {
     const settings = schema.plantSettings;
@@ -159,7 +158,7 @@ export async function closingPreview(db: Db, member: Member, q: z.infer<typeof C
       .select({ roles: settings.dayCloseRoles })
       .from(settings)
       .where(and(eq(settings.accountId, member.accountId), eq(settings.plantId, q.plant)));
-    if (!s || (member.role !== "owner" && !s.roles.includes(member.role))) throw new AppError("forbidden");
+    if (!s || !canCloseDay(member, q.plant, s.roles)) throw new AppError("forbidden");
     const dc = schema.dayClosings;
     const [closing] = await tx
       .select()

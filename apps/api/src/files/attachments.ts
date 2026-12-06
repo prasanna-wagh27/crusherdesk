@@ -274,6 +274,11 @@ export async function assertReadable(tx: Tx, member: Member, att: AttachmentRow)
     return;
   }
 
+  if (att.ownerType === "invoice") {
+    if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
+    if (!att.plantId || !can(member, "invoice.create", att.plantId)) throw new AppError("forbidden");
+    return;
+  }
   const money = MONEY_OWNERS.has(att.ownerType) || att.kind.endsWith("_money");
   if (!money) return;
   if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });

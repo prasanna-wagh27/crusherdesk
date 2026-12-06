@@ -111,7 +111,8 @@ export async function registerDevice(
     });
 
     const blocks: BlockOut[] = [];
-    if (code && can(member, "trip.create") && member.plantIds.length > 0) {
+    const dispatchPlants = member.plantIds.filter((plant) => can(member, "trip.create", plant));
+    if (code && dispatchPlants.length) {
       const plants = await tx
         .select({
           id: schema.plants.id,
@@ -124,7 +125,7 @@ export async function registerDevice(
         .where(
           and(
             eq(schema.plants.accountId, accountId),
-            inArray(schema.plants.id, member.plantIds),
+            inArray(schema.plants.id, dispatchPlants),
             isNull(schema.plants.deletedAt),
           ),
         )
@@ -147,7 +148,7 @@ export async function registerDevice(
 export async function topUpBlock(db: Db, member: Member, seriesId: string) {
   const { accountId, userId, deviceId } = member;
   if (!deviceId || !member.deviceCode) throw new AppError("forbidden", { reason: "offline_device_only" });
-  if (!can(member, "trip.create")) throw new AppError("forbidden");
+  if (!member.plantIds.some((plant) => can(member, "trip.create", plant))) throw new AppError("forbidden");
   return withTenantWrite(db, accountId, async (tx) => {
     const [series] = await tx
       .select()
@@ -161,6 +162,7 @@ export async function topUpBlock(db: Db, member: Member, seriesId: string) {
       );
     if (!series || !member.plantIds.includes(series.plantId))
       throw new AppError("not_found", { entity: "series" });
+    if (!can(member, "trip.create", series.plantId)) throw new AppError("forbidden");
     const open = await tx
       .select()
       .from(schema.deviceNumberBlocks)

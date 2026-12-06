@@ -122,6 +122,7 @@ const compact = (row: ImportRow) => Object.fromEntries(Object.entries(row).filte
 
 const ENTITY_OP: Record<Exclude<ImportEntity, "opening_dues">, string> = {
   customers: "parties",
+  suppliers: "parties",
   sites: "party_sites",
   materials: "materials",
   vehicles: "vehicles",

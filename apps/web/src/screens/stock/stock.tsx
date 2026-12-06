@@ -49,7 +49,10 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
     enabled: royalty && !readMoney,
   });
   const passPlants = plants.filter((p) => identity.settings[p.id]?.royaltyMode === "per_trip");
-  const purchasePlants = plants.filter((p) => identity.settings[p.id]?.royaltyMode !== "off");
+  const purchasePlants = plants.filter(
+    (p) => identity.settings[p.id]?.royaltyMode !== "off" && allowed(identity, "payment.out.create", p.id),
+  );
+  const boulderPlants = plants.filter((p) => allowed(identity, "boulder.create", p.id));
   const plantName = (id: string) => identity.plants.find((p) => p.id === id)?.name ?? "—";
   return (
     <Page>
@@ -57,10 +60,8 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
         title={t(royalty ? "nav.royalty" : "nav.stock")}
         actions={
           <>
-            {!royalty && allowed(identity, "boulder.create") && (
-              <Button disabled={!plants.length} onClick={() => setAction("boulder_entries")}>
-                {t("web.stock.addBoulder")}
-              </Button>
+            {!royalty && boulderPlants.length > 0 && (
+              <Button onClick={() => setAction("boulder_entries")}>{t("web.stock.addBoulder")}</Button>
             )}
             {royalty && !identity.hideMoney && allowed(identity, "payment.out.create") && (
               <Button disabled={!purchasePlants.length} onClick={() => setAction("royalty_purchases")}>
@@ -120,7 +121,7 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
               ? passPlants
               : action === "royalty_purchases"
                 ? purchasePlants
-                : plants
+                : boulderPlants
           }
           onClose={() => setAction(undefined)}
         />

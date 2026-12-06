@@ -13,7 +13,12 @@ import { createAuth, placeholderEmailForPhone } from "../../api/src/auth.ts";
 const WEB = "http://127.0.0.1:5181";
 const API = "http://127.0.0.1:3101";
 export const PASSWORD = "Browser-test-password";
-export const PHONES = { operations: "+919810100001", security: "+919810100002", hidden: "+919810100003" };
+export const PHONES = {
+  operations: "+919810100001",
+  security: "+919810100002",
+  hidden: "+919810100003",
+  enrollment: "+919810100004",
+};
 
 export function codeAt(secret: string, offset = 0) {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
@@ -116,6 +121,7 @@ export default async function localStack() {
       for (const [name, phone] of [
         ["Operations", PHONES.operations],
         ["Security", PHONES.security],
+        ["Enrollment", PHONES.enrollment],
       ] as const) {
         const account = await createAccount(
           { db: handle.db, auth },

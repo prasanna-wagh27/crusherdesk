@@ -142,7 +142,15 @@ const amountColumn = (entity: Entity) =>
       : entity === "freight_rates"
         ? "amountPaise"
         : undefined;
-const importEntities = ["customers", "sites", "materials", "vehicles", "rates", "opening_dues"] as const;
+const importEntities = [
+  "customers",
+  "suppliers",
+  "sites",
+  "materials",
+  "vehicles",
+  "rates",
+  "opening_dues",
+] as const;
 
 export function MastersScreen() {
   const { t, lang } = useLang();
@@ -311,6 +319,7 @@ function ExpiryBadges({ row }: { row: Row }) {
   const f = useFormat();
   const today = businessDateIST(new Date());
   const soon = addDays(today, 30);
+  if (row.ownerType !== "own" && row.ownerType !== "hired") return null;
   return (
     <div className="flex flex-wrap gap-1">
       {expiry.map((name) => {

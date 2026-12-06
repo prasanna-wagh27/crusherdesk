@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { type Db, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
+import { ageingPostings, type Db, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
 import {
   AGEING_BUCKET_LABELS,
   type AgeingPosting,
@@ -260,26 +260,13 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
     );
 
   if (name === "dues_ageing") {
-    const posts = await tx
-      .select({
-        partyId: pp.partyId,
-        name: schema.parties.name,
-        businessDate: pp.businessDate,
-        debitPaise: pp.debitPaise,
-        creditPaise: pp.creditPaise,
-      })
-      .from(pp)
-      .innerJoin(schema.parties, eq(schema.parties.id, pp.partyId))
-      .where(
-        and(
-          scope(undefined),
-          eq(schema.parties.type, "customer"),
-          isNull(schema.parties.deletedAt),
-          lte(pp.businessDate, p.to),
-        ),
-      )
-      .orderBy(asc(pp.businessDate), asc(pp.serverSeq))
-      .limit(PDF_REPORT_MAX_ROWS + 1);
+    const posts = await ageingPostings(tx, {
+      accountId,
+      plants: p.plant_ids,
+      asOf: p.to,
+      partyId: p.party_id ?? undefined,
+      limit: PDF_REPORT_MAX_ROWS + 1,
+    });
     if (posts.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
     const rows = [...Map.groupBy(posts, (x) => x.partyId).values()]
       .map((list) => {

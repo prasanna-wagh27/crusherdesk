@@ -52,6 +52,7 @@ interface PullSpec {
   posting?: boolean;
 }
 
+const billingPlants = (m: Member) => m.plantIds.filter((id) => can(m, "invoice.create", id));
 const own = (s: Scope, c: Cols) => (s.member.hideMoney ? eq(c.createdBy!, s.member.userId) : undefined);
 const tripScope = (s: Scope) => {
   const t = schema.trips;
@@ -128,18 +129,19 @@ const SPECS: PullSpec[] = [
     entity: "invoices",
     table: schema.invoices,
     plant: "required",
-    when: (m) => can(m, "invoice.create"),
+    when: (m) => billingPlants(m).length > 0,
+    where: (s, c) => inArray(c.plantId!, billingPlants(s.member)),
   },
   {
     entity: "invoice_lines",
     table: schema.invoiceLines,
-    when: (m) => can(m, "invoice.create"),
+    when: (m) => billingPlants(m).length > 0,
     where: (s, c) =>
       inArray(
         c.invoiceId!,
         sql`(select ${schema.invoices.id} from ${schema.invoices} where ${and(
           eq(schema.invoices.accountId, s.member.accountId),
-          inArray(schema.invoices.plantId, s.member.plantIds),
+          inArray(schema.invoices.plantId, billingPlants(s.member)),
         )})`,
       ),
   },

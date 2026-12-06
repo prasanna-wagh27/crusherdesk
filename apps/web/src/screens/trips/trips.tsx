@@ -1,8 +1,8 @@
-import type { ApiClient, Trip } from "@crusherdesk/api-client";
+import { type ApiClient, ApiError, type Trip } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
-import { newId, TRIP_STATUSES } from "@crusherdesk/shared";
+import { ERROR_HTTP_STATUS, newId, TRIP_STATUSES } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import {
   Button,
@@ -22,8 +22,8 @@ import { useFormat, useT } from "@/lib/i18n.tsx";
 import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
-import { QueryFailure, Select } from "../operations.tsx";
-import { useSaveRecords } from "../records.tsx";
+import { invalidInput, QueryFailure, Select, scaled } from "../operations.tsx";
+import { RecordDrawer, TextField, upsert, useSaveRecords, value } from "../records.tsx";
 import { TripEntry } from "./trip-entry.tsx";
 import { useTripPrint } from "./trip-slip.tsx";
 
@@ -45,6 +45,7 @@ export function TripsScreen() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { choice, plants } = usePlant();
+  const dispatchPlants = plants.filter((p) => allowed(identity, "trip.create", p.id));
   const toast = useToast();
   const cache = useQueryClient();
   const [offset, setOffset] = useState(0);
@@ -69,7 +70,7 @@ export function TripsScreen() {
     ),
     enabled: !from || !to || from <= to,
   });
-  const entry = pathname.endsWith("/new") && allowed(identity, "trip.create");
+  const entry = pathname.endsWith("/new") && dispatchPlants.length > 0;
   const open = (row: Trip) => {
     setTrip(row);
     setFlags([]);
@@ -81,8 +82,7 @@ export function TripsScreen() {
       <PageHeader
         title={t("nav.trips")}
         actions={
-          allowed(identity, "trip.create") &&
-          plants.length > 0 && (
+          dispatchPlants.length > 0 && (
             <Button size="lg" onClick={() => navigate("/trips/new")}>
               {t("nav.newTrip")}
             </Button>
@@ -214,7 +214,7 @@ export function TripsScreen() {
       {allowed(identity, "trip.sign") && <FindUnsigned />}
       {entry && plants.length > 0 && (
         <TripEntry
-          plants={plants}
+          plants={dispatchPlants}
           onClose={() => navigate("/trips")}
           onSaved={(row, warnings) => {
             setTrip(row);
@@ -316,11 +316,17 @@ function FindUnsigned() {
 }
 
 type TripAction = "markPrinted" | "markSigned" | "cancel" | "reject";
-async function changeTrip(api: ApiClient, id: string, action: TripAction, reason: string) {
+async function changeTrip(
+  api: ApiClient,
+  id: string,
+  action: TripAction,
+  reason: string,
+  diversion?: string,
+) {
   if (action === "markPrinted") return api.markPrinted(id);
   if (action === "markSigned") return api.signTrip(id, {});
   if (action === "cancel") return (await api.cancelTrip(id, { reason })).trip;
-  return (await api.rejectTrip(id, { reason })).trip;
+  return (await api.rejectTrip(id, { reason, diverted_trip_id: diversion })).trip;
 }
 
 function TripDetails({
@@ -340,22 +346,62 @@ function TripDetails({
   const [exit, setExit] = useState<"cancel" | "reject" | null>(null);
   const [reason, setReason] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [diversionSearch, setDiversionSearch] = useState("");
+  const [diversion, setDiversion] = useState("");
+  const [reprint, setReprint] = useState<"80mm" | "a4">();
+  const pendingPrint = useRef<ReturnType<typeof upsert> | undefined>(undefined);
+  const candidates = useQuery({
+    ...apiQuery(api, ["trip-diversion", trip.plantId, diversionSearch], (a, o) =>
+      a.trips({ plant: trip.plantId, challan_no: diversionSearch.trim(), limit: 15 }, o),
+    ),
+    enabled: exit === "reject" && Boolean(diversionSearch.trim()),
+  });
   const remove = useSaveRecords([["trips"], ["bin"], ["reports"], ["dashboard"]], onClose);
   const job = useTripPrint();
   const action = useMutation({
-    mutationFn: (name: TripAction) => changeTrip(api, trip.id, name, reason.trim()),
+    mutationFn: (name: TripAction) => changeTrip(api, trip.id, name, reason.trim(), diversion || undefined),
     onSuccess: (updated) => {
       onChange(updated);
       setExit(null);
       setReason("");
+      setDiversion("");
+      setDiversionSearch("");
     },
   });
-  const print = useMutation({ mutationFn: (paper: "80mm" | "a4") => job.print(trip, paper) });
+  const print = useMutation({
+    mutationFn: async (paper: "80mm" | "a4") => {
+      if (trip.status === "entered") return job.print(trip, paper);
+      pendingPrint.current ??= upsert("trips", { print_only: true }, trip.id);
+      const { results } = await api.push([pendingPrint.current]);
+      const result = results[0];
+      pendingPrint.current = undefined;
+      if (!result || result.code || result.status === "rejected") {
+        const code = result?.code ?? "internal";
+        throw new ApiError(ERROR_HTTP_STATUS[code], code, `errors.${code}`, {}, "", null);
+      }
+      const copy = {
+        ...trip,
+        version: result.version ?? trip.version,
+        reprintCount: Math.min(99, trip.reprintCount + 1),
+      };
+      onChange(copy);
+      setReprint(undefined);
+      await job.print(copy, paper);
+    },
+  });
+  const canPrint =
+    allowed(identity, "trip.create", trip.plantId) || allowed(identity, "invoice.create", trip.plantId);
+  function requestPrint(paper: "80mm" | "a4") {
+    if (trip.status === "entered") print.mutate(paper);
+    else setReprint(paper);
+  }
   const live = trip.status !== "cancelled" && trip.status !== "rejected";
   const editable =
-    allowed(identity, "trip.edit.any") ||
-    (trip.createdBy === identity.userId && allowed(identity, "trip.edit.own"));
+    allowed(identity, "trip.edit.any", trip.plantId) ||
+    (trip.createdBy === identity.userId && allowed(identity, "trip.edit.own", trip.plantId));
   const printable = live && trip.challanNo !== null;
+  if (editing) return <TripEdit trip={trip} onClose={() => setEditing(false)} onSaved={onClose} />;
   return (
     <>
       <FormDrawer
@@ -404,24 +450,22 @@ function TripDetails({
             </p>
           )}
           <div className="flex flex-wrap gap-2">
-            {printable && (
+            {printable && canPrint && (
               <>
-                <Button variant="outline" disabled={print.isPending} onClick={() => print.mutate("80mm")}>
+                <Button variant="outline" disabled={print.isPending} onClick={() => requestPrint("80mm")}>
                   {t("web.trips.print80")}
                 </Button>
-                <Button variant="outline" disabled={print.isPending} onClick={() => print.mutate("a4")}>
+                <Button variant="outline" disabled={print.isPending} onClick={() => requestPrint("a4")}>
                   {t("web.trips.printA4")}
                 </Button>
               </>
             )}
-            {printable &&
-              trip.status === "entered" &&
-              (allowed(identity, "trip.create") || allowed(identity, "invoice.create")) && (
-                <Button disabled={action.isPending} onClick={() => action.mutate("markPrinted")}>
-                  {t("web.trips.markPrinted")}
-                </Button>
-              )}
-            {live && !trip.signedAt && allowed(identity, "trip.sign") && (
+            {printable && trip.status === "entered" && canPrint && (
+              <Button disabled={action.isPending} onClick={() => action.mutate("markPrinted")}>
+                {t("web.trips.markPrinted")}
+              </Button>
+            )}
+            {live && !trip.signedAt && allowed(identity, "trip.sign", trip.plantId) && (
               <Button
                 variant="secondary"
                 disabled={action.isPending}
@@ -432,6 +476,9 @@ function TripDetails({
             )}
             {live && editable && !trip.invoiceId && (
               <>
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  {t("web.work.edit")}
+                </Button>
                 <Button
                   variant="outline"
                   disabled={action.isPending}
@@ -462,12 +509,28 @@ function TripDetails({
               </Button>
             )}
           </div>
+          {reprint && (
+            <div className="grid gap-2">
+              <p>{t("web.trips.reprintConfirm")}</p>
+              <Button disabled={print.isPending} onClick={() => print.mutate(reprint)}>
+                {t("web.trips.reprint")}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={print.isPending || pendingPrint.current !== undefined}
+                onClick={() => setReprint(undefined)}
+              >
+                {t("common.cancel")}
+              </Button>
+            </div>
+          )}
           {exit && (
             <form
               className="grid gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (reason.trim()) action.mutate(exit);
+                if (reason.trim() && (exit !== "reject" || !diversionSearch.trim() || diversion))
+                  action.mutate(exit);
               }}
             >
               <Field label={t("web.ops.reason")} htmlFor="trip-reason">
@@ -478,7 +541,51 @@ function TripDetails({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </Field>
-              <Button type="submit" variant="destructive" disabled={!reason.trim() || action.isPending}>
+              {exit === "reject" && (
+                <>
+                  <Field label={t("web.trips.diversionSearch")} htmlFor="diverted-challan">
+                    <Input
+                      id="diverted-challan"
+                      value={diversionSearch}
+                      maxLength={20}
+                      onChange={(e) => {
+                        setDiversionSearch(e.target.value);
+                        setDiversion("");
+                      }}
+                    />
+                  </Field>
+                  {candidates.data && (
+                    <Select
+                      label={t("web.trips.diversion")}
+                      value={diversion}
+                      onChange={setDiversion}
+                      options={[
+                        ...candidates.data.trips
+                          .filter(
+                            (candidate) =>
+                              candidate.id !== trip.id &&
+                              candidate.challanNo &&
+                              !["cancelled", "rejected"].includes(candidate.status),
+                          )
+                          .map((candidate) => ({
+                            id: candidate.id,
+                            label: `${candidate.challanNo} · ${candidate.partyName}`,
+                          })),
+                      ]}
+                    />
+                  )}
+                  {candidates.isError && <p role="alert">{errorText(t, candidates.error)}</p>}
+                </>
+              )}
+              <Button
+                type="submit"
+                variant="destructive"
+                disabled={
+                  !reason.trim() ||
+                  action.isPending ||
+                  (exit === "reject" && Boolean(diversionSearch.trim()) && !diversion)
+                }
+              >
                 {t(`web.trips.${exit}`)}
               </Button>
             </form>
@@ -513,5 +620,97 @@ function TripDetails({
       </FormDrawer>
       {job.document}
     </>
+  );
+}
+
+function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void; onSaved: () => void }) {
+  const t = useT();
+  const { identity } = useReady();
+  const [error, setError] = useState<unknown>();
+  const save = useSaveRecords([["trips"], ["reports"], ["dashboard"], ["attention"]], onSaved);
+  return (
+    <RecordDrawer
+      title={t("web.work.edit")}
+      onClose={onClose}
+      error={error ?? save.error}
+      busy={save.isPending}
+      onSave={(form) => {
+        const items = trip.items.map((item) => ({
+          id: item.id,
+          qty_milli: scaled(value(form, item.id), 3),
+          rate_paise: identity.hideMoney ? undefined : scaled(value(form, `rate-${item.id}`), 2),
+        }));
+        const gross = scaled(value(form, "gross"), 0);
+        const tare = scaled(value(form, "tare"), 0);
+        const discount = identity.hideMoney ? undefined : scaled(value(form, "discount"), 2);
+        if (
+          items.some((item) => !item.qty_milli || (!identity.hideMoney && item.rate_paise === undefined)) ||
+          (trip.grossKg !== null && (!gross || !tare || tare > gross)) ||
+          (!identity.hideMoney && discount === undefined)
+        ) {
+          setError(invalidInput());
+          return;
+        }
+        setError(undefined);
+        save.mutate([
+          upsert(
+            "trips",
+            { web_edit: { items, gross_kg: gross, tare_kg: tare, discount_paise: discount } },
+            trip.id,
+            trip.version,
+          ),
+        ]);
+      }}
+    >
+      <fieldset className="grid gap-3" disabled={save.isPending || save.retrying}>
+        {trip.grossKg !== null && (
+          <>
+            <TextField
+              name="gross"
+              label={t("cabin.gross")}
+              inputMode="numeric"
+              defaultValue={trip.grossKg}
+              required
+            />
+            <TextField
+              name="tare"
+              label={t("cabin.tare")}
+              inputMode="numeric"
+              defaultValue={trip.tareKg ?? ""}
+              required
+            />
+          </>
+        )}
+        {trip.items.map((item) => (
+          <div key={item.id} className="grid gap-2">
+            <TextField
+              name={item.id}
+              label={`${item.materialName} · ${t(`units.${item.unit}`)}`}
+              inputMode="decimal"
+              defaultValue={item.qtyMilli / 1000}
+              required
+            />
+            {!identity.hideMoney && (
+              <TextField
+                name={`rate-${item.id}`}
+                label={t("web.trips.rate")}
+                inputMode="decimal"
+                defaultValue={(item.ratePaise ?? 0) / 100}
+                required
+              />
+            )}
+          </div>
+        ))}
+        {!identity.hideMoney && (
+          <TextField
+            name="discount"
+            label={t("challan.discount")}
+            inputMode="decimal"
+            defaultValue={(trip.discountPaise ?? 0) / 100}
+            required
+          />
+        )}
+      </fieldset>
+    </RecordDrawer>
   );
 }

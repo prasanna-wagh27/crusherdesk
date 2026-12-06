@@ -1,6 +1,6 @@
-import type { ApiClient } from "@crusherdesk/api-client";
+import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
-import { UNIT_CODES } from "@crusherdesk/shared";
+import { PLANT_ACTIONS, type PlantPermissions, UNIT_CODES } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -22,6 +22,7 @@ import { usePlant } from "@/lib/plant.tsx";
 import { useReady, useSession } from "@/lib/session.tsx";
 import { invalidInput, PlantField, Select, scaled } from "../operations.tsx";
 import { RecordDrawer, Rows, TextField, value } from "../records.tsx";
+import { OwnerTotp } from "./owner-totp.tsx";
 
 type Settings = Awaited<ReturnType<ApiClient["plantSettings"]>>;
 type Patch = Parameters<ApiClient["putPlantSettings"]>[1];
@@ -36,7 +37,7 @@ const toggles = [
 
 export function SettingsScreen() {
   const t = useT();
-  const { api } = useReady();
+  const { api, identity } = useReady();
   const { plants } = usePlant();
   const [plantId, setPlant] = useState("");
   const plant = plants.find((p) => p.id === plantId) ?? plants[0];
@@ -54,6 +55,7 @@ export function SettingsScreen() {
           </Button>
         }
       />
+      {identity.role === "owner" && <OwnerTotp enrolled={identity.twoFactorEnabled === true} />}
       <PlantField plants={plants} value={plant?.id ?? ""} onChange={setPlant} />
       {settings.isError ? (
         <EmptyState title={errorText(t, settings.error)} />
@@ -100,6 +102,20 @@ function PlantSettings({ settings }: { settings: Settings }) {
     >
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={save.isPending}>
         <legend className="mb-3 font-bold">{t("web.settings.flags")}</legend>
+        <TextField
+          name="supplier-address"
+          label={t("web.settings.supplierAddress")}
+          maxLength={300}
+          value={patch.address === undefined ? (settings.address ?? "") : (patch.address ?? "")}
+          onChange={(e) => setPatch((old) => ({ ...old, address: e.target.value || null }))}
+        />
+        <TextField
+          name="supplier-gstin"
+          label={t("web.settings.supplierGstin")}
+          maxLength={15}
+          value={patch.gstin === undefined ? (settings.gstin ?? "") : (patch.gstin ?? "")}
+          onChange={(e) => setPatch((old) => ({ ...old, gstin: e.target.value || null }))}
+        />
         {toggles.map((name) => (
           <label className="flex min-h-11 items-center gap-3" key={name}>
             <input
@@ -277,10 +293,27 @@ function MemberEditor({
     identity.role === "owner" ? ["operator", "accountant", "partner"] : ["operator", "accountant"];
   const [role, setRole] = useState<Role>(member && member.role !== "owner" ? member.role : "operator");
   const [plants, setPlants] = useState(member?.plant_ids ?? identity.plantIds.slice(0, 1));
+  const [overrides, setOverrides] = useState<PlantPermissions>(member?.plant_permissions ?? {});
+  const [permissionsChanged, setPermissionsChanged] = useState(false);
+  const [permissionPlant, setPermissionPlant] = useState("");
+  const scopedPlants = identity.plants.filter((p) => plants.includes(p.id));
+  const permissionId = scopedPlants.find((p) => p.id === permissionPlant)?.id ?? scopedPlants[0]?.id;
   const [hide, setHide] = useState(member?.hide_money ?? false);
   const [active, setActive] = useState(member?.active ?? true);
   const [error, setError] = useState<unknown>();
   const save = useMutation({ mutationFn: (run: () => Promise<unknown>) => run(), onSuccess: onSaved });
+  function submit(run: (code?: string) => Promise<unknown>) {
+    save.mutate(() => run(), {
+      onError: (error) => {
+        if (identity.role !== "owner" || !(error instanceof ApiError) || error.code !== "needs_2fa") return;
+        save.reset();
+        step.ask(async (code) => {
+          await run(code);
+          await onSaved();
+        });
+      },
+    });
+  }
   const screen = (
     <RecordDrawer
       title={member ? t("web.work.edit") : t("web.admin.addMember")}
@@ -296,6 +329,13 @@ function MemberEditor({
           return;
         }
         setError(undefined);
+        const permissionPatch = permissionsChanged
+          ? {
+              plant_permissions: Object.fromEntries(
+                Object.entries(overrides).filter(([id]) => plants.includes(id)),
+              ),
+            }
+          : {};
         if (!member) {
           const phone = toPhoneE164(value(form, "phone"));
           const password = value(form, "password");
@@ -303,17 +343,17 @@ function MemberEditor({
             setError(invalidInput());
             return;
           }
-          save.mutate(() =>
-            api.createMember({
-              name,
-              phone,
-              password,
-              role,
-              plant_ids: plants,
-              hide_money: hide,
-              history_days: days === null && role === "operator" ? undefined : days,
-            }),
-          );
+          const draft = {
+            name,
+            phone,
+            password,
+            role,
+            plant_ids: plants,
+            hide_money: hide,
+            history_days: days === null && role === "operator" ? undefined : days,
+            ...permissionPatch,
+          };
+          submit((code) => api.createMember(draft, { totpCode: code }));
           return;
         }
         const patch = {
@@ -321,15 +361,11 @@ function MemberEditor({
           plant_ids: plants,
           hide_money: hide,
           history_days: days,
+          ...permissionPatch,
           ...(role !== member.role ? { role } : {}),
           ...(active !== member.active ? { active } : {}),
         };
-        if (patch.role !== undefined || patch.active === false) {
-          step.ask(async (code) => {
-            await api.updateMember(member.id, patch, { totpCode: code });
-            await onSaved();
-          });
-        } else save.mutate(() => api.updateMember(member.id, patch));
+        submit((code) => api.updateMember(member.id, patch, { totpCode: code }));
       }}
     >
       <TextField
@@ -375,6 +411,32 @@ function MemberEditor({
           </label>
         ))}
       </fieldset>
+      {identity.role === "owner" && permissionId && (
+        <details className="grid gap-2">
+          <summary>{t("web.admin.plantPermissions")}</summary>
+          <PlantField plants={scopedPlants} value={permissionId} onChange={setPermissionPlant} />
+          {PLANT_ACTIONS.map((action) => (
+            <Select
+              key={action}
+              label={t(`web.admin.permission.${action}`)}
+              value={String(overrides[permissionId]?.[action] ?? "inherit")}
+              options={["inherit", "true", "false"].map((id) => ({
+                id,
+                label: t(`web.admin.permission.${id}`),
+              }))}
+              onChange={(value) => {
+                setPermissionsChanged(true);
+                setOverrides((previous) => {
+                  const next = { ...previous[permissionId] };
+                  if (value === "inherit") delete next[action];
+                  else next[action] = value === "true";
+                  return { ...previous, [permissionId]: next };
+                });
+              }}
+            />
+          ))}
+        </details>
+      )}
       <TextField
         name="history"
         label={t("web.admin.historyDays")}

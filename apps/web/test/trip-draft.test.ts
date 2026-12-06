@@ -3,7 +3,15 @@ import { scaled } from "../src/screens/operations.tsx";
 import { buildDraft } from "../src/screens/trips/trip-draft.ts";
 
 const draft = (): Parameters<typeof buildDraft>[0] => ({
-  plant: { id: "plant", code: "P", name: "Plant", mode: "weighbridge", address: null, stateCode: "27" },
+  plant: {
+    id: "plant",
+    code: "P",
+    name: "Plant",
+    mode: "weighbridge",
+    address: null,
+    handoverRecipients: [],
+    stateCode: "27",
+  },
   settings: {
     challanLang: "mr",
     paper: "80mm",

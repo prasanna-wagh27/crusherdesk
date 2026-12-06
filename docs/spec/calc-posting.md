@@ -67,6 +67,7 @@ Postings are never hand-edited or updated; on source change the old rows are ret
 |---|---|
 | Offline edit of a trip billed online | push rejected `locked`; device restores server copy |
 | Customer GSTIN missing on GST bill | allowed as B2C, no recipient GSTIN printed, warning |
+| Supplier tax details | a tax invoice requires the plant address and a valid GSTIN for the plant state |
 | Customer other state | IGST instead of CGST+SGST |
 | Totals changed after preview | issue recomputes; if differs → `stale_preview`, UI refreshes |
 | Bill across 1 April | allowed; invoice takes FY of its `invoice_date` |
@@ -85,7 +86,7 @@ Postings are never hand-edited or updated; on source change the old rows are ret
 | Expenses by Category | expenses | plant, range, category, method |
 | Vehicle Trips & Freight | trips by vehicle; freight by payee | plant, range, vehicle, transporter |
 | Internal Royalty Register | royalty_purchases, royalty_passes, trips without pass | plant, range |
-| CA export (FR-D5) | invoices+lines, non-GST bills, payments out, expenses, payables, balances | plant, range; one XLSX, a sheet each |
+| CA export (FR-D5) | invoices+lines, non-GST bills, dated supplier purchases, payments out, expenses, payables, balances | plant, range; one XLSX, a sheet each |
 
 **Material Sales ↔ Daily Sales bridge:** both reports return `material_total_paise + freight_paise + freight_tax_paise + royalty_paise = trip_total_paise` with `reconciled: true` (Daily Sales per row and in totals, Material Sales as `bridge`). Royalty register filters `coalesce(issued_at, created_at)` on IST business days.
 

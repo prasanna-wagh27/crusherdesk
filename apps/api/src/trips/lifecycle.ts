@@ -127,7 +127,10 @@ export async function listTrips(db: Db, member: Member, q: ListTripsQuery) {
  * scenario 16). Minimal fields only: no money, no customer contact, no rates.
  */
 export async function lookupTrip(db: Db, member: Member, challanNo: string) {
-  if (!can(member, "trip.create") && !can(member, "trip.sign")) throw new AppError("forbidden");
+  const plants = member.plantIds.filter(
+    (id) => can(member, "trip.create", id) || can(member, "trip.sign", id),
+  );
+  if (!plants.length) throw new AppError("forbidden");
   const t = schema.trips;
   return withTenant(db, member.accountId, async (tx) => {
     const [trip] = await tx
@@ -137,7 +140,7 @@ export async function lookupTrip(db: Db, member: Member, challanNo: string) {
         and(
           eq(t.accountId, member.accountId),
           eq(t.challanNo, challanNo.trim().toUpperCase()),
-          inArray(t.plantId, member.plantIds),
+          inArray(t.plantId, plants),
           isNull(t.deletedAt),
           isNull(t.signedAt),
           notInArray(t.status, ["cancelled", "rejected"]),
@@ -197,9 +200,9 @@ export async function signTrip(
   body: z.infer<typeof SignBody>,
   traceId: string,
 ) {
-  if (!can(member, "trip.sign")) throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const trip = await tripOf(tx, member, id);
+    if (!can(member, "trip.sign", trip.plantId)) throw new AppError("forbidden");
     if (trip.status === "cancelled" || trip.status === "rejected") throw new AppError("locked");
     if (trip.signedAt) return presentOne(tx, member, trip);
     const [signed] = await tx
@@ -224,9 +227,10 @@ export async function signTrip(
  * (invoices take printed or signed trips only). Repeating it changes nothing.
  */
 export async function markPrinted(db: Db, member: Member, id: string, traceId: string) {
-  if (!can(member, "trip.create") && !can(member, "invoice.create")) throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const trip = await tripOf(tx, member, id);
+    if (!can(member, "trip.create", trip.plantId) && !can(member, "invoice.create", trip.plantId))
+      throw new AppError("forbidden");
     if (trip.status === "cancelled" || trip.status === "rejected") throw new AppError("locked");
     if (trip.challanNo === null) throw new AppError("locked", { reason: "number_pending" });
     if (trip.status !== "entered") return presentOne(tx, member, trip);

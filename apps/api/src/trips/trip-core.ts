@@ -742,7 +742,10 @@ export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) 
   if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
   if (await isDayClosed(tx, member.accountId, trip.plantId, trip.businessDate))
     throw new AppError("locked", { reason: "day_closed" });
-  if (!can(member, "trip.edit.any") && !(can(member, "trip.edit.own") && trip.createdBy === member.userId))
+  if (
+    !can(member, "trip.edit.any", trip.plantId) &&
+    !(can(member, "trip.edit.own", trip.plantId) && trip.createdBy === member.userId)
+  )
     throw new AppError("forbidden");
 }
 

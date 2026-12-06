@@ -176,6 +176,9 @@ describe("tax invoice", () => {
     const bytes = await download(owner, again.json());
     expect(isPdf(bytes)).toBe(true);
     expect(hasDevanagariFont(bytes)).toBe(true);
+    const content = await text(bytes);
+    expect(content).toContain("27AAPFU0939F1ZV");
+    expect(content).toContain("Plot 4, Pune, Maharashtra");
     if (canExtract) {
       const t = await text(bytes);
       expect(t).toContain("पाटील बिल्डर्स आणि सन्स");

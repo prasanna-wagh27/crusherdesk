@@ -37,6 +37,30 @@ const DEFAULTS = {
 export type Action = keyof typeof DEFAULTS;
 export const ACTIONS = Object.keys(DEFAULTS) as [Action, ...Action[]];
 
+export const PLANT_ACTIONS = [
+  "trip.create",
+  "trip.edit.own",
+  "trip.edit.any",
+  "trip.sign",
+  "boulder.create",
+  "expense.create",
+  "payment.in.create",
+  "payment.in.gate",
+  "payment.out.create",
+  "transfer.create",
+  "transfer.handover",
+  "credit.override",
+  "invoice.create",
+  "invoice.cancel",
+  "day.close",
+] as const satisfies readonly Action[];
+
+export type PlantPermissions = Record<string, Partial<Record<(typeof PLANT_ACTIONS)[number], boolean>>>;
+
+export function plantPermissions(member: PermissionSubject): PlantPermissions {
+  return (member.permissions?.plants ?? {}) as PlantPermissions;
+}
+
 const ROLE_COLUMN: Record<RoleCode, 0 | 1 | 2 | 3> = { owner: 0, partner: 1, operator: 2, accountant: 3 };
 
 export interface PermissionSubject {
@@ -45,11 +69,23 @@ export interface PermissionSubject {
 }
 
 /** Overrides in memberships.permissions ({"trip.create": false}) apply to every role but owner. */
-export function can(member: PermissionSubject, action: Action): boolean {
+export function can(member: PermissionSubject, action: Action, plantId?: string): boolean {
   if (member.role === "owner") return true;
-  const override = member.permissions?.[action];
+  const local: Partial<Record<Action, boolean>> | undefined = plantId
+    ? plantPermissions(member)[plantId]
+    : undefined;
+  const override = local?.[action] ?? member.permissions?.[action];
   if (typeof override === "boolean") return override;
   return DEFAULTS[action][ROLE_COLUMN[member.role]] === true;
+}
+
+export function canCloseDay(member: PermissionSubject, plantId: string, roles: readonly RoleCode[]) {
+  if (member.role === "owner") return true;
+  if (!roles.includes(member.role)) return false;
+  if (member.role === "operator") {
+    return (plantPermissions(member)[plantId]?.["day.close"] ?? member.permissions?.["day.close"]) !== false;
+  }
+  return can(member, "day.close", plantId);
 }
 
 /** Fields stripped from every response for hide_money members (§14 Hide Money). */

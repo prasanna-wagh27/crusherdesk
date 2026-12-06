@@ -124,12 +124,7 @@ export function buildSlipLayouts(
     if (trip.paidNowPaise) pair("challan.paid", formatPaise(trip.paidNowPaise));
   }
 
-  const qr = qrcode(0, "M");
-  qr.addData(trip.id);
-  qr.make();
-  const modules = Array.from({ length: qr.getModuleCount() }, (_, y) =>
-    Array.from({ length: qr.getModuleCount() }, (_, x) => qr.isDark(y, x)),
-  );
+  const modules = qrModules(trip.id);
   rows.push(
     { type: "qr", value: trip.id, modules, quietModules: 4 },
     textRow(t("challan.signature"), false, "center"),
@@ -147,4 +142,13 @@ export function buildSlipLayouts(
     fonts: ["Noto Sans Devanagari", "Noto Sans"],
     rows: [...heading, textRow(t(copy), true, "center"), { type: "rule" }, ...rows],
   }));
+}
+
+export function qrModules(value: string) {
+  const qr = qrcode(0, "M");
+  qr.addData(value);
+  qr.make();
+  return Array.from({ length: qr.getModuleCount() }, (_, y) =>
+    Array.from({ length: qr.getModuleCount() }, (_, x) => qr.isDark(y, x)),
+  );
 }

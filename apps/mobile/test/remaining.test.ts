@@ -51,7 +51,19 @@ const session = (role: Me["membership"]["role"] = "operator", hideMoney = false)
   vault: { get: vi.fn(async () => null), set: vi.fn(), remove: vi.fn(), salt: () => "salt", hash: vi.fn() },
   me: {
     user: { id: "driver", name: "Driver", phone: null, language: "mr" },
-    plants: [],
+    twoFactorEnabled: false,
+    plants: [
+      {
+        id: plantId,
+        name: "P1",
+        code: "P1",
+        address: null,
+        mode: "brass_only",
+        stateCode: "27",
+        settings: null,
+        handoverRecipients: [{ id: "receiver", name: "Receiver" }],
+      },
+    ],
     membership: { plantIds: [plantId], role, hideMoney, historyDays: 2, permissions: {} },
   },
   api: createApiClient({ baseUrl: "https://cabin.example", cacheScope: "mobile-test", fetch: vi.fn() }),
@@ -213,7 +225,12 @@ it("queues integer paise for expenses, handover and payments, and saves bulk ent
     { kind: "expense", amount: "100.25", method: "cash", category: "Diesel" },
     now,
   );
-  saveCash(session(), plantId, { kind: "handover", amount: "10", note: "Drawer" }, now);
+  saveCash(
+    session(),
+    plantId,
+    { kind: "handover", amount: "10", note: "Drawer", recipient: "receiver" },
+    now,
+  );
   expect(() =>
     saveCash(session(), plantId, { kind: "out", amount: "15", method: "cash", party: "buyer" }, now),
   ).toThrow("cabin.forbidden");
@@ -229,7 +246,7 @@ it("queues integer paise for expenses, handover and payments, and saves bulk ent
   const sent = operations();
   expect(sent.slice(0, 3)).toMatchObject([
     { entity: "expenses", body: { amount_paise: 10025 } },
-    { entity: "cash_transfers", body: { amount_paise: 1000, kind: "handover" } },
+    { entity: "cash_transfers", body: { amount_paise: 1000, kind: "handover", to_user_id: "receiver" } },
     { entity: "payments", body: { amount_paise: 1500, direction: "out" } },
   ]);
   expect(new Set(sent.slice(3).map(({ body }) => body.batch_id)).size).toBe(1);

@@ -59,7 +59,7 @@ export function canEndTrip(session: CabinSession, row: ClientRow) {
     !closed(session.db, row.plantId, row.businessDate) &&
     !row.invoiceId &&
     !["billed", "cancelled", "rejected"].includes(String(row.status)) &&
-    (can(member, "trip.edit.any") || (own && can(member, "trip.edit.own")))
+    (can(member, "trip.edit.any", row.plantId) || (own && can(member, "trip.edit.own", row.plantId)))
   );
 }
 
@@ -111,7 +111,7 @@ export function operationParties(db: LocalDatabase, type: "supplier" | null, sea
 
 type CashDraft =
   | { kind: "expense"; amount: string; method: PayMethod; category: string }
-  | { kind: "handover"; amount: string; note: string }
+  | { kind: "handover"; amount: string; note: string; recipient: string }
   | { kind: "in" | "out"; amount: string; method: PayMethod; party: string };
 export function saveCash(session: CabinSession, plant: string, draft: CashDraft, now = new Date()) {
   checkPlant(session, plant);
@@ -126,7 +126,7 @@ export function saveCash(session: CabinSession, plant: string, draft: CashDraft,
           ? "payment.in.create"
           : "payment.out.create";
   if (
-    !can(member, action) ||
+    !can(member, action, plant) ||
     (draft.kind !== "expense" && member.hideMoney) ||
     ((draft.kind === "in" || draft.kind === "out") && !["owner", "partner"].includes(member.role))
   )
@@ -144,7 +144,14 @@ export function saveCash(session: CabinSession, plant: string, draft: CashDraft,
     payload = { ...base, category, method: draft.method };
   } else if (draft.kind === "handover") {
     entity = "cash_transfers";
-    payload = { ...base, kind: "handover", note: draft.note.trim().slice(0, 300) || null };
+    const recipients = session.me.plants.find((p) => p.id === plant)?.handoverRecipients ?? [];
+    if (!recipients.some((r) => r.id === draft.recipient)) throw new TripIssue("web.cash.recipientRequired");
+    payload = {
+      ...base,
+      kind: "handover",
+      to_user_id: draft.recipient,
+      note: draft.note.trim().slice(0, 300) || null,
+    };
   } else {
     if (!draft.party) throw new TripIssue("cabin.chooseParty");
     entity = "payments";
@@ -165,7 +172,7 @@ export type BoulderDraft = {
 export function saveBoulder(session: CabinSession, plant: string, draft: BoulderDraft, now = new Date()) {
   checkPlant(session, plant);
   const member = session.me.membership;
-  if (!can(member, "boulder.create")) throw new TripIssue("cabin.forbidden");
+  if (!can(member, "boulder.create", plant)) throw new TripIssue("cabin.forbidden");
   if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
   const reg = normalizeReg(draft.reg);
   if (!reg || reg.length > 20) throw new TripIssue("cabin.incomplete");
@@ -215,7 +222,7 @@ export function savePass(
   now = new Date(),
 ) {
   checkPlant(session, plant);
-  if (!can(session.me.membership, "trip.create")) throw new TripIssue("cabin.forbidden");
+  if (!can(session.me.membership, "trip.create", plant)) throw new TripIssue("cabin.forbidden");
   const pass = number.trim();
   if (!raw.trim() || raw.length > 2000 || !pass || pass.length > 40) throw new TripIssue("cabin.passFields");
   const id = newId();

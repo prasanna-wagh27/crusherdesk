@@ -261,7 +261,7 @@ export function Workspace({
           <View className="flex-1" />
         ) : (
           <>
-            {page === "trip" && plant && engine && can(session.me.membership, "trip.create") && (
+            {page === "trip" && plant && engine && can(session.me.membership, "trip.create", plant.id) && (
               <TripScreen
                 key={plant.id}
                 t={t}
@@ -291,14 +291,15 @@ export function Workspace({
                 }}
               />
             )}
-            {page === "trip" && (!engine || !plant || !can(session.me.membership, "trip.create")) && (
-              <View className="flex-1 gap-2 p-3">
-                <CabinText>
-                  {t(!engine ? "cabin.working" : plant ? "cabin.tripAccess" : "cabin.noPlant")}
-                </CabinText>
-                {compact && <CabinButton title={t("nav.more")} onPress={openPages} />}
-              </View>
-            )}
+            {page === "trip" &&
+              (!engine || !plant || !can(session.me.membership, "trip.create", plant.id)) && (
+                <View className="flex-1 gap-2 p-3">
+                  <CabinText>
+                    {t(!engine ? "cabin.working" : plant ? "cabin.tripAccess" : "cabin.noPlant")}
+                  </CabinText>
+                  {compact && <CabinButton title={t("nav.more")} onPress={openPages} />}
+                </View>
+              )}
             {page === "settings" && (
               <PrinterSettings
                 t={t}

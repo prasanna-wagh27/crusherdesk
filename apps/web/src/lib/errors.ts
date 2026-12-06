@@ -6,6 +6,12 @@ type Translate = (key: string, vars?: Record<string, string | number>) => string
 export function errorText(t: Translate, error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === "http_error" && error.status === 0) return t("web.error.network");
+    if (
+      error.code === "validation" &&
+      Array.isArray(error.details.keys) &&
+      error.details.keys.includes("supplier_tax_details_required")
+    )
+      return t("web.error.supplierTaxDetails");
     if (error.code === "locked") {
       const reason = error.details.reason;
       if (reason === "day_closed") return t("web.error.day_closed");

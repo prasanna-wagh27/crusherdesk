@@ -36,6 +36,7 @@ export function TotpModal({
   title,
   description,
   confirmLabel,
+  alternate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,6 +44,7 @@ export function TotpModal({
   title?: string;
   description?: string;
   confirmLabel?: string;
+  alternate?: { label: string; select: () => void };
 }) {
   const t = useT();
   const [code, setCode] = useState("");
@@ -105,6 +107,11 @@ export function TotpModal({
             <p role="alert" className="text-sm font-medium text-danger-strong">
               {error}
             </p>
+          )}
+          {alternate && (
+            <Button type="button" variant="outline" disabled={pending} onClick={alternate.select}>
+              {alternate.label}
+            </Button>
           )}
           <DialogFooter>
             <Button

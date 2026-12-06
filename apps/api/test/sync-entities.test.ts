@@ -305,7 +305,13 @@ describe("expenses and cash transfers", () => {
 
   it("handover and deposit take cash out, float in adds; Hide Money devices send no transfers", async () => {
     const t = (kind: string, amount: number) =>
-      op("cash_transfers", { plant_id: plants.main, kind, amount_paise: amount, device_at: now() });
+      op("cash_transfers", {
+        plant_id: plants.main,
+        kind,
+        amount_paise: amount,
+        device_at: now(),
+        ...(kind === "handover" ? { to_user_id: T.ownerUserId } : {}),
+      });
     const [h1, d1, f1] = [t("handover", 500_000), t("deposit", 300_000), t("float_in", 100_000)];
     await first(op1, h1);
     await first(owner, d1);

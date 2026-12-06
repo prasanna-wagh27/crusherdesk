@@ -4,6 +4,7 @@ import { Logo } from "@/components/layout/logo.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Field } from "@/components/ui/controls.tsx";
+import { FormDrawer } from "@/components/ui/form-drawer.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { TotpModal } from "@/components/ui/totp-modal.tsx";
 import { errorText, isBadLogin } from "@/lib/errors.ts";
@@ -12,12 +13,31 @@ import { useSession } from "@/lib/session.tsx";
 
 export function LoginScreen() {
   const t = useT();
-  const { signIn, verifyTotp, reload } = useSession();
+  const { signIn, verifyTotp, reload, anonymousApi } = useSession();
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsCode, setNeedsCode] = useState(false);
+  const [recovery, setRecovery] = useState(false);
+  const [backupCode, setBackupCode] = useState("");
+  const [backupError, setBackupError] = useState(false);
+
+  async function recover(e: React.FormEvent) {
+    e.preventDefault();
+    if (pending || !backupCode.trim()) return;
+    setPending(true);
+    setBackupError(false);
+    try {
+      await anonymousApi.auth("two-factor/verify-backup-code", "POST", { code: backupCode.trim() });
+      reload();
+    } catch {
+      setBackupError(true);
+    } finally {
+      setPending(false);
+      setBackupCode("");
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -92,11 +112,49 @@ export function LoginScreen() {
         onOpenChange={setNeedsCode}
         title={t("web.totp.title")}
         description={t("web.login.totpBody")}
+        alternate={{
+          label: t("web.ownerTotp.useBackup"),
+          select: () => {
+            setNeedsCode(false);
+            setBackupError(false);
+            setRecovery(true);
+          },
+        }}
         onConfirm={async (code) => {
           await verifyTotp(code);
           reload();
         }}
       />
+      {recovery && (
+        <FormDrawer
+          open
+          title={t("web.ownerTotp.useBackup")}
+          onOpenChange={(open) => {
+            if (open || pending) return;
+            setRecovery(false);
+            setBackupCode("");
+            setNeedsCode(true);
+          }}
+        >
+          <form className="grid gap-3" onSubmit={recover}>
+            <Field label={t("web.ownerTotp.backupCode")} htmlFor="backup-code">
+              <Input
+                id="backup-code"
+                value={backupCode}
+                onChange={(e) => setBackupCode(e.target.value)}
+                autoComplete="one-time-code"
+                autoCapitalize="none"
+                spellCheck={false}
+                required
+              />
+            </Field>
+            {backupError && <p role="alert">{t("web.ownerTotp.backupFailed")}</p>}
+            <Button type="submit" disabled={pending || !backupCode.trim()}>
+              {t("web.totp.confirm")}
+            </Button>
+          </form>
+        </FormDrawer>
+      )}
     </div>
   );
 }

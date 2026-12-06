@@ -47,9 +47,9 @@ export type CreateTripBody = z.infer<typeof CreateTripBody>;
  */
 export async function createTrip(deps: { db: Db }, member: Member, body: CreateTripBody, traceId: string) {
   const { accountId } = member;
-  if (!can(member, "trip.create") || !member.plantIds.includes(body.plant_id))
+  if (!can(member, "trip.create", body.plant_id) || !member.plantIds.includes(body.plant_id))
     throw new AppError("forbidden");
-  if (body.gate_payment && !can(member, "payment.in.gate")) throw new AppError("forbidden");
+  if (body.gate_payment && !can(member, "payment.in.gate", body.plant_id)) throw new AppError("forbidden");
   assertNoHiddenMoney(member, body);
   if ((body.pay_mode === "credit") !== !body.gate_payment) throw invalid("gate_payment", "pay_mode_mismatch");
 
@@ -112,7 +112,10 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
       r.party.creditPolicy !== "off" &&
       exceedsCreditLimit(balance, r.pricing.totalPaise - paidNow, r.party.creditLimitPaise)
     ) {
-      if (r.party.creditPolicy === "block" && !(body.credit_override && can(member, "credit.override"))) {
+      if (
+        r.party.creditPolicy === "block" &&
+        !(body.credit_override && can(member, "credit.override", body.plant_id))
+      ) {
         throw new AppError("credit_limit_block");
       }
       flags.push("credit_override");

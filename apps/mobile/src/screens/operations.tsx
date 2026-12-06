@@ -192,7 +192,7 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
   const [camera, setCamera] = useState(false);
   const [job, setJob] = useState<string>();
   const { busy, feedback, run } = useOperation(t);
-  const canSign = can(session.me.membership, "trip.sign");
+  const canSign = session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.sign", id));
   const state = job ? engine.mediaState(job) : undefined;
   const vehicle = trip ? [trip.vehicle_reg, trip.party_name, trip.business_date].join(" · ") : "";
   return (
@@ -287,12 +287,16 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
 export function CashScreen({ t, session, plant, engine, photos }: Props & { photos: boolean }) {
   const member = session.me.membership;
   const actions = [
-    ...(can(member, "expense.create") ? ["expense" as const] : []),
-    ...(!member.hideMoney && can(member, "transfer.handover") ? ["handover" as const] : []),
-    ...(!member.hideMoney && ["owner", "partner"].includes(member.role) && can(member, "payment.in.create")
+    ...(can(member, "expense.create", plant.id) ? ["expense" as const] : []),
+    ...(!member.hideMoney && can(member, "transfer.handover", plant.id) ? ["handover" as const] : []),
+    ...(!member.hideMoney &&
+    ["owner", "partner"].includes(member.role) &&
+    can(member, "payment.in.create", plant.id)
       ? ["in" as const]
       : []),
-    ...(!member.hideMoney && ["owner", "partner"].includes(member.role) && can(member, "payment.out.create")
+    ...(!member.hideMoney &&
+    ["owner", "partner"].includes(member.role) &&
+    can(member, "payment.out.create", plant.id)
       ? ["out" as const]
       : []),
   ];
@@ -336,7 +340,20 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
             <Field label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
           )}
           {kind === "handover" && (
-            <Field label={t("cabin.handoverNote")} value={extra} set={setExtra} max={300} />
+            <>
+              <CabinText>{t("web.cash.recipient")}</CabinText>
+              <ChipRow>
+                {(session.me.plants.find((p) => p.id === plant.id)?.handoverRecipients ?? []).map((r) => (
+                  <CabinButton
+                    key={r.id}
+                    title={r.name}
+                    selected={party === r.id}
+                    onPress={() => setParty(r.id)}
+                  />
+                ))}
+              </ChipRow>
+              <Field label={t("cabin.handoverNote")} value={extra} set={setExtra} max={300} />
+            </>
           )}
           {(kind === "in" || kind === "out") && (
             <>
@@ -386,7 +403,7 @@ export function CashScreen({ t, session, plant, engine, photos }: Props & { phot
                   kind === "expense"
                     ? { kind, amount, method, category: extra }
                     : kind === "handover"
-                      ? { kind, amount, note: extra }
+                      ? { kind, amount, note: extra, recipient: party }
                       : { kind, amount, method, party },
                 );
                 setAmount("");

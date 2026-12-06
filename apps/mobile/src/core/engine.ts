@@ -79,7 +79,8 @@ export function cabinEngine(input: {
   const fileJobs = new Set<Promise<unknown>>();
   const loop = createSyncLoop(db, api, {
     historyDays: () => session.me.membership.historyDays,
-    numberBlocks: () => can(session.me.membership, "trip.create"),
+    numberBlocks: () =>
+      session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.create", id)),
     now,
   });
 
@@ -251,13 +252,14 @@ export function cabinEngine(input: {
     create(draft: Draft, plant: Plant, photo?: string) {
       if (!active) throw new TripIssue("cabin.signIn");
       const membership = session.me.membership;
-      if (!can(membership, "trip.create")) throw new TripIssue("cabin.authFailed");
-      if (draft.gate && !can(membership, "payment.in.gate")) throw new TripIssue("cabin.authFailed");
+      if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
+      if (draft.gate && !can(membership, "payment.in.gate", plant.id))
+        throw new TripIssue("cabin.authFailed");
       const receipt = saveTrip(db, session.device.code, {
         draft,
         plant,
         hideMoney: membership.hideMoney,
-        canOverrideCredit: can(membership, "credit.override"),
+        canOverrideCredit: can(membership, "credit.override", plant.id),
         rates: membership.hideMoney ? [] : rates(db, plant.id),
         now: new Date(now()),
       });
@@ -280,7 +282,7 @@ export function cabinEngine(input: {
     sign(trip: { id: string; plant_id: string }, photo?: string) {
       if (
         !active ||
-        !can(session.me.membership, "trip.sign") ||
+        !can(session.me.membership, "trip.sign", trip.plant_id) ||
         !session.me.membership.plantIds.includes(trip.plant_id)
       )
         throw new TripIssue("cabin.forbidden");
