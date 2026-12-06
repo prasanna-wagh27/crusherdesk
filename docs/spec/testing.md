@@ -61,7 +61,7 @@ Checklist (tick when the named test exists and passes):
 ## PRD / BRD core compliance
 
 - `apps/api/test/core-compliance.test.ts` exercises browser TOTP confirmation and owner step-up, plant-scoped actions and operator day closing, GST supplier validation, billed and cancelled ageing, billed unsigned slips, cash recipient validation, audited trip edits, reprint replay and diversion.
-- `apps/api/test/{import,worker-jobs,nightly,pdf}.test.ts` covers supplier import, separate purchases and payments in the CA workbook, customer vehicle expiry cleanup and the supplier fields in the rendered invoice.
+- `apps/api/test/{import,worker-jobs,nightly,pdf}.test.ts` covers supplier import, separate purchases and payments in the CA workbook, customer vehicle expiry cleanup and the supplier fields in the rendered invoice. Install Poppler (`pdftotext`) to read back the invoice text locally. CI installs it alongside Chromium.
 - `apps/web/test/web.test.ts` checks the day-close navigation for eligible operators, including Hide Money and explicit denial. `apps/mobile/test/remaining.test.ts` checks the recipient saved on a cabin handover.
 - `apps/web/e2e/operations.spec.ts` opens owner Settings, confirms the authenticator and downloads the backup codes from the one-time screen.
 
