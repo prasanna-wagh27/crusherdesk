@@ -49,6 +49,8 @@ export const ApiEnv = z.object({
       .default("v21.0"),
   ),
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: blank(z.string().min(8).optional()),
+  /** Meta app secret: when set, POST /v1/webhooks/whatsapp must carry a valid X-Hub-Signature-256. */
+  WHATSAPP_APP_SECRET: blank(z.string().min(8).optional()),
   /** Meta's unverified-business tier: 250 unique recipients per 24 h. */
   WHATSAPP_DAILY_UNIQUE_LIMIT: blank(z.coerce.number().int().positive().default(250)),
   /** Sync pushes per second per device (docs/spec/sync-numbering.md: 2). */

@@ -130,6 +130,7 @@ export async function buildApp(deps: AppDeps) {
     db: deps.db,
     redis: deps.redis,
     verifyToken: deps.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+    appSecret: deps.env.WHATSAPP_APP_SECRET,
   });
   await app.register(superAdminRoutes, {
     otp,

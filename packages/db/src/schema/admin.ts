@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { tstz } from "./_common.ts";
 
 // Outgrid super-admin console (Phase 1.5, docs/spec/admin-panel.md). Global tables: no
@@ -61,5 +61,35 @@ export const superAdminAuditLog = pgTable(
   (t) => [
     index("super_admin_audit_log_at").on(t.createdAt.desc()),
     index("super_admin_audit_log_account").on(t.targetAccountId, t.createdAt.desc()),
+  ],
+);
+
+/**
+ * Platform-wide key/value config (no account_id, no RLS): `recommended_apk_version` and
+ * `min_supported_apk_version` as `{ "version": "1.4.0" }`. Written only by the console.
+ */
+export const platformSettings = pgTable("platform_settings", {
+  key: text().primaryKey(),
+  valueJson: jsonb().notNull(),
+  updatedBy: uuid().references(() => superAdmins.id),
+  updatedAt: tstz().notNull().defaultNow(),
+});
+
+/** Monthly scratch-restore drills (pgBackRest / restic). Append-only for the app role. */
+export const backupDrDrills = pgTable(
+  "backup_dr_drills",
+  {
+    id: uuid().primaryKey(),
+    verifiedAt: tstz().notNull(),
+    verifiedBy: uuid()
+      .notNull()
+      .references(() => superAdmins.id),
+    restoreDurationSec: integer().notNull(),
+    notes: text(),
+    createdAt: tstz().notNull().defaultNow(),
+  },
+  (t) => [
+    index("backup_dr_drills_at").on(t.verifiedAt.desc()),
+    check("backup_dr_drills_duration_chk", sql`restore_duration_sec >= 0`),
   ],
 );

@@ -45,7 +45,9 @@ export interface Harness {
   close: () => Promise<void>;
 }
 
-export async function startHarness(opts: { whatsappFetch?: typeof fetch } = {}): Promise<Harness> {
+export async function startHarness(
+  opts: { whatsappFetch?: typeof fetch; env?: Record<string, string> } = {},
+): Promise<Harness> {
   const filesRoot = await mkdtemp(join(tmpdir(), "cd-files-"));
   const supportRoot = await mkdtemp(join(tmpdir(), "cd-support-"));
   const env = loadEnv({
@@ -61,6 +63,7 @@ export async function startHarness(opts: { whatsappFetch?: typeof fetch } = {}):
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0003",
     SYNC_PUSH_PER_SEC: "1000",
     RATE_LIMIT_PER_MIN: "100000",
+    ...opts.env,
   });
   const dbh = createDb({ connectionString: env.DATABASE_URL, max: 8 });
   const redis = new Redis(env.VALKEY_URL);

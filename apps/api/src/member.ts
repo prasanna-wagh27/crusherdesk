@@ -3,6 +3,7 @@ import { AppError, addDays, businessDateIST, can, type RoleCode } from "@crusher
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.ts";
+import { readVersionPolicy } from "./super-admin/platform-settings.ts";
 
 /** Who is calling, resolved server-side from the session. account_id never comes from the body. */
 export interface Member {
@@ -149,6 +150,7 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
   const { accountId, userId, role, hideMoney, historyDays, permissions } = member;
   const p = schema.plants;
   const settings = schema.plantSettings;
+  const policy = await readVersionPolicy(deps.db);
   return withTenant(deps.db, accountId, async (tx) => {
     const [user] = await tx
       .select({
@@ -212,6 +214,8 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
     return {
       user,
       twoFactorEnabled: member.twoFactor,
+      // Advisory APK policy: old apps show a non-blocking update prompt after a sync.
+      appPolicy: { recommendedApkVersion: policy.recommended, minSupportedApkVersion: policy.minSupported },
       membership: { role, hideMoney, historyDays, permissions, plantIds: plants.map((plant) => plant.id) },
       plants: plants.map((plant) => ({
         ...plant,

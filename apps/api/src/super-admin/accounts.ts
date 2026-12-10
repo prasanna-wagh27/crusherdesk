@@ -367,8 +367,28 @@ const presentDealer = (d: DealerRow) => ({
 });
 
 export async function listDealers(db: Db) {
-  const rows = await db.select().from(schema.dealers).orderBy(asc(schema.dealers.name));
-  return { dealers: rows.map(presentDealer) };
+  const [rows, referrals] = await Promise.all([
+    db.select().from(schema.dealers).orderBy(asc(schema.dealers.name)),
+    db.execute<{ dealer_id: string; company_code: string; status: string }>(
+      sql`select dealer_id, company_code, status from sa_dealer_referrals()`,
+    ),
+  ]);
+  return {
+    dealers: rows.map((d) => {
+      const mine = referrals.rows.filter((r) => r.dealer_id === d.id);
+      const count = (status: string) => mine.filter((r) => r.status === status).length;
+      return {
+        ...presentDealer(d),
+        referred: {
+          total: mine.length,
+          active: count("active"),
+          trial: count("trial"),
+          suspended: count("suspended"),
+        },
+        company_codes: mine.map((r) => r.company_code),
+      };
+    }),
+  };
 }
 
 export async function createDealer(db: Db, ctx: AdminCtx, b: z.infer<typeof CreateDealerBody>) {

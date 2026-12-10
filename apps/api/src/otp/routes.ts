@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { type Db, schema } from "@crusherdesk/db";
 import { AppError } from "@crusherdesk/shared";
 import { eq } from "drizzle-orm";
@@ -22,7 +22,7 @@ const safeEqual = (a: string, b: string) => {
  */
 export async function otpRoutes(
   base: FastifyInstance,
-  opts: { otp: WhatsAppOtp; db: Db; redis: Redis; verifyToken?: string },
+  opts: { otp: WhatsAppOtp; db: Db; redis: Redis; verifyToken?: string; appSecret?: string },
 ) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const phone = z.string().trim().min(10).max(20);
@@ -80,8 +80,26 @@ export async function otpRoutes(
   );
 
   // Delivery statuses and errors; always 200 so Meta does not retry what we already counted.
-  app.post("/v1/webhooks/whatsapp", { schema: { hide: true } }, async (req) => {
-    await opts.otp.webhook(req.body).catch(() => undefined);
-    return {};
+  // With WHATSAPP_APP_SECRET set, the body must carry Meta's HMAC (X-Hub-Signature-256 over the
+  // raw bytes) or the call is refused with 401. The raw-body parser lives in its own scope so
+  // every other JSON route keeps Fastify's default parser.
+  await app.register(async (hook) => {
+    hook.addContentTypeParser("application/json", { parseAs: "buffer" }, (req, raw, done) => {
+      if (opts.appSecret) {
+        const sent = String(req.headers["x-hub-signature-256"] ?? "");
+        const expected = `sha256=${createHmac("sha256", opts.appSecret).update(raw).digest("hex")}`;
+        if (!safeEqual(sent, expected))
+          return done(new AppError("unauthorized", { reason: "bad_signature" }));
+      }
+      try {
+        done(null, raw.length === 0 ? {} : JSON.parse(raw.toString("utf8")));
+      } catch {
+        done(new AppError("validation", { fields: ["body"] }));
+      }
+    });
+    hook.post("/v1/webhooks/whatsapp", { schema: { hide: true } }, async (req) => {
+      await opts.otp.webhook(req.body).catch(() => undefined);
+      return {};
+    });
   });
 }

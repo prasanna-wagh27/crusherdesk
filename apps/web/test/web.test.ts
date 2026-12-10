@@ -39,6 +39,7 @@ it("explains trip edit refusals using localized reasons without operator jargon"
 it("maps an authenticated membership and its accessible plants from /me", () => {
   const result = identityFromMe({
     twoFactorEnabled: false,
+    appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
     user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword: false },
     membership: { plantIds: [P1], role: "partner", hideMoney: true, historyDays: 7, permissions: {} },
     plants: [
@@ -177,6 +178,7 @@ it("flags a handed-over password and recognises the multi-company login answer",
   const me = (mustChangePassword = false) =>
     identityFromMe({
       twoFactorEnabled: false,
+      appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
       user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword },
       membership: { plantIds: [], role: "owner", hideMoney: false, historyDays: 15, permissions: {} },
       plants: [],

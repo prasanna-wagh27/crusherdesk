@@ -19,6 +19,8 @@ import {
   updateSubscription,
 } from "./accounts.ts";
 import { OnboardMemberBody, OnboardPlantBody, onboardMember, onboardPlant } from "./onboarding.ts";
+import { createQueueMonitor } from "./ops-jobs.ts";
+import { opsRoutes } from "./ops-routes.ts";
 import {
   finishLogin,
   loadSuperAdmin,
@@ -165,6 +167,11 @@ export async function superAdminRoutes(
   await app.register(workspaceRoutes, opts);
   // --- recovery, support cases, diagnostics, WhatsApp OTP ops ---
   await app.register(supportRoutes, opts);
+
+  // --- slice 4: overview, fleet, jobs, team, audit ---
+  const queues = createQueueMonitor(opts.redis);
+  app.addHook("onClose", () => queues.close());
+  await app.register(opsRoutes, { ...opts, queues });
 
   // Unknown console paths still refuse tenant tokens (onRequest) and then 404.
   app.all(`${p}/*`, async () => {
