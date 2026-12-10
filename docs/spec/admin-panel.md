@@ -98,8 +98,14 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
 | `POST /accounts/:id/devices/:did/revoke` | Owner, Support | Yes | Force cabin device wipe & slot release |
 | `GET/PATCH /support-cases`, `GET /diag-logs` | Owner, Support | No | Case triage, telemetry & bundle export |
 | `GET /otp/health`, `POST /otp/test-send` | Owner, Support | No | Meta Cloud API 250/day quota & test send |
-| `GET/PATCH /fleet`, `POST /jobs/:q/:id/retry` | Owner, Support | Policy | APK version policy & BullMQ retry |
-| `GET/POST /dealers`, `GET /audit-logs` | Owner, Bill* | No | Dealer tracker & immutable audit CSV |
+| `GET /fleet`, `PATCH /fleet/version-policy` | Owner, Support | Policy | APK versions, offline devices, printer telemetry, APK policy |
+| `GET /jobs`, `POST /jobs/:q/:id/retry` | Owner, Support | No | BullMQ queues, failed jobs, OCR stats, single-job retry |
+| `GET /team` | Owner, Support | No | Active super-admins (support case assignee) |
+| `POST /team`, `PATCH /team/:id` | Owner | Yes | Create and edit super-admins |
+| `POST /backups/dr-drill` | Owner | No | Monthly scratch-restore drill record |
+| `GET /search` | All | No | Quick jump by company code, phone or case number |
+| `GET/POST /dealers` | Owner, Bill* | No | Dealer tracker with referred companies |
+| `GET /audit-logs`, `/audit-logs/export.csv` | Owner | No | Immutable audit explorer and CSV |
 
 ---
 
@@ -159,3 +165,17 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
 - **Bundles:** `/srv/support/{company_code}/{case_no}/` holds `manifest.json`, `case.json` and `logs.ndjson` (the lines frozen when the case opened); no `entities/`. Links are HMAC-signed, expire with the bundle and still need the admin session. `diag-retention` deletes bundles past `bundle_expires_at` (closing a case expires it at once); the worker's folder removal covers both the new and the older `/srv/support/{case_no}/` layout. `API` and `worker` share the `support-data` volume.
 - **Not in this slice:** there is no list of console admins, so the Support screen assigns to "me" or nobody; the API still accepts any active admin id.
 
+---
+
+## 12. Slice 4 implementation notes
+
+- **Migration 0011:** `platform_settings` (`key`, `value_json`, `updated_by`, `updated_at`; keys `recommended_apk_version`, `min_supported_apk_version`, each `{ "version": "1.4.0" }`) and `backup_dr_drills` (append-only for `app_user`). Cross-tenant reads for the overview, fleet, OCR and dealers are definer functions (`sa_overview`, `sa_renewals_due`, `sa_fleet_versions`, `sa_fleet_offline`, `sa_printer_stats`, `sa_ocr_stats`, `sa_dealer_referrals`, `sa_case_by_no`) that return counts, codes and timings only.
+- **Overview:** "due" is the trial end for trial companies and the renewal date otherwise, on the IST calendar; `renewals_7d` and `renewals_14d` are cumulative ("within N days") and overdue renewals are counted separately. Offline = a non-web, non-revoked device of a live company with no `last_seen_at` for 24 h. The backup card turns red when no drill is logged in 35 days.
+- **Fleet and policy:** printer health aggregates `print.result` (`ok`, `code`, `ms`) over 1–14 days. The policy is advisory: `GET /v1/me` returns `appPolicy: { recommendedApkVersion, minSupportedApkVersion }` so an older APK can show a non-blocking prompt after sync. There is no separate sync config endpoint. Minimum may not exceed recommended; changing either needs a fresh code.
+- **Jobs:** all seven BullMQ queues are monitored (the four named in the spec plus `export`, `purge-files`, `postings-rebuild`). Job payloads are never read into a response; the error text is capped at 300 characters. Retry moves one `failed` job back to waiting and is audited with queue and job id.
+- **Team:** owner-only create/edit behind a fresh code. A generated password and the authenticator link are shown once (`cache-control: no-store`). An owner cannot deactivate or demote themselves, and the last active owner is protected. Only the owner role sees inactive admins (`?include_inactive=true`).
+- **Audit:** page/limit pagination with a total, `action` accepts a prefix ending in `*`, CSV is capped at 10,000 rows, neutralises formula cells and writes an `audit.export` row.
+- **Webhook signature:** with `WHATSAPP_APP_SECRET` set, the webhook route parses its body as raw bytes and compares `X-Hub-Signature-256` (HMAC-SHA256, constant-time); the raw-body parser is scoped to that route.
+- **Console:** the landing page is the Executive Overview; the directory moved to `/companies`. Support's assignee dropdown reads `GET /team`.
+- **E2E:** `apps/admin/e2e` (Playwright, runs in CI after the web suite). It found and fixed one real bug: the prefilled `+91` phone in the master forms failed its own pattern, which silently blocked the submit.
+- **Still open:** Step 5 (cabin device and print check) has no browser test because it needs a physical Android device; SMS/e-mail alerting on overdue drills or failed jobs is not built.

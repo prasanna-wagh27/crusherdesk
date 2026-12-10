@@ -188,6 +188,12 @@ function CaseDrawer({ id, onClose }: { id: string | null; onClose: () => void })
     queryFn: () => sa<SupportCase>("GET", `/support-cases/${id}`),
   });
   const c = detail.data;
+  // Any active engineer can take a case (GET /team lists the active roster for owner and support).
+  const team = useQuery({
+    queryKey: ["team", "active"],
+    queryFn: () => sa<{ team: { id: string; name: string; role: string }[] }>("GET", "/team"),
+    staleTime: 60_000,
+  });
   useEffect(() => {
     if (!c) return;
     setStatus(c.status);
@@ -243,20 +249,28 @@ function CaseDrawer({ id, onClose }: { id: string | null; onClose: () => void })
               ))}
             </select>
           </Field>
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="font-semibold">Assigned:</span>
-            <span>{assignee === me?.id ? "me" : assignee ? (c.assigned_name ?? "someone") : "nobody"}</span>
-            {me && assignee !== me.id && (
-              <Button size="sm" variant="outline" onClick={() => setAssignee(me.id)}>
-                Assign to me
-              </Button>
-            )}
-            {assignee && (
-              <Button size="sm" variant="ghost" onClick={() => setAssignee(null)}>
-                Unassign
-              </Button>
-            )}
-          </div>
+          <Field label="Assigned to" htmlFor="case-assignee">
+            <div className="flex items-center gap-2">
+              <select
+                id="case-assignee"
+                className={selectClass}
+                value={assignee ?? ""}
+                onChange={(e) => setAssignee(e.target.value || null)}
+              >
+                <option value="">Nobody</option>
+                {team.data?.team.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.id === me?.id ? `${m.name} (me)` : m.name} · {m.role}
+                  </option>
+                ))}
+              </select>
+              {me && assignee !== me.id && (
+                <Button size="sm" variant="outline" type="button" onClick={() => setAssignee(me.id)}>
+                  Me
+                </Button>
+              )}
+            </div>
+          </Field>
           <Field label="Resolution notes (cause and fix, no customer values)" htmlFor="case-notes">
             <textarea
               id="case-notes"

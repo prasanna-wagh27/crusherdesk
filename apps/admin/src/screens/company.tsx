@@ -48,7 +48,7 @@ function ContextBar({ account, askReason }: { account: Account; askReason: boole
         <span className="font-semibold">{account.name}</span>
         <StatusBadge tone={STATUS[account.status].tone}>{STATUS[account.status].label}</StatusBadge>
         <Link
-          to="/"
+          to="/companies"
           className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-warning px-3 py-1.5 text-sm font-semibold"
         >
           <SignOutIcon /> Exit workspace

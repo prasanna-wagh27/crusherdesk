@@ -12,7 +12,10 @@
     "erasableSyntaxOnly": true,
     "declaration": false,
     "sourceMap": false,
-    "paths": { "@admin/*": ["./src/*"], "@/*": ["../web/src/*"] }
+    "paths": {
+      "@admin/*": ["./src/*"],
+      "@/*": ["../web/src/*"]
+    }
   },
-  "include": ["src", "test", "vite.config.ts"]
+  "include": ["src", "test", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

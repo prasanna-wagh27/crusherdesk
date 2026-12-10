@@ -3,6 +3,7 @@ import { can, useAdmin } from "@admin/lib/session.tsx";
 import { HandshakeIcon, PlusIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
+import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Card } from "@/components/ui/card.tsx";
 import { Field } from "@/components/ui/controls.tsx";
@@ -13,17 +14,42 @@ import { Input } from "@/components/ui/input.tsx";
 import { Page, PageHeader } from "@/components/ui/page-header.tsx";
 import { useToast } from "@/components/ui/toast.tsx";
 
+interface DealerRow extends Dealer {
+  referred: { total: number; active: number; trial: number; suspended: number };
+  company_codes: string[];
+}
+
 export function DealersScreen() {
   const role = useAdmin().data?.role;
   const list = useQuery({
     queryKey: ["dealers"],
-    queryFn: () => sa<{ dealers: Dealer[] }>("GET", "/dealers"),
+    queryFn: () => sa<{ dealers: DealerRow[] }>("GET", "/dealers"),
   });
   const [open, setOpen] = useState(false);
-  const columns: Column<Dealer>[] = [
+  const columns: Column<DealerRow>[] = [
     { key: "name", header: "Dealer", cell: (d) => <span className="font-semibold">{d.name}</span> },
     { key: "region", header: "Region", cell: (d) => d.region ?? "—" },
     { key: "phone", header: "Phone", cell: (d) => <span className="tnum">{d.phone ?? "—"}</span> },
+    {
+      key: "referred",
+      header: "Referred companies",
+      cell: (d) => (
+        <span className="tnum flex flex-wrap gap-1.5">
+          <Badge variant="success">{d.referred.active} active</Badge>
+          <Badge variant="info">{d.referred.trial} trial</Badge>
+          <Badge variant={d.referred.suspended > 0 ? "danger" : "muted"}>
+            {d.referred.suspended} suspended
+          </Badge>
+        </span>
+      ),
+    },
+    {
+      key: "codes",
+      header: "Company codes",
+      cell: (d) => (
+        <span className="font-mono text-sm">{d.company_codes.length ? d.company_codes.join(", ") : "—"}</span>
+      ),
+    },
     { key: "notes", header: "Commission notes", cell: (d) => d.commission_notes ?? "—" },
   ];
   return (

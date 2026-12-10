@@ -226,7 +226,7 @@ export function NewCompanyScreen() {
           )}
           <div className="flex justify-end gap-2 md:col-span-2">
             <Button asChild variant="ghost">
-              <Link to="/">Cancel</Link>
+              <Link to="/companies">Cancel</Link>
             </Button>
             <Button type="submit" disabled={create.isPending}>
               Create company

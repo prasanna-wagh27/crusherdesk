@@ -215,7 +215,7 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
             <Input
               id="c-phone"
               inputMode="tel"
-              pattern="(\+91\d{10})?"
+              pattern="\+91(\d{10})?"
               value={f.phone}
               onChange={set("phone")}
             />

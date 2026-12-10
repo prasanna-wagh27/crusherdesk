@@ -76,6 +76,9 @@ jobs:
         run: pnpm test:coverage
       - name: Web end-to-end tests
         run: pnpm --filter @crusherdesk/web test:e2e
+      - name: Admin console end-to-end tests
+        # Real browser: login + TOTP, onboarding to go-live, company workspace, support cases, audit log.
+        run: pnpm --filter @crusherdesk/admin test:e2e
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v4

@@ -141,7 +141,31 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA24** Support cases filter by status, company, priority and assignee; update status, assignee and notes; closing starts the 30-day hold — `apps/api/test/super-admin-support.test.ts`
 - [x] **SA25** `diag_logs` explorer by received_at range (max 7 days), company, device, trace and event; one partition scanned for a one-day range — `apps/api/test/super-admin-support.test.ts`
 - [x] **SA26** Support bundle under `/srv/support/{company_code}/{case_no}/` behind a fresh code, signed download, `support_access_log` rows, removed by diag-retention at 24 h or on close — `apps/api/test/super-admin-support.test.ts`
-- [ ] **SA10** Console Playwright E2E (Slice 4); console helpers unit-tested in `apps/admin/test/lib.test.ts`
+- [x] **SA10** Console Playwright E2E (below); console helpers unit-tested in `apps/admin/test/lib.test.ts`
+
+## Super-admin console Slice 4 (ops)
+
+- [x] **SA27** Executive overview (all four roles): active/trial companies, renewals due in 7 and 14 days and overdue (IST calendar), open cases by priority, cabin devices offline > 24 h, failed jobs (24 h), WhatsApp unique recipients vs 250, Postgres/Valkey ping, queue depths; quick-jump by company code, phone or case number — `apps/api/test/super-admin-ops.test.ts` (executive overview)
+- [x] **SA28** DR drill recorder: owner only, validated, audited, shown on the overview, overdue after 35 days, append-only for the app role — `apps/api/test/super-admin-ops.test.ts` (backup DR drills)
+- [x] **SA29** Fleet: APK version distribution, devices offline > 24 h, 80 mm printer telemetry from `print.result` in `diag_logs` (counts, timings and failure codes only); version policy needs owner/support and a fresh code, min ≤ recommended, and is returned by `GET /v1/me` as `appPolicy` — `apps/api/test/super-admin-ops.test.ts` (fleet, APK policy and printer telemetry)
+- [x] **SA30** BullMQ monitor: counts per queue, failed jobs without payloads, single-job retry (owner/support, audited; unknown, healthy and foreign queues refused), OCR volume and failure rate — `apps/api/test/super-admin-ops.test.ts` (BullMQ jobs and OCR monitor)
+- [x] **SA31** Team: active roster for owner/support; create and edit owner-only behind a fresh code, one-time password and authenticator link, no self-lockout and no removal of the last owner, deactivation ends the session — `apps/api/test/super-admin-ops.test.ts` (super-admin team)
+- [x] **SA32** Dealers list referred companies by status (active / trial / suspended) with their company codes — `apps/api/test/super-admin-ops.test.ts` (dealers with referred companies)
+- [x] **SA33** Audit explorer (owner only): filters by admin, action (exact or prefix), company, trace and date, pages, CSV export (formula-safe, export itself audited) — `apps/api/test/super-admin-ops.test.ts` (audit log explorer)
+- [x] **SA34** `WHATSAPP_APP_SECRET`: with the secret set, `POST /v1/webhooks/whatsapp` needs a valid `X-Hub-Signature-256` over the raw body (401 otherwise, nothing counted); unset keeps the old behaviour — `apps/api/test/super-admin-ops.test.ts` (WHATSAPP_APP_SECRET)
+
+## Console end-to-end tests
+
+Run `pnpm --filter @crusherdesk/admin test:e2e` with `TEST_DATABASE_ADMIN_URL` and `TEST_WEB_VALKEY_URL` (or
+`TEST_ADMIN_VALKEY_URL`); CI runs it after the web suite. It starts the real Vite console on :5182, the
+Fastify API on :3102 and an isolated migrated database with a seeded owner and support admin, a live company
+with an open blocking case. `apps/admin/e2e/console.spec.ts`, one shared signed-in session, serial:
+
+- [x] **E1** Login: wrong password refused, password + TOTP lands on the Executive Overview with KPI cards, renewal alert, OTP quota and infrastructure; the owner logs a DR drill
+- [x] **E2** Onboarding Steps 1–3 (company and `company_code`, plant with GSTIN, Company Admin and operator with the one-time credentials drawer), Step 4 master add, Step 6 Mark Live
+- [x] **E3** Full-access workspace: sticky amber `[COMPANY_CODE]` banner on every tab, Subscription editor saved and reloaded, Masters and Trips tabs, Exit Workspace
+- [x] **E4** Support case triage with the assignee picked from `GET /team`; Fleet version policy behind a wrong and then a fresh authenticator code; Jobs and Team pages load
+- [x] **E5** Audit log viewer filtered by company and action, CSV export download
 
 ## Web end-to-end tests
 
