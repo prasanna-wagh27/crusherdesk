@@ -4,19 +4,19 @@ Temporary hosting until the VPS in [DEPLOY.md](DEPLOY.md) is ready. Same code, s
 
 | Service | Source | Notes |
 |---|---|---|
-| `Postgres` | Railway PostgreSQL template | Use version 16. Private only. |
-| `Redis` | Railway Redis (or Valkey) template | Private only. |
-| `app` | This repo, config `deploy/railway/app.railway.json` | API **and** worker in one container: Railway volumes can't be shared, and both use `/srv/files`. Migrations run as the pre-deploy step. |
-| `web` | This repo, config `deploy/railway/web.railway.json` | Caddy: serves the web app and proxies `/v1` to `app`. The only public service. |
+| `Postgres` | Image `postgres:16`, volume `/var/lib/postgresql/data` | Private only. |
+| `Redis` | Image `valkey/valkey:8-alpine`, volume `/data`, password from `VALKEY_PASSWORD` | Private only. |
+| `app` | This repo, `RAILWAY_DOCKERFILE_PATH=deploy/railway/Dockerfile.app` | API **and** worker in one container: Railway volumes can't be shared, and both use `/srv/files`. Migrations run as the pre-deploy step. |
+| `web` | This repo, `RAILWAY_DOCKERFILE_PATH=apps/web/Dockerfile` | Caddy: serves the web app and proxies `/v1` to `app`. The only public service. |
 
 ## 1. Create the project
 
 1. New project → **Deploy PostgreSQL** (choose 16 if asked). Add **Redis** to the same project.
 2. **New → GitHub repo** → this repo. Rename the service to `app`. In *Settings*:
-   - *Config-as-code file*: `/deploy/railway/app.railway.json`
+   - *Pre-deploy command*: `bash deploy/railway/migrate.sh`; *Healthcheck path*: `/healthz`.
    - *Volume*: add one, mount path **`/srv`**.
    - No public domain.
-3. **New → GitHub repo** → this repo again. Rename it to `web`. *Config-as-code file*: `/deploy/railway/web.railway.json`. *Networking → Generate domain* (or add your own), target port **8080**.
+3. **New → GitHub repo** → this repo again. Rename it to `web`. *Healthcheck path*: `/`. *Networking → Generate domain* (or add your own), target port **8080**.
 
 ## 2. Variables
 
