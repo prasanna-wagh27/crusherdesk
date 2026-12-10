@@ -7,7 +7,15 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/*.css", "!apps/demo", "!**/migrations/meta", "!**/*.md", "!apps/web/public"]
+    "includes": [
+      "**",
+      "!**/*.css",
+      "!apps/demo",
+      "!**/migrations/meta",
+      "!**/*.md",
+      "!apps/web/public",
+      "!apps/admin/public"
+    ]
   },
   "formatter": {
     "enabled": true,

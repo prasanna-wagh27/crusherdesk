@@ -14,7 +14,7 @@ import {
   PreviewBody,
   previewInvoices,
 } from "../billing/invoices.ts";
-import { loadMember } from "../member.ts";
+import { assertOnlineWrites, loadMember } from "../member.ts";
 
 /** Invoices: preview, issue, cancel (docs/spec/calc-posting.md §18). */
 export async function billingRoutes(base: FastifyInstance, opts: { db: Db; auth: Auth }) {
@@ -24,9 +24,11 @@ export async function billingRoutes(base: FastifyInstance, opts: { db: Db; auth:
   app.post("/v1/invoices/preview", { schema: { body: PreviewBody } }, async (req) =>
     previewInvoices(opts.db, await loadMember(opts, req), req.body),
   );
-  app.post("/v1/invoices", { schema: { body: IssueBody } }, async (req, reply) =>
-    reply.status(201).send(await issueInvoice(opts.db, await loadMember(opts, req), req.body, req.traceId)),
-  );
+  app.post("/v1/invoices", { schema: { body: IssueBody } }, async (req, reply) => {
+    const member = await loadMember(opts, req);
+    assertOnlineWrites(member);
+    return reply.status(201).send(await issueInvoice(opts.db, member, req.body, req.traceId));
+  });
   app.get("/v1/invoices", { schema: { querystring: ListInvoicesQuery } }, async (req) =>
     listInvoices(opts.db, await loadMember(opts, req), req.query),
   );

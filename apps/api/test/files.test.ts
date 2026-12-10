@@ -147,6 +147,7 @@ describe("upload flow", () => {
       hideMoney: false,
       permissions: {},
       twoFactor: false,
+      accountStatus: "active",
       deviceId: owner.deviceId,
       deviceCode: owner.code,
     };

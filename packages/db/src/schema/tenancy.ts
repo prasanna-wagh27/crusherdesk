@@ -14,24 +14,53 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 import { big, std, tstz } from "./_common.ts";
+import { dealers } from "./admin.ts";
 import { planCode, roleCode } from "./enums.ts";
 
 // Tech Doc §5: accounts, plants, users, devices, settings
 
-export const accounts = pgTable("accounts", {
-  id: uuid().primaryKey(),
-  name: text().notNull(),
-  ownerUserId: uuid().notNull(),
-  plan: planCode().notNull(),
-  maxPlants: smallint().notNull(), // 1 or 3
-  renewsOn: date({ mode: "string" }), // tracked manually in Phase 1
-  status: text().notNull().default("active"), // trial | active | grace | read_only | closed (Phase 1.5 enforces)
-  dealerId: uuid(),
-  defaultLanguage: text().notNull().default("mr"),
-  createdAt: tstz().notNull().defaultNow(),
-});
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: uuid().primaryKey(),
+    name: text().notNull(),
+    /** Null until the Company Admin is created (onboarding step 3). */
+    ownerUserId: uuid(),
+    plan: planCode().notNull(), // limits used by Phase 1 code; plan_code is the commercial plan
+    maxPlants: smallint().notNull(), // 1 or 3
+    renewsOn: date({ mode: "string" }), // renewal date
+    status: text().notNull().default("active"), // trial | active | grace | read_only | suspended | closed
+    dealerId: uuid().references(() => dealers.id),
+    defaultLanguage: text().notNull().default("mr"),
+    createdAt: tstz().notNull().defaultNow(),
+    /** 3–6 uppercase letters or digits; login disambiguation, exports, support paths. */
+    companyCode: varchar({ length: 6 }).notNull(),
+    onboardingStage: text().notNull().default("company_created"),
+    planCode: text().notNull().default("starter"), // starter | growth | multi_plant
+    trialEndsAt: date({ mode: "string" }),
+    maxDevices: smallint(), // null = no limit
+    internalNotes: text(),
+    contactPhone: text(),
+    contactEmail: text(),
+    city: text(),
+  },
+  (t) => [
+    uniqueIndex("accounts_company_code").on(sql`lower(${t.companyCode})`),
+    check(
+      "accounts_company_code_chk",
+      sql`company_code ~ '^[A-Z0-9]{3,6}$' and company_code not in ('ADMIN','OUTGRD','SYS','TEST')`,
+    ),
+    check(
+      "accounts_onboarding_stage_chk",
+      sql`onboarding_stage in ('company_created','plants_added','team_created','masters_imported','live')`,
+    ),
+    check("accounts_plan_code_chk", sql`plan_code in ('starter','growth','multi_plant')`),
+    check("accounts_status_chk", sql`status in ('trial','active','grace','read_only','suspended','closed')`),
+  ],
+);
 
 export const plants = pgTable(
   "plants",
@@ -59,6 +88,8 @@ export const users = pgTable("users", {
   phone: text(),
   email: text(),
   language: text().notNull().default("mr"),
+  /** Set by Outgrid when it hands out a password; cleared when the user changes it. */
+  mustChangePassword: boolean().notNull().default(false),
   createdAt: tstz().notNull().defaultNow(),
 });
 

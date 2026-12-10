@@ -25,6 +25,8 @@ export const ApiEnv = z.object({
   /** Public base URL of this API, e.g. https://api.example.com (Better Auth baseURL). */
   PUBLIC_API_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().min(32),
+  /** Seals super-admin TOTP secrets; unset = derived from BETTER_AUTH_SECRET. */
+  SUPER_ADMIN_SECRET: z.string().min(32).optional(),
   /** Browser origins allowed to call the API with credentials; empty = no CORS. */
   CORS_ORIGINS: csv,
   /** Requests per minute per device (Tech Doc §15: 600). */

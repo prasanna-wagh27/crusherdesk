@@ -339,6 +339,32 @@ function invoiceView(
 }
 
 /** Takes the next number of the plant's series for this FY and kind, under a row lock (§13). */
+/**
+ * The plant's invoice series for one FY and kind (`{plant}/{fy}/{seq}` GST, `{plant}-N/{fy}/{seq}`
+ * non-GST); created on first use, or up front by onboarding. Never renumbers an existing series.
+ */
+export async function ensureInvoiceSeries(
+  tx: Tx,
+  accountId: string,
+  plant: { id: string; code: string },
+  kind: "gst" | "non_gst",
+  fy: string,
+  userId: string | null,
+) {
+  await tx
+    .insert(schema.invoiceSeries)
+    .values({
+      id: newId(),
+      accountId,
+      plantId: plant.id,
+      fy,
+      kind,
+      prefix: invoicePrefix(plant.code, kind),
+      createdBy: userId,
+    })
+    .onConflictDoNothing();
+}
+
 async function nextInvoiceNo(
   tx: Tx,
   member: Member,
@@ -348,18 +374,7 @@ async function nextInvoiceNo(
 ) {
   const fy = financialYearCode(invoiceDate);
   const s = schema.invoiceSeries;
-  await tx
-    .insert(s)
-    .values({
-      id: newId(),
-      accountId: member.accountId,
-      plantId: plant.id,
-      fy,
-      kind,
-      prefix: invoicePrefix(plant.code, kind),
-      createdBy: member.userId,
-    })
-    .onConflictDoNothing();
+  await ensureInvoiceSeries(tx, member.accountId, plant, kind, fy, member.userId);
   const [series] = await tx
     .select()
     .from(s)

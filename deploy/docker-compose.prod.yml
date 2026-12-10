@@ -171,6 +171,20 @@ services:
     expose:
       - "8080"
 
+  # Outgrid console for admin.crusherdesk.in; route it only through Cloudflare Access.
+  admin:
+    build:
+      context: ..
+      dockerfile: apps/admin/Dockerfile
+    mem_limit: 64m
+    restart: unless-stopped
+    logging: *logging
+    depends_on:
+      api:
+        condition: service_healthy
+    expose:
+      - "8081"
+
 volumes:
   postgres-data:
   valkey-data:

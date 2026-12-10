@@ -47,7 +47,7 @@ export type PayMethod = z.infer<typeof PayMethod>;
 export type PayDirection = z.infer<typeof PayDirection>;
 
 // --- text columns with a fixed value list (Tech Doc DDL comments) ---
-export const AccountStatus = z.enum(["trial", "active", "grace", "read_only", "closed"]);
+export const AccountStatus = z.enum(["trial", "active", "grace", "read_only", "suspended", "closed"]);
 export const Language = z.enum(["mr", "hi", "en"]);
 export const PlantMode = z.enum(["weighbridge", "brass_only"]);
 export const DevicePlatform = z.enum(["android", "ios", "desktop", "web"]);

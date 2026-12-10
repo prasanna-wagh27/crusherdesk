@@ -251,6 +251,19 @@ node apps/api/src/scripts/create-account.ts --account-name 'Crusher company' \
 unset OWNER_INITIAL_PASSWORD
 ```
 
+### Outgrid console (admin.crusherdesk.in)
+
+The `admin` Compose service (`apps/admin/Dockerfile`, `deploy/admin/Caddyfile`, port 8081) serves the
+console and proxies only `/v1/super-admin/*` to the API; the tenant web host refuses that path. Publish
+`admin.crusherdesk.in` only behind Cloudflare Access (Outgrid email allow-list + MFA). Create the first
+super admin once, from the API container, and scan the printed `otpauth://` URI into an authenticator:
+
+```sh
+read -rs SUPER_ADMIN_INITIAL_PASSWORD && export SUPER_ADMIN_INITIAL_PASSWORD
+node apps/api/src/admin/seed-super-admin.ts --email ops@outgrid.in --name "Outgrid Ops"
+unset SUPER_ADMIN_INITIAL_PASSWORD
+```
+
 ## 5. Start continuous WAL archiving and nightly backups
 
 Find the Coolify project for the production Postgres container and set `CD_COMPOSE_PROJECT` in `/etc/crusherdesk/backups.env`. Confirm the selected container is production if this host also runs staging. Initialize the two new repositories once.

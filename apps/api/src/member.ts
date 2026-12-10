@@ -19,7 +19,20 @@ export interface Member {
   deviceCode: string | null;
   /** The login passed TOTP (Better Auth only creates a session after the second factor). */
   twoFactor: boolean;
+  /** accounts.status: `read_only` blocks new online trips and invoices (offline sync still lands). */
+  accountStatus: string;
 }
+
+/**
+ * New online trips and invoices are refused while the subscription is read_only; offline Android
+ * trips already taken at the gate still arrive through POST /v1/sync/push, which does not call this.
+ */
+export function assertOnlineWrites(member: Pick<Member, "accountStatus">): void {
+  if (member.accountStatus === "read_only") throw new AppError("read_only_account");
+}
+
+/** Header that picks the company when one login belongs to several (accounts.company_code). */
+export const COMPANY_HEADER = "x-company-code";
 
 /**
  * First business date a member may read or edit when history_days = N: today_IST − (N−1)
@@ -48,15 +61,31 @@ export async function loadMember(
   const session = await deps.auth.api.getSession({ headers: webHeaders(req) });
   if (!session) throw new AppError("unauthorized");
 
-  const found = await deps.db.execute<{ account_id: string; user_id: string; active: boolean }>(
-    sql`select account_id, user_id, active from member_accounts(${session.user.id})`,
+  const found = await deps.db.execute<{
+    account_id: string;
+    user_id: string;
+    active: boolean;
+    company_code: string;
+    account_status: string;
+  }>(
+    sql`select account_id, user_id, active, company_code, account_status from member_accounts(${session.user.id})`,
   );
   // A removed member's devices are revoked with them (52): the app wipes its local data.
-  const live = found.rows.filter((r) => r.active);
+  let live = found.rows.filter((r) => r.active);
   if (live.length === 0 && found.rows.length > 0) throw new AppError("device_revoked");
-  // A login belongs to one client account in Phase 1.
+  // One phone in several companies: x-company-code picks one; without it the client is told the codes.
+  const picked = req.headers[COMPANY_HEADER];
+  if (typeof picked === "string" && picked.trim()) {
+    live = live.filter((r) => r.company_code.toLowerCase() === picked.trim().toLowerCase());
+  } else if (live.length > 1) {
+    throw new AppError("forbidden", {
+      reason: "company_code_required",
+      company_codes: live.map((r) => r.company_code).sort(),
+    });
+  }
   if (live.length !== 1) throw new AppError("forbidden");
-  const { account_id: accountId, user_id: userId } = live[0]!;
+  const { account_id: accountId, user_id: userId, account_status: accountStatus } = live[0]!;
+  if (accountStatus === "suspended") throw new AppError("forbidden", { reason: "account_suspended" });
 
   const header = req.headers["x-device-id"];
   const deviceId = typeof header === "string" && UUID_RE.test(header) ? header : null;
@@ -102,6 +131,7 @@ export async function loadMember(
       deviceId,
       deviceCode,
       twoFactor: (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
+      accountStatus,
     };
   });
 }
@@ -119,6 +149,7 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
         name: schema.users.name,
         phone: schema.users.phone,
         language: schema.users.language,
+        mustChangePassword: schema.users.mustChangePassword,
       })
       .from(schema.users)
       .where(eq(schema.users.id, userId));

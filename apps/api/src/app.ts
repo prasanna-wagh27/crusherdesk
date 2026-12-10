@@ -34,6 +34,8 @@ import { reportRoutes } from "./plugins/report-routes.ts";
 import { requestContext } from "./plugins/request-context.ts";
 import { syncRoutes } from "./plugins/sync-routes.ts";
 import { tripRoutes } from "./plugins/trip-routes.ts";
+import { sealKey } from "./super-admin/crypto.ts";
+import { superAdminRoutes } from "./super-admin/routes.ts";
 
 export interface AppDeps {
   env: ApiEnv;
@@ -76,6 +78,7 @@ export async function buildApp(deps: AppDeps) {
         "x-device-id",
         "x-trace-id",
         "x-totp-code",
+        "x-company-code",
       ],
       exposedHeaders: ["x-trace-id", "x-request-id", "set-auth-token"],
     });
@@ -103,7 +106,14 @@ export async function buildApp(deps: AppDeps) {
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
-  await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL });
+  await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL, db: deps.db });
+  await app.register(superAdminRoutes, {
+    db: deps.db,
+    redis: deps.redis,
+    auth: deps.auth,
+    totpKey: sealKey(deps.env.SUPER_ADMIN_SECRET ?? deps.env.BETTER_AUTH_SECRET),
+    production: deps.env.NODE_ENV === "production",
+  });
   app.get("/v1/me", async (req, reply) => {
     reply.header("cache-control", "private, no-store");
     return getMe(deps, req);

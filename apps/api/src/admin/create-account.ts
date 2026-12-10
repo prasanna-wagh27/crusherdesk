@@ -1,5 +1,13 @@
 import { type Db, schema, withTenant } from "@crusherdesk/db";
-import { AccountStatus, Language, newId, PLANT_CODE_RE, PlanCode, PlantMode } from "@crusherdesk/shared";
+import {
+  AccountStatus,
+  CompanyCode,
+  Language,
+  newId,
+  PLANT_CODE_RE,
+  PlanCode,
+  PlantMode,
+} from "@crusherdesk/shared";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
 
@@ -7,9 +15,12 @@ import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
 export const MAX_PLANTS: Record<PlanCode, number> = { single_plant: 1, multi_plant: 3 };
 
 import { supplierFields } from "../plants/supplier.ts";
+import { withCompanyCode } from "../super-admin/accounts.ts";
 
 export const CreateAccountInput = z.object({
   accountName: z.string().trim().min(1),
+  /** Omitted = suggested from the account name (first free code). */
+  companyCode: CompanyCode.optional(),
   plan: PlanCode,
   status: AccountStatus.extract(["trial", "active"]),
   language: Language.default("mr"),
@@ -31,6 +42,7 @@ export type CreateAccountInput = z.input<typeof CreateAccountInput>;
 
 export interface CreatedAccount {
   accountId: string;
+  companyCode: string;
   ownerUserId: string;
   plantId: string;
 }
@@ -72,65 +84,73 @@ export async function createAccount(
   const plantId = newId();
   const membershipId = newId();
 
+  let companyCode = "";
   try {
-    await withTenant(deps.db, accountId, async (tx) => {
-      await tx.insert(schema.users).values({
-        id: ownerUserId,
-        authUserId: authUser.id,
-        name: input.ownerName,
-        phone: input.ownerPhone,
-        email: input.ownerEmail ?? null,
-        language: input.language,
-      });
-      await tx.insert(schema.accounts).values({
-        id: accountId,
-        name: input.accountName,
-        ownerUserId,
-        plan: input.plan,
-        maxPlants: MAX_PLANTS[input.plan],
-        status: input.status,
-        defaultLanguage: input.language,
-      });
-      await tx.insert(schema.plants).values({
-        id: plantId,
-        accountId,
-        name: input.plantName,
-        code: input.plantCode,
-        address: input.plantAddress,
-        gstin: input.plantGstin,
-        stateCode: input.plantStateCode,
-        mode: input.plantMode,
-        createdBy: ownerUserId,
-      });
-      await tx.insert(schema.plantSettings).values({ plantId, accountId, challanLang: input.language });
-      await tx.insert(schema.memberships).values({
-        id: membershipId,
-        accountId,
-        userId: ownerUserId,
-        role: "owner",
-        plantIds: [plantId],
-        createdBy: ownerUserId,
-      });
-      // Content of these rows is in the tables themselves; the audit line records who and how.
-      await tx.insert(schema.auditLog).values(
-        [
-          ["accounts", accountId],
-          ["plants", plantId],
-          ["memberships", membershipId],
-        ].map(([entity, entityId]) => ({
-          id: newId(),
+    await withCompanyCode(deps.db, input.accountName, input.companyCode, (code) =>
+      withTenant(deps.db, accountId, async (tx) => {
+        companyCode = code;
+        await tx.insert(schema.users).values({
+          id: ownerUserId,
+          authUserId: authUser.id,
+          name: input.ownerName,
+          phone: input.ownerPhone,
+          email: input.ownerEmail ?? null,
+          language: input.language,
+        });
+        await tx.insert(schema.accounts).values({
+          id: accountId,
+          name: input.accountName,
+          companyCode,
+          planCode: input.plan === "multi_plant" ? "multi_plant" : "starter",
+          onboardingStage: "live",
+          contactPhone: input.ownerPhone,
+          ownerUserId,
+          plan: input.plan,
+          maxPlants: MAX_PLANTS[input.plan],
+          status: input.status,
+          defaultLanguage: input.language,
+        });
+        await tx.insert(schema.plants).values({
+          id: plantId,
           accountId,
-          entity: entity!,
-          entityId: entityId!,
-          action: "create",
-          flags: ["admin_script"],
-        })),
-      );
-    });
+          name: input.plantName,
+          code: input.plantCode,
+          address: input.plantAddress,
+          gstin: input.plantGstin,
+          stateCode: input.plantStateCode,
+          mode: input.plantMode,
+          createdBy: ownerUserId,
+        });
+        await tx.insert(schema.plantSettings).values({ plantId, accountId, challanLang: input.language });
+        await tx.insert(schema.memberships).values({
+          id: membershipId,
+          accountId,
+          userId: ownerUserId,
+          role: "owner",
+          plantIds: [plantId],
+          createdBy: ownerUserId,
+        });
+        // Content of these rows is in the tables themselves; the audit line records who and how.
+        await tx.insert(schema.auditLog).values(
+          [
+            ["accounts", accountId],
+            ["plants", plantId],
+            ["memberships", membershipId],
+          ].map(([entity, entityId]) => ({
+            id: newId(),
+            accountId,
+            entity: entity!,
+            entityId: entityId!,
+            action: "create",
+            flags: ["admin_script"],
+          })),
+        );
+      }),
+    );
   } catch (err) {
     await ctx.internalAdapter.deleteUser(authUser.id);
     throw err;
   }
 
-  return { accountId, ownerUserId, plantId };
+  return { accountId, companyCode, ownerUserId, plantId };
 }

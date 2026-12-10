@@ -53,7 +53,7 @@ const session = (role: Me["membership"]["role"] = "operator", hideMoney = false)
   device: { id: "phone", userId: "driver", code: "001", origin: "https://cabin.example" },
   vault: { get: vi.fn(async () => null), set: vi.fn(), remove: vi.fn(), salt: () => "salt", hash: vi.fn() },
   me: {
-    user: { id: "driver", name: "Driver", phone: null, language: "mr" },
+    user: { id: "driver", name: "Driver", phone: null, language: "mr", mustChangePassword: false },
     twoFactorEnabled: false,
     plants: [
       {

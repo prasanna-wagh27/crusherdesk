@@ -8,6 +8,7 @@ on:
       - "apps/api/**"
       - "apps/worker/**"
       - "apps/web/**"
+      - "apps/admin/**"
       - "apps/mobile/eas.json"
       - "apps/mobile/scripts/check-build-env.mjs"
       - "deploy/**"

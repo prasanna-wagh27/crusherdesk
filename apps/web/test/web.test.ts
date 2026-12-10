@@ -39,7 +39,7 @@ it("explains trip edit refusals using localized reasons without operator jargon"
 it("maps an authenticated membership and its accessible plants from /me", () => {
   const result = identityFromMe({
     twoFactorEnabled: false,
-    user: { id: "u", name: "User", phone: null, language: "mr" },
+    user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword: false },
     membership: { plantIds: [P1], role: "partner", hideMoney: true, historyDays: 7, permissions: {} },
     plants: [
       {

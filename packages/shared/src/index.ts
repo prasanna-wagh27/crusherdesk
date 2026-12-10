@@ -1,5 +1,6 @@
 export * from "./ageing.ts";
 export * from "./calc.ts";
+export * from "./company.ts";
 export * from "./dates.ts";
 export * from "./diag/catalogue.ts";
 export * from "./diag/sanitize.ts";

@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
-import { loadMember } from "../member.ts";
+import { assertOnlineWrites, loadMember } from "../member.ts";
 import { CreateTripBody, createTrip } from "../trips/create-trip.ts";
 import {
   cancelTrip,
@@ -25,6 +25,7 @@ export async function tripRoutes(base: FastifyInstance, opts: { db: Db; auth: Au
 
   app.post("/v1/trips", { schema: { body: CreateTripBody } }, async (req, reply) => {
     const member = await loadMember(opts, req);
+    assertOnlineWrites(member);
     const created = await createTrip(opts, member, req.body, req.traceId);
     return reply.status(201).send(created);
   });

@@ -187,6 +187,31 @@ export async function listMembers(db: Db, member: Member) {
   });
 }
 
+/**
+ * A Better Auth login (phone + password, hashed by Better Auth) for a new member. Better Auth
+ * writes through its own connection, so callers delete it again if their transaction fails.
+ */
+export async function createLogin(auth: Auth, b: { name: string; phone: string; password: string }) {
+  const ctx = await auth.$context;
+  const authUser = await ctx.internalAdapter.createUser(
+    { name: b.name, email: placeholderEmailForPhone(b.phone) },
+    { method: "admin" },
+  );
+  try {
+    await ctx.internalAdapter.updateUser(authUser.id, { phoneNumber: b.phone, phoneNumberVerified: false });
+    await ctx.internalAdapter.linkAccount({
+      userId: authUser.id,
+      providerId: "credential",
+      accountId: authUser.id,
+      password: await ctx.password.hash(b.password),
+    });
+  } catch (err) {
+    await ctx.internalAdapter.deleteUser(authUser.id);
+    throw err;
+  }
+  return authUser;
+}
+
 /** POST /v1/members: a login (phone + password) and a membership with its plants and limits. */
 export async function createMember(
   deps: { db: Db; auth: Auth },
@@ -208,18 +233,8 @@ export async function createMember(
   if (await ctx.internalAdapter.findUserByEmail(placeholderEmailForPhone(b.phone)))
     throw new AppError("duplicate_key", { fields: ["body/phone"] });
 
-  const authUser = await ctx.internalAdapter.createUser(
-    { name: b.name, email: placeholderEmailForPhone(b.phone) },
-    { method: "admin" },
-  );
+  const authUser = await createLogin(deps.auth, b);
   try {
-    await ctx.internalAdapter.updateUser(authUser.id, { phoneNumber: b.phone, phoneNumberVerified: false });
-    await ctx.internalAdapter.linkAccount({
-      userId: authUser.id,
-      providerId: "credential",
-      accountId: authUser.id,
-      password: await ctx.password.hash(b.password),
-    });
     const userId = newId();
     const row = await withTenantWrite(deps.db, member.accountId, async (tx) => {
       const actor = await currentManager(tx, member);

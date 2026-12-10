@@ -1,6 +1,6 @@
 /**
  * pnpm --filter @crusherdesk/api admin:create-account -- \
- *   --account-name "Shree Stone Crusher" --plan single_plant --status trial \
+ *   --account-name "Shree Stone Crusher" [--company-code SHREE] --plan single_plant --status trial \
  *   --owner-name "Owner Name" --owner-phone +919800000000 [--owner-email a@b.c] \
  *   --plant-name "Main Plant" --plant-code A1 [--plant-mode brass_only] [--language mr]
  *
@@ -20,6 +20,7 @@ const { values } = parseArgs({
   args: argv[0] === "--" ? argv.slice(1) : argv,
   options: {
     "account-name": { type: "string" },
+    "company-code": { type: "string" },
     plan: { type: "string" },
     status: { type: "string" },
     language: { type: "string" },
@@ -56,6 +57,7 @@ try {
     { db, auth },
     {
       accountName: values["account-name"] ?? "",
+      companyCode: values["company-code"],
       plan: values.plan as never,
       status: values.status as never,
       language: values.language as never,

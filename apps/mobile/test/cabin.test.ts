@@ -71,7 +71,7 @@ const draft = () => ({ ...selectVehicle(vehicle, vehicle.reg, hint, [party], [ma
 const input = () => ({ draft: draft(), plant, hideMoney: false, canOverrideCredit: false, now, rates: [] });
 const me: Me = {
   twoFactorEnabled: false,
-  user: { id: "user", name: "Owner", phone: null, language: "mr" },
+  user: { id: "user", name: "Owner", phone: null, language: "mr", mustChangePassword: false },
   membership: { role: "owner", hideMoney: false, historyDays: 15, permissions: {}, plantIds: [plant.id] },
   plants: [],
 };

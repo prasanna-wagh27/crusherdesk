@@ -14,7 +14,11 @@
 	header Strict-Transport-Security "max-age=31536000"
 	header X-Content-Type-Options "nosniff"
 
-	@api path /v1 /v1/* /healthz /readyz
+	# The Outgrid console API is served only from admin.crusherdesk.in (deploy/admin/Caddyfile).
+	@api {
+		path /v1 /v1/* /healthz /readyz
+		not path /v1/super-admin /v1/super-admin/*
+	}
 	handle @api {
 		reverse_proxy {$API_UPSTREAM:api:3000} {
 			header_up X-Forwarded-Proto https

@@ -8,7 +8,8 @@
     "start": "node src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "admin:create-account": "node --env-file-if-exists=../../.env src/scripts/create-account.ts"
+    "admin:create-account": "node --env-file-if-exists=../../.env src/scripts/create-account.ts",
+    "admin:seed-super-admin": "node --env-file-if-exists=../../.env src/admin/seed-super-admin.ts"
   },
   "dependencies": {
     "@crusherdesk/adapters": "workspace:*",

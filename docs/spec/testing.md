@@ -114,6 +114,19 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **A12** Discount never makes a line's taxable negative; aggregates past 2^53 refused — `packages/shared/test/audit.test.ts` (finding 12)
 - [x] **A13** `esbuild@0.18.20` (drizzle-kit → @esbuild-kit/core-utils) overridden to 0.25.12; `drizzle-kit check`/`generate` still pass
 
+## Super-admin console Slice 1 (docs/spec/admin-panel.md)
+
+- [x] **SA1** Tenant bearer tokens and Better Auth cookies get 403 on every `/v1/super-admin/*` route, even next to a valid console cookie; no session is 401 — `apps/api/test/super-admin.test.ts` (gate 1)
+- [x] **SA2** Duplicate `company_code` rejected case-insensitively (409); bad and reserved codes 400; code editable before the first trip and `locked` (409) after — `apps/api/test/super-admin.test.ts` (gate 2–3)
+- [x] **SA3** RBAC across owner, onboarding, support and billing; directory search by code, name, phone, status and dealer — `apps/api/test/super-admin.test.ts` (gate 5 (RBAC))
+- [x] **SA4** Suspension needs a fresh TOTP code; five wrong codes lock the admin (Valkey); a used code is refused (90 s replay guard); suspended logins refused — `apps/api/test/super-admin.test.ts` (gate 4)
+- [x] **SA5** `super_admin_audit_log` + tenant `audit_log` (Outgrid Admin) commit together and roll back together; console log append-only for the app role — `apps/api/test/super-admin.test.ts` (gate 6)
+- [x] **SA6** Passwords hashed by Better Auth and returned once; Company Admin must change it, cabin operators not; change-password clears the flag; one phone in two companies picks one with `x-company-code` — `apps/api/test/super-admin.test.ts` (onboarding steps 2–3)
+- [x] **SA7** `read_only` refuses online trips and invoices while offline `POST /v1/sync/push` trips apply — `apps/api/test/super-admin.test.ts` (gate 7)
+- [x] **SA8** Step 2 validates GSTIN + address for GST plants, creates GST and non-GST invoice series, and keeps the plan's plant limit — `apps/api/test/super-admin.test.ts` (onboarding steps 2–3)
+- [x] **SA9** Migration backfills existing accounts (`CD0001`…, stage `live`, plan code from plan, recorded dealer ids kept) — checked by hand against a database with rows from 0008
+- [ ] **SA10** Console Playwright E2E (Slice 4); console helpers unit-tested in `apps/admin/test/lib.test.ts`
+
 ## Web end-to-end tests
 
 Run `pnpm --filter @crusherdesk/web test:e2e` with `TEST_DATABASE_ADMIN_URL` and a dedicated local
