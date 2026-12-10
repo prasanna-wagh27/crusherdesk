@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
+import type { WhatsAppOtp } from "../otp/whatsapp-cloud.ts";
 import {
   CreateCompanyBody,
   CreateDealerBody,
@@ -28,8 +29,9 @@ import {
   type SuperAdmin,
   startLogin,
 } from "./session.ts";
+import { supportRoutes } from "./support-routes.ts";
 import { adminCtx } from "./tx.ts";
-import { assertTargetHeader } from "./workspace.ts";
+import { assertTargetHeader, loadWorkspaceAccount } from "./workspace.ts";
 import { type WorkspaceDeps, workspaceRoutes } from "./workspace-routes.ts";
 
 /**
@@ -37,7 +39,10 @@ import { type WorkspaceDeps, workspaceRoutes } from "./workspace-routes.ts";
  * and Better Auth cookies are refused (403) on every route, sessions live in Valkey behind an
  * HttpOnly cookie scoped to this path, and every mutation runs in superAdminTx.
  */
-export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDeps & { auth: Auth; db: Db }) {
+export async function superAdminRoutes(
+  base: FastifyInstance,
+  opts: WorkspaceDeps & { auth: Auth; db: Db; otp: WhatsAppOtp; support: string },
+) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const p = "/v1/super-admin";
   const id = z.object({ id: z.uuid() });
@@ -51,6 +56,12 @@ export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDep
   });
 
   const session = (req: FastifyRequest) => loadSuperAdmin(opts, req);
+  /** Onboarding edits stop at go-live; after that only the owner role (and the workspace rules) apply. */
+  const notLive = async (admin: SuperAdmin, accountId: string) => {
+    if (admin.role !== "onboarding") return;
+    if ((await loadWorkspaceAccount(opts.db, accountId)).stage === "live")
+      throw new AppError("forbidden", { reason: "account_live" });
+  };
   const stepUp = (admin: SuperAdmin, req: FastifyRequest) => () => requireFresh2FA(opts, admin, req);
 
   app.post(
@@ -121,6 +132,7 @@ export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDep
     async (req, reply) => {
       const admin = await session(req);
       requireRole(admin, "onboarding");
+      await notLive(admin, req.params.id);
       return reply
         .status(201)
         .send(await onboardPlant(opts.db, adminCtx(admin, req), req.params.id, req.body));
@@ -132,6 +144,7 @@ export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDep
     async (req, reply) => {
       const admin = await session(req);
       requireRole(admin, "onboarding");
+      await notLive(admin, req.params.id);
       reply.header("cache-control", "no-store");
       return reply.status(201).send(await onboardMember(opts, adminCtx(admin, req), req.params.id, req.body));
     },
@@ -150,6 +163,8 @@ export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDep
 
   // --- workspace, onboarding steps 4 and 6 ---
   await app.register(workspaceRoutes, opts);
+  // --- recovery, support cases, diagnostics, WhatsApp OTP ops ---
+  await app.register(supportRoutes, opts);
 
   // Unknown console paths still refuse tenant tokens (onRequest) and then 404.
   app.all(`${p}/*`, async () => {

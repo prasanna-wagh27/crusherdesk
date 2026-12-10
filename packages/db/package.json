@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "generate": "drizzle-kit generate",
+    "check": "drizzle-kit check",
     "migrate": "node --env-file-if-exists=../../.env src/scripts/migrate.ts",
     "roles": "node --env-file-if-exists=../../.env src/scripts/bootstrap-roles.ts"
   },

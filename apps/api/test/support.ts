@@ -38,17 +38,23 @@ export interface Harness {
   jobs: RecordedJob[];
   /** Files root of this harness (a temp dir, removed on close). */
   filesRoot: string;
+  supportRoot: string;
   auth: ReturnType<typeof createAuth>;
   dbh: DbHandle;
   redis: Redis;
   close: () => Promise<void>;
 }
 
-export async function startHarness(): Promise<Harness> {
+export async function startHarness(opts: { whatsappFetch?: typeof fetch } = {}): Promise<Harness> {
   const filesRoot = await mkdtemp(join(tmpdir(), "cd-files-"));
+  const supportRoot = await mkdtemp(join(tmpdir(), "cd-support-"));
   const env = loadEnv({
     NODE_ENV: "test",
     FILES_ROOT: filesRoot,
+    SUPPORT_ROOT: supportRoot,
+    WHATSAPP_PHONE_NUMBER_ID: "1000000000001",
+    WHATSAPP_ACCESS_TOKEN: "test-access-token",
+    WHATSAPP_WEBHOOK_VERIFY_TOKEN: "verify-token-123",
     DATABASE_URL: inject("db").appUrl,
     VALKEY_URL: inject("valkeyUrl"),
     PUBLIC_API_URL: "http://localhost:3000",
@@ -78,6 +84,7 @@ export async function startHarness(): Promise<Harness> {
     redis,
     auth,
     diagDb: diagDb.db,
+    whatsappFetch: opts.whatsappFetch,
     jobs: {
       enqueue: async (queue, name, data, opts) => {
         jobs.push({ queue, name, data, opts });
@@ -92,11 +99,13 @@ export async function startHarness(): Promise<Harness> {
     admin,
     jobs,
     filesRoot,
+    supportRoot,
     auth,
     dbh,
     redis,
     close: async () => {
       await rm(filesRoot, { recursive: true, force: true });
+      await rm(supportRoot, { recursive: true, force: true });
       await app.close();
       await dbh.close();
       await diagDb.close();

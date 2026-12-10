@@ -146,3 +146,16 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
 - **Console:** sticky amber context bar `[CODE] Name · Status · Exit Workspace`, tabs under `/companies/:id?tab=`; `VITE_APK_URL` is the cabin APK link and `VITE_WEB_URL` the sign-in link in the welcome packet.
 - **Clients:** web and mobile read `must_change_password` from `/v1/me` and show Change Password before the app; a `403 company_code_required` shows a company chooser and retries with `x-company-code`; the choice is kept per device.
 - **Not in this slice:** devices have no stored pull cursor, so `last_seq` is omitted; password reset, Owner 2FA reset and device revoke are Slice 3; console Playwright E2E is Slice 4.
+
+---
+
+## 11. Slice 3 implementation notes
+
+- **Migration 0010:** `support_cases` gains `assigned_super_admin_id` (FK), `resolution_notes` and `bundle_expires_at`. Cross-tenant reads for the console are definer functions granted to `app_user` (`sa_support_cases`, `sa_diag_logs`, `sa_case_log_lines`, `sa_log_support_access`, `support_expired_bundles`), because `support_cases` is under RLS and `diag_logs`, `support_case_logs` and `support_access_log` are closed to `app_user`. `pnpm db:check` runs `drizzle-kit check`.
+- **Onboarding lock:** Slice 1 `POST /accounts/:id/plants` and `/members` answer `403 account_live` to the `onboarding` role once `onboarding_stage = live`.
+- **OTP rail:** `apps/api/src/otp/whatsapp-cloud.ts`. Valkey keys `otp:wa:code|tries|cool|lock:<sha256(phone)>` (code = HMAC with the server secret, 300 s), `otp:wa:unique:YYYY-MM-DD` (hashed recipients, 48 h), `otp:wa:month:YYYY-MM` (sent, delivered, failed), `otp:wa:errors`. New recipients are refused past `WHATSAPP_DAILY_UNIQUE_LIMIT`; `/v1/auth/otp/send` also allows ten sends per IP per hour. The webhook is not signature-checked (no app secret in the env list); forged callbacks can only skew the counters.
+- **Recovery:** owner 2FA reset deletes `auth_two_factor`, clears `two_factor_enabled` and deletes `auth_session` rows in one `super_admin_tx`. The Company Admin is then asked to enrol an authenticator (`needs_2fa: not_enrolled`) before any 2FA-protected action. Password reset sets the hash, kills sessions and sets `must_change_password` (default true except operators); a login shared with another company changes for both.
+- **Device revoke** runs Phase 1 `revokeDevice` through the workspace proxy (synthetic owner, savepoint), so the audit rows are the usual `workspace.device.revoke` pair.
+- **Bundles:** `/srv/support/{company_code}/{case_no}/` holds `manifest.json`, `case.json` and `logs.ndjson` (the lines frozen when the case opened); no `entities/`. Links are HMAC-signed, expire with the bundle and still need the admin session. `diag-retention` deletes bundles past `bundle_expires_at` (closing a case expires it at once); the worker's folder removal covers both the new and the older `/srv/support/{case_no}/` layout. `API` and `worker` share the `support-data` volume.
+- **Not in this slice:** there is no list of console admins, so the Support screen assigns to "me" or nobody; the API still accepts any active admin id.
+

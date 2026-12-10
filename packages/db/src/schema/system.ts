@@ -12,6 +12,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { big, std, tstz } from "./_common.ts";
+import { superAdmins } from "./admin.ts";
 
 // Tech Doc §10: photos, auditing, purge, sync and background work.
 
@@ -271,6 +272,10 @@ export const supportCases = pgTable(
     openedAt: tstz().notNull().defaultNow(),
     closedAt: tstz(),
     holdUntil: tstz(), // closed_at + 30 days once closed
+    /** Outgrid console: who triages the case, what fixed it, and when the built bundle is deleted. */
+    assignedSuperAdminId: uuid().references(() => superAdmins.id),
+    resolutionNotes: text(), // cause and fix; no values
+    bundleExpiresAt: tstz(), // built bundle + 24 h; the diag-retention worker deletes the folder
   },
   (t) => [index("support_cases_touched").using("gin", t.touchedEntityIds)],
 );

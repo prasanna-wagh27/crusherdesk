@@ -21,6 +21,7 @@ export interface DiagRetentionResult {
   summarized: number;
   prunedSummaries: number;
   expiredCases: number;
+  expiredBundles: number;
 }
 
 /**
@@ -31,6 +32,8 @@ export interface DiagRetentionResult {
  * 3. summaries older than 90 days go;
  * 4. closed cases past their hold lose their frozen log lines, then their /srv/support folder,
  *    and only then are marked `bundle_deleted_at` (a failed delete is retried next night).
+ * Console bundles live 24 h (`bundle_expires_at`, also set to now when a case closes): their
+ * folders go the same way, so a bundle never outlives its day.
  * Step 5 (account-closure wipe) waits for the account-closure feature.
  */
 export async function runDiagRetention(
@@ -52,7 +55,17 @@ export async function runDiagRetention(
       storage_keys: [],
       case_nos: list.map((c) => c.case_no),
     });
+  const stale = await db.execute<{ account_id: string; case_no: string }>(
+    sql`select account_id, case_no from support_expired_bundles()`,
+  );
+  for (const [accountId, list] of Map.groupBy(stale.rows, (c) => c.account_id))
+    await purgeFiles(db, roots, {
+      account_id: accountId,
+      storage_keys: [],
+      case_nos: list.map((c) => c.case_no),
+    });
   return {
+    expiredBundles: stale.rows.length,
     created,
     dropped: Number(ret.rows[0]?.dropped ?? 0),
     summarized: Number(ret.rows[0]?.summarized ?? 0),

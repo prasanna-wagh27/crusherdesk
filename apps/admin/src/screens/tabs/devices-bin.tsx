@@ -1,4 +1,4 @@
-import { CodeDialog, ErrorLine, rupees, Section } from "@admin/components/common.tsx";
+import { ActionDialog, CodeDialog, ErrorLine, rupees, Section } from "@admin/components/common.tsx";
 import { type CompanyDetail, type Role, sa } from "@admin/lib/api.ts";
 import { can } from "@admin/lib/session.tsx";
 import type { DeviceRow } from "@admin/screens/tabs/overview.tsx";
@@ -22,13 +22,16 @@ export function DevicesBinTab({ data, role }: { data: CompanyDetail; role: Role 
   const id = data.account.id;
   return (
     <>
-      <Devices accountId={id} />
+      <Devices accountId={id} canRevoke={can(role, "support")} />
       <RecycleBin accountId={id} canPurge={can(role) /* owner only */} />
     </>
   );
 }
 
-function Devices({ accountId }: { accountId: string }) {
+function Devices({ accountId, canRevoke }: { accountId: string; canRevoke: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [revoking, setRevoking] = useState<DeviceRow | null>(null);
   const devices = useQuery({
     queryKey: ["devices", accountId],
     queryFn: () => sa<{ devices: DeviceRow[] }>("GET", `/accounts/${accountId}/workspace/devices`),
@@ -47,13 +50,44 @@ function Devices({ accountId }: { accountId: string }) {
               challan {d.challan_used}/{d.challan_numbers} in {d.challan_blocks} block(s) · last sync{" "}
               {d.last_sync_at ? new Date(d.last_sync_at).toLocaleString("en-IN") : "never"}
             </span>
-            {d.revoked_at ? <Badge variant="danger">Revoked</Badge> : <Badge variant="success">Active</Badge>}
+            <span className="flex items-center gap-2">
+              {d.revoked_at ? (
+                <Badge variant="danger">Revoked</Badge>
+              ) : (
+                <Badge variant="success">Active</Badge>
+              )}
+              {canRevoke && !d.revoked_at && (
+                <Button size="sm" variant="outline" onClick={() => setRevoking(d)}>
+                  Force revoke
+                </Button>
+              )}
+            </span>
           </li>
         ))}
         {devices.data?.devices.length === 0 && (
           <li className="px-5 py-3 text-sm text-muted-foreground">No devices yet.</li>
         )}
       </ul>
+      <ActionDialog
+        open={revoking !== null}
+        onOpenChange={(o) => !o && setRevoking(null)}
+        title={`Revoke device ${revoking?.code ?? "WEB"}?`}
+        description="The phone is signed out at its next contact and wipes its local data and files. Unused challan numbers are closed and the device slot is freed."
+        confirmLabel="Revoke device"
+        destructive
+        reason={{ label: "Reason (recorded in the audit log)", required: true }}
+        needsCode
+        onConfirm={async ({ reason, code }) => {
+          await sa(
+            "POST",
+            `/accounts/${accountId}/devices/${revoking?.id}/revoke`,
+            { reason_note: reason },
+            { "x-totp-code": code },
+          );
+          toast.show("Device revoked");
+          qc.invalidateQueries({ queryKey: ["devices", accountId] });
+        }}
+      />
     </Section>
   );
 }

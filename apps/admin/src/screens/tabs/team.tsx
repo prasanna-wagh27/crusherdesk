@@ -1,8 +1,8 @@
-import { CodeDialog, ErrorLine, Section } from "@admin/components/common.tsx";
-import { type CompanyDetail, type Role, sa } from "@admin/lib/api.ts";
+import { ActionDialog, CodeDialog, ErrorLine, Section } from "@admin/components/common.tsx";
+import { type CompanyDetail, type Credentials, type Role, sa } from "@admin/lib/api.ts";
 import { ROLE_LABEL, selectClass } from "@admin/lib/labels.ts";
 import { can } from "@admin/lib/session.tsx";
-import { TeamStep } from "@admin/screens/onboarding.tsx";
+import { CredentialsDrawer, TeamStep } from "@admin/screens/onboarding.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -26,13 +26,32 @@ export function TeamTab({ data, role }: { data: CompanyDetail; role: Role | unde
   return (
     <>
       <TeamStep account={account} plants={plants} members={members} canEdit={can(role, "onboarding")} />
-      <TeamEditor accountId={account.id} plants={plants} />
+      <TeamEditor
+        accountId={account.id}
+        company={account.company_code}
+        live={account.onboarding_stage === "live"}
+        role={role}
+        plants={plants}
+      />
     </>
   );
 }
 
 /** Role, plant scope, Hide Money, history window and deactivation: Phase 1's member service. */
-function TeamEditor({ accountId, plants }: { accountId: string; plants: CompanyDetail["plants"] }) {
+function TeamEditor({
+  accountId,
+  company,
+  live,
+  role,
+  plants,
+}: {
+  accountId: string;
+  company: string;
+  live: boolean;
+  role: Role | undefined;
+  plants: CompanyDetail["plants"];
+}) {
+  const [handover, setHandover] = useState<{ name: string; credentials: Credentials } | null>(null);
   const members = useQuery({
     queryKey: ["ws-members", accountId],
     queryFn: () => sa<{ members: Member[] }>("GET", `/accounts/${accountId}/workspace/members`),
@@ -42,9 +61,16 @@ function TeamEditor({ accountId, plants }: { accountId: string; plants: CompanyD
       <ErrorLine error={members.error} />
       <ul className="divide-y">
         {members.data?.members.map((m) => (
-          <MemberRow key={m.id} accountId={accountId} plants={plants} member={m} />
+          <MemberRow
+            key={m.id}
+            accountId={accountId}
+            plants={plants}
+            member={m}
+            recovery={{ company, role, live, onPassword: setHandover }}
+          />
         ))}
       </ul>
+      <CredentialsDrawer handover={handover} onClose={() => setHandover(null)} />
     </Section>
   );
 }
@@ -55,10 +81,17 @@ function MemberRow({
   accountId,
   plants,
   member,
+  recovery,
 }: {
   accountId: string;
   plants: CompanyDetail["plants"];
   member: Member;
+  recovery: {
+    company: string;
+    role: Role | undefined;
+    live: boolean;
+    onPassword: (h: { name: string; credentials: Credentials }) => void;
+  };
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -84,6 +117,13 @@ function MemberRow({
   });
   const needsCode = f.role !== member.role || (member.active && !f.active);
   const isOwner = member.role === "owner";
+  const [reset, setReset] = useState(false);
+  const [reset2fa, setReset2fa] = useState(false);
+  // support never resets the Company Admin; onboarding stops at go-live; the server decides too
+  const canReset =
+    can(recovery.role) ||
+    (recovery.role === "support" && !isOwner) ||
+    (recovery.role === "onboarding" && !recovery.live);
   return (
     <li className="grid gap-3 px-5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -98,6 +138,16 @@ function MemberRow({
           {!isOwner && (
             <Button size="sm" variant="outline" onClick={() => setOpen((o) => !o)}>
               {open ? "Close" : "Edit"}
+            </Button>
+          )}
+          {canReset && (
+            <Button size="sm" variant="outline" onClick={() => setReset(true)}>
+              Reset password
+            </Button>
+          )}
+          {isOwner && can(recovery.role) && (
+            <Button size="sm" variant="outline" onClick={() => setReset2fa(true)}>
+              Reset 2FA
             </Button>
           )}
         </span>
@@ -182,6 +232,33 @@ function MemberRow({
           </div>
         </form>
       )}
+      <ActionDialog
+        open={reset}
+        onOpenChange={setReset}
+        title={`Reset ${member.name}'s password?`}
+        description={
+          isOwner
+            ? "A new password is generated, every session is signed out, and the Company Admin must change it at the next login. This needs a fresh authenticator code."
+            : "A new password is generated and every session is signed out. You will see it once."
+        }
+        confirmLabel="Reset password"
+        reason={{ label: "Reason (optional)", required: false }}
+        needsCode={isOwner}
+        onConfirm={async ({ reason, code }) => {
+          const r = await sa<{ password: string }>(
+            "POST",
+            `/accounts/${accountId}/members/${member.id}/reset-password`,
+            reason ? { reason_note: reason } : {},
+            code ? { "x-totp-code": code } : {},
+          );
+          qc.invalidateQueries({ queryKey: ["account", accountId] });
+          recovery.onPassword({
+            name: member.name,
+            credentials: { company_code: recovery.company, login: member.phone ?? "", password: r.password },
+          });
+        }}
+      />
+      <Reset2faDialog open={reset2fa} onOpenChange={setReset2fa} accountId={accountId} name={member.name} />
       <CodeDialog
         open={stepUp !== null}
         onOpenChange={(o) => !o && setStepUp(null)}
@@ -190,5 +267,80 @@ function MemberRow({
         onConfirm={(code) => save.mutateAsync({ body: body(), code })}
       />
     </li>
+  );
+}
+
+const VERIFY = [
+  { value: "owner_callback", label: "Called the Company Admin back on the number registered with Outgrid" },
+  { value: "signed_letterhead", label: "Received a request signed on the company letterhead" },
+  { value: "dealer_confirmed", label: "The dealer confirmed the person in writing" },
+] as const;
+
+/**
+ * Scenario 64: the Company Admin lost the password and the authenticator. Identity is checked
+ * first; then the authenticator and backup codes are removed and every session is signed out.
+ */
+function Reset2faDialog({
+  open,
+  onOpenChange,
+  accountId,
+  name,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  accountId: string;
+  name: string;
+}) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [method, setMethod] = useState<(typeof VERIFY)[number]["value"] | "">("");
+  const [checked, setChecked] = useState(false);
+  return (
+    <ActionDialog
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) {
+          setMethod("");
+          setChecked(false);
+        }
+        onOpenChange(o);
+      }}
+      title={`Reset two-factor for ${name}?`}
+      description="Removes the authenticator and backup codes and signs the Company Admin out everywhere. They enrol a new authenticator before the next sensitive action."
+      confirmLabel="Reset 2FA"
+      destructive
+      reason={{ label: "Reason and what you verified", required: true }}
+      needsCode
+      canSubmit={method !== "" && checked}
+      onConfirm={async ({ reason, code }) => {
+        await sa(
+          "POST",
+          `/accounts/${accountId}/owner/reset-2fa`,
+          { verification_method: method, reason_note: reason },
+          { "x-totp-code": code },
+        );
+        toast.show("Two-factor reset; the Company Admin is signed out");
+        qc.invalidateQueries({ queryKey: ["ws-members", accountId] });
+      }}
+    >
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-semibold">How was the person verified?</legend>
+        {VERIFY.map((v) => (
+          <label key={v.value} className="flex items-start gap-2 text-sm">
+            <input
+              type="radio"
+              name="verification"
+              checked={method === v.value}
+              onChange={() => setMethod(v.value)}
+            />
+            {v.label}
+          </label>
+        ))}
+      </fieldset>
+      <label className="flex items-start gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+        They could not use a backup code, and this is recorded in the audit log.
+      </label>
+    </ActionDialog>
   );
 }

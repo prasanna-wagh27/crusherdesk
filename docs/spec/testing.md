@@ -133,6 +133,14 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA16** Workspace RBAC: onboarding only before go-live, support money edits need a reason note or case id, billing 403, purge owner-only with a fresh code — `apps/api/test/super-admin-workspace.test.ts` (gate 5)
 - [x] **SA17** Exports and downloads are named `{company_code}_…` (CA workbook `{company_code}_{plant}_{fy}_CA.xlsx`); the 7 live reports and device list run — `apps/api/test/super-admin-workspace.test.ts`
 - [x] **SA18** Cabin web/mobile clients: `must_change_password` forces the change-password screen; `403 company_code_required` shows a company chooser and retries with `x-company-code` — `apps/web/test/web.test.ts`, `apps/mobile/test/cabin.test.ts`
+- [x] **SA19** The `onboarding` role gets 403 `account_live` on `POST /accounts/:id/plants` and `/members` once the company is live; the owner role is unaffected — `apps/api/test/super-admin-support.test.ts`
+- [x] **SA20** WhatsApp OTP: code kept only as an HMAC with a 5-minute TTL, burnt on first use, locked after 5 wrong tries, 60 s resend cooldown (atomic), Meta rejections recorded and the cooldown given back — `apps/api/test/otp-whatsapp.test.ts`
+- [x] **SA21** Daily unique recipients: alert at 200/250, new recipients refused past 250, monthly sent/delivered/failed and ₹0.136 estimate, webhook challenge and error records without phone numbers — `apps/api/test/otp-whatsapp.test.ts`
+- [x] **SA22** Scenario 64 owner 2FA reset: owner role only, fresh code, method + reason; TOTP secret, backup codes and sessions removed together, dual audit — `apps/api/test/super-admin-support.test.ts`
+- [x] **SA23** Member password reset (RBAC, fresh code for the Company Admin, sessions killed, `must_change_password` defaults) and force device revoke (reason + fresh code, `device_revoked`, dual audit) — `apps/api/test/super-admin-support.test.ts`
+- [x] **SA24** Support cases filter by status, company, priority and assignee; update status, assignee and notes; closing starts the 30-day hold — `apps/api/test/super-admin-support.test.ts`
+- [x] **SA25** `diag_logs` explorer by received_at range (max 7 days), company, device, trace and event; one partition scanned for a one-day range — `apps/api/test/super-admin-support.test.ts`
+- [x] **SA26** Support bundle under `/srv/support/{company_code}/{case_no}/` behind a fresh code, signed download, `support_access_log` rows, removed by diag-retention at 24 h or on close — `apps/api/test/super-admin-support.test.ts`
 - [ ] **SA10** Console Playwright E2E (Slice 4); console helpers unit-tested in `apps/admin/test/lib.test.ts`
 
 ## Web end-to-end tests
@@ -264,7 +272,7 @@ three trained operators.
 - [x] **61** Sync · Pull while the server is mid-write → `server_seq` trigger takes the account lock; no row skipped — `apps/api/test/sync.test.ts`, `packages/db/test/db.test.ts`
 - [x] **62** Sync · Operator's window moves past a record → Device prunes locally; no tombstone sent — `apps/api/test/sync.test.ts`, `packages/sync/test/sync.test.ts`
 - [ ] **63** Account · Subscription expired (Phase 1 manual) → Owner contacted from the renewal sheet _(manual process; no automated test (record sign-off here))_
-- [ ] **64** Account · Owner forgets password and loses authenticator → Recovery by backup code; else verified reset of 2FA, logged
+- [x] **64** Account · Owner forgets password and loses authenticator → Recovery by backup code; else verified reset of 2FA, logged — `apps/api/test/super-admin-support.test.ts` (SA22)
 - [x] **65** Trip · Hide Money operator enters a trip offline → Pushed with quantities only; server prices on receipt; slip prints without amounts — `apps/api/test/sync.test.ts` , `packages/print/test/print.test.ts` (money excluded from slip JSON even when print amounts are enabled)
 - [ ] **66** Numbering · Accountant enters a trip on the web → Online only; numbered from the plant's WEB series _(partial: WEB numbering in `apps/api/test/trips.test.ts`; accountant role path not exercised)_
 - [x] **67** Billing · Two-material trip with billed freight and a royalty line → Invoice has 2 material lines, 1 freight, 1 royalty; total = trip total = ledger debit — `apps/api/test/billing.test.ts`

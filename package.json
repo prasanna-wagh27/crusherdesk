@@ -16,6 +16,7 @@
     "dev:api": "turbo run dev --filter=@crusherdesk/api",
     "dev:worker": "turbo run dev --filter=@crusherdesk/worker",
     "db:generate": "pnpm --filter @crusherdesk/db run generate",
+    "db:check": "pnpm --filter @crusherdesk/db run check",
     "db:migrate": "pnpm --filter @crusherdesk/db run migrate",
     "db:roles": "pnpm --filter @crusherdesk/db run roles"
   },

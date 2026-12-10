@@ -96,7 +96,7 @@ export const OnboardMemberBody = z
 /** Company Admin must change the handed-over password; cabin operators keep theirs (no cabin friction). */
 export const defaultMustChange = (role: RoleCode) => role !== "operator";
 
-const generatedPassword = (role: RoleCode) =>
+export const generatedPassword = (role: RoleCode) =>
   role === "operator" ? temporaryPassword() : readablePassword();
 
 async function livePlantIds(tx: Tx, accountId: string, wanted: string[] | undefined): Promise<string[]> {

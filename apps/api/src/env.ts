@@ -10,6 +10,9 @@ const csv = z
       .filter(Boolean),
   );
 
+/** Compose passes unset optional variables as empty strings: treat them as not set. */
+const blank = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (v === "" ? undefined : v), schema);
+
 /** Validated at boot (Tech Doc §3 "Env config"); the process exits on any error. */
 export const ApiEnv = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -33,6 +36,21 @@ export const ApiEnv = z.object({
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(600),
   /** Stored photos, PDFs and exports. Outside any web root; reached only through the API (Tech Doc §22). */
   FILES_ROOT: z.string().default("/srv/files"),
+  /** Outgrid support bundles (`/srv/support/{company_code}/{case_no}/`), shared with the worker. */
+  SUPPORT_ROOT: z.string().default("/srv/support"),
+  /** Meta WhatsApp Cloud API OTP rail; unset id or token = OTP sending is off (503). */
+  WHATSAPP_PHONE_NUMBER_ID: blank(z.string().optional()),
+  WHATSAPP_ACCESS_TOKEN: blank(z.string().optional()),
+  WHATSAPP_OTP_TEMPLATE_NAME: blank(z.string().default("crusherdesk_otp")),
+  WHATSAPP_API_VERSION: blank(
+    z
+      .string()
+      .regex(/^v\d+\.\d+$/)
+      .default("v21.0"),
+  ),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: blank(z.string().min(8).optional()),
+  /** Meta's unverified-business tier: 250 unique recipients per 24 h. */
+  WHATSAPP_DAILY_UNIQUE_LIMIT: blank(z.coerce.number().int().positive().default(250)),
   /** Sync pushes per second per device (docs/spec/sync-numbering.md: 2). */
   SYNC_PUSH_PER_SEC: z.coerce.number().int().positive().default(2),
 });

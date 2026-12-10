@@ -116,6 +116,117 @@ export function CodeDialog({
   );
 }
 
+/**
+ * A recovery or other audited action: an optional reason, an optional fresh authenticator code,
+ * and extra fields from the caller (a checklist, a method). Throw from onConfirm to keep it open.
+ */
+export function ActionDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  destructive = false,
+  reason,
+  needsCode = false,
+  canSubmit = true,
+  children,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  destructive?: boolean;
+  /** Label for a free-text reason; omit for no reason field. */
+  reason?: { label: string; required: boolean };
+  needsCode?: boolean;
+  /** Extra gate from the caller's own fields. */
+  canSubmit?: boolean;
+  children?: ReactNode;
+  onConfirm: (v: { reason: string; code: string }) => Promise<unknown>;
+}) {
+  const [note, setNote] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<unknown>(null);
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setNote("");
+      setCode("");
+      setError(null);
+    }
+  }, [open]);
+  const ready =
+    canSubmit && (!reason?.required || note.trim().length > 0) && (!needsCode || code.length === 6);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setPending(true);
+    setError(null);
+    try {
+      await onConfirm({ reason: note.trim(), code });
+      onOpenChange(false);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <form onSubmit={submit} className="grid gap-4">
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          {children}
+          {reason && (
+            <div className="grid gap-1 text-sm font-semibold">
+              <label htmlFor="action-reason">{reason.label}</label>
+              <Input
+                id="action-reason"
+                maxLength={300}
+                required={reason.required}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+          )}
+          {needsCode && (
+            <Input
+              aria-label="Authenticator code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="\d{6}"
+              required
+              placeholder="Authenticator code"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              className="tnum text-center text-xl tracking-[0.4em]"
+            />
+          )}
+          <ErrorLine error={error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant={destructive ? "destructive" : "default"}
+              disabled={pending || !ready}
+            >
+              {confirmLabel}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 export const rupees = (paise: number | null | undefined) =>

@@ -2,8 +2,11 @@ import { can, useAdmin, useLogout } from "@admin/lib/session.tsx";
 import { CompaniesScreen } from "@admin/screens/companies.tsx";
 import { CompanyScreen } from "@admin/screens/company.tsx";
 import { DealersScreen } from "@admin/screens/dealers.tsx";
+import { DiagnosticsScreen } from "@admin/screens/diagnostics.tsx";
 import { LoginScreen } from "@admin/screens/login.tsx";
 import { NewCompanyScreen } from "@admin/screens/onboarding.tsx";
+import { OtpScreen } from "@admin/screens/otp.tsx";
+import { SupportScreen } from "@admin/screens/support.tsx";
 import { SignOutIcon } from "@phosphor-icons/react";
 import { NavLink, Route, Routes } from "react-router";
 import { Button } from "@/components/ui/button.tsx";
@@ -34,6 +37,19 @@ export function App() {
               Dealers
             </NavLink>
           )}
+          {can(admin.role, "support") && (
+            <>
+              <NavLink to="/support" className={link}>
+                Support
+              </NavLink>
+              <NavLink to="/diagnostics" className={link}>
+                Diagnostics
+              </NavLink>
+              <NavLink to="/otp" className={link}>
+                WhatsApp OTP
+              </NavLink>
+            </>
+          )}
         </nav>
         <div className="flex items-center gap-2 text-sm">
           <span className="hidden md:inline">
@@ -49,6 +65,9 @@ export function App() {
         <Route path="/companies/new" element={<NewCompanyScreen />} />
         <Route path="/companies/:id" element={<CompanyScreen />} />
         <Route path="/dealers" element={<DealersScreen />} />
+        <Route path="/support" element={<SupportScreen />} />
+        <Route path="/diagnostics" element={<DiagnosticsScreen />} />
+        <Route path="/otp" element={<OtpScreen />} />
         <Route path="*" element={<CompaniesScreen />} />
       </Routes>
     </div>

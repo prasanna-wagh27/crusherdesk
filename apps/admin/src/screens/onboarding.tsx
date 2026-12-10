@@ -556,7 +556,7 @@ export function TeamStep({
 }
 
 /** One-time credential handover: shown once, copied for WhatsApp, gone when the drawer closes. */
-function CredentialsDrawer({
+export function CredentialsDrawer({
   handover,
   onClose,
 }: {

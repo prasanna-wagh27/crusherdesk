@@ -1,4 +1,4 @@
-import { rm } from "node:fs/promises";
+import { readdir, rm } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { type Db, schema, withTenant } from "@crusherdesk/db";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
@@ -10,6 +10,21 @@ export interface PurgeFilesData {
 }
 
 const CASE_NO_RE = /^CD-\d{4,}$/;
+
+const CODE_DIR_RE = /^[A-Z0-9]{3,6}$/;
+
+/**
+ * Removes a case's bundle: `<support>/<company_code>/<case_no>/` (console bundles) and the older
+ * `<support>/<case_no>/` layout. The company is not on the outbox row, so each code folder is
+ * tried; a missing folder is already gone.
+ */
+export async function removeCaseFolders(support: string, caseNo: string) {
+  await rm(resolve(support, caseNo), { recursive: true, force: true });
+  const entries = await readdir(support, { withFileTypes: true }).catch(() => []);
+  for (const e of entries)
+    if (e.isDirectory() && CODE_DIR_RE.test(e.name))
+      await rm(resolve(support, e.name, caseNo), { recursive: true, force: true });
+}
 
 /** A path under `root`, or null when the key tries to leave it (no `..`, no absolute paths). */
 export function insideRoot(root: string, key: string): string | null {
@@ -30,7 +45,7 @@ export async function purgeFiles(db: Db, roots: { files: string; support: string
     await rm(path, { force: true });
   }
   const cases = data.case_nos.filter((c) => CASE_NO_RE.test(c));
-  for (const c of cases) await rm(resolve(roots.support, c), { recursive: true, force: true });
+  for (const c of cases) await removeCaseFolders(roots.support, c);
   if (cases.length > 0) {
     await withTenant(db, data.account_id, (tx) =>
       tx
@@ -86,7 +101,7 @@ export async function drainPurgeCleanup(
           if (path === null) throw new Error("storage_key_outside_root");
           await rm(path, { force: true });
         } else if (row.kind === "support_case" && CASE_NO_RE.test(row.target)) {
-          await rm(resolve(roots.support, row.target), { recursive: true, force: true });
+          await removeCaseFolders(roots.support, row.target);
         } else {
           throw new Error("unknown_cleanup_target");
         }
