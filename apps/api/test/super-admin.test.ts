@@ -81,11 +81,13 @@ async function login(a: Admin): Promise<string> {
   return set.split(";")[0]!;
 }
 
+/** Every /accounts/:id/* call carries X-Target-Account-Id, as the console does. */
 function sa(a: Admin, method: "GET" | "POST" | "PATCH", url: string, payload?: unknown, headers: Json = {}) {
+  const target = /^\/accounts\/([0-9a-f-]{36})(?:\/|$)/.exec(url)?.[1];
   return h.app.inject({
     method,
     url: `/v1/super-admin${url}`,
-    headers: { cookie: a.cookie, ...headers },
+    headers: { cookie: a.cookie, ...(target ? { "x-target-account-id": target } : {}), ...headers },
     ...(payload === undefined ? {} : { payload: payload as object }),
   });
 }

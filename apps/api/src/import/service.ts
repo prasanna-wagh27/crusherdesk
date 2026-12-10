@@ -77,7 +77,7 @@ export async function dryRun(
 }
 
 /** An opening due: a dated row plus its posting (debit if the party owes, credit if it is an advance). */
-async function applyOpeningDue(tx: Tx, member: Member, row: ImportRow) {
+export async function applyOpeningDue(tx: Tx, member: Member, row: ImportRow) {
   const id = newId();
   const partyId = row.party_id as string;
   const amount = row.amount_paise as number;

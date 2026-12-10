@@ -1,4 +1,4 @@
-import { type ApiClient, ApiError } from "@crusherdesk/api-client";
+import { type ApiClient, ApiError, companyCodesRequired } from "@crusherdesk/api-client";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { createWebApi } from "./api.ts";
@@ -9,6 +9,8 @@ export type SessionState =
   | { status: "loading" }
   | { status: "anonymous" }
   | { status: "error"; error: unknown }
+  /** One login belongs to several companies: pick one (code selector), then retry with x-company-code. */
+  | { status: "company"; userId: string; codes: string[] }
   | { status: "ready"; user: auth.SessionUser; identity: Identity; deviceId: string; api: ApiClient };
 
 interface SessionContextValue {
@@ -19,6 +21,7 @@ interface SessionContextValue {
   verifyTotp: (code: string) => Promise<void>;
   signOut: () => Promise<void>;
   reload: () => void;
+  chooseCompany: (userId: string, code: string) => void;
   refreshIdentity: () => Promise<void>;
 }
 
@@ -33,16 +36,34 @@ let flight: Promise<SessionState> | null = null;
 async function bootstrap(anon: ApiClient): Promise<SessionState> {
   const user = await auth.currentUser(anon);
   if (!user) return { status: "anonymous" };
+  let company = auth.storedCompany(user.id);
   for (let attempt = 0; ; attempt++) {
-    const deviceId = await auth.ensureDevice(createWebApi(`${user.id}:setup`), user.id);
-    const api = createWebApi(`${user.id}:${deviceId}`, deviceId);
+    const scope = company ? `${user.id}:${company}` : user.id;
     try {
+      const deviceId = await auth.ensureDevice(
+        createWebApi(`${scope}:setup`, undefined, company),
+        user.id,
+        company,
+      );
+      const api = createWebApi(`${scope}:${deviceId}`, deviceId, company);
       const identity = await auth.loadIdentity(api);
       return { status: "ready", user, identity, deviceId, api };
     } catch (e) {
+      const codes = companyCodesRequired(e);
+      if (codes) {
+        // A remembered code that no longer matches a company of this login is dropped.
+        if (company) auth.forgetCompany(user.id);
+        return { status: "company", userId: user.id, codes };
+      }
+      // A remembered company that is no longer one of this login's: ask again without it.
+      if (attempt === 0 && company && e instanceof ApiError && e.status === 403) {
+        auth.forgetCompany(user.id);
+        company = null;
+        continue;
+      }
       // Recover a browser ID after a database reset. A revoked ID remains revoked.
       if (attempt === 0 && isUnknownDevice(e)) {
-        auth.forgetDevice(user.id);
+        auth.forgetDevice(user.id, company);
         continue;
       }
       throw e;
@@ -75,6 +96,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState({ status: "loading" });
   }, []);
 
+  const chooseCompany = useCallback((userId: string, code: string) => {
+    auth.rememberCompany(userId, code);
+    flight = null;
+    setState({ status: "loading" });
+  }, []);
+
   const refreshIdentity = useCallback(async () => {
     if (state.status !== "ready") return;
     const api = state.api;
@@ -96,9 +123,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setState({ status: "anonymous" });
       },
       reload,
+      chooseCompany,
       refreshIdentity,
     }),
-    [state, anonymousApi, queries, reload, refreshIdentity],
+    [state, anonymousApi, queries, reload, chooseCompany, refreshIdentity],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

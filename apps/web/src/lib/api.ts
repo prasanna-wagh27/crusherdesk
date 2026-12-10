@@ -7,11 +7,11 @@ const baseUrl = () => (import.meta.env.VITE_API_URL as string | undefined) || wi
  * The login is a cookie the API sets (httpOnly, never readable by this code), so no token is kept in
  * storage. The cache scope separates one login's cached answers from the next on a shared PC.
  */
-export function createWebApi(scope: string, deviceId?: string): ApiClient {
+export function createWebApi(scope: string, deviceId?: string, companyCode?: string | null): ApiClient {
   return createApiClient({
     baseUrl: baseUrl(),
     cacheScope: scope,
-    session: () => ({ deviceId }),
+    session: () => ({ deviceId, companyCode }),
     fetch: (input, init) => window.fetch(input, init),
   });
 }

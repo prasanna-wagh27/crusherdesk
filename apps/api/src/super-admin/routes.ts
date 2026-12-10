@@ -26,17 +26,18 @@ import {
   requireFresh2FA,
   requireRole,
   type SuperAdmin,
-  type SuperAdminDeps,
   startLogin,
 } from "./session.ts";
 import { adminCtx } from "./tx.ts";
+import { assertTargetHeader } from "./workspace.ts";
+import { type WorkspaceDeps, workspaceRoutes } from "./workspace-routes.ts";
 
 /**
  * /v1/super-admin/* (docs/spec/admin-panel.md §7). Isolated from tenant auth: tenant bearer tokens
  * and Better Auth cookies are refused (403) on every route, sessions live in Valkey behind an
  * HttpOnly cookie scoped to this path, and every mutation runs in superAdminTx.
  */
-export async function superAdminRoutes(base: FastifyInstance, opts: SuperAdminDeps & { auth: Auth; db: Db }) {
+export async function superAdminRoutes(base: FastifyInstance, opts: WorkspaceDeps & { auth: Auth; db: Db }) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const p = "/v1/super-admin";
   const id = z.object({ id: z.uuid() });
@@ -45,6 +46,8 @@ export async function superAdminRoutes(base: FastifyInstance, opts: SuperAdminDe
     if (!req.url.startsWith(`${p}/`) && req.url !== p) return;
     reply.header("cache-control", "no-store");
     rejectTenantCredentials(req);
+    // Cross-tenant context lock: /accounts/:id/* needs X-Target-Account-Id = :id, checked first.
+    assertTargetHeader(req);
   });
 
   const session = (req: FastifyRequest) => loadSuperAdmin(opts, req);
@@ -144,6 +147,9 @@ export async function superAdminRoutes(base: FastifyInstance, opts: SuperAdminDe
     requireRole(admin, "billing");
     return reply.status(201).send(await createDealer(opts.db, adminCtx(admin, req), req.body));
   });
+
+  // --- workspace, onboarding steps 4 and 6 ---
+  await app.register(workspaceRoutes, opts);
 
   // Unknown console paths still refuse tenant tokens (onRequest) and then 404.
   app.all(`${p}/*`, async () => {

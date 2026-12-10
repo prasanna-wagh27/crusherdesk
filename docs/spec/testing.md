@@ -125,6 +125,14 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA7** `read_only` refuses online trips and invoices while offline `POST /v1/sync/push` trips apply — `apps/api/test/super-admin.test.ts` (gate 7)
 - [x] **SA8** Step 2 validates GSTIN + address for GST plants, creates GST and non-GST invoice series, and keeps the plan's plant limit — `apps/api/test/super-admin.test.ts` (onboarding steps 2–3)
 - [x] **SA9** Migration backfills existing accounts (`CD0001`…, stage `live`, plan code from plan, recorded dealer ids kept) — checked by hand against a database with rows from 0008
+- [x] **SA11** Missing or mismatched `X-Target-Account-Id` is 400/403 on every `/accounts/:id/*` route before the session, Valkey or Postgres is touched — `apps/api/test/super-admin-workspace.test.ts` (gate 2)
+- [x] **SA12** Customers, vehicles, materials, trips and opening dues created or edited in the workspace get `server_seq`, postings included, and converge in `GET /v1/sync/pull` — `apps/api/test/super-admin-workspace.test.ts` (gate 4)
+- [x] **SA13** Workspace writes commit or roll back with `super_admin_audit_log`, the tenant `audit_log` rows and the shared `trace_id` — `apps/api/test/super-admin-workspace.test.ts`
+- [x] **SA14** Step 4 Excel dry run writes nothing; commit is all-or-nothing and moves the stage to `masters_imported` — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
+- [x] **SA15** Step 6 mark-live checks company code, GSTIN plant, Company Admin, material and customer; idempotent — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
+- [x] **SA16** Workspace RBAC: onboarding only before go-live, support money edits need a reason note or case id, billing 403, purge owner-only with a fresh code — `apps/api/test/super-admin-workspace.test.ts` (gate 5)
+- [x] **SA17** Exports and downloads are named `{company_code}_…` (CA workbook `{company_code}_{plant}_{fy}_CA.xlsx`); the 7 live reports and device list run — `apps/api/test/super-admin-workspace.test.ts`
+- [x] **SA18** Cabin web/mobile clients: `must_change_password` forces the change-password screen; `403 company_code_required` shows a company chooser and retries with `x-company-code` — `apps/web/test/web.test.ts`, `apps/mobile/test/cabin.test.ts`
 - [ ] **SA10** Console Playwright E2E (Slice 4); console helpers unit-tested in `apps/admin/test/lib.test.ts`
 
 ## Web end-to-end tests

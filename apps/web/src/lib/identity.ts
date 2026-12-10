@@ -25,6 +25,8 @@ export interface PlantPrintSettings {
 export type Identity = Me["membership"] & {
   userId: string;
   twoFactorEnabled?: boolean;
+  /** Outgrid handed over this password: the app asks for a new one before anything else. */
+  mustChangePassword?: boolean;
   language?: Language;
   plants: PlantInfo[];
   settings: Record<string, PlantPrintSettings>;
@@ -35,6 +37,7 @@ export function identityFromMe(me: Me): Identity {
     ...me.membership,
     userId: me.user.id,
     twoFactorEnabled: me.twoFactorEnabled,
+    mustChangePassword: me.user.mustChangePassword === true,
     language: me.user.language === "en" || me.user.language === "hi" ? me.user.language : "mr",
     plants: me.plants.map(({ settings: _, ...plant }) => plant),
     settings: Object.fromEntries(

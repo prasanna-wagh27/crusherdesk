@@ -1,8 +1,9 @@
 import { can, useAdmin, useLogout } from "@admin/lib/session.tsx";
 import { CompaniesScreen } from "@admin/screens/companies.tsx";
+import { CompanyScreen } from "@admin/screens/company.tsx";
 import { DealersScreen } from "@admin/screens/dealers.tsx";
 import { LoginScreen } from "@admin/screens/login.tsx";
-import { CompanyScreen, NewCompanyScreen } from "@admin/screens/onboarding.tsx";
+import { NewCompanyScreen } from "@admin/screens/onboarding.tsx";
 import { SignOutIcon } from "@phosphor-icons/react";
 import { NavLink, Route, Routes } from "react-router";
 import { Button } from "@/components/ui/button.tsx";

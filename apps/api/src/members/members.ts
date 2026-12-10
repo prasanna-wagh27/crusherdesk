@@ -13,7 +13,7 @@ import {
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
-import type { Member } from "../member.ts";
+import { type Member, OUTGRID_ACTOR } from "../member.ts";
 
 // Members of an account (docs/spec/logging-security.md §14): created and changed by the owner (or a
 // partner allowed to), with 2FA for role changes and removals, and the two-tap operator password reset.
@@ -157,6 +157,8 @@ async function target(tx: Tx, member: Member, userId: string) {
 }
 
 async function currentManager(tx: Tx, member: Member): Promise<Member> {
+  // The Outgrid console acts as the company's owner without a membership row.
+  if (member.userId === OUTGRID_ACTOR) return member;
   const { m } = await target(tx, member, member.userId);
   if (!m.active) throw new AppError("forbidden");
   const actor = {

@@ -13,6 +13,8 @@ import { DevicesScreen, MembersScreen, SettingsScreen } from "@/screens/admin/se
 import { SupportScreen } from "@/screens/admin/support.tsx";
 import { BillingScreen } from "@/screens/billing/billing.tsx";
 import { CashScreen } from "@/screens/cash/cash.tsx";
+import { ChangePasswordScreen } from "@/screens/change-password.tsx";
+import { CompanySelectScreen } from "@/screens/company-select.tsx";
 import { CustomersScreen } from "@/screens/customers/customers.tsx";
 import { DashboardScreen } from "@/screens/dashboard/dashboard.tsx";
 import { LoginScreen } from "@/screens/login.tsx";
@@ -53,6 +55,8 @@ function Ready() {
     setFallback(identity.language);
     return () => setFallback(undefined);
   }, [identity.language, setFallback]);
+  // Outgrid handed this password over: nothing else opens until the person has chosen their own.
+  if (identity.mustChangePassword) return <ChangePasswordScreen />;
   return (
     <PlantProvider>
       <ToastProvider>
@@ -69,6 +73,8 @@ function Gate() {
       return <Splash />;
     case "anonymous":
       return <LoginScreen />;
+    case "company":
+      return <CompanySelectScreen userId={state.userId} codes={state.codes} />;
     case "error":
       return <SessionError error={state.error} />;
     case "ready":

@@ -55,16 +55,31 @@ export async function signOut(api: ApiClient): Promise<void> {
 }
 
 /** One device row per browser and login (numbering and audit refer to it); the id lives in this browser only. */
-const deviceKey = (userId: string) => `crusherdesk.device.${userId}`;
-export const storedDevice = (userId: string) => localStorage.getItem(deviceKey(userId));
-export const forgetDevice = (userId: string) => localStorage.removeItem(deviceKey(userId));
+const deviceKey = (userId: string, company?: string | null) =>
+  company ? `crusherdesk.device.${userId}.${company}` : `crusherdesk.device.${userId}`;
+export const storedDevice = (userId: string, company?: string | null) =>
+  localStorage.getItem(deviceKey(userId, company));
+export const forgetDevice = (userId: string, company?: string | null) =>
+  localStorage.removeItem(deviceKey(userId, company));
 
-export async function ensureDevice(api: ApiClient, userId: string): Promise<string> {
-  const known = storedDevice(userId);
+/** The company this login last chose, when one login belongs to several (company code selector). */
+const companyKey = (userId: string) => `crusherdesk.company.${userId}`;
+export const storedCompany = (userId: string) => localStorage.getItem(companyKey(userId));
+export const rememberCompany = (userId: string, code: string) =>
+  localStorage.setItem(companyKey(userId), code);
+export const forgetCompany = (userId: string) => localStorage.removeItem(companyKey(userId));
+
+export async function ensureDevice(api: ApiClient, userId: string, company?: string | null): Promise<string> {
+  const known = storedDevice(userId, company);
   if (known) return known;
   const { id } = await api.registerDevice({ platform: "web", app_version: "web" });
-  localStorage.setItem(deviceKey(userId), id);
+  localStorage.setItem(deviceKey(userId, company), id);
   return id;
+}
+
+/** Mandatory first-login change of a password Outgrid handed over (server clears the flag on success). */
+export async function changePassword(api: ApiClient, currentPassword: string, newPassword: string) {
+  await api.auth("change-password", "POST", { currentPassword, newPassword, revokeOtherSessions: false });
 }
 
 export async function loadIdentity(api: ApiClient): Promise<Identity> {

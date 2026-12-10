@@ -31,6 +31,13 @@ export function assertOnlineWrites(member: Pick<Member, "accountStatus">): void 
   if (member.accountStatus === "read_only") throw new AppError("read_only_account");
 }
 
+/**
+ * Actor id the Outgrid console's workspace uses when it runs Phase 1 services on a company's behalf
+ * (created_by / actor_user_id on tenant rows). It is not a user; the real super admin is in
+ * super_admin_audit_log under the same trace_id.
+ */
+export const OUTGRID_ACTOR = "00000000-0000-4000-8000-00000000a111";
+
 /** Header that picks the company when one login belongs to several (accounts.company_code). */
 export const COMPANY_HEADER = "x-company-code";
 

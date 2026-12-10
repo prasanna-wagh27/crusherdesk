@@ -1,6 +1,6 @@
+import { Section } from "@admin/components/common.tsx";
 import {
   type Account,
-  type CompanyDetail,
   type Credentials,
   type Dealer,
   errorMessage,
@@ -9,21 +9,18 @@ import {
   type Stage,
   sa,
 } from "@admin/lib/api.ts";
-import { ROLE_LABEL, STAGES, STATUS, selectClass, stageLabel } from "@admin/lib/labels.ts";
-import { can, useAdmin } from "@admin/lib/session.tsx";
-import { CheckCircleIcon, CopyIcon, WarningIcon } from "@phosphor-icons/react";
+import { ROLE_LABEL, STAGES, selectClass } from "@admin/lib/labels.ts";
+import { CheckCircleIcon, CopyIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, type ReactNode, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { type FormEvent, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
-import { Card, CardHeader, CardTitle, Panel } from "@/components/ui/card.tsx";
+import { Card } from "@/components/ui/card.tsx";
 import { Field, Segmented } from "@/components/ui/controls.tsx";
 import { FormDrawer } from "@/components/ui/form-drawer.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { Page, PageHeader } from "@/components/ui/page-header.tsx";
-import { Skeleton } from "@/components/ui/skeleton.tsx";
-import { StatusBadge } from "@/components/ui/status-badge.tsx";
 import { useToast } from "@/components/ui/toast.tsx";
 
 const WIZARD: { stage: Stage; label: string }[] = [
@@ -50,18 +47,6 @@ function Stepper({ stage }: { stage: Stage | null }) {
         );
       })}
     </ol>
-  );
-}
-
-/** Persistent amber workspace header so nobody edits the wrong company in another tab. */
-function CompanyBanner({ account }: { account: Account }) {
-  return (
-    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-3 border-b border-warning bg-warning-soft px-4 py-2.5 text-warning-strong md:px-8">
-      <WarningIcon weight="fill" className="size-5" />
-      <span className="font-mono font-bold">[{account.company_code}]</span>
-      <span className="font-semibold">{account.name}</span>
-      <StatusBadge tone={STATUS[account.status].tone}>{STATUS[account.status].label}</StatusBadge>
-    </div>
   );
 }
 
@@ -253,64 +238,9 @@ export function NewCompanyScreen() {
   );
 }
 
-// ------------------------------------------------------------------ existing company: resume
-
-export function CompanyScreen() {
-  const { id = "" } = useParams();
-  const role = useAdmin().data?.role;
-  const detail = useQuery({
-    queryKey: ["account", id],
-    queryFn: () => sa<CompanyDetail>("GET", `/accounts/${id}`),
-  });
-  if (detail.error)
-    return (
-      <Page>
-        <p className="text-danger-strong">{errorMessage(detail.error)}</p>
-      </Page>
-    );
-  if (!detail.data)
-    return (
-      <Page>
-        <Skeleton className="h-40" />
-      </Page>
-    );
-  const { account, plants, members } = detail.data;
-  return (
-    <>
-      <CompanyBanner account={account} />
-      <Page>
-        <PageHeader
-          title={account.name}
-          sub={`Plan ${account.plan_code} · max ${account.max_plants} plant(s) · onboarding: ${stageLabel(account.onboarding_stage)}`}
-        />
-        <Stepper stage={account.onboarding_stage} />
-        <PlantsStep
-          accountId={id}
-          plants={plants}
-          canEdit={can(role, "onboarding") && plants.length < account.max_plants}
-        />
-        {plants.length > 0 && (
-          <TeamStep account={account} plants={plants} members={members} canEdit={can(role, "onboarding")} />
-        )}
-      </Page>
-    </>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-      </CardHeader>
-      <Panel>{children}</Panel>
-    </Card>
-  );
-}
-
 // ------------------------------------------------------------------ step 2
 
-function PlantsStep({
+export function PlantsStep({
   accountId,
   plants,
   canEdit,
@@ -447,7 +377,7 @@ function PlantsStep({
 
 type MemberRole = MemberRow["role"];
 
-function TeamStep({
+export function TeamStep({
   account,
   plants,
   members,

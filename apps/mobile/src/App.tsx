@@ -9,13 +9,14 @@ import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.a
 import { CabinText } from "./components/cabin.tsx";
 import {
   type CabinSession,
+  CompanyRequired,
   readPin,
   replicaScope,
   resetReplica,
   revoked,
   sessionService,
 } from "./core/session.ts";
-import { LoginScreen } from "./screens/access.tsx";
+import { ChangePasswordScreen, CompanyScreen, LoginScreen } from "./screens/access.tsx";
 import { Workspace } from "./screens/workspace.tsx";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -56,6 +57,7 @@ function Access() {
   const [session, setSession] = useState<CabinSession>();
   const [booting, setBooting] = useState(true);
   const [challenge, setChallenge] = useState(false);
+  const [companies, setCompanies] = useState<string[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(service ? "" : "cabin.setup");
   const inFlight = useRef(false);
@@ -119,10 +121,16 @@ function Access() {
             throw error;
           }
           setChallenge(false);
+          setCompanies(undefined);
           setSession(current);
         }
       })
       .catch((error: unknown) => {
+        if (error instanceof CompanyRequired) {
+          setChallenge(false);
+          setCompanies(error.codes);
+          return;
+        }
         setError(
           revoked(error)
             ? "cabin.deviceRevoked"
@@ -143,7 +151,31 @@ function Access() {
         <CabinText>{loginText("cabin.working")}</CabinText>
       </View>
     );
+  if (session?.me.user.mustChangePassword)
+    return (
+      <ChangePasswordScreen
+        t={loginText}
+        busy={busy}
+        message={error ? loginText(error) : undefined}
+        submit={(current, next) => authenticate(() => service!.changePassword(session, current, next))}
+        signOut={() => void leave(session, "logout")}
+      />
+    );
   if (session) return <Workspace key={replicaScope(session.me)} session={session} leave={leave} />;
+  if (companies)
+    return (
+      <CompanyScreen
+        t={loginText}
+        codes={companies}
+        busy={busy || !service}
+        message={error ? loginText(error) : undefined}
+        choose={(code) => authenticate(() => service!.chooseCompany(code))}
+        cancel={() => {
+          setCompanies(undefined);
+          setError("");
+        }}
+      />
+    );
   return (
     <LoginScreen
       t={loginText}

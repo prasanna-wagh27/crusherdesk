@@ -93,6 +93,110 @@ export function LoginScreen({
   );
 }
 
+export function CompanyScreen({
+  t,
+  codes,
+  busy,
+  message,
+  choose,
+  cancel,
+}: {
+  t: T;
+  codes: string[];
+  busy: boolean;
+  message?: string;
+  choose: (code: string) => void;
+  cancel: () => void;
+}) {
+  return (
+    <SafeAreaView style={styles.background}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <CabinCard style={styles.form}>
+          <CabinText strong accessibilityRole="header" style={styles.title}>
+            {t("cabin.companyRequired")}
+          </CabinText>
+          <CabinText>{t("cabin.companyBody")}</CabinText>
+          {codes.map((code) => (
+            <CabinButton
+              key={code}
+              tone="primary"
+              testID={`cabin-company-${code}`}
+              title={t("cabin.company", { code })}
+              disabled={busy}
+              onPress={() => choose(code)}
+            />
+          ))}
+          {!!message && <CabinText accessibilityRole="alert">{message}</CabinText>}
+          <CabinButton title={t("common.cancel")} onPress={cancel} />
+        </CabinCard>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+/** Shown before the workspace while `/v1/me` says the handed-over password must be replaced. */
+export function ChangePasswordScreen({
+  t,
+  busy,
+  message,
+  submit,
+  signOut,
+}: {
+  t: T;
+  busy: boolean;
+  message?: string;
+  submit: (current: string, next: string) => void;
+  signOut: () => void;
+}) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [local, setLocal] = useState("");
+  const field = (id: string, label: string, value: string, set: (value: string) => void) => (
+    <TextInput
+      testID={id}
+      value={value}
+      onChangeText={set}
+      accessibilityLabel={label}
+      placeholder={label}
+      placeholderTextColor={palette.secondary}
+      secureTextEntry
+      autoCapitalize="none"
+      style={styles.input}
+    />
+  );
+  return (
+    <SafeAreaView style={styles.background}>
+      <KeyboardAvoidingView style={styles.flex} behavior="height">
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
+          <CabinCard style={styles.form}>
+            <CabinText strong accessibilityRole="header" style={styles.title}>
+              {t("cabin.passwordTitle")}
+            </CabinText>
+            <CabinText>{t("cabin.passwordBody")}</CabinText>
+            {field("cabin-password-current", t("cabin.passwordCurrent"), current, setCurrent)}
+            {field("cabin-password-new", t("cabin.passwordNew"), next, setNext)}
+            {field("cabin-password-again", t("cabin.passwordAgain"), again, setAgain)}
+            {!!(local || message) && <CabinText accessibilityRole="alert">{local || message}</CabinText>}
+            <CabinButton
+              tone="primary"
+              testID="cabin-password-save"
+              title={t(busy ? "cabin.working" : "cabin.passwordSave")}
+              disabled={busy || !current || !next || !again}
+              onPress={() => {
+                if (next !== again) return setLocal(t("cabin.passwordMismatch"));
+                setLocal("");
+                submit(current, next);
+              }}
+            />
+            <CabinButton title={t("cabin.signOut")} onPress={signOut} />
+          </CabinCard>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
 export function PinScreen({
   t,
   setup,

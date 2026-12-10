@@ -1,4 +1,10 @@
-import { ApiError, type Me, type SyncOperation, type SyncResult } from "@crusherdesk/api-client";
+import {
+  ApiError,
+  companyCodesRequired,
+  type Me,
+  type SyncOperation,
+  type SyncResult,
+} from "@crusherdesk/api-client";
 import { dictionaries } from "@crusherdesk/i18n";
 import { SAFE_PRINTER, type SlipLayout } from "@crusherdesk/print";
 import { pendingCount, pushBatch, storeNumberBlocks } from "@crusherdesk/sync";
@@ -10,6 +16,7 @@ import { checkPin, createPin, mustLock } from "../src/core/pin.ts";
 import { type PrinterPort, printerController, printReceipt } from "../src/core/printer.ts";
 import {
   type CabinSession,
+  CompanyRequired,
   loginPhone,
   PIN_KEY,
   replicaScope,
@@ -336,6 +343,94 @@ it("logs in with an Indian phone, completes TOTP, registers the device and opens
   expect(await service.resume()).toMatchObject({ me, device });
   await service.leave(session, false);
   expect(await service.resume()).toBeNull();
+});
+
+it("asks which company to open when the phone belongs to several, then keeps the choice on the device", async () => {
+  const { vault } = secureStore();
+  const seen: (string | null)[] = [];
+  const transport = vi.fn(async (request: unknown, options?: RequestInit) => {
+    const path = new URL(String(request)).pathname;
+    const headers = new Headers(options?.headers);
+    if (path.endsWith("/sign-in/email"))
+      return Response.json({}, { headers: { "set-auth-token": "secret" } });
+    if (path === "/v1/me") {
+      seen.push(headers.get("x-company-code"));
+      if (!headers.get("x-company-code"))
+        return Response.json(
+          {
+            code: "forbidden",
+            details: { reason: "company_code_required", company_codes: ["AB1", "ZZ9"] },
+          },
+          { status: 403 },
+        );
+      return Response.json(me);
+    }
+    if (path.endsWith("/register")) {
+      expect(headers.get("x-company-code")).toBe("ZZ9");
+      return Response.json({ id: device.id, code: device.code, blocks: [] });
+    }
+    throw new Error(path);
+  });
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe: vi.fn() },
+    transport,
+  );
+  await expect(service.chooseCompany("ZZ9")).rejects.toThrow("cabin.authFailed");
+  const failure = await service.signIn("owner@example.com", "password-1").catch((error: unknown) => error);
+  expect(failure).toBeInstanceOf(CompanyRequired);
+  expect((failure as CompanyRequired).codes).toEqual(["AB1", "ZZ9"]);
+  const session = await service.chooseCompany("ZZ9");
+  expect(seen).toEqual([null, "ZZ9"]);
+  expect(session.device.company).toBe("ZZ9");
+  expect((await service.resume())?.device.company).toBe("ZZ9");
+});
+
+it("replaces the handed-over password and refreshes the stored identity", async () => {
+  const { vault } = secureStore();
+  const forced: Me = { ...me, user: { ...me.user, mustChangePassword: true } };
+  let calls: unknown[] = [];
+  const transport = vi.fn(async (request: unknown, options?: RequestInit) => {
+    const path = new URL(String(request)).pathname;
+    if (path.endsWith("/change-password")) {
+      calls = [JSON.parse(String(options?.body))];
+      return Response.json({});
+    }
+    if (path === "/v1/me") return Response.json(me);
+    throw new Error(path);
+  });
+  await vault.set("cabin.login", JSON.stringify({ token: "secret", device }));
+  db().setState("cabin.identity", JSON.stringify(forced));
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe: vi.fn() },
+    transport,
+  );
+  const saved = (await service.resume())!;
+  expect(saved.me.user.mustChangePassword).toBe(true);
+  await expect(service.changePassword(saved, "old-password", "short")).rejects.toThrow("cabin.passwordShort");
+  expect(transport).not.toHaveBeenCalled();
+  const next = await service.changePassword(saved, "old-password", "a-new-password");
+  expect(calls).toEqual([
+    { currentPassword: "old-password", newPassword: "a-new-password", revokeOtherSessions: false },
+  ]);
+  expect(next.me.user.mustChangePassword).toBe(false);
+  expect(JSON.parse(db().state("cabin.identity")!).user.mustChangePassword).toBe(false);
+});
+
+it("recognises the company-code-required answer only", () => {
+  const make = (status: number, details: Record<string, unknown>) =>
+    new ApiError(status, "forbidden", "x", details, "", null);
+  expect(companyCodesRequired(make(403, { reason: "company_code_required", company_codes: ["A1"] }))).toEqual(
+    ["A1"],
+  );
+  expect(companyCodesRequired(make(403, { reason: "other" }))).toBeNull();
+  expect(
+    companyCodesRequired(make(401, { reason: "company_code_required", company_codes: ["A1"] })),
+  ).toBeNull();
+  expect(companyCodesRequired(new Error("x"))).toBeNull();
 });
 
 it("stops syncing after revocation, clears access immediately and retries interrupted local wipe", async () => {

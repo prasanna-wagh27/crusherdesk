@@ -124,9 +124,21 @@ export interface ClientOptions {
   baseUrl: string;
   /** Identify the session's account, user and device for TanStack Query cache isolation. */
   cacheScope: string;
-  session?: () => { token?: string; deviceId?: string };
+  /** `companyCode` picks the company when one login belongs to several (x-company-code). */
+  session?: () => { token?: string; deviceId?: string; companyCode?: string | null };
   fetch?: typeof fetch;
   traceId?: () => string;
+}
+
+/**
+ * One phone, several companies: the API answers 403 `company_code_required` with the codes to
+ * choose from. Returns them, or null for any other error.
+ */
+export function companyCodesRequired(error: unknown): string[] | null {
+  if (!(error instanceof ApiError) || error.status !== 403) return null;
+  if (error.details.reason !== "company_code_required") return null;
+  const codes = error.details.company_codes;
+  return Array.isArray(codes) && codes.every((c) => typeof c === "string") ? (codes as string[]) : null;
 }
 
 export class ApiError extends Error {
@@ -184,6 +196,7 @@ export function createApiClient(options: ClientOptions) {
     const session = options.session?.();
     if (session?.deviceId) headers.set("x-device-id", session.deviceId);
     if (session?.token) headers.set("authorization", `Bearer ${session.token}`);
+    if (session?.companyCode) headers.set("x-company-code", session.companyCode);
     if (opts.totpCode) headers.set("x-totp-code", opts.totpCode);
     if (mediaType) headers.set("content-type", mediaType);
     if (encoding) headers.set("content-encoding", encoding);

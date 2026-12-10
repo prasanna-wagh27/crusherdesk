@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ApiError } from "@crusherdesk/api-client";
+import { ApiError, companyCodesRequired } from "@crusherdesk/api-client";
 import { dictionaries, translator } from "@crusherdesk/i18n";
 import { ERROR_HTTP_STATUS } from "@crusherdesk/shared";
 import { expect, it } from "vitest";
@@ -171,4 +171,28 @@ it("shows Day Closing only when an assigned plant allows the operator", () => {
       },
     }),
   ).toBe(false);
+});
+
+it("flags a handed-over password and recognises the multi-company login answer", () => {
+  const me = (mustChangePassword = false) =>
+    identityFromMe({
+      twoFactorEnabled: false,
+      user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword },
+      membership: { plantIds: [], role: "owner", hideMoney: false, historyDays: 15, permissions: {} },
+      plants: [],
+    });
+  expect(me(true).mustChangePassword).toBe(true);
+  expect(me(false).mustChangePassword).toBe(false);
+  expect(me().mustChangePassword).toBe(false);
+
+  const forbidden = (details: Record<string, unknown>, status = 403) =>
+    new ApiError(status, "forbidden", "x", details, "", null);
+  expect(
+    companyCodesRequired(forbidden({ reason: "company_code_required", company_codes: ["A1", "B2"] })),
+  ).toEqual(["A1", "B2"]);
+  expect(companyCodesRequired(forbidden({ reason: "company_code_required", company_codes: [1] }))).toBeNull();
+  expect(companyCodesRequired(forbidden({ reason: "nope" }))).toBeNull();
+  expect(
+    companyCodesRequired(forbidden({ reason: "company_code_required", company_codes: ["A1"] }, 401)),
+  ).toBeNull();
 });

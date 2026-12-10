@@ -1,6 +1,7 @@
 import {
   type ApiClient,
   ApiError,
+  companyCodesRequired,
   createApiClient,
   type Me,
   type RequestOptions,
@@ -29,6 +30,8 @@ export interface Device {
   code: string;
   userId: string;
   origin: string;
+  /** Company code the user chose when their phone belongs to several companies. */
+  company?: string;
 }
 type SessionRecord = { token: string; device: Device };
 
@@ -48,6 +51,15 @@ const REPLICA = "cabin.identity";
 const REPLICA_SCHEMA = "cabin.replicaSchema";
 export const VERSION = "0.1.0";
 const pinWrites = new WeakMap<Vault, Promise<unknown>>();
+
+/** The login matched several companies: the app shows a chooser, then calls `chooseCompany`. */
+export class CompanyRequired extends Error {
+  readonly codes: string[];
+  constructor(codes: string[]) {
+    super("cabin.companyRequired");
+    this.codes = codes;
+  }
+}
 
 export const revoked = (error: unknown) => error instanceof ApiError && error.code === "device_revoked";
 export const sessionExpired = (error: unknown) =>
@@ -146,11 +158,12 @@ export function sessionService(
   databases: DatabasePort,
   transport: typeof fetch,
 ) {
-  const apiWith = (token?: string, deviceId?: string) =>
+  let pending: string | null = null;
+  const apiWith = (token?: string, deviceId?: string, companyCode?: string) =>
     createApiClient({
       baseUrl: origin,
       cacheScope: deviceId ?? "cabin",
-      session: () => ({ token, deviceId }),
+      session: () => ({ token, deviceId, companyCode }),
       fetch: transport,
     });
   const finishWipe = async () => {
@@ -163,22 +176,32 @@ export function sessionService(
     await vault.remove(DEVICE_KEY);
     await vault.remove(WIPE_KEY);
   };
-  const authenticated = async (response: Response) => {
+  const authenticated = (response: Response) => {
     const token = response.headers.get("set-auth-token");
     if (!token) throw new Error("cabin.authFailed");
-    const starter = apiWith(token);
+    return finish(token);
+  };
+  const finish = async (token: string, chosen?: string) => {
     const raw = await vault.get(DEVICE_KEY);
     const original = raw ? (JSON.parse(raw) as Device) : null;
     const saved = original;
-    const identity = await apiWith(token, saved?.id)
+    const company = chosen ?? saved?.company;
+    const starter = apiWith(token, undefined, company);
+    const identity = await apiWith(token, saved?.id, company)
       .me()
       .catch(async (error: unknown) => {
         if (original && revoked(error)) {
           await vault.set(WIPE_KEY, original.id);
           await finishWipe();
         }
+        const codes = companyCodesRequired(error);
+        if (codes) {
+          pending = token;
+          throw new CompanyRequired(codes);
+        }
         throw error;
       });
+    pending = null;
     if (saved && (identity.user.id !== saved.userId || origin !== saved.origin))
       throw new Error("cabin.accountMismatch");
     let device: Device;
@@ -188,7 +211,7 @@ export function sessionService(
     } else {
       const registered = await starter.registerDevice({ platform: "android", app_version: VERSION });
       if (!registered.code || !isAssignableDeviceCode(registered.code)) throw new Error("cabin.setup");
-      device = { id: registered.id, code: registered.code, userId: identity.user.id, origin };
+      device = { id: registered.id, code: registered.code, userId: identity.user.id, origin, company };
       blocks = registered.blocks;
     }
     const opened = databases.open(device.id);
@@ -207,7 +230,7 @@ export function sessionService(
       await vault.set(LOGIN_KEY, JSON.stringify({ token, device } satisfies SessionRecord));
       const pin = await readPin(vault);
       if (pin && pin.failures > 0) await vault.remove(PIN_KEY);
-      return { ...opened, me: identity, device, vault, api: apiWith(token, device.id) };
+      return { ...opened, me: identity, device, vault, api: apiWith(token, device.id, device.company) };
     } catch (error) {
       opened.close();
       throw error;
@@ -229,6 +252,27 @@ export function sessionService(
       if (!/^\d{6}$/.test(code)) throw new Error("cabin.authCode");
       return authenticated(await apiWith().auth("two-factor/verify-totp", "POST", { code }));
     },
+    /** Finish a login that stopped at `CompanyRequired`, with the company the user picked. */
+    async chooseCompany(code: string) {
+      if (!pending) throw new Error("cabin.authFailed");
+      return finish(pending, code);
+    },
+    /**
+     * Replaces the handed-over password. The server clears `must_change_password`; the identity is
+     * fetched again so the app opens instead of asking again.
+     */
+    async changePassword(session: CabinSession, current: string, next: string): Promise<CabinSession> {
+      if (!(/^\d{6}$/.test(next) && session.me.membership.role === "operator") && next.length < 8)
+        throw new Error("cabin.passwordShort");
+      await session.api.auth("change-password", "POST", {
+        currentPassword: current,
+        newPassword: next,
+        revokeOtherSessions: false,
+      });
+      const me = await session.api.me();
+      session.db.setState(REPLICA, JSON.stringify(me));
+      return { ...session, me };
+    },
     async resume(): Promise<CabinSession | null> {
       await finishWipe();
       const raw = await vault.get(LOGIN_KEY);
@@ -245,7 +289,7 @@ export function sessionService(
         const me = JSON.parse(rawIdentity) as Me;
         if (me.user.id !== device.userId) throw new Error("cabin.setup");
         if (me.membership.hideMoney && opened.db.state(REPLICA_SCHEMA) !== "2") resetReplica(opened.db, me);
-        return { ...opened, device, me, vault, api: apiWith(token, device.id) };
+        return { ...opened, device, me, vault, api: apiWith(token, device.id, device.company) };
       } catch (error) {
         opened.close();
         throw error;

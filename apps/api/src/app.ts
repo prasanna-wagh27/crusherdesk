@@ -111,6 +111,9 @@ export async function buildApp(deps: AppDeps) {
     db: deps.db,
     redis: deps.redis,
     auth: deps.auth,
+    jobs: deps.jobs ?? noJobs,
+    root: deps.env.FILES_ROOT,
+    secret: deps.env.BETTER_AUTH_SECRET,
     totpKey: sealKey(deps.env.SUPER_ADMIN_SECRET ?? deps.env.BETTER_AUTH_SECRET),
     production: deps.env.NODE_ENV === "production",
   });

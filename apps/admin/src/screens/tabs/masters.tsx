@@ -1,0 +1,451 @@
+import { ErrorLine, rupees, Section, today } from "@admin/components/common.tsx";
+import { type CompanyDetail, sa, saUpload } from "@admin/lib/api.ts";
+import { selectClass } from "@admin/lib/labels.ts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { Badge } from "@/components/ui/badge.tsx";
+import { Button } from "@/components/ui/button.tsx";
+import { Field, Segmented } from "@/components/ui/controls.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { useToast } from "@/components/ui/toast.tsx";
+
+type Kind = "customers" | "vehicles" | "materials" | "suppliers";
+
+const KINDS: { value: Kind; label: string }[] = [
+  { value: "customers", label: "Customers" },
+  { value: "vehicles", label: "Vehicles" },
+  { value: "materials", label: "Materials" },
+  { value: "suppliers", label: "Suppliers" },
+];
+
+interface MasterRow {
+  id: string;
+  name?: string;
+  phone?: string | null;
+  regNo?: string;
+  ownerType?: string;
+  nameMr?: string;
+  defaultRatePaise?: number | null;
+  gstBp?: number;
+  creditLimitPaise?: number | null;
+}
+
+const entityOf = (k: Kind) => (k === "vehicles" ? "vehicles" : k === "materials" ? "materials" : "parties");
+const partyType = (k: Kind) => (k === "customers" ? "customer" : "supplier");
+
+export function MastersTab({ data }: { data: CompanyDetail }) {
+  const [kind, setKind] = useState<Kind>("customers");
+  const id = data.account.id;
+  const [q, setQ] = useState("");
+  const list = useQuery({
+    queryKey: ["masters", id, kind, q],
+    queryFn: () => {
+      const p = new URLSearchParams({ limit: "50" });
+      if (kind === "customers" || kind === "suppliers") p.set("type", partyType(kind));
+      if (q) p.set("q", q);
+      return sa<{ rows: MasterRow[] }>("GET", `/accounts/${id}/workspace/masters/${entityOf(kind)}?${p}`);
+    },
+  });
+  return (
+    <>
+      <Section title="Step 4 · Masters">
+        <div className="grid gap-3 p-5">
+          <Segmented value={kind} onChange={setKind} options={KINDS} />
+          <Input
+            aria-label="Search"
+            placeholder="Search by name or number"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          <ErrorLine error={list.error} />
+          <ul className="divide-y rounded-xl border">
+            {list.data?.rows.map((r) => (
+              <li
+                key={r.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
+              >
+                <span className="font-semibold">{r.regNo ?? r.nameMr ?? r.name}</span>
+                <span className="text-muted-foreground">
+                  {r.phone ?? r.ownerType ?? ""}
+                  {r.defaultRatePaise != null && ` · ${rupees(r.defaultRatePaise)}`}
+                  {r.creditLimitPaise != null && ` · limit ${rupees(r.creditLimitPaise)}`}
+                </span>
+              </li>
+            ))}
+            {list.data?.rows.length === 0 && (
+              <li className="px-4 py-3 text-sm text-muted-foreground">None yet.</li>
+            )}
+          </ul>
+        </div>
+        <MasterForm accountId={id} kind={kind} />
+      </Section>
+      {kind === "customers" && <OpeningDue accountId={id} customers={list.data?.rows ?? []} />}
+      <ExcelImport accountId={id} />
+    </>
+  );
+}
+
+function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [f, setF] = useState({
+    name: "",
+    phone: "+91",
+    gstin: "",
+    credit_limit: "",
+    reg_no: "",
+    owner_type: "own",
+    name_mr: "",
+    rate: "",
+    gst: "5",
+    hsn: "",
+    tons_per_brass: "4.5",
+  });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
+    setF((x) => ({ ...x, [k]: e.target.value }));
+  const payload = () => {
+    if (kind === "vehicles") return { reg_no: f.reg_no, owner_type: f.owner_type };
+    if (kind === "materials")
+      return {
+        name_mr: f.name_mr,
+        default_rate_paise: Math.round(Number(f.rate) * 100),
+        gst_bp: Math.round(Number(f.gst) * 100),
+        tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000),
+        ...(f.hsn && { hsn: f.hsn }),
+      };
+    return {
+      type: partyType(kind),
+      name: f.name,
+      ...(f.phone.length > 3 && { phone: f.phone }),
+      ...(f.gstin && { gstin: f.gstin, gst_enabled: true }),
+      ...(f.credit_limit && {
+        credit_limit_paise: Math.round(Number(f.credit_limit) * 100),
+        credit_policy: "warn",
+      }),
+    };
+  };
+  const add = useMutation({
+    mutationFn: () =>
+      sa("POST", `/accounts/${accountId}/workspace/ops`, {
+        ops: [{ entity: entityOf(kind), payload: payload() }],
+      }),
+    onSuccess: () => {
+      toast.show("Saved");
+      setF((x) => ({
+        ...x,
+        name: "",
+        phone: "+91",
+        gstin: "",
+        credit_limit: "",
+        reg_no: "",
+        name_mr: "",
+        rate: "",
+      }));
+      qc.invalidateQueries({ queryKey: ["masters", accountId] });
+      qc.invalidateQueries({ queryKey: ["readiness", accountId] });
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    add.mutate();
+  };
+  return (
+    <form onSubmit={submit} className="grid gap-4 border-t p-5 md:grid-cols-3">
+      {kind === "vehicles" && (
+        <>
+          <Field label="Registration no." htmlFor="v-reg">
+            <Input
+              id="v-reg"
+              required
+              value={f.reg_no}
+              onChange={set("reg_no")}
+              className="font-mono uppercase"
+            />
+          </Field>
+          <Field label="Owner" htmlFor="v-owner">
+            <select id="v-owner" className={selectClass} value={f.owner_type} onChange={set("owner_type")}>
+              <option value="own">Own</option>
+              <option value="hired">Hired</option>
+              <option value="customer">Customer</option>
+            </select>
+          </Field>
+        </>
+      )}
+      {kind === "materials" && (
+        <>
+          <Field label="Material name" htmlFor="m-name">
+            <Input id="m-name" required value={f.name_mr} onChange={set("name_mr")} />
+          </Field>
+          <Field label="Rate per unit (₹)" htmlFor="m-rate">
+            <Input
+              id="m-rate"
+              required
+              type="number"
+              min={0}
+              step="0.01"
+              value={f.rate}
+              onChange={set("rate")}
+            />
+          </Field>
+          <Field label="GST %" htmlFor="m-gst">
+            <Input id="m-gst" type="number" min={0} max={28} step="0.5" value={f.gst} onChange={set("gst")} />
+          </Field>
+          <Field label="HSN" htmlFor="m-hsn">
+            <Input id="m-hsn" pattern="\d{4,8}" value={f.hsn} onChange={set("hsn")} />
+          </Field>
+          <Field label="Tons per brass" htmlFor="m-tpb">
+            <Input
+              id="m-tpb"
+              required
+              type="number"
+              min={0.1}
+              step="0.1"
+              value={f.tons_per_brass}
+              onChange={set("tons_per_brass")}
+            />
+          </Field>
+        </>
+      )}
+      {(kind === "customers" || kind === "suppliers") && (
+        <>
+          <Field label="Name" htmlFor="c-name">
+            <Input id="c-name" required value={f.name} onChange={set("name")} />
+          </Field>
+          <Field label="Phone" htmlFor="c-phone">
+            <Input
+              id="c-phone"
+              inputMode="tel"
+              pattern="(\+91\d{10})?"
+              value={f.phone}
+              onChange={set("phone")}
+            />
+          </Field>
+          <Field label="GSTIN" htmlFor="c-gstin">
+            <Input
+              id="c-gstin"
+              maxLength={15}
+              value={f.gstin}
+              onChange={(e) => setF((x) => ({ ...x, gstin: e.target.value.toUpperCase() }))}
+              className="font-mono"
+            />
+          </Field>
+          {kind === "customers" && (
+            <Field label="Credit limit (₹)" htmlFor="c-limit">
+              <Input
+                id="c-limit"
+                type="number"
+                min={0}
+                value={f.credit_limit}
+                onChange={set("credit_limit")}
+              />
+            </Field>
+          )}
+        </>
+      )}
+      <ErrorLine error={add.error} />
+      <div className="flex items-end justify-end md:col-span-3">
+        <Button type="submit" disabled={add.isPending}>
+          Add {kind === "customers" ? "customer" : kind === "suppliers" ? "supplier" : kind.slice(0, -1)}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function OpeningDue({ accountId, customers }: { accountId: string; customers: MasterRow[] }) {
+  const toast = useToast();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ party_id: "", due_date: today(), amount: "", note: "" });
+  const add = useMutation({
+    mutationFn: () =>
+      sa("POST", `/accounts/${accountId}/workspace/opening-dues`, {
+        party_id: f.party_id,
+        due_date: f.due_date,
+        amount_paise: Math.round(Number(f.amount) * 100),
+        ...(f.note && { note: f.note }),
+      }),
+    onSuccess: () => {
+      toast.show("Opening due posted to the customer's ledger");
+      setF((x) => ({ ...x, amount: "", note: "" }));
+      qc.invalidateQueries({ queryKey: ["ledger", accountId] });
+    },
+  });
+  return (
+    <Section title="Opening due (dated)">
+      <form
+        className="grid gap-4 p-5 md:grid-cols-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          add.mutate();
+        }}
+      >
+        <Field label="Customer" htmlFor="o-party">
+          <select
+            id="o-party"
+            required
+            className={selectClass}
+            value={f.party_id}
+            onChange={(e) => setF({ ...f, party_id: e.target.value })}
+          >
+            <option value="">Choose</option>
+            {customers.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Due date" htmlFor="o-date">
+          <Input
+            id="o-date"
+            type="date"
+            required
+            value={f.due_date}
+            onChange={(e) => setF({ ...f, due_date: e.target.value })}
+          />
+        </Field>
+        <Field label="Amount (₹, negative = advance)" htmlFor="o-amt">
+          <Input
+            id="o-amt"
+            type="number"
+            step="0.01"
+            required
+            value={f.amount}
+            onChange={(e) => setF({ ...f, amount: e.target.value })}
+          />
+        </Field>
+        <Field label="Note" htmlFor="o-note">
+          <Input id="o-note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
+        </Field>
+        <ErrorLine error={add.error} />
+        <div className="flex justify-end md:col-span-4">
+          <Button type="submit" disabled={add.isPending || !f.party_id}>
+            Post opening due
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// ------------------------------------------------------------------ excel importer
+
+const IMPORTS = [
+  { value: "customers", label: "Customers" },
+  { value: "suppliers", label: "Suppliers" },
+  { value: "sites", label: "Sites" },
+  { value: "materials", label: "Materials" },
+  { value: "vehicles", label: "Vehicles" },
+  { value: "rates", label: "Custom rates" },
+  { value: "opening_dues", label: "Opening dues" },
+] as const;
+
+interface DryRun {
+  id: string;
+  entity: string;
+  total_rows: number;
+  valid_rows: number;
+  error_count: number;
+  can_commit: boolean;
+  errors: { row: number; column: string; code: string }[];
+}
+
+/** Dry run first (every bad row listed, nothing written), then one all-or-nothing commit. */
+function ExcelImport({ accountId }: { accountId: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [entity, setEntity] = useState<(typeof IMPORTS)[number]["value"]>("customers");
+  const [preview, setPreview] = useState<DryRun | null>(null);
+  const dry = useMutation({
+    mutationFn: (file: File) =>
+      saUpload<DryRun>(`/accounts/${accountId}/import/dry-run?entity=${entity}`, file),
+    onSuccess: setPreview,
+  });
+  const commit = useMutation({
+    mutationFn: () =>
+      sa<{ created: number }>("POST", `/accounts/${accountId}/import/commit`, { import_id: preview?.id }),
+    onSuccess: (r) => {
+      toast.show(`${r.created} rows imported`);
+      setPreview(null);
+      qc.invalidateQueries({ queryKey: ["account", accountId] });
+      qc.invalidateQueries({ queryKey: ["masters", accountId] });
+      qc.invalidateQueries({ queryKey: ["readiness", accountId] });
+    },
+  });
+  return (
+    <Section title="Excel import">
+      <div className="grid gap-4 p-5">
+        <div className="flex flex-wrap items-end gap-3">
+          <Field label="What is in the file" htmlFor="x-entity">
+            <select
+              id="x-entity"
+              className={selectClass}
+              value={entity}
+              onChange={(e) => {
+                setEntity(e.target.value as typeof entity);
+                setPreview(null);
+              }}
+            >
+              {IMPORTS.map((i) => (
+                <option key={i.value} value={i.value}>
+                  {i.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Workbook (.xlsx, first sheet)" htmlFor="x-file">
+            <Input
+              id="x-file"
+              type="file"
+              accept=".xlsx"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                setPreview(null);
+                if (file) dry.mutate(file);
+                e.target.value = "";
+              }}
+            />
+          </Field>
+        </div>
+        <ErrorLine error={dry.error ?? commit.error} />
+        {preview && (
+          <div className="grid gap-3 rounded-xl border p-4">
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <Badge variant="muted">{preview.total_rows} rows</Badge>
+              <Badge variant="success">{preview.valid_rows} valid</Badge>
+              {preview.error_count > 0 && <Badge variant="danger">{preview.error_count} with errors</Badge>}
+            </div>
+            {preview.errors.length > 0 && (
+              <table className="w-full text-left text-sm">
+                <thead className="text-muted-foreground">
+                  <tr>
+                    <th className="py-1">Row</th>
+                    <th>Column</th>
+                    <th>Problem</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.errors.slice(0, 50).map((e) => (
+                    <tr key={`${e.row}-${e.column}-${e.code}`} className="border-t">
+                      <td className="tnum py-1">{e.row}</td>
+                      <td>{e.column}</td>
+                      <td>{e.code}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="flex justify-end">
+              <Button disabled={!preview.can_commit || commit.isPending} onClick={() => commit.mutate()}>
+                Commit all {preview.valid_rows} rows
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              Commit applies the whole file or nothing. Fix the errors and upload again if any row is listed.
+            </p>
+          </div>
+        )}
+      </div>
+    </Section>
+  );
+}
