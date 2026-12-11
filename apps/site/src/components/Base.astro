@@ -1,0 +1,39 @@
+---
+import "../styles/fonts.css";
+import "../styles/site.css";
+import type { Copy } from "../content/copy.ts";
+
+interface Props {
+  t: Copy;
+  path: "/" | "/mr/";
+}
+const { t, path } = Astro.props;
+const site = Astro.site!;
+const canonical = new URL(path, site).href;
+---
+
+<!doctype html>
+<html lang={t.htmlLang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{t.title}</title>
+    <meta name="description" content={t.description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="en-IN" href={new URL("/", site).href} />
+    <link rel="alternate" hreflang="mr" href={new URL("/mr/", site).href} />
+    <link rel="alternate" hreflang="x-default" href={new URL("/", site).href} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#25282c" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="CrusherDesk" />
+    <meta property="og:title" content={t.title} />
+    <meta property="og:description" content={t.description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={new URL("/og.jpg", site).href} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body>
+    <slot />
+  </body>
+</html>

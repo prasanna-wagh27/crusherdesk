@@ -22,3 +22,6 @@ apps/mobile/.expo/
 apps/mobile/android/
 
 !deploy/.env.production.example
+apps/site/dist/
+apps/site/.astro/
+apps/site/.worker/

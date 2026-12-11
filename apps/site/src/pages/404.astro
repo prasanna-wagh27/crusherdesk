@@ -1,0 +1,14 @@
+---
+import Base from "../components/Base.astro";
+import Logo from "../components/Logo.astro";
+import { copy } from "../content/copy.ts";
+---
+
+<Base t={copy.en} path="/">
+  <main class="wrap missing">
+    <a href="/" class="brand" aria-label="CrusherDesk"><Logo /></a>
+    <h1>This page doesn't exist.</h1>
+    <p lang="mr">हे पान अस्तित्वात नाही.</p>
+    <p><a class="btn" href="/">Go to the home page</a> <a class="quiet" href="/mr/" lang="mr">मराठी मुखपृष्ठ</a></p>
+  </main>
+</Base>

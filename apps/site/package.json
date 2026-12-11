@@ -1,0 +1,19 @@
+{
+  "name": "@crusherdesk/site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 4321",
+    "build": "astro build",
+    "preview": "astro preview",
+    "deploy": "astro build && node scripts/bundle-worker.mjs && wrangler deploy",
+    "bundle": "node scripts/bundle-worker.mjs"
+  },
+  "dependencies": {
+    "astro": "7.5.0"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6",
+    "wrangler": "4.173.1"
+  }
+}

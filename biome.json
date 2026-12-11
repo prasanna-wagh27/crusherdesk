@@ -14,7 +14,11 @@
       "!**/migrations/meta",
       "!**/*.md",
       "!apps/web/public",
-      "!apps/admin/public"
+      "!apps/admin/public",
+      "!apps/site/public",
+      "!apps/site/.astro",
+      "!apps/site/dist",
+      "!apps/site/.worker"
     ]
   },
   "formatter": {
@@ -44,5 +48,18 @@
         "organizeImports": "on"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["**/*.astro"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noUnusedVariables": "off",
+            "noUnusedImports": "off"
+          }
+        }
+      }
+    }
+  ]
 }

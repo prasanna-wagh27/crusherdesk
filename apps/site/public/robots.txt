@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://crusherdesk.com/sitemap.xml

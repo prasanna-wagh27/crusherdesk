@@ -1,0 +1,222 @@
+---
+import { Picture } from "astro:assets";
+import billing from "../assets/screens/billing.webp";
+import cashbook from "../assets/screens/cashbook.webp";
+import dashboard from "../assets/screens/dashboard.webp";
+import dashboardMr from "../assets/screens/dashboard-mr.webp";
+import ledger from "../assets/screens/ledger.webp";
+import phoneDashboardMr from "../assets/screens/phone-dashboard-mr.webp";
+import phoneTrip from "../assets/screens/phone-trip-entry-mr.webp";
+import reports from "../assets/screens/reports.webp";
+import { APP_URL, CONTACT, copy, type Lang } from "../content/copy.ts";
+import Base from "./Base.astro";
+import Logo from "./Logo.astro";
+import Slip from "./Slip.astro";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = copy[lang];
+const home = lang === "en" ? "/" : "/mr/";
+const mail = `mailto:${CONTACT}?subject=${encodeURIComponent(t.cta.subject)}`;
+const shots = { ledger, billing, cashbook, reports };
+const wide = "(min-width: 1180px) 1100px, 94vw";
+---
+
+<Base t={t} path={home}>
+  <a class="skip" href="#main">{lang === "en" ? "Skip to content" : "मुख्य मजकुराकडे जा"}</a>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a href={home} class="brand" aria-label="CrusherDesk"><Logo /></a>
+      <nav aria-label={lang === "en" ? "Main" : "मुख्य"}>
+        <a href="#trip">{t.nav.how}</a>
+        <a href="#owner">{t.nav.owner}</a>
+        <a href="#faq">{t.nav.faq}</a>
+      </nav>
+      <div class="top-actions">
+        <a class="lang" href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
+        <a class="quiet" href={APP_URL}>{t.nav.login}</a>
+        <a class="btn btn-small" href={mail}>{t.nav.demo}</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1>{t.hero.title}</h1>
+          <p class="lede">{t.hero.body}</p>
+          <div class="actions">
+            <a class="btn" href={mail}>{t.hero.primary}</a>
+            <a class="btn btn-ghost" href="#trip">{t.hero.secondary}</a>
+          </div>
+          <p class="hero-note">{t.hero.note}</p>
+        </div>
+        <figure class="printer">
+          <div class="printer-body">
+            <span class="printer-led"></span>
+            <span class="printer-slot"></span>
+          </div>
+          <div class="paper-window">
+            <div class="paper"><Slip /></div>
+          </div>
+          <figcaption>{t.hero.slipCaption}</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="facts" aria-label={lang === "en" ? "Why crushers use it" : "क्रशर का वापरतात"}>
+      <div class="wrap facts-row">
+        {
+          t.facts.map((f) => (
+            <div class="fact">
+              <h2>{f.title}</h2>
+              <p>{f.body}</p>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+
+    <section id="trip" class="band trip">
+      <div class="wrap trip-grid">
+        <div>
+          <h2 class="section-title">{t.trip.title}</h2>
+          <p class="section-lede">{t.trip.body}</p>
+          <ol class="steps">
+            {
+              t.trip.steps.map((s) => (
+                <li>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+        <div class="phone">
+          <Picture src={phoneTrip} alt={t.trip.phoneAlt} widths={[390, 780]} sizes="(min-width: 900px) 340px, 70vw" formats={["webp"]} fallbackFormat="webp" />
+        </div>
+      </div>
+    </section>
+
+    <section id="owner" class="band owner">
+      <div class="wrap">
+        <h2 class="section-title">{t.owner.title}</h2>
+        <p class="section-lede">{t.owner.body}</p>
+        <div class="browser">
+          <div class="browser-bar"><span></span><span></span><span></span><em>app.crusherdesk.com</em></div>
+          <Picture src={dashboard} alt={t.owner.alt} widths={[800, 1600]} sizes={wide} formats={["webp"]} fallbackFormat="webp" />
+        </div>
+        <dl class="notes">
+          {
+            t.owner.notes.map((n) => (
+              <div>
+                <dt>{n.title}</dt>
+                <dd>{n.body}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </section>
+
+    {
+      t.features.map((f, i) => (
+        <section class:list={["band", "feature", { flip: i % 2 === 1 }]}>
+          <div class="wrap feature-grid">
+            <div class="feature-copy">
+              <h2 class="section-title">{f.title}</h2>
+              <p class="section-lede">{f.body}</p>
+            </div>
+            <div class="browser browser-tilt">
+              <div class="browser-bar"><span></span><span></span><span></span></div>
+              <Picture
+                src={shots[f.key as keyof typeof shots]}
+                alt={f.alt}
+                widths={[700, 1400]}
+                sizes="(min-width: 1180px) 680px, 94vw"
+                formats={["webp"]} fallbackFormat="webp"
+                loading="lazy"
+              />
+            </div>
+          </div>
+        </section>
+      ))
+    }
+
+    <section class="band marathi">
+      <div class="wrap marathi-grid">
+        <div class="marathi-copy">
+          <p class="big-mr" lang="mr" aria-hidden="true">मराठी</p>
+          <h2 class="section-title">{t.marathi.title}</h2>
+          <p class="section-lede">{t.marathi.body}</p>
+        </div>
+        <div class="marathi-shots">
+          <div class="browser">
+            <div class="browser-bar"><span></span><span></span><span></span></div>
+            <Picture src={dashboardMr} alt={t.marathi.alt} widths={[700, 1400]} sizes="(min-width: 1180px) 640px, 94vw" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
+          </div>
+          <div class="phone phone-small">
+            <Picture src={phoneDashboardMr} alt={t.marathi.phoneAlt} widths={[260, 520]} sizes="220px" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band more">
+      <div class="wrap">
+        <h2 class="section-title">{t.more.title}</h2>
+        <ul class="more-list">
+          {
+            t.more.items.map((m) => (
+              <li>
+                <h3>{m.title}</h3>
+                <p>{m.body}</p>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section id="faq" class="band faq">
+      <div class="wrap faq-grid">
+        <h2 class="section-title">{t.faq.title}</h2>
+        <div class="faq-list">
+          {
+            t.faq.items.map((f) => (
+              <details>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="wrap cta-inner">
+        <h2>{t.cta.title}</h2>
+        <p>{t.cta.body}</p>
+        <a class="btn" href={mail}>{t.cta.button}</a>
+        <p class="cta-mail"><a href={mail}>{CONTACT}</a></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-inner">
+      <Logo />
+      <p>{t.footer.madeBy}</p>
+      <p class="foot-links">
+        <a href={APP_URL}>{t.footer.login}</a>
+        <a href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
+      </p>
+      <p class="fine">© {new Date().getFullYear()} Outgrid</p>
+    </div>
+  </footer>
+</Base>
