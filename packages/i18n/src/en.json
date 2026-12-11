@@ -1591,5 +1591,15 @@
   "web.stock.rateMissingLoads": "{count} loads have no rate yet",
   "web.attn.cat.rate_missing": "Boulder rate missing",
   "web.dash.boulder": "Boulder in",
-  "web.dash.boulderSub": "{loads} loads"
+  "web.dash.boulderSub": "{loads} loads",
+  "web.boulder.entries": "Boulder entries",
+  "web.boulder.entryNo": "Slip no.",
+  "web.boulder.status.cancelled": "Cancelled",
+  "web.boulder.status.active": "Active",
+  "web.boulder.rateMissing": "No rate",
+  "web.boulder.edit": "Edit boulder entry",
+  "web.boulder.cancel": "Cancel entry",
+  "web.boulder.cancelReason": "Reason for cancelling",
+  "web.boulder.cancelNote": "A payment made at the gate stays as an advance with the supplier.",
+  "web.boulder.locked": "This entry can no longer be changed."
 }

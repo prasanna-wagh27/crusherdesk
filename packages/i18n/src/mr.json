@@ -1591,5 +1591,15 @@
   "web.stock.rateMissingLoads": "{count} फेऱ्यांना दर नाही",
   "web.attn.cat.rate_missing": "बोल्डर दर नाही",
   "web.dash.boulder": "आलेले बोल्डर",
-  "web.dash.boulderSub": "{loads} फेऱ्या"
+  "web.dash.boulderSub": "{loads} फेऱ्या",
+  "web.boulder.entries": "बोल्डर नोंदी",
+  "web.boulder.entryNo": "पावती क्र.",
+  "web.boulder.status.cancelled": "रद्द",
+  "web.boulder.status.active": "चालू",
+  "web.boulder.rateMissing": "दर नाही",
+  "web.boulder.edit": "बोल्डर नोंद बदला",
+  "web.boulder.cancel": "नोंद रद्द करा",
+  "web.boulder.cancelReason": "रद्द करण्याचे कारण",
+  "web.boulder.cancelNote": "गेटवर दिलेले पैसे पुरवठादाराकडे आगाऊ म्हणून राहतात.",
+  "web.boulder.locked": "ही नोंद आता बदलता येत नाही."
 }

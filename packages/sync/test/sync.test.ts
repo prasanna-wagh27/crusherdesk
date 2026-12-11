@@ -536,3 +536,47 @@ it("boulder_in series are topped up only while the plant prints slips and the de
   await topUpNumberBlocks(db(), { topUp });
   expect(topUp).not.toHaveBeenCalled();
 });
+
+it("pulls boulder_rates and the extended boulder entries into SQLite, and a later pull replaces a re-priced entry", () => {
+  applyPullPage(
+    db(),
+    page(5, {
+      boulder_rates: [
+        row("r1", 1, 1, {
+          supplierId: "s",
+          billing: "per_ton",
+          ratePaise: 85_000,
+          transportPaise: 0,
+          effectiveFrom: "2026-12-01",
+        }),
+      ],
+      boulder_entries: [
+        row("b1", 1, 2, {
+          pricingSource: "rate_missing",
+          amountPaise: 0,
+          status: "active",
+          entryNo: "A1IN-003-000001",
+        }),
+      ],
+      challan_series: [row("cs", 1, 3, { plantId: "p", prefix: "A1IN", kind: "boulder_in" })],
+      plant_settings: [{ plantId: "p", version: 1, serverSeq: 4, boulderSlipPrint: true }],
+    } as PullPage["rows"]),
+  );
+  expect(db().row("boulder_rates", "r1")).toMatchObject({ ratePaise: 85_000, billing: "per_ton" });
+  expect(db().row("boulder_entries", "b1")).toMatchObject({
+    pricingSource: "rate_missing",
+    entryNo: "A1IN-003-000001",
+  });
+  expect(db().row("challan_series", "cs")).toMatchObject({ kind: "boulder_in" });
+  expect(db().row("plant_settings", "p")).toMatchObject({ boulderSlipPrint: true });
+  applyPullPage(
+    db(),
+    page(6, {
+      boulder_entries: [row("b1", 2, 6, { pricingSource: "server", amountPaise: 850_000, status: "active" })],
+    }),
+  );
+  expect(db().row("boulder_entries", "b1")).toMatchObject({ pricingSource: "server", amountPaise: 850_000 });
+  // a Hide Money device is sent no rates: nothing to clear, and the entries carry no money columns
+  applyPullPage(db(), page(7, { boulder_entries: [row("b2", 1, 7, { status: "active" })] }));
+  expect(db().row("boulder_entries", "b2")).toMatchObject({ amountPaise: null, ratePaise: null });
+});

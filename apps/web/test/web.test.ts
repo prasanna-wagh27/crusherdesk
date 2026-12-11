@@ -199,3 +199,15 @@ it("flags a handed-over password and recognises the multi-company login answer",
     companyCodesRequired(forbidden({ reason: "company_code_required", company_codes: ["A1"] }, 401)),
   ).toBeNull();
 });
+
+it("puts a missing boulder rate right after overrides on the attention feed, with a label in every language", () => {
+  const order = attentionCategories({ edit: 1, rate_missing: 2, override: 1, tons_unknown: 1 }).map(
+    (c) => c.category,
+  );
+  expect(order).toEqual(["override", "rate_missing", "edit", "tons_unknown"]);
+  for (const lang of ["mr", "hi", "en"] as const) {
+    expect(dictionaries[lang]["web.attn.cat.rate_missing"]).toBeTruthy();
+    expect(dictionaries[lang]["web.settings.boulder_slip_print"]).toBeTruthy();
+    expect(dictionaries[lang]["web.entity.boulder_rates"]).toBeTruthy();
+  }
+});

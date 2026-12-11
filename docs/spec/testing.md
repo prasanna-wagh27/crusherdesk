@@ -303,7 +303,7 @@ three trained operators.
 
 ## Boulder intake, Slice 1 (Fuel & Boulder spec v1.5 §8; Slice 2 diesel items are not part of this branch)
 
-- [x] `pnpm lint && pnpm typecheck && pnpm db:check && pnpm test:coverage` and the web and admin builds pass (59 files, 739 tests) _(the Android build is not run in CI here)_
+- [x] `pnpm lint && pnpm typecheck && pnpm db:check && pnpm test:coverage` and the web and admin builds pass (59 files, 741 tests) _(the Android build is not run in CI here)_
 - [x] Previous APK keeps syncing after migration 0012; bulk entry, Per Trip estimate, `tons_unknown` and the photo rule are unchanged — `apps/api/test/boulder-intake.test.ts` (older APKs), `apps/api/test/sync-entities.test.ts`, `packages/local-db/test/sqlite.test.ts` (v1 install upgrades in place)
 - [x] Hide Money operator's boulder entry is priced by the server from `boulder_rates` (plant rate beats all-plants rate; latest `effective_from` wins; no price or transport accepted from the device) — `apps/api/test/boulder-intake.test.ts`, `packages/shared/test/boulder.test.ts`
 - [x] No matching rate: saved at ₹0 (`rate_missing`), no postings, in Needs Attention, re-priced when the rate is created or edited; cancelled and already-priced entries never re-priced — `apps/api/test/boulder-intake.test.ts`
@@ -318,6 +318,8 @@ three trained operators.
 - [x] Slip: DUPLICATE on reprints, amounts only with `print_amounts` and never from Hide Money — `packages/print/test/print.test.ts`
 - [x] Intake vs Dispatch with the unknown-tons count; dashboard tons equal the report for the same plant and dates — `apps/api/test/boulder-intake.test.ts`
 - [x] CA Purchases sheet: transporter on its own row; cancelled, deleted, `rate_missing` and ₹0 own-quarry entries left out — `apps/api/test/boulder-intake.test.ts`
+- [x] Web: boulder entries list with edit and cancel (weights, transport, paid now), boulder rates in Masters, slip toggle in Plant Settings, `rate_missing` on the attention feed; console: boulder rates and entries under Operations — `apps/web/test/web.test.ts` (attention order and labels in all three languages), `apps/api/test/boulder-intake.test.ts` and `apps/api/test/super-admin-workspace.test.ts` (the routes behind them); screens are covered by typecheck and the web and admin builds, not rendered tests
+- [x] Mobile pull of `boulder_rates`, extended entries, `boulder_in` series and `boulder_slip_print` into SQLite — `packages/sync/test/sync.test.ts`
 - [x] Console workspace routes (`/workspace/boulder-*`, `boulder-yield`) with the `X-Target-Account-Id` lock; Excel import of boulder rates — `apps/api/test/super-admin-workspace.test.ts`, `apps/api/test/import.test.ts`
 - [x] `boulder_rates` syncs to money roles only; `paid_now_paise` hidden from other Hide Money devices — `apps/api/test/boulder-intake.test.ts`
 

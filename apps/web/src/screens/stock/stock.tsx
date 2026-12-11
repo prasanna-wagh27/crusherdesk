@@ -20,6 +20,7 @@ import {
 } from "../operations.tsx";
 import { ProofInput } from "../proof.tsx";
 import { Period, RecordDrawer, Rows, TextField, upsert, useSaveRecords, value } from "../records.tsx";
+import { BoulderEntries } from "./boulder-entries.tsx";
 
 type Stock = Awaited<ReturnType<ApiClient["boulderStock"]>>;
 type Royalty = Awaited<ReturnType<ApiClient["royaltyRegister"]>>;
@@ -91,7 +92,9 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
           </>
         }
       />
-      {readMoney && <Period from={from} to={to} onFrom={setFrom} onTo={setTo} />}
+      {(readMoney || (!royalty && boulderPlants.length > 0)) && (
+        <Period from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      )}
       {readMoney && (!from || !to || from > to) ? (
         <EmptyState title={t("web.ops.dateRange")} />
       ) : royalty ? (
@@ -122,6 +125,9 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
         readMoney && (
           <StockResults data={book.data} loading={book.isPending} error={book.error} plantName={plantName} />
         )
+      )}
+      {!royalty && boulderPlants.length > 0 && from !== "" && to !== "" && from <= to && (
+        <BoulderEntries plant={plant} from={from} to={to} />
       )}
       {action && (
         <IntakeForm
