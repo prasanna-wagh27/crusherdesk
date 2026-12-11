@@ -50,4 +50,4 @@ jobs:
         run: pnpm install --frozen-lockfile --filter @crusherdesk/site...
       - name: Build and deploy
         if: steps.token.outputs.ok == 'true'
-        run: pnpm --filter @crusherdesk/site deploy
+        run: pnpm --filter @crusherdesk/site run deploy
