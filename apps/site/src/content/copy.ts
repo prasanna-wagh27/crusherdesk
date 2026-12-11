@@ -21,11 +21,15 @@ const en = {
   },
   switchTo: { label: "मराठी", href: "/mr/" },
   hero: {
-    title: "The day's accounts are done before the last truck leaves.",
-    body: "CrusherDesk records every trip at the weighbridge, prints the challan on your Bluetooth printer in Marathi or English, and keeps customer dues, cash and bills up to date. It keeps working when the internet doesn't.",
+    title: ["Every truck on record.", "Every rupee accounted for."],
+    body: "Your operator records the trip and prints the challan in under 30 seconds. You see trips, cash and customer dues on your phone, wherever you are. No network at the plant? It keeps working.",
     primary: "Book a demo on WhatsApp",
     secondary: "See how a trip works",
-    note: "Android app for the cabin, web for the office. Marathi, Hindi and English.",
+    points: [
+      "We set up and train at your plant",
+      "Works without internet",
+      "Any Android phone and Bluetooth printer",
+    ],
     slipCaption: "A real challan, laid out by CrusherDesk's print engine for an 80 mm printer.",
   },
   facts: [
@@ -48,7 +52,7 @@ const en = {
   ],
   trip: {
     title: "A trip at the gate takes under 30 seconds",
-    body: "The cabin app is built for one job: get the truck weighed, billed and out. Big buttons, Marathi by default, no sync jargon.",
+    body: "The cabin app does one job: get the truck weighed, billed and out of the gate. Big buttons, Marathi by default, and nothing the operator doesn't need.",
     steps: [
       {
         title: "Pick the truck",
@@ -201,11 +205,11 @@ const mr: Copy = {
   },
   switchTo: { label: "English", href: "/" },
   hero: {
-    title: "शेवटचा ट्रक निघेपर्यंत दिवसाचा हिशोब तयार.",
-    body: "CrusherDesk वजनकाट्यावर प्रत्येक ट्रिपची नोंद करतं, ब्लूटूथ प्रिंटरवर मराठी चलन छापतं, आणि उधारी, रोख व बिलं अद्ययावत ठेवतं. इंटरनेट गेलं तरी काम थांबत नाही.",
+    title: ["प्रत्येक ट्रकची नोंद.", "प्रत्येक रुपयाचा हिशोब."],
+    body: "ऑपरेटर ३० सेकंदांत ट्रिपची नोंद करतो आणि चलन छापतो. ट्रिप्स, रोख आणि उधारी तुम्हाला कुठूनही फोनवर दिसते. प्लांटवर नेटवर्क नसलं तरी काम थांबत नाही.",
     primary: "WhatsApp वर डेमो बुक करा",
     secondary: "ट्रिप कशी होते ते पाहा",
-    note: "केबिनसाठी Android ॲप, ऑफिससाठी वेब. मराठी, हिंदी आणि English.",
+    points: ["प्लांटवर येऊन सेटअप आणि ट्रेनिंग", "इंटरनेटशिवाय चालतं", "कोणताही Android फोन आणि ब्लूटूथ प्रिंटर"],
     slipCaption: "खरं चलन: CrusherDesk च्या प्रिंट इंजिनने 80 मिमी प्रिंटरसाठी तयार केलेलं.",
   },
   facts: [
@@ -228,7 +232,7 @@ const mr: Copy = {
   ],
   trip: {
     title: "गेटवरची एक ट्रिप ३० सेकंदांच्या आत",
-    body: "केबिन ॲप एकाच कामासाठी बनवलंय: ट्रकचं वजन, चलन आणि ट्रक बाहेर. मोठी बटणं, मराठी आधीपासून, आणि सिंकचे गोंधळाचे शब्द नाहीत.",
+    body: "केबिन ॲप एकाच कामासाठी बनवलंय: ट्रकचं वजन, चलन आणि ट्रक बाहेर. मोठी बटणं, मराठी आधीपासून, आणि ऑपरेटरला नको असलेलं काहीही नाही.",
     steps: [
       {
         title: "गाडी निवडा",

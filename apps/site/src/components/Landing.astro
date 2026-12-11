@@ -55,13 +55,22 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
     <section class="hero">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <h1>{t.hero.title}</h1>
+          <h1>{t.hero.title.map((line) => <span>{line}</span>)}</h1>
           <p class="lede">{t.hero.body}</p>
-          <div class="actions">
+          <div class="actions" data-wa-hide>
             <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>
             <a class="btn btn-ghost" href="#trip">{t.hero.secondary}</a>
           </div>
-          <p class="hero-note">{t.hero.note}</p>
+          <ul class="hero-points">
+            {
+              t.hero.points.map((p) => (
+                <li>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.2 3.2L15 6.8" /></svg>
+                  {p}
+                </li>
+              ))
+            }
+          </ul>
         </div>
         <figure class="printer">
           <div class="printer-body">
@@ -208,7 +217,7 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
     </section>
 
     <section class="cta">
-      <div class="wrap cta-inner">
+      <div class="wrap cta-inner" data-wa-hide>
         <h2>{t.cta.title}</h2>
         <p>{t.cta.body}</p>
         <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.cta.button}</a>
@@ -232,4 +241,16 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
   <a class="wa-float" href={wa} target="_blank" rel="noopener" aria-label={t.nav.whatsapp} title={t.nav.whatsapp}>
     <WhatsAppIcon />
   </a>
+  <script>
+    // Hide the floating WhatsApp button while a full-size WhatsApp button is already on screen.
+    const fab = document.querySelector(".wa-float");
+    const seen = new Set<Element>();
+    if (fab && "IntersectionObserver" in window) {
+      const io = new IntersectionObserver((entries) => {
+        for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
+        fab.classList.toggle("wa-float-off", seen.size > 0);
+      });
+      for (const el of document.querySelectorAll("[data-wa-hide]")) io.observe(el);
+    }
+  </script>
 </Base>
