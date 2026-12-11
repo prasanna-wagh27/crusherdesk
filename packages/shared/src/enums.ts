@@ -67,6 +67,9 @@ export const BoulderBilling = z.enum(["per_ton", "per_trip"]);
 export const BoulderPricingSource = z.enum(["device", "server", "rate_missing"]);
 export const BoulderEntryStatus = z.enum(["active", "cancelled"]);
 export const ChallanSeriesKind = z.enum(["dispatch", "boulder_in"]);
+export const FuelPayMethod = z.enum(["cash", "upi", "credit"]);
+export const FuelEntryStatus = z.enum(["active", "cancelled"]);
+export const MachineryCategory = z.enum(["excavator", "loader", "dg_set", "other"]);
 export const PassType = z.enum(["tp", "zrtp"]);
 export const CaptureMethod = z.enum(["qr", "ocr", "typed"]);
 export const AttachmentStatus = z.enum(["pending", "uploaded", "failed"]);
@@ -75,13 +78,21 @@ export const AttachmentOwnerType = z.enum([
   "expense",
   "payment",
   "boulder",
+  "fuel",
   "pass",
   "slip",
   "invoice",
   "export",
 ]);
-export const PartyPostingSource = z.enum(["opening", "trip", "payment", "freight_payable", "boulder"]);
-export const CashPostingSource = z.enum(["payment", "expense", "transfer"]);
+export const PartyPostingSource = z.enum([
+  "opening",
+  "trip",
+  "payment",
+  "freight_payable",
+  "boulder",
+  "fuel",
+]);
+export const CashPostingSource = z.enum(["payment", "expense", "transfer", "fuel"]);
 export const StockPostingSource = z.enum(["opening", "produced_est", "produced", "sold", "adjustment"]);
 export const SyncAction = z.enum(["upsert", "delete", "restore"]);
 export const SyncResult = z.enum(["applied", "duplicate", "rejected"]);

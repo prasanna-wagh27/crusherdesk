@@ -11,6 +11,8 @@ const DEFAULTS = {
   "trip.create": [true, true, true, false],
   "boulder.create": [true, true, true, false],
   "boulder.rates": [true, "if_allowed", false, false], // supplier boulder rates (Fuel & Boulder spec §5)
+  "fuel.create": [true, true, true, false], // diesel log entries (spec §5)
+  "machinery.manage": [true, "if_allowed", false, false], // machinery list (spec §5)
   "expense.create": [true, true, true, false],
   "trip.edit.own": [true, true, true, false], // before day close, inside history window
   "trip.edit.any": [true, true, false, false],
@@ -44,6 +46,7 @@ export const PLANT_ACTIONS = [
   "trip.edit.any",
   "trip.sign",
   "boulder.create",
+  "fuel.create",
   "expense.create",
   "payment.in.create",
   "payment.in.gate",
@@ -132,6 +135,8 @@ export const HIDE_MONEY_FIELDS: Readonly<Record<string, readonly string[]>> = {
   parties: ["creditLimitPaise"], // credit_state stays: it is all a Hide Money device gets
   // paidNowPaise stays: the operator typed it and sees only what he typed (spec §3.2)
   boulder_entries: ["ratePaise", "amountPaise", "transportPaise", "rateId"],
+  // the operator types the amount paid and sees nothing else of it (spec §4.1)
+  fuel_entries: ["amountPaise"],
   day_closings: ["expectedCashPaise", "countedCashPaise", "differencePaise", "differenceReason"],
 };
 

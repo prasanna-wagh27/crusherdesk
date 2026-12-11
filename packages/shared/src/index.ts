@@ -6,6 +6,7 @@ export * from "./diag/catalogue.ts";
 export * from "./diag/sanitize.ts";
 export * from "./enums.ts";
 export * from "./errors.ts";
+export * from "./fuel.ts";
 export * from "./ids.ts";
 export * from "./money.ts";
 export * from "./numbering.ts";
