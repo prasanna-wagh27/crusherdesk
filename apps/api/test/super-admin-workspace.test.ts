@@ -850,3 +850,103 @@ describe("boulder intake in the workspace (Fuel & Boulder spec v1.5, Slice 1)", 
     ).toBe(400);
   });
 });
+
+describe("machinery and the diesel log in the workspace (Fuel & Boulder spec v1.5, Slice 2)", () => {
+  it("machinery, diesel entries, cancel and the report run as the company, locked to the target account", async () => {
+    const co = await onboard();
+    const vehicle = newId();
+    const veh = await ws(admins.owner, "POST", co.id, "/ops", {
+      ops: [{ entity: "vehicles", entity_id: vehicle, payload: { reg_no: "MH12DD0001", owner_type: "own" } }],
+    });
+    expect(veh.statusCode, veh.body).toBe(200);
+
+    const made = await ws(admins.owner, "POST", co.id, "/machinery", {
+      name: "Console JCB",
+      category: "loader",
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const mid = made.json().id;
+    expect(
+      (await ws(admins.owner, "POST", co.id, "/machinery", { name: "console jcb", category: "other" }))
+        .statusCode,
+    ).toBe(409);
+    expect((await ws(admins.support, "GET", co.id, "/machinery")).json().machinery).toHaveLength(1);
+    const renamed = await ws(admins.owner, "PATCH", co.id, `/machinery/${mid}`, { name: "Console JCB 2" });
+    expect(renamed.statusCode, renamed.body).toBe(200);
+    expect(renamed.json().name).toBe("Console JCB 2");
+
+    const truck = await ws(admins.owner, "POST", co.id, "/fuel/entries", {
+      plant_id: co.plantId,
+      vehicle_id: vehicle,
+      litres_milli: 40_000,
+      odometer_km: 1000,
+      amount_paise: 380_000,
+      pay_method: "cash",
+    });
+    expect(truck.statusCode, truck.body).toBe(201);
+    const machine = await ws(admins.owner, "POST", co.id, "/fuel/entries", {
+      plant_id: co.plantId,
+      machinery_id: mid,
+      litres_milli: 60_000,
+      hour_meter_tenth: 250,
+    });
+    expect(machine.statusCode, machine.body).toBe(201);
+    const typed = await ws(admins.owner, "POST", co.id, "/fuel/entries", {
+      plant_id: co.plantId,
+      vehicle_reg: "MH 12 ZZ 9999",
+      litres_milli: 10_000,
+    });
+    expect(typed.statusCode, typed.body).toBe(201);
+    const listed = await ws(admins.support, "GET", co.id, `/fuel/entries?plant=${co.plantId}`);
+    expect(listed.json().entries).toHaveLength(3);
+    const patched = await ws(admins.owner, "PATCH", co.id, `/fuel/entries/${truck.json().entry.id}`, {
+      litres_milli: 45_000,
+    });
+    expect(patched.json().entry.litresMilli).toBe(45_000);
+    const cancelled = await ws(admins.owner, "POST", co.id, `/fuel/entries/${typed.json().entry.id}/cancel`, {
+      reason: "wrong plate",
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    expect(cancelled.json().entry.status).toBe("cancelled");
+
+    const report = await ws(admins.owner, "GET", co.id, `/reports/fuel?from=${today}&to=${today}`);
+    expect(report.statusCode, report.body).toBe(200);
+    expect(report.json().totals).toEqual({ litres_milli: 105_000, amount_paise: 380_000 });
+    expect(report.json().rows.map((r: Json) => r.name)).toEqual(["MH12DD0001", "Console JCB 2"]);
+
+    // The target lock covers the new routes too.
+    const other = newId();
+    for (const [method, path] of [
+      ["GET", "/machinery"],
+      ["POST", "/machinery"],
+      ["PATCH", `/machinery/${mid}`],
+      ["GET", "/fuel/entries"],
+      ["POST", "/fuel/entries"],
+      ["PATCH", `/fuel/entries/${truck.json().entry.id}`],
+      ["POST", `/fuel/entries/${truck.json().entry.id}/cancel`],
+      ["GET", "/reports/fuel"],
+    ] as const) {
+      const missing = await h.app.inject({
+        method,
+        url: `/v1/super-admin/accounts/${co.id}/workspace${path}`,
+      });
+      expect(missing.statusCode, `${method} ${path}`).toBe(400);
+      const wrong = await ws(admins.owner, method, co.id, path, undefined, { "x-target-account-id": other });
+      expect(wrong.statusCode, `${method} ${path}`).toBe(403);
+    }
+    // Billing staff cannot touch the workspace; support needs a reason for money edits.
+    expect((await ws(admins.billing, "GET", co.id, "/machinery")).statusCode).toBe(403);
+    expect((await ws(admins.billing, "GET", co.id, "/fuel/entries")).statusCode).toBe(403);
+    expect(
+      (
+        await ws(admins.support, "POST", co.id, "/fuel/entries", {
+          plant_id: co.plantId,
+          vehicle_id: vehicle,
+          litres_milli: 1000,
+          amount_paise: 100,
+          pay_method: "upi",
+        })
+      ).statusCode,
+    ).toBe(400);
+  });
+});

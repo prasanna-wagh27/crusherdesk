@@ -18,7 +18,7 @@ export async function requireProof(
   member: Member,
   plant: string,
   required: unknown,
-  ownerType: "trip" | "payment" | "expense" | "boulder",
+  ownerType: "trip" | "payment" | "expense" | "boulder" | "fuel",
   ownerId: string,
 ) {
   if ((required as Record<string, unknown> | null)?.[ownerType] !== true) return;

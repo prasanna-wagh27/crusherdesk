@@ -24,7 +24,7 @@ import {
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 export const UPLOAD_MIMES = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 /** Records a device may attach to. Invoices, exports and statements are written by the worker only. */
-export const UPLOAD_OWNER_TYPES = ["trip", "slip", "pass", "boulder", "expense", "payment"] as const;
+export const UPLOAD_OWNER_TYPES = ["trip", "slip", "pass", "boulder", "fuel", "expense", "payment"] as const;
 
 /** Attachment owners that carry money: invisible to Hide Money members and to non-money roles. */
 const MONEY_OWNERS = new Set(["invoice", "export", "statement", "payment", "expense"]);
@@ -34,6 +34,7 @@ const OWNER_TABLES: Record<string, PgTable & { id: never; accountId: never; plan
   slip: schema.trips as never,
   pass: schema.royaltyPasses as never,
   boulder: schema.boulderEntries as never,
+  fuel: schema.fuelEntries as never,
   expense: schema.expenses as never,
   payment: schema.payments as never,
 };
@@ -97,6 +98,7 @@ export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<t
       if (!settings.boulderIntake || !can(member, "boulder.create", b.plant_id))
         throw new AppError("forbidden");
     }
+    if (b.owner_type === "fuel" && !can(member, "fuel.create", b.plant_id)) throw new AppError("forbidden");
     // The record may not have synced yet (a photo can overtake its trip); when it has, plants must agree.
     const table = OWNER_TABLES[b.owner_type]!;
     const [purged] = await tx

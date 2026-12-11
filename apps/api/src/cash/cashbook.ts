@@ -48,7 +48,9 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
         amount_paise: cp.amountPaise,
         party_id: schema.payments.partyId,
         direction: schema.payments.direction,
-        category: schema.expenses.category,
+        category: sql<
+          string | null
+        >`coalesce(${schema.expenses.category}, case when ${cp.sourceType} = 'fuel' then 'diesel' end)`,
         kind: schema.cashTransfers.kind,
         recipient_name: schema.users.name,
       })
@@ -118,6 +120,22 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
         ),
       )
       .orderBy(asc(e.serverSeq), asc(e.id));
+    // Diesel paid by UPI does not touch the drawer: it shows under Bank/UPI like other non-cash money (spec §4.2).
+    const f = schema.fuelEntries;
+    const nonCashFuel = await tx
+      .select({ id: f.id, method: f.payMethod, amount_paise: f.amountPaise })
+      .from(f)
+      .where(
+        and(
+          eq(f.accountId, member.accountId),
+          eq(f.plantId, q.plant),
+          eq(f.businessDate, date),
+          isNull(f.deletedAt),
+          eq(f.status, "active"),
+          eq(f.payMethod, "upi"),
+        ),
+      )
+      .orderBy(asc(f.serverSeq), asc(f.id));
     const dc = schema.dayClosings;
     const [closing] = await tx
       .select()
@@ -132,6 +150,7 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
       postings,
       non_cash_payments: nonCashPayments,
       non_cash_expenses: nonCashExpenses,
+      non_cash_fuel: nonCashFuel,
       cash_in_paise: cashIn,
       cash_out_paise: cashOut,
       cash_in_hand_paise: opening + cashIn - cashOut,

@@ -554,6 +554,58 @@ describe("the other sheets", () => {
     expect((await commit(owner, again.id)).statusCode).toBe(409);
   });
 
+  it("machinery: names are unique per plant, categories and plant codes are checked; committed rows feed the diesel log", async () => {
+    const header = ["Name", "Category", "Plant"];
+    const bad = (
+      await upload(
+        owner,
+        "machinery",
+        book(header, [
+          [null, "loader", null],
+          ["Crane", "crane", null],
+          ["Roller", "other", "ZZ"],
+          ["JCB 3DX", "loader", null],
+          ["jcb 3dx", "excavator", null], // same name twice in the file
+        ]),
+      )
+    ).json();
+    expect(bad.can_commit).toBe(false);
+    expect(bad.errors.map((e: Json) => `${e.row}:${e.column}:${e.code}`)).toEqual(
+      expect.arrayContaining([
+        "2:name:required",
+        "3:category:not_allowed",
+        "4:plant:unknown_plant",
+        "6:name:duplicate_in_file",
+      ]),
+    );
+    const ok = (
+      await upload(
+        owner,
+        "machinery",
+        book(header, [
+          ["JCB 3DX", "loader", null],
+          ["Excavator PC130", "excavator", "I1"],
+          ["jcb 3dx", "excavator", "I1"], // same name, but another plant scope
+        ]),
+      )
+    ).json();
+    expect(ok.can_commit, JSON.stringify(ok.errors)).toBe(true);
+    expect((await commit(owner, ok.id)).json().created).toBe(3);
+    const rows = await as(h, T, (tx) => tx.select().from(schema.machinery));
+    expect(rows.find((r) => r.name === "Excavator PC130")).toMatchObject({
+      category: "excavator",
+      plantId: T.plantId,
+      active: true,
+    });
+    expect(rows.find((r) => r.name === "JCB 3DX")).toMatchObject({ category: "loader", plantId: null });
+    // the same file again: the names exist now
+    const again = (await upload(owner, "machinery", book(header, [["JCB 3DX", "loader", null]]))).json();
+    expect(again.can_commit).toBe(false);
+    expect(again.errors).toEqual([{ row: 2, column: "name", code: "duplicate_existing" }]);
+    // machinery is a master: an operator may not import it
+    expect((await upload(operator, "machinery", book(header, [["X", "other", null]]))).statusCode).toBe(403);
+  });
+
   it("opening dues post to the party ledger (debit when owed, credit for an advance) and refresh the credit state", async () => {
     const header = ["Customer", "Due Date", "Amount", "Note", "Plant"];
     const bad = (

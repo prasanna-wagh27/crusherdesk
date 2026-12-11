@@ -9,6 +9,7 @@ import {
 } from "@crusherdesk/shared";
 
 const BOULDER_BILLING = ["per_ton", "per_trip"] as const;
+const MACHINERY_CATEGORIES = ["excavator", "loader", "dg_set", "other"] as const;
 
 import { and, eq, isNull } from "drizzle-orm";
 import type { Member } from "../member.ts";
@@ -26,6 +27,7 @@ export const IMPORT_ENTITIES = [
   "vehicles",
   "rates",
   "boulder_rates",
+  "machinery",
   "opening_dues",
 ] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
@@ -54,6 +56,8 @@ interface Refs {
   partyNames: Set<string>; // `${type}|${lower name}`
   regs: Set<string>;
   materialNames: Set<string>;
+  /** `${plant id or ""}|${lower name}`: the key machinery is unique on */
+  machineryKeys: Set<string>;
 }
 
 const lower = (s: string) => s.trim().toLowerCase();
@@ -81,6 +85,10 @@ async function loadRefs(tx: Tx, member: Member): Promise<Refs> {
     .select({ regNo: schema.vehicles.regNo })
     .from(schema.vehicles)
     .where(and(eq(schema.vehicles.accountId, acc), isNull(schema.vehicles.deletedAt)));
+  const machinery = await tx
+    .select({ plantId: schema.machinery.plantId, name: schema.machinery.name })
+    .from(schema.machinery)
+    .where(and(eq(schema.machinery.accountId, acc), isNull(schema.machinery.deletedAt)));
   const plants = await tx
     .select({ id: schema.plants.id, code: schema.plants.code })
     .from(schema.plants)
@@ -100,6 +108,7 @@ async function loadRefs(tx: Tx, member: Member): Promise<Refs> {
     partyNames: new Set(),
     regs: new Set(vehicles.map((v) => v.regNo)),
     materialNames: new Set(),
+    machineryKeys: new Set(machinery.map((m) => `${m.plantId ?? ""}|${lower(m.name)}`)),
   };
   for (const p of parties) {
     if (p.type === "customer") add(refs.customers, lower(p.name), p.id);
@@ -398,6 +407,22 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
       // the same key the database holds unique: one rate per supplier, plant, billing and date
       if (supplier && billing && effectiveFrom)
         dup(r, "effective_from", `${supplier}|${plant ?? ""}|${billing}|${effectiveFrom}`, seen, new Set());
+      return r.ok ? row : null;
+    },
+  },
+  machinery: {
+    required: ["name", "category"],
+    known: ["name", "category", "plant"],
+    row(r, refs, seen) {
+      const name = r.get("name", (v) => text(v, 80), true);
+      const plant = r.plant("plant", refs); // blank = usable on every plant
+      const row: ImportRow = {
+        name,
+        category: r.get("category", (v) => oneOf(v, MACHINERY_CATEGORIES), true),
+        plant_id: plant,
+      };
+      // the key the database holds unique: one machine name per plant (or among the all-plants ones)
+      if (name) dup(r, "name", `${plant ?? ""}|${lower(name)}`, seen, refs.machineryKeys);
       return r.ok ? row : null;
     },
   },

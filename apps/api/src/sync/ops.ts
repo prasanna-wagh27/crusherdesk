@@ -11,6 +11,7 @@ import {
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { deriveBoulderPostings } from "../boulder/postings.ts";
+import { deriveFuelPostings } from "../fuel/postings.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import { isDayClosed, money, positive, retirePostings } from "../trips/trip-core.ts";
@@ -179,6 +180,7 @@ export const DERIVE: Record<string, (tx: Tx, row: never) => Promise<void>> = {
   expenses: deriveExpensePostings as never,
   cash_transfers: deriveTransferPostings as never,
   boulder_entries: deriveBoulderPostings as never,
+  fuel_entries: deriveFuelPostings as never,
   stock_adjustments: deriveAdjustmentPostings as never,
   materials: deriveOpeningStock as never,
 };

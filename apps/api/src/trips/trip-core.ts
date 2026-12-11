@@ -566,6 +566,57 @@ export async function auditNewVehicle(
 }
 
 /**
+ * The truck of a boulder or diesel entry: a picked vehicle, or a typed plate. The plate is normalised
+ * (`MH 12 AB 1234` and `MH12AB1234` are one truck) and a new one is created by the server as a `hired`
+ * vehicle in the caller's transaction, never by the device (no sync-order problem). An edit never
+ * mints masters (`mint` false).
+ */
+export async function resolveTruck(
+  tx: Tx,
+  member: Member,
+  p: {
+    vehicle_id?: string | null | undefined;
+    vehicle_reg?: string | null | undefined;
+    tare_kg?: number | null | undefined;
+  },
+  mint: boolean,
+  traceId: string,
+) {
+  const { accountId } = member;
+  const v = schema.vehicles;
+  const reg = p.vehicle_reg ? normalizeReg(p.vehicle_reg) : null;
+  if (!p.vehicle_id && !reg)
+    throw new AppError("validation", { fields: ["payload/vehicle_reg"], keys: ["required"] });
+  const [found] = await tx
+    .select()
+    .from(v)
+    .where(
+      and(
+        eq(v.accountId, accountId),
+        isNull(v.deletedAt),
+        p.vehicle_id ? eq(v.id, p.vehicle_id) : eq(v.regNo, reg!),
+      ),
+    );
+  if (p.vehicle_id && !found) throw new AppError("not_found", { entity: "vehicle" });
+  if (found) return { vehicle: found, reg: found.regNo };
+  if (!mint) return { vehicle: undefined, reg: reg! };
+  const [created] = await tx
+    .insert(v)
+    .values({
+      id: newId(),
+      accountId,
+      regNo: reg!,
+      ownerType: "hired",
+      tareKg: p.tare_kg ?? null,
+      createdBy: member.userId,
+      updatedBy: member.userId,
+    })
+    .returning();
+  await auditNewVehicle(tx, member, created ?? null, traceId);
+  return { vehicle: created, reg: reg! };
+}
+
+/**
  * Scenario 17: another live trip of the same vehicle and customer, with one of the same
  * materials, within 20 minutes either side of this trip's device time (same plant). A warning
  * only; the caller flags the trip.

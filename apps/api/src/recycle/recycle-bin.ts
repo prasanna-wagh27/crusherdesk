@@ -61,6 +61,14 @@ const SPECS: BinSpec[] = [
     ref: "vehicleReg",
     purgeable: true,
   },
+  {
+    entity: "fuel_entries",
+    table: schema.fuelEntries,
+    plant: true,
+    ref: "vehicleReg",
+    amount: "amountPaise",
+    purgeable: true,
+  },
   { entity: "stock_adjustments", table: schema.stockAdjustments, plant: true, purgeable: true },
   {
     entity: "royalty_purchases",
@@ -76,6 +84,7 @@ const SPECS: BinSpec[] = [
   { entity: "party_sites", table: schema.partySites, plant: false, ref: "name", purgeable: false },
   { entity: "rates", table: schema.rates, plant: false, purgeable: false },
   { entity: "freight_rates", table: schema.freightRates, plant: false, purgeable: false },
+  { entity: "machinery", table: schema.machinery, plant: false, ref: "name", purgeable: false },
 ];
 
 const cols = (s: BinSpec) => s.table as unknown as Cols;

@@ -16,6 +16,7 @@ export const EXPORT_REPORTS = [
   "dues_ageing",
   "customer_statement",
   "customer_trips",
+  "diesel_report",
 ] as const;
 
 export const ExportBody = z

@@ -67,7 +67,7 @@ describe("ca-export job", () => {
     const jobId = res.json().job_id;
     const queued = h.jobs.at(-1)!;
     const out = await runCaExport(h.dbh.db, root, queued.data as { job_id: string; account_id: string });
-    expect(out.sheets).toBe(8);
+    expect(out.sheets).toBe(9);
 
     const got = (await call(h, owner, "GET", `/v1/exports/${jobId}`)).json();
     expect(got).toMatchObject({ status: "done" });
@@ -159,8 +159,8 @@ describe("ca-export job", () => {
     expect(sheet(4)).toContain("SUP-33");
     expect(sheet(4)).toContain("<v>1250</v>");
     expect(sheet(5)).toContain("UTR-77");
-    expect(sheet(7)).toContain("Boulder Supplier");
-    expect(sheet(8)).toContain("Patil Builders");
+    expect(sheet(8)).toContain("Boulder Supplier");
+    expect(sheet(9)).toContain("Patil Builders");
     expect((await call(h, owner, "GET", `/v1/exports/${res.json().job_id}`)).json().status).toBe("done");
   });
 

@@ -7,7 +7,6 @@ import {
   formatChallanNo,
   hasClockDrift,
   netKg,
-  newId,
   parseBoulderEntryNo,
   SERVER_SERIES_CODE,
   WEB_SERIES_CODE,
@@ -20,13 +19,13 @@ import { audit, findRow, type OpCtx, parse, text } from "../sync/common.ts";
 import { assertRowEditable } from "../sync/ops.ts";
 import {
   activeParty,
-  auditNewVehicle,
   ensureBoulderSeries,
   isDayClosed,
   money,
   nextServerNo,
   normalizeReg,
   positive,
+  resolveTruck,
 } from "../trips/trip-core.ts";
 import { type BoulderRow, deriveBoulderPostings } from "./postings.ts";
 import { priceBoulder } from "./pricing.ts";
@@ -81,52 +80,6 @@ async function assertEditable(tx: Tx, member: Member, row: BoulderRow) {
   if (row.deletedAt) throw new AppError("deleted");
   if (row.status === "cancelled") throw new AppError("locked", { reason: "cancelled" });
   await assertRowEditable(tx, member, row);
-}
-
-/**
- * The truck: a picked vehicle, or a typed plate. The plate is normalised (`MH 12 AB 1234` and
- * `MH12AB1234` are one truck) and a new one is created by the server as a `hired` vehicle in this same
- * transaction, never by the device (no sync-order problem). An edit never mints masters.
- */
-async function resolveVehicle(
-  tx: Tx,
-  member: Member,
-  p: BoulderEntryPayload,
-  mint: boolean,
-  traceId: string,
-) {
-  const { accountId } = member;
-  const v = schema.vehicles;
-  const reg = p.vehicle_reg ? normalizeReg(p.vehicle_reg) : null;
-  if (!p.vehicle_id && !reg)
-    throw new AppError("validation", { fields: ["payload/vehicle_reg"], keys: ["required"] });
-  const [found] = await tx
-    .select()
-    .from(v)
-    .where(
-      and(
-        eq(v.accountId, accountId),
-        isNull(v.deletedAt),
-        p.vehicle_id ? eq(v.id, p.vehicle_id) : eq(v.regNo, reg!),
-      ),
-    );
-  if (p.vehicle_id && !found) throw new AppError("not_found", { entity: "vehicle" });
-  if (found) return { vehicle: found, reg: found.regNo };
-  if (!mint) return { vehicle: undefined, reg: reg! };
-  const [created] = await tx
-    .insert(v)
-    .values({
-      id: newId(),
-      accountId,
-      regNo: reg!,
-      ownerType: "hired",
-      tareKg: p.tare_kg ?? null,
-      createdBy: member.userId,
-      updatedBy: member.userId,
-    })
-    .returning();
-  await auditNewVehicle(tx, member, created ?? null, traceId);
-  return { vehicle: created, reg: reg! };
 }
 
 /** A number the device took from its own block must be one of that device's blocks (like trips). */
@@ -246,7 +199,7 @@ export async function saveBoulderEntry(
   if (p.supplier_id) await activeParty(tx, accountId, p.supplier_id, "supplier");
   if (p.transporter_id) await activeParty(tx, accountId, p.transporter_id, "transporter");
 
-  const { vehicle, reg } = await resolveVehicle(tx, member, p, !existing && args.mint !== false, ctx.traceId);
+  const { vehicle, reg } = await resolveTruck(tx, member, p, !existing && args.mint !== false, ctx.traceId);
 
   // Quantity: weighed (net kg = tons in milli, exact), else typed, else the truck's usual load.
   let grossKg: number | null = null;

@@ -363,6 +363,56 @@ describe("customer statement and report exports", () => {
   });
 });
 
+describe("diesel report (Fuel & Boulder spec v1.5, Slice 2)", () => {
+  it("is a PDF with the report's figures; money viewers only; the hand-checked km/L is on the page", async () => {
+    const plant = await addPlant(h, T, "P4");
+    const truck = await call(h, owner, "POST", "/v1/fuel/entries", {
+      plant_id: plant,
+      vehicle_reg: "MH 12 PD 0001",
+      litres_milli: 50_000,
+      odometer_km: 10_000,
+    });
+    expect(truck.statusCode, truck.body).toBe(201);
+    const second = await call(h, owner, "POST", "/v1/fuel/entries", {
+      plant_id: plant,
+      vehicle_reg: "MH12PD0001",
+      litres_milli: 40_000,
+      odometer_km: 10_100,
+      amount_paise: 360_000,
+      pay_method: "cash",
+    });
+    expect(second.statusCode, second.body).toBe(201);
+    const res = await call(h, owner, "POST", "/v1/exports", {
+      report: "diesel_report",
+      plant_ids: [plant],
+      from: today,
+      to: today,
+    });
+    expect(res.statusCode, res.body).toBe(202);
+    const out = await renderQueued("diesel_report");
+    expect((await call(h, owner, "GET", `/v1/exports/${res.json().job_id}`)).json().status).toBe("done");
+    const link = (await call(h, owner, "GET", `/v1/attachments/${out.attachmentId}`)).json();
+    const bytes = await download(owner, { status: "ready", ...link });
+    expect(isPdf(bytes)).toBe(true);
+    expect(hasDevanagariFont(bytes)).toBe(true);
+    if (canExtract) {
+      const t = await text(bytes);
+      expect(t).toContain("MH12PD0001");
+      expect(t).toContain("90"); // litres
+      expect(t).toContain("2.50"); // 100 km ÷ 40 L
+    }
+    // Hide Money members and operators cannot ask for it
+    for (const c of [hideOp, operator]) {
+      const denied = await call(h, c, "POST", "/v1/exports", {
+        report: "diesel_report",
+        from: today,
+        to: today,
+      });
+      expect(denied.statusCode).toBeGreaterThanOrEqual(400);
+    }
+  });
+});
+
 describe("pages carry data, never markup", () => {
   it("a customer name with HTML in it is printed as text and no script runs", async () => {
     const evil = await seedParty(h, T, `<img src=x onerror=alert(1)>&"'`);

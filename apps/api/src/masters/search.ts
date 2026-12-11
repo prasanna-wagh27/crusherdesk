@@ -32,6 +32,7 @@ export const MASTER_ENTITIES = [
   "rates",
   "freight_rates",
   "boulder_rates",
+  "machinery",
   "royalty_passes",
 ] as const;
 
@@ -151,6 +152,18 @@ function plan(entity: (typeof MASTER_ENTITIES)[number], q: MasterQuery): Plan {
         requirePlant: true,
         where: [q.q ? ilike(p.passNo, contains(q.q)) : undefined],
         order: [asc(p.passNo)],
+      };
+    }
+    case "machinery": {
+      const m = schema.machinery;
+      return {
+        table: m,
+        plantScoped: true,
+        where: [
+          active === undefined ? undefined : eq(m.active, active),
+          q.q ? ilike(m.name, contains(q.q)) : undefined,
+        ],
+        order: [asc(m.name)],
       };
     }
     case "boulder_rates": {

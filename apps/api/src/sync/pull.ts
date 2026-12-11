@@ -79,6 +79,7 @@ const SPECS: PullSpec[] = [
   { entity: "rates", table: schema.rates, plant: "nullable" },
   { entity: "freight_rates", table: schema.freightRates },
   { entity: "boulder_rates", table: schema.boulderRates, plant: "nullable" },
+  { entity: "machinery", table: schema.machinery, plant: "nullable" },
   { entity: "vehicles", table: schema.vehicles },
   { entity: "royalty_passes", table: schema.royaltyPasses, plant: "required" },
   { entity: "challan_series", table: schema.challanSeries, plant: "required" },
@@ -119,6 +120,7 @@ const SPECS: PullSpec[] = [
   { entity: "cash_transfers", table: schema.cashTransfers, plant: "required", dated: true },
   { entity: "day_closings", table: schema.dayClosings, plant: "required", dated: true },
   { entity: "boulder_entries", table: schema.boulderEntries, plant: "required", dated: true },
+  { entity: "fuel_entries", table: schema.fuelEntries, plant: "required", dated: true },
   { entity: "royalty_purchases", table: schema.royaltyPurchases, plant: "required", dated: true },
   { entity: "stock_adjustments", table: schema.stockAdjustments, plant: "required", dated: true },
   // Postings in full (balances need every row); never to Hide Money members.

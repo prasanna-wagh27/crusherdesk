@@ -1,6 +1,7 @@
-import { ageingPostings, type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { ageingPostings, type Db, fuelReport, schema, type Tx, withTenant } from "@crusherdesk/db";
 import {
   AppError,
+  addDays,
   assertSafeInt,
   BUSINESS_TZ,
   businessDateIST,
@@ -44,6 +45,7 @@ export const DuesQuery = z.object({
   as_of: z.iso.date().optional(),
 });
 export const BoulderStockQuery = refine(z.object({ ...range, material: z.uuid().optional() }));
+export const FuelReportQuery = refine(z.object({ ...range }));
 export const ExpensesQuery = refine(
   z.object({ ...range, category: z.string().trim().min(1).max(60).optional(), method: PayMethod.optional() }),
 );
@@ -340,6 +342,45 @@ export async function duesAgeing(db: Db, member: Member, q: z.infer<typeof DuesQ
         due_paise: rows.reduce((x, r) => x + Math.max(0, r.balance_paise), 0),
         advance_paise: rows.reduce((x, r) => x + Math.max(0, -r.balance_paise), 0),
       },
+    };
+  });
+}
+
+// ---------------------------------------------------------------- Diesel Report
+
+/**
+ * GET /v1/reports/fuel (Fuel & Boulder spec §6): per truck and machine for the dates, its litres,
+ * amount, km or hours, km/L, L/hr, L/trip and cost per trip. Ratios are integers ×1000 and null
+ * ("—") where there is no figure. Cancelled and deleted entries are left out; the totals row is the
+ * dashboard's own query, so the two agree for the same plants and dates. Money viewers only.
+ */
+export async function fuelReportOf(db: Db, member: Member, q: z.infer<typeof FuelReportQuery>) {
+  assertMoneyViewer(member);
+  const plants = plantScope(member, q.plant);
+  const to = q.to ?? businessDateIST(new Date());
+  const from = q.from ?? addDays(to, -29);
+  return withTenant(db, member.accountId, async (tx) => {
+    const r = await fuelReport(tx, { accountId: member.accountId, plantIds: plants, from, to });
+    return {
+      plant_ids: plants,
+      from,
+      to,
+      rows: r.rows.map((x) => ({
+        target_id: x.targetId,
+        kind: x.kind,
+        name: x.name,
+        category: x.category,
+        litres_milli: x.litresMilli,
+        amount_paise: x.amountPaise,
+        km: x.km,
+        hours_tenth: x.hoursTenth,
+        km_per_litre_milli: x.kmPerLitreMilli,
+        litres_per_hour_milli: x.litresPerHourMilli,
+        trips: x.trips,
+        litres_per_trip_milli: x.litresPerTripMilli,
+        cost_per_trip_paise: x.costPerTripPaise,
+      })),
+      totals: { litres_milli: r.litresMilli, amount_paise: r.amountPaise },
     };
   });
 }

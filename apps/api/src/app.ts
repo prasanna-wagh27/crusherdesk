@@ -27,6 +27,7 @@ import { cashRoutes } from "./plugins/cash-routes.ts";
 import { diagRoutes } from "./plugins/diag-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
 import { fileRoutes } from "./plugins/file-routes.ts";
+import { fuelRoutes } from "./plugins/fuel-routes.ts";
 import { healthRoutes } from "./plugins/health.ts";
 import { importRoutes } from "./plugins/import-routes.ts";
 import { mastersRoutes } from "./plugins/masters-routes.ts";
@@ -154,6 +155,7 @@ export async function buildApp(deps: AppDeps) {
   );
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
   await app.register(boulderRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(fuelRoutes, { db: deps.db, auth: deps.auth });
   await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
   await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });
   await app.register(billingRoutes, { db: deps.db, auth: deps.auth });

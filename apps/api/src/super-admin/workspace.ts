@@ -100,7 +100,7 @@ export function authorizeWorkspace(
 }
 
 /** Entities whose edits carry money, rates or stock the company is accountable for. */
-const NON_FINANCIAL_ENTITIES = new Set(["vehicles", "materials", "party_sites"]);
+const NON_FINANCIAL_ENTITIES = new Set(["vehicles", "materials", "party_sites", "machinery"]);
 export const isFinancialEntity = (entity: string) => !NON_FINANCIAL_ENTITIES.has(entity);
 
 /** The synthetic owner the Phase 1 services act as; sees every live plant of the company. */

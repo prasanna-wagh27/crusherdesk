@@ -1,4 +1,4 @@
-import { ageingPostings, type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { ageingPostings, type Db, fuelLitresTotal, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, addDays, businessDateIST, fifoAgeing, overdueDays } from "@crusherdesk/shared";
 import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -218,6 +218,13 @@ export async function dashboard(db: Db, member: Member, q: z.infer<typeof Dashbo
       unclosed_days: open,
       boulder_loads: boulder?.loads ?? null,
       boulder_tons_milli: boulder?.tons_milli ?? null,
+      // Today's diesel: litres only, from the same query as the Diesel Report's totals (no amount here).
+      diesel_litres_milli: await fuelLitresTotal(tx, {
+        accountId: member.accountId,
+        plantIds: plants,
+        from: date,
+        to: date,
+      }),
       attention_count: await attentionCount(tx, member, plants, date),
     };
   });

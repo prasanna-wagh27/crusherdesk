@@ -11,6 +11,7 @@ import {
   FreightRateBasis,
   formatChallanNo,
   hasClockDrift,
+  MachineryCategory,
   newId,
   PartyType,
   PassType,
@@ -26,6 +27,7 @@ import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
 import { repriceMissingRates, saveBoulderEntry } from "../boulder/entries.ts";
+import { saveFuelEntry } from "../fuel/entries.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import { leaveTrip, ReasonBody } from "../trips/lifecycle.ts";
@@ -127,7 +129,8 @@ type MasterTable =
   | typeof schema.partySites
   | typeof schema.rates
   | typeof schema.freightRates
-  | typeof schema.boulderRates;
+  | typeof schema.boulderRates
+  | typeof schema.machinery;
 
 interface MasterSpec {
   table: MasterTable;
@@ -189,6 +192,13 @@ const BoulderRatePayload = z.object({
   rate_paise: money,
   transport_paise: money.default(0),
   effective_from: date,
+});
+
+const MachineryPayload = z.object({
+  plant_id: z.uuid().nullish(), // null = every plant
+  name: text(80),
+  category: MachineryCategory,
+  active: z.boolean().optional(),
 });
 
 const FreightRatePayload = z
@@ -380,6 +390,16 @@ const MASTERS: Record<string, MasterSpec> = {
         transportPaise: p.transport_paise,
         effectiveFrom: p.effective_from,
       };
+    },
+    naturalKey: () => null,
+  },
+  machinery: {
+    table: schema.machinery,
+    perm: "machinery.manage",
+    row: (raw, member) => {
+      const p = parse(MachineryPayload, raw);
+      ownPlant(member, p.plant_id);
+      return { plantId: p.plant_id ?? null, name: p.name, category: p.category, active: p.active };
     },
     naturalKey: () => null,
   },
@@ -1018,6 +1038,22 @@ async function upsertBoulderEntry(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
   };
 }
 
+// ---------------------------------------------------------------- diesel entries
+
+/** One diesel entry from a device (offline) or a full-row edit; see fuel/entries.ts. */
+async function upsertFuelEntry(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
+  const saved = await saveFuelEntry(tx, ctx, {
+    entityId: op.entity_id,
+    payload: op.payload,
+    baseVersion: op.base_version,
+  });
+  return {
+    status: "applied",
+    version: saved.row.version,
+    ...(saved.flags.length ? { flags: saved.flags } : {}),
+  };
+}
+
 // ---------------------------------------------------------------- delete / restore
 
 const TABLES: Record<string, StdTable> = {
@@ -1032,6 +1068,8 @@ const TABLES: Record<string, StdTable> = {
   freight_rates: schema.freightRates as unknown as StdTable,
   boulder_rates: schema.boulderRates as unknown as StdTable,
   boulder_entries: schema.boulderEntries as unknown as StdTable,
+  machinery: schema.machinery as unknown as StdTable,
+  fuel_entries: schema.fuelEntries as unknown as StdTable,
   ...DATED_TABLES,
 };
 
@@ -1053,7 +1091,12 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     if (trip.invoiceId || trip.status === "billed") throw new AppError("locked");
     if (await isDayClosed(tx, accountId, trip.plantId, trip.businessDate))
       throw new AppError(del ? "locked" : "day_closed"); // 56: owner reopens the day first
-  } else if (op.entity === "payments" || op.entity === "boulder_entries" || isDatedOp(op.entity)) {
+  } else if (
+    op.entity === "payments" ||
+    op.entity === "boulder_entries" ||
+    op.entity === "fuel_entries" ||
+    isDatedOp(op.entity)
+  ) {
     // Cash and stock records of a closed day are part of its count (34, 56).
     const r = existing as unknown as { plantId: string; businessDate: string };
     if (await isDayClosed(tx, accountId, r.plantId, r.businessDate))
@@ -1111,6 +1154,7 @@ export async function applyOp(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   if (op.action !== "upsert") return deleteOrRestore(tx, ctx, op);
   if (isMaster(op.entity)) return upsertMaster(tx, ctx, op);
   if (op.entity === "boulder_entries") return upsertBoulderEntry(tx, ctx, op);
+  if (op.entity === "fuel_entries") return upsertFuelEntry(tx, ctx, op);
   if (isDatedOp(op.entity)) return upsertDated(tx, ctx, op);
   return op.entity === "trips" ? upsertTrip(tx, ctx, op) : upsertPayment(tx, ctx, op);
 }
@@ -1141,4 +1185,5 @@ export const REF_FIELDS: Readonly<Record<string, string>> = {
   site_id: "party_sites",
   material_id: "materials",
   supplier_id: "parties",
+  machinery_id: "machinery",
 };

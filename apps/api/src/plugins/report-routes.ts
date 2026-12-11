@@ -18,6 +18,8 @@ import {
   duesAgeing,
   ExpensesQuery,
   expensesReport,
+  FuelReportQuery,
+  fuelReportOf,
   MaterialSalesQuery,
   materialSales,
   RoyaltyQuery,
@@ -56,6 +58,9 @@ export async function reportRoutes(
     app.get(path, { schema: { querystring: BoulderStockQuery } }, async (req) =>
       boulderStock(opts.db, await who(req), req.query),
     );
+  app.get("/v1/reports/fuel", { schema: { querystring: FuelReportQuery } }, async (req) =>
+    fuelReportOf(opts.db, await who(req), req.query),
+  );
   app.get("/v1/reports/expenses", { schema: { querystring: ExpensesQuery } }, async (req) =>
     expensesReport(opts.db, await who(req), req.query),
   );

@@ -35,6 +35,21 @@ import { CloseDayBody, closeDay, closingPreview, reopenDay } from "../cash/day-c
 import { LedgerQuery, partyLedger } from "../cash/ledger.ts";
 import { insideRoot, readStream } from "../files/storage.ts";
 import { fileTokenKey } from "../files/tokens.ts";
+import {
+  CreateFuelBody,
+  CreateMachineryBody,
+  cancelFuel,
+  createFuelEntry,
+  createMachinery,
+  ListFuelQuery,
+  ListMachineryQuery,
+  listFuelEntries,
+  listMachinery,
+  PatchFuelBody,
+  PatchMachineryBody,
+  patchFuelEntry,
+  patchMachinery,
+} from "../fuel/rest.ts";
 import { IMPORT_ENTITIES } from "../import/entities.ts";
 import { applyOpeningDue, MAX_IMPORT_BYTES } from "../import/service.ts";
 import { type Jobs, PURGE_FILES_OPTS } from "../jobs.ts";
@@ -55,6 +70,8 @@ import {
   duesAgeing,
   ExpensesQuery,
   expensesReport,
+  FuelReportQuery,
+  fuelReportOf,
   MaterialSalesQuery,
   materialSales,
   RoyaltyQuery,
@@ -405,6 +422,76 @@ export async function workspaceRoutes(base: FastifyInstance, opts: WorkspaceDeps
       ),
   );
 
+  // ------------------------------------------------------------ machinery and the diesel log
+  app.get(`${ws}/machinery`, { schema: { params: id, querystring: ListMachineryQuery } }, (req) =>
+    read(req, ({ member }) => listMachinery(db, member, req.query)),
+  );
+  app.post(`${ws}/machinery`, { schema: { params: id, body: CreateMachineryBody } }, async (req, reply) =>
+    reply
+      .status(201)
+      .send(
+        await write(
+          req,
+          EDIT,
+          "machinery.create",
+          (w) => createMachinery({ db: w.db }, w.member, req.body, req.traceId),
+          { category: req.body.category },
+        ),
+      ),
+  );
+  app.patch(
+    `${ws}/machinery/:mid`,
+    { schema: { params: sub({ mid: z.uuid() }), body: PatchMachineryBody } },
+    (req) =>
+      write(
+        req,
+        EDIT,
+        "machinery.update",
+        (w) => patchMachinery({ db: w.db }, w.member, req.params.mid, req.body, req.traceId),
+        { machinery_id: req.params.mid, fields: Object.keys(req.body) },
+      ),
+  );
+  app.get(`${ws}/fuel/entries`, { schema: { params: id, querystring: ListFuelQuery } }, (req) =>
+    read(req, ({ member }) => listFuelEntries(db, member, req.query)),
+  );
+  app.post(`${ws}/fuel/entries`, { schema: { params: id, body: CreateFuelBody } }, async (req, reply) =>
+    reply
+      .status(201)
+      .send(
+        await write(
+          req,
+          MONEY,
+          "fuel.create",
+          (w) => createFuelEntry({ db: w.db }, w.member, req.body, req.traceId),
+          { plant_id: req.body.plant_id },
+        ),
+      ),
+  );
+  app.patch(
+    `${ws}/fuel/entries/:fid`,
+    { schema: { params: sub({ fid: z.uuid() }), body: PatchFuelBody } },
+    (req) =>
+      write(
+        req,
+        MONEY,
+        "fuel.update",
+        (w) => patchFuelEntry({ db: w.db }, w.member, req.params.fid, req.body, req.traceId),
+        { fuel_entry_id: req.params.fid, fields: Object.keys(req.body) },
+      ),
+  );
+  app.post(
+    `${ws}/fuel/entries/:fid/cancel`,
+    { schema: { params: sub({ fid: z.uuid() }), body: ReasonBody } },
+    (req) =>
+      write(
+        req,
+        MONEY,
+        "fuel.cancel",
+        (w) => cancelFuel({ db: w.db }, w.member, req.params.fid, req.body.reason, req.traceId),
+        { fuel_entry_id: req.params.fid },
+      ),
+  );
+
   // ------------------------------------------------------------ billing
   app.post(`${ws}/invoices/preview`, { schema: { params: id, body: PreviewBody } }, (req) =>
     read(req, ({ member }) => previewInvoices(db, member, req.body)),
@@ -543,6 +630,9 @@ export async function workspaceRoutes(base: FastifyInstance, opts: WorkspaceDeps
     app.get(`${ws}/reports/${path}`, { schema: { params: id, querystring: BoulderStockQuery } }, (req) =>
       read(req, ({ member }) => boulderStock(db, member, req.query)),
     );
+  app.get(`${ws}/reports/fuel`, { schema: { params: id, querystring: FuelReportQuery } }, (req) =>
+    read(req, ({ member }) => fuelReportOf(db, member, req.query)),
+  );
   app.get(`${ws}/reports/expenses`, { schema: { params: id, querystring: ExpensesQuery } }, (req) =>
     read(req, ({ member }) => expensesReport(db, member, req.query)),
   );

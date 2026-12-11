@@ -1,4 +1,4 @@
-import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
+import { type Db, fuelAttention, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { addDays, businessDateIST, istDayStart } from "@crusherdesk/shared";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
@@ -39,6 +39,7 @@ const PLANT_TABLES: Record<string, PgTable> = {
   expenses: schema.expenses,
   cash_transfers: schema.cashTransfers,
   boulder_entries: schema.boulderEntries,
+  fuel_entries: schema.fuelEntries,
   stock_adjustments: schema.stockAdjustments,
   royalty_purchases: schema.royaltyPurchases,
 };
@@ -137,6 +138,46 @@ export async function attentionItems(
       at: u.at,
       ref: u.entryNo ?? u.slipNo,
     });
+
+  // 1c. diesel (spec §6): an interval of a truck below 0.75 × its 30-day km/L, of a machine above
+  // 1.25 × its L/hr, and a meter that went down without "meter changed". Worked out over each truck's
+  // and machine's whole history in (business_date, device_at, id) order, so a late-syncing offline
+  // entry never causes a false rollback; shown on the day of the entry, or the day it reached us.
+  const alerts = await fuelAttention(tx, { accountId: member.accountId, plantIds: plants, to: date });
+  if (alerts.length > 0) {
+    const fe = schema.fuelEntries;
+    const at = new Map(
+      (
+        await tx
+          .select({ id: fe.id, serverAt: fe.serverAt, deviceAt: fe.deviceAt, reg: fe.vehicleReg })
+          .from(fe)
+          .where(
+            and(
+              eq(fe.accountId, member.accountId),
+              inArray(
+                fe.id,
+                alerts.map((a) => a.entryId),
+              ),
+            ),
+          )
+      ).map((r) => [r.id, r]),
+    );
+    for (const a of alerts) {
+      const e = at.get(a.entryId);
+      const received = e?.serverAt ?? null;
+      const today = a.businessDate === date || (received !== null && received >= from && received < to);
+      if (!today) continue;
+      items.push({
+        category: a.code === "meter_rollback" ? "meter_rollback" : "diesel_efficiency",
+        code: a.code,
+        entity: "fuel_entries",
+        entity_id: a.entryId,
+        plant_id: a.plantId,
+        at: e?.deviceAt ?? received,
+        ref: e?.reg ?? null,
+      });
+    }
+  }
 
   // 2. slips nobody signed yet, on plants that track them
   const t = schema.trips;
