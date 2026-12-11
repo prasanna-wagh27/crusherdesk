@@ -11,6 +11,7 @@ export const ROUTES = {
   home: { en: "/", mr: "/mr/", updated: "2026-12-11" },
   pune: { en: "/pune/", mr: "/mr/pune/", updated: "2026-12-11" },
   challan: { en: "/challan-software/", mr: "/mr/challan-software/", updated: "2026-12-11" },
+  billing: { en: "/billing-software/", mr: "/mr/billing-software/", updated: "2026-12-11" },
   brass: { en: "/brass-calculator/", mr: "/mr/brass-calculator/", updated: "2026-12-11" },
 } satisfies Record<string, Route>;
 

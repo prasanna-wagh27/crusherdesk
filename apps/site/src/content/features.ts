@@ -9,7 +9,8 @@ export interface FeatureCopy {
   description: string;
   crumb: string;
   home: string;
-  hero: { title: string; body: string; primary: string; slipCaption: string };
+  // slipCaption shows under the printed challan; heroAlt describes a screenshot instead.
+  hero: { title: string; body: string; primary: string; slipCaption?: string; heroAlt?: string };
   points: { title: string; items: { problem: string; answer: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: string; body: string; button: string; message: string };
@@ -115,23 +116,28 @@ const challanMr: FeatureCopy = {
     items: [
       {
         problem: "मराठी अक्षरं बरोबर छापली जातात",
-        answer: "प्रत्येक चलन चित्ररूपात छापलं जातं, त्यामुळे मराठी फॉन्ट नसलेल्या स्वस्त 58 मिमी प्रिंटरवरही अक्षरं बरोबर येतात.",
+        answer:
+          "प्रत्येक चलन चित्ररूपात छापलं जातं, त्यामुळे मराठी फॉन्ट नसलेल्या स्वस्त 58 मिमी प्रिंटरवरही अक्षरं बरोबर येतात.",
       },
       {
         problem: "कोणताही ब्लूटूथ थर्मल प्रिंटर",
-        answer: "80 मिमी किंवा 58 मिमी, ESC/POS चालणारा कोणताही प्रिंटर, म्हणजे बहुतेक सगळे. फोन प्रिंटर लक्षात ठेवतो आणि आपोआप जोडतो.",
+        answer:
+          "80 मिमी किंवा 58 मिमी, ESC/POS चालणारा कोणताही प्रिंटर, म्हणजे बहुतेक सगळे. फोन प्रिंटर लक्षात ठेवतो आणि आपोआप जोडतो.",
       },
       {
         problem: "नेटवर्क नसलं तरी काम चालू",
-        answer: "सिग्नल नसतानाही ट्रिप सेव्ह होते आणि चलन छापलं जातं. चलन क्रमांक त्या फोनसाठी राखून ठेवलेल्या गटातून येतात, त्यामुळे दोन फोनवर एकच क्रमांक कधीच छापला जात नाही.",
+        answer:
+          "सिग्नल नसतानाही ट्रिप सेव्ह होते आणि चलन छापलं जातं. चलन क्रमांक त्या फोनसाठी राखून ठेवलेल्या गटातून येतात, त्यामुळे दोन फोनवर एकच क्रमांक कधीच छापला जात नाही.",
       },
       {
         problem: "चार टॅपमध्ये चलन",
-        answer: "गाडी, ग्राहक, माल, वजन. टेअर, ग्राहक आणि माल त्या गाडीच्या मागच्या ट्रिपमधून भरले जातात, आणि नेट वजन व ब्रास टाइप करताच मोजले जातात.",
+        answer:
+          "गाडी, ग्राहक, माल, वजन. टेअर, ग्राहक आणि माल त्या गाडीच्या मागच्या ट्रिपमधून भरले जातात, आणि नेट वजन व ब्रास टाइप करताच मोजले जातात.",
       },
       {
         problem: "एकाच चलनावर सगळं",
-        answer: "प्लांटचं नाव, चलन क्रमांक, तारीख, गाडी, ग्राहक, माल, प्रमाण, दर, रक्कम, ग्रॉस, टेअर आणि नेट वजन, पेमेंट, QR कोड आणि घेणाऱ्याच्या सहीची जागा.",
+        answer:
+          "प्लांटचं नाव, चलन क्रमांक, तारीख, गाडी, ग्राहक, माल, प्रमाण, दर, रक्कम, ग्रॉस, टेअर आणि नेट वजन, पेमेंट, QR कोड आणि घेणाऱ्याच्या सहीची जागा.",
       },
       {
         problem: "केबिनच्या फोनवर दर दिसत नाहीत",
@@ -139,7 +145,8 @@ const challanMr: FeatureCopy = {
       },
       {
         problem: "दुसरी प्रत मूळ प्रत म्हणून चालत नाही",
-        answer: "दुसऱ्यांदा छापलेल्या चलनावर DUPLICATE असा शिक्का येतो. छापल्यानंतर केलेले बदल मालकाला दिसतात आणि इतिहासात राहतात.",
+        answer:
+          "दुसऱ्यांदा छापलेल्या चलनावर DUPLICATE असा शिक्का येतो. छापल्यानंतर केलेले बदल मालकाला दिसतात आणि इतिहासात राहतात.",
       },
     ],
   },
@@ -172,8 +179,171 @@ const challanMr: FeatureCopy = {
   },
 };
 
+const billingEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Billing software for stone crushers: GST and non-GST bills | CrusherDesk",
+  description:
+    "Turn a customer's challans into one monthly bill. GST and non-GST bills keep their own numbering, a trip can't be billed twice, and the bill always adds up to its trips.",
+  crumb: "Billing software",
+  home: "Home",
+  hero: {
+    title: "Billing software for stone crushers",
+    body: "Pick the customer and the period, and the trips you already recorded at the gate become one bill. No retyping challans into a spreadsheet at month end.",
+    primary: "Book a demo on WhatsApp",
+    heroAlt: "CrusherDesk billing and invoices list with two issued bills",
+  },
+  points: {
+    title: "How billing works",
+    items: [
+      {
+        problem: "Bills from challans you already have",
+        answer:
+          "Choose a customer, a plant and a date range. Every printed trip in that range that isn't billed yet becomes a line on the bill.",
+      },
+      {
+        problem: "GST and non-GST kept apart",
+        answer:
+          "GST trips go on a tax invoice and non-GST trips on a separate bill, each with its own numbering. The two never mix on one document.",
+      },
+      {
+        problem: "The bill always adds up",
+        answer:
+          "The bill total equals the trips on it, which equals what the customer's ledger shows. Nothing is worked out a second time.",
+      },
+      {
+        problem: "No trip billed twice",
+        answer:
+          "A trip that's already on a bill can't go on another one, even if two people bill at the same moment.",
+      },
+      {
+        problem: "Freight and royalty as their own lines",
+        answer:
+          "Freight you charge the customer and a royalty line, where your plant adds one, show as separate lines under each trip.",
+      },
+      {
+        problem: "Old trips keep their rates",
+        answer:
+          "Changing a rate or a GST rate later doesn't reprice trips already saved, so a bill shows what was agreed at the gate.",
+      },
+      {
+        problem: "GSTIN checks",
+        answer:
+          "A tax invoice needs your plant's address and a valid GSTIN. If a customer has no GSTIN, you're warned and the bill goes out without one.",
+      },
+    ],
+  },
+  faq: {
+    title: "Billing questions",
+    items: [
+      {
+        q: "Can I make one bill for a whole month?",
+        a: "Yes. Pick the customer and the date range, and every unbilled trip in it goes on the bill.",
+      },
+      {
+        q: "What if the customer paid cash at the gate?",
+        a: "The bill shows the full amount. The cash is already credited in the customer's ledger, so their balance stays right.",
+      },
+      {
+        q: "Can I cancel a bill?",
+        a: "Yes, on the bill's own date. The number stays used and its trips go back to unbilled, ready for a new bill.",
+      },
+      {
+        q: "Can my accountant work with this?",
+        a: "Yes. Reports like daily sales, dues and the royalty register download as an Excel workbook your CA can open.",
+      },
+    ],
+  },
+  cta: {
+    title: "See a month's bill made from your own trips",
+    body: "We'll set up a demo with your materials, rates and a few of your customers, and make a bill the way you would at month end.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I run a stone crusher and would like to see CrusherDesk's billing.",
+  },
+};
+
+const billingMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी बिलिंग सॉफ्टवेअर: GST आणि बिगर-GST बिलं | CrusherDesk",
+  description:
+    "ग्राहकाच्या चलनांपासून एक मासिक बिल तयार करा. GST आणि बिगर-GST बिलांचे क्रमांक वेगळे, एक ट्रिप दोनदा बिलात जात नाही, आणि बिलाची बेरीज नेहमी ट्रिप्सशी जुळते.",
+  crumb: "बिलिंग सॉफ्टवेअर",
+  home: "मुख्य पान",
+  hero: {
+    title: "स्टोन क्रशरसाठी बिलिंग सॉफ्टवेअर",
+    body: "ग्राहक आणि कालावधी निवडा, आणि गेटवर नोंदलेल्या ट्रिप्सचं एक बिल तयार होतं. महिनाअखेरीस चलनं पुन्हा टाइप करायची गरज नाही.",
+    primary: "WhatsApp वर डेमो बुक करा",
+    heroAlt: "CrusherDesk मधील बिलं आणि इनव्हॉइसची यादी, दोन बिलांसह",
+  },
+  points: {
+    title: "बिलिंग कसं होतं",
+    items: [
+      {
+        problem: "आधीच्या चलनांपासून बिल",
+        answer:
+          "ग्राहक, प्लांट आणि तारखांचा कालावधी निवडा. त्या कालावधीतली छापलेली पण बिल न झालेली प्रत्येक ट्रिप बिलात येते.",
+      },
+      {
+        problem: "GST आणि बिगर-GST वेगळे",
+        answer:
+          "GST ट्रिप्स टॅक्स इनव्हॉइसवर आणि बिगर-GST ट्रिप्स वेगळ्या बिलावर, प्रत्येकाचे क्रमांक वेगळे. दोन्ही एकाच बिलात कधीच मिसळत नाहीत.",
+      },
+      {
+        problem: "बिलाची बेरीज नेहमी जुळते",
+        answer:
+          "बिलाची एकूण रक्कम त्यावरच्या ट्रिप्सइतकीच, आणि ग्राहकाच्या खात्यात दिसते तितकीच. काहीही पुन्हा मोजलं जात नाही.",
+      },
+      {
+        problem: "एक ट्रिप दोनदा बिलात नाही",
+        answer: "एका बिलात गेलेली ट्रिप दुसऱ्या बिलात जात नाही, दोन जणांनी एकाच वेळी बिल केलं तरीही.",
+      },
+      {
+        problem: "भाडं आणि रॉयल्टी वेगळ्या ओळीत",
+        answer: "ग्राहकाकडून घेतलेलं भाडं आणि तुमच्या प्लांटने लावलेली रॉयल्टी प्रत्येक ट्रिपखाली वेगळ्या ओळीत दिसते.",
+      },
+      {
+        problem: "जुन्या ट्रिप्सचे दर तसेच",
+        answer:
+          "नंतर दर किंवा GST दर बदलला तरी सेव्ह झालेल्या ट्रिप्सचे दर बदलत नाहीत, त्यामुळे बिलावर गेटवर ठरलेलाच दर येतो.",
+      },
+      {
+        problem: "GSTIN तपासणी",
+        answer:
+          "टॅक्स इनव्हॉइससाठी प्लांटचा पत्ता आणि वैध GSTIN लागतो. ग्राहकाचा GSTIN नसेल तर सूचना मिळते आणि बिल GSTIN शिवाय जातं.",
+      },
+    ],
+  },
+  faq: {
+    title: "बिलिंगबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "पूर्ण महिन्याचं एक बिल करता येतं का?",
+        a: "हो. ग्राहक आणि तारखांचा कालावधी निवडा, त्यातली बिल न झालेली प्रत्येक ट्रिप बिलात येते.",
+      },
+      {
+        q: "ग्राहकाने गेटवरच रोख दिली असेल तर?",
+        a: "बिलावर पूर्ण रक्कम दिसते. रोख रक्कम ग्राहकाच्या खात्यात आधीच जमा झालेली असते, त्यामुळे बाकी बरोबर राहते.",
+      },
+      {
+        q: "बिल रद्द करता येतं का?",
+        a: "हो, बिलाच्या तारखेच्या दिवशीच. क्रमांक वापरलेलाच राहतो आणि त्यातल्या ट्रिप्स पुन्हा बिल न झालेल्या होतात.",
+      },
+      {
+        q: "आमच्या CA ना याचा उपयोग होतो का?",
+        a: "हो. रोजची विक्री, थकबाकी आणि रॉयल्टी रजिस्टरसारखे रिपोर्ट्स Excel वर्कबुकमध्ये डाउनलोड होतात, जे तुमचे CA उघडू शकतात.",
+      },
+    ],
+  },
+  cta: {
+    title: "तुमच्याच ट्रिप्सपासून महिन्याचं बिल करून पाहा",
+    body: "तुमचा माल, दर आणि काही ग्राहक घेऊन आम्ही डेमो तयार करतो, आणि महिनाअखेरीस जसं बिल कराल तसं करून दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चं बिलिंग पाहायचं आहे.",
+  },
+};
+
 export const features = {
   challan: { en: challanEn, mr: challanMr },
+  billing: { en: billingEn, mr: billingMr },
 } satisfies Record<string, Record<Lang, FeatureCopy>>;
 
 export type FeatureKey = keyof typeof features;

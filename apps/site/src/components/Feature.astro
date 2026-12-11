@@ -1,4 +1,6 @@
 ---
+import { Picture } from "astro:assets";
+import billing from "../assets/screens/billing.webp";
 // One feature page (challan software, billing and so on), English or Marathi. Copy lives in
 // src/content/features.ts; the route pair in src/content/routes.ts.
 import { copy, type Lang, WHATSAPP } from "../content/copy.ts";
@@ -18,6 +20,9 @@ interface Props {
 const { lang, feature } = Astro.props;
 const t = features[feature][lang];
 const base = copy[lang];
+// Pages with a screenshot hero name it here; the rest show the printed challan.
+const heroShots = { billing } as const;
+const heroShot = feature in heroShots ? heroShots[feature as keyof typeof heroShots] : undefined;
 const en = lang === "en";
 const site = Astro.site!;
 const url = (p: string) => new URL(p, site).href;
@@ -70,16 +75,23 @@ const jsonLd = {
             <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>
           </div>
         </div>
-        <figure class="printer">
-          <div class="printer-body">
-            <span class="printer-led"></span>
-            <span class="printer-slot"></span>
-          </div>
-          <div class="paper-window">
-            <div class="paper"><Slip lang={lang} /></div>
-          </div>
-          <figcaption>{t.hero.slipCaption}</figcaption>
-        </figure>
+        {heroShot ? (
+          <figure class="browser hero-shot">
+            <div class="browser-bar"><span></span><span></span><span></span><em>app.crusherdesk.com</em></div>
+            <Picture src={heroShot} alt={t.hero.heroAlt ?? ""} widths={[700, 1400]} sizes="(min-width: 1180px) 560px, 94vw" formats={["webp"]} fallbackFormat="webp" loading="eager" />
+          </figure>
+        ) : (
+          <figure class="printer">
+            <div class="printer-body">
+              <span class="printer-led"></span>
+              <span class="printer-slot"></span>
+            </div>
+            <div class="paper-window">
+              <div class="paper"><Slip lang={lang} /></div>
+            </div>
+            <figcaption>{t.hero.slipCaption}</figcaption>
+          </figure>
+        )}
       </div>
     </section>
 

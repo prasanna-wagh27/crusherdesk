@@ -191,6 +191,7 @@ const jsonLd = {
             <div class="feature-copy">
               <h2 class="section-title">{f.title}</h2>
               <p class="section-lede">{f.body}</p>
+              {f.key === "billing" && <p class="section-lede"><a href={ROUTES.billing[lang]}>{t.trip.billingMore}</a></p>}
             </div>
             <div class="browser browser-tilt">
               <div class="browser-bar"><span></span><span></span><span></span></div>

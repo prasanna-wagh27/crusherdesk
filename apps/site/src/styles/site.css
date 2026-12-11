@@ -1829,3 +1829,9 @@ h3 {
   color: var(--muted);
   font-weight: 600;
 }
+
+/* Feature page hero screenshot: the browser frame, sized to the hero column. */
+.hero-shot {
+  margin: 0;
+  align-self: center;
+}
