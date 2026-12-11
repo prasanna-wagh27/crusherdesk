@@ -7,6 +7,9 @@ import {
   UNIT_CODES,
   VEHICLE_OWNERS,
 } from "@crusherdesk/shared";
+
+const BOULDER_BILLING = ["per_ton", "per_trip"] as const;
+
 import { and, eq, isNull } from "drizzle-orm";
 import type { Member } from "../member.ts";
 import { bool, CellError, date, integer, milli, oneOf, paise, phone, scaled, text } from "./parse.ts";
@@ -22,6 +25,7 @@ export const IMPORT_ENTITIES = [
   "materials",
   "vehicles",
   "rates",
+  "boulder_rates",
   "opening_dues",
 ] as const;
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
@@ -40,6 +44,7 @@ export type ImportRow = Record<string, string | number | boolean | null>;
 interface Refs {
   /** lower-case name → live customers (ambiguity is an error) */
   customers: Map<string, string[]>;
+  suppliers: Map<string, string[]>;
   materials: Map<string, string[]>;
   sites: Map<string, string[]>; // `${partyId}|${lower name}`
   siteKeys: Set<string>;
@@ -84,6 +89,7 @@ async function loadRefs(tx: Tx, member: Member): Promise<Refs> {
   const add = (m: Map<string, string[]>, k: string, id: string) => m.set(k, [...(m.get(k) ?? []), id]);
   const refs: Refs = {
     customers: new Map(),
+    suppliers: new Map(),
     materials: new Map(),
     sites: new Map(),
     siteKeys: new Set(),
@@ -97,6 +103,7 @@ async function loadRefs(tx: Tx, member: Member): Promise<Refs> {
   };
   for (const p of parties) {
     if (p.type === "customer") add(refs.customers, lower(p.name), p.id);
+    if (p.type === "supplier") add(refs.suppliers, lower(p.name), p.id);
     refs.partyNames.add(`${p.type}|${lower(p.name)}`);
     if (p.phone) refs.phones.add(`${p.type}|${p.phone}`);
   }
@@ -369,6 +376,28 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
         effective_from: r.get("effective_from", date, true),
         plant_id: r.plant("plant", refs),
       };
+      return r.ok ? row : null;
+    },
+  },
+  boulder_rates: {
+    required: ["supplier", "billing", "rate", "effective_from"],
+    known: ["supplier", "billing", "rate", "transport", "effective_from", "plant"],
+    row(r, refs, seen) {
+      const supplier = r.ref("supplier", refs.suppliers, true);
+      const billing = r.get("billing", (v) => oneOf(v, BOULDER_BILLING), true);
+      const effectiveFrom = r.get("effective_from", date, true);
+      const plant = r.plant("plant", refs);
+      const row: ImportRow = {
+        supplier_id: supplier,
+        billing,
+        rate_paise: r.get("rate", (v) => paise(v, { min: 0 }), true),
+        transport_paise: r.get("transport", (v) => paise(v, { min: 0 })) ?? 0,
+        effective_from: effectiveFrom,
+        plant_id: plant,
+      };
+      // the same key the database holds unique: one rate per supplier, plant, billing and date
+      if (supplier && billing && effectiveFrom)
+        dup(r, "effective_from", `${supplier}|${plant ?? ""}|${billing}|${effectiveFrom}`, seen, new Set());
       return r.ok ? row : null;
     },
   },

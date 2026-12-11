@@ -2,6 +2,7 @@ import { schema, type Tx } from "@crusherdesk/db";
 import {
   type Action,
   AppError,
+  BoulderBilling,
   businessDateIST,
   CaptureMethod,
   CreditPolicy,
@@ -24,6 +25,7 @@ import {
 import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
+import { repriceMissingRates, saveBoulderEntry } from "../boulder/entries.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import { leaveTrip, ReasonBody } from "../trips/lifecycle.ts";
@@ -124,7 +126,8 @@ type MasterTable =
   | typeof schema.materials
   | typeof schema.partySites
   | typeof schema.rates
-  | typeof schema.freightRates;
+  | typeof schema.freightRates
+  | typeof schema.boulderRates;
 
 interface MasterSpec {
   table: MasterTable;
@@ -176,6 +179,15 @@ const RatePayload = z.object({
   type: RateType.optional(),
   rate_paise: money,
   freight_rate_paise: money.nullish(),
+  effective_from: date,
+});
+
+const BoulderRatePayload = z.object({
+  plant_id: z.uuid().nullish(), // null = every plant
+  supplier_id: z.uuid(),
+  billing: BoulderBilling,
+  rate_paise: money,
+  transport_paise: money.default(0),
   effective_from: date,
 });
 
@@ -352,6 +364,25 @@ const MASTERS: Record<string, MasterSpec> = {
     },
     naturalKey: () => null,
   },
+  boulder_rates: {
+    table: schema.boulderRates,
+    perm: "boulder.rates",
+    row: async (raw, member, tx) => {
+      noHiddenMoney(member);
+      const p = parse(BoulderRatePayload, raw);
+      ownPlant(member, p.plant_id);
+      await activeParty(tx, member.accountId, p.supplier_id, "supplier");
+      return {
+        plantId: p.plant_id ?? null,
+        supplierId: p.supplier_id,
+        billing: p.billing,
+        ratePaise: p.rate_paise,
+        transportPaise: p.transport_paise,
+        effectiveFrom: p.effective_from,
+      };
+    },
+    naturalKey: () => null,
+  },
   royalty_passes: {
     table: schema.royaltyPasses,
     row: (raw, member) => {
@@ -407,6 +438,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       .values({ ...row, id: op.entity_id, accountId, createdBy: userId, updatedBy: userId } as never)
       .returning();
     if (op.entity === "materials") await deriveOpeningStock(tx, created as MaterialRow);
+    if (op.entity === "boulder_rates") await repriceMissingRates(tx, ctx, row.supplierId as string);
     await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: "create" });
     return { status: "applied", version: (created as { version: number }).version };
   }
@@ -421,6 +453,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     .where(and(eq(t.accountId, accountId), eq(t.id, op.entity_id)))
     .returning();
   if (op.entity === "materials") await deriveOpeningStock(tx, updated as MaterialRow);
+  if (op.entity === "boulder_rates") await repriceMissingRates(tx, ctx, row.supplierId as string);
   await audit(tx, ctx, {
     entity: op.entity,
     entityId: op.entity_id,
@@ -538,6 +571,7 @@ async function useBlockNumber(
         eq(blocks.accountId, member.accountId),
         eq(blocks.deviceId, member.deviceId!),
         eq(schema.challanSeries.plantId, plant.id),
+        eq(schema.challanSeries.kind, "dispatch"),
         eq(schema.challanSeries.prefix, parsed.prefix),
         lte(blocks.startNo, parsed.seq),
         gte(blocks.endNo, parsed.seq),
@@ -815,6 +849,7 @@ const SyncPaymentPayload = z.object({
   method: PayMethod,
   amount_paise: positive,
   trip_id: z.uuid().nullish(), // gate payment, same outbox batch as its trip
+  boulder_entry_id: z.uuid().nullish(), // paid to the supplier at the gate, same outbox batch as its entry
   reference: z.string().max(60).nullish(),
   device_at: z.iso.datetime({ offset: true }),
   note: z.string().max(300).nullish(),
@@ -825,11 +860,23 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const { accountId, userId } = member;
   const p = parse(SyncPaymentPayload, op.payload);
   const gate = Boolean(p.trip_id) && p.direction === "in";
-  const action = gate ? "payment.in.gate" : p.direction === "in" ? "payment.in.create" : "payment.out.create";
+  const boulderPaid = Boolean(p.boulder_entry_id) && p.direction === "out";
+  if (p.boulder_entry_id && (!boulderPaid || p.trip_id || !["cash", "upi"].includes(p.method)))
+    throw new AppError("validation", {
+      fields: ["payload/boulder_entry_id"],
+      keys: ["boulder_payment_invalid"],
+    });
+  const action = gate
+    ? "payment.in.gate"
+    : boulderPaid
+      ? "boulder.create"
+      : p.direction === "in"
+        ? "payment.in.create"
+        : "payment.out.create";
   if (!can(member, action, p.plant_id) || !member.plantIds.includes(p.plant_id))
     throw new AppError("forbidden");
-  // Hide Money members type only the gate cash of their own trips.
-  if (member.hideMoney && !gate) throw new AppError("forbidden", { reason: "hide_money" });
+  // Hide Money members type only the gate cash of their own trips and what they paid a supplier.
+  if (member.hideMoney && !gate && !boulderPaid) throw new AppError("forbidden", { reason: "hide_money" });
 
   const [party] = await tx
     .select({ id: schema.parties.id })
@@ -864,6 +911,31 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       throw new AppError("validation", { fields: ["payload/trip_id"], keys: ["trip_mismatch"] });
   }
 
+  if (p.boulder_entry_id) {
+    // Money paid at the gate belongs to a live boulder entry of this plant and supplier; a cancelled
+    // entry keeps its payment (supplier advance), so only deletion is refused.
+    const e = schema.boulderEntries;
+    const [entry] = await tx
+      .select({
+        supplierId: e.supplierId,
+        plantId: e.plantId,
+        createdBy: e.createdBy,
+        businessDate: e.businessDate,
+      })
+      .from(e)
+      .where(and(eq(e.accountId, accountId), eq(e.id, p.boulder_entry_id), isNull(e.deletedAt)));
+    if (!entry) throw new AppError("not_found", { entity: "boulder_entry" });
+    if (!entry.supplierId)
+      throw new AppError("validation", {
+        fields: ["payload/boulder_entry_id"],
+        keys: ["own_quarry_no_payment"],
+      });
+    if (entry.supplierId !== p.party_id || entry.plantId !== p.plant_id)
+      throw new AppError("validation", { fields: ["payload/boulder_entry_id"], keys: ["entry_mismatch"] });
+    if (member.hideMoney && entry.createdBy !== userId)
+      throw new AppError("forbidden", { reason: "hide_money" });
+  }
+
   const [existing] = await tx
     .select()
     .from(schema.payments)
@@ -880,6 +952,7 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     method: p.method,
     amountPaise: p.amount_paise,
     tripId: p.trip_id ?? null,
+    boulderEntryId: p.boulder_entry_id ?? null,
     reference: p.reference ?? null,
     note: p.note ?? null,
     updatedBy: userId,
@@ -894,7 +967,10 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       throw new AppError("locked", { reason: "day_closed" });
     if (
       member.hideMoney &&
-      (existing.createdBy !== userId || existing.direction !== "in" || existing.tripId !== p.trip_id)
+      (existing.createdBy !== userId ||
+        (existing.direction === "in"
+          ? existing.tripId !== p.trip_id
+          : existing.boulderEntryId !== p.boulder_entry_id))
     )
       throw new AppError("forbidden", { reason: "hide_money" });
     [row] = (await tx
@@ -925,6 +1001,23 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   return { status: "applied", version: row.version };
 }
 
+// ---------------------------------------------------------------- boulder entries
+
+/** One boulder entry from a device (offline) or a full-row edit; see boulder/entries.ts. */
+async function upsertBoulderEntry(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
+  const saved = await saveBoulderEntry(tx, ctx, {
+    entityId: op.entity_id,
+    payload: op.payload,
+    baseVersion: op.base_version,
+  });
+  return {
+    status: "applied",
+    version: saved.row.version,
+    ...(saved.flags.length ? { flags: saved.flags } : {}),
+    ...(saved.assignedEntryNo ? { assigned: { entry_no: saved.assignedEntryNo } } : {}),
+  };
+}
+
 // ---------------------------------------------------------------- delete / restore
 
 const TABLES: Record<string, StdTable> = {
@@ -937,6 +1030,8 @@ const TABLES: Record<string, StdTable> = {
   party_sites: schema.partySites as unknown as StdTable,
   rates: schema.rates as unknown as StdTable,
   freight_rates: schema.freightRates as unknown as StdTable,
+  boulder_rates: schema.boulderRates as unknown as StdTable,
+  boulder_entries: schema.boulderEntries as unknown as StdTable,
   ...DATED_TABLES,
 };
 
@@ -958,7 +1053,7 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     if (trip.invoiceId || trip.status === "billed") throw new AppError("locked");
     if (await isDayClosed(tx, accountId, trip.plantId, trip.businessDate))
       throw new AppError(del ? "locked" : "day_closed"); // 56: owner reopens the day first
-  } else if (op.entity === "payments" || isDatedOp(op.entity)) {
+  } else if (op.entity === "payments" || op.entity === "boulder_entries" || isDatedOp(op.entity)) {
     // Cash and stock records of a closed day are part of its count (34, 56).
     const r = existing as unknown as { plantId: string; businessDate: string };
     if (await isDayClosed(tx, accountId, r.plantId, r.businessDate))
@@ -983,6 +1078,8 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     await refreshCreditState(tx, accountId, payment.partyId, userId);
   } else {
     await DERIVE[op.entity]?.(tx, row as never);
+    if (op.entity === "boulder_rates" && !del)
+      await repriceMissingRates(tx, ctx, (row as unknown as { supplierId: string }).supplierId);
   }
   await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: op.action, old: existing });
   return { status: "applied", version: row!.version };
@@ -1013,6 +1110,7 @@ export async function applyOp(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   await assertNotPurged(tx, ctx.member.accountId, op);
   if (op.action !== "upsert") return deleteOrRestore(tx, ctx, op);
   if (isMaster(op.entity)) return upsertMaster(tx, ctx, op);
+  if (op.entity === "boulder_entries") return upsertBoulderEntry(tx, ctx, op);
   if (isDatedOp(op.entity)) return upsertDated(tx, ctx, op);
   return op.entity === "trips" ? upsertTrip(tx, ctx, op) : upsertPayment(tx, ctx, op);
 }
@@ -1024,9 +1122,11 @@ export async function currentState(tx: Tx, accountId: string, entity: string, id
   const row = await findRow(tx, t, accountId, id);
   if (!row) return {};
   const challanNo = entity === "trips" ? (row as unknown as TripRow).challanNo : null;
+  const entryNo = entity === "boulder_entries" ? (row as { entryNo?: string | null }).entryNo : null;
   return {
     version: row.version,
     ...(challanNo?.includes(`-${SERVER_SERIES_CODE}-`) ? { assigned: { challan_no: challanNo } } : {}),
+    ...(entryNo?.includes(`-${SERVER_SERIES_CODE}-`) ? { assigned: { entry_no: entryNo } } : {}),
   };
 }
 

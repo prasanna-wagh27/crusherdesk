@@ -152,6 +152,7 @@ export const plantSettings = pgTable(
     signedSlipTracking: boolean().notNull().default(false),
     rejectedLoadTracking: boolean().notNull().default(false),
     boulderIntake: boolean().notNull().default(false),
+    boulderSlipPrint: boolean().notNull().default(false), // numbered boulder inward slip (migration 0012)
     oversell: text().notNull().default("warn"), // warn | block
     dayCloseRoles: roleCode().array().notNull().default(sql`'{owner,partner,accountant}'::role_code[]`),
     challanLang: text().notNull().default("mr"),

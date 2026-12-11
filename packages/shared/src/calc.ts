@@ -317,6 +317,109 @@ export function boulderAmountPaise(
   return tonsMilli === null ? 0 : mulRoundDiv([tonsMilli, ratePaise], MILLI);
 }
 
+/** A `boulder_rates` row as the pricing functions see it. */
+export interface BoulderRateRow {
+  id: string;
+  plantId: string | null;
+  supplierId: string;
+  billing: "per_ton" | "per_trip";
+  ratePaise: number;
+  transportPaise: number;
+  effectiveFrom: string;
+}
+
+/**
+ * Rate lookup for (supplier, billing, business date) (spec §3.3): the latest `effective_from <=
+ * business_date` of the entry's own plant; only when that plant has none, the latest all-plants
+ * (`plant_id` null) one. Ties on the date fall to the later id so the pick is deterministic.
+ */
+export function pickBoulderRate<T extends BoulderRateRow>(
+  rates: readonly T[],
+  q: { plantId: string; supplierId: string; billing: "per_ton" | "per_trip"; businessDate: string },
+): T | undefined {
+  const latest = (plantId: string | null) =>
+    rates
+      .filter(
+        (r) =>
+          r.supplierId === q.supplierId &&
+          r.billing === q.billing &&
+          r.plantId === plantId &&
+          r.effectiveFrom <= q.businessDate,
+      )
+      .sort((a, b) =>
+        a.effectiveFrom === b.effectiveFrom
+          ? a.id < b.id
+            ? 1
+            : -1
+          : a.effectiveFrom < b.effectiveFrom
+            ? 1
+            : -1,
+      )[0];
+  return latest(q.plantId) ?? latest(null);
+}
+
+/** A transporter's `freight_rates` row as boulder transport sees it. */
+export interface FreightRateRow {
+  basis: "per_trip" | "per_unit" | "per_ton_km";
+  unit: UnitCode | null;
+  amountPaise: number;
+  effectiveFrom: string;
+}
+
+/**
+ * Transport owed for one boulder load from the transporter's freight rates (spec §3.3): per trip
+ * is the amount; per ton is amount × tons, rounded once. The rate basis matching the entry's
+ * billing is tried first; the other one is the fallback (per ton needs known tons).
+ */
+export function boulderFreightPaise(
+  rates: readonly FreightRateRow[],
+  q: { billing: "per_ton" | "per_trip"; tonsMilli: number | null; businessDate: string },
+): number | null {
+  const live = rates.filter((r) => r.effectiveFrom <= q.businessDate);
+  const latest = (pred: (r: FreightRateRow) => boolean) =>
+    live.filter(pred).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1))[0];
+  const perTrip = latest((r) => r.basis === "per_trip");
+  const perTon = latest((r) => r.basis === "per_unit" && r.unit === "ton");
+  const byTon = () =>
+    perTon && q.tonsMilli !== null ? mulRoundDiv([q.tonsMilli, perTon.amountPaise], MILLI) : null;
+  const byTrip = () => (perTrip ? assertSafeInt(perTrip.amountPaise, "freight") : null);
+  return q.billing === "per_ton" ? (byTon() ?? byTrip()) : (byTrip() ?? byTon());
+}
+
+export interface BoulderPricing {
+  materialPaise: number;
+  transportPaise: number;
+  /** Credited to the supplier: material, plus transport when no separate transporter carries it. */
+  supplierPaise: number;
+  /** Credited to the transporter (0 without one). Never both owed (spec §3.3). */
+  transporterPaise: number;
+}
+
+/**
+ * Amounts of one boulder entry (spec §3.3). Own quarry (no supplier) has no material. With a
+ * transporter the transport goes only to the transporter; without one it is added to the supplier's
+ * amount. Own quarry without a transporter owes transport to nobody.
+ */
+export function priceBoulderEntry(i: {
+  billing: "per_ton" | "per_trip";
+  tonsMilli: number | null;
+  ratePaise: number;
+  transportPaise: number;
+  hasSupplier: boolean;
+  hasTransporter: boolean;
+}): BoulderPricing {
+  const materialPaise = i.hasSupplier ? boulderAmountPaise(i.billing, i.tonsMilli, i.ratePaise) : 0;
+  const transportPaise = assertSafeInt(i.transportPaise, "transport");
+  if (i.hasTransporter)
+    return { materialPaise, transportPaise, supplierPaise: materialPaise, transporterPaise: transportPaise };
+  return {
+    materialPaise,
+    transportPaise,
+    supplierPaise: i.hasSupplier ? materialPaise + transportPaise : 0,
+    transporterPaise: 0,
+  };
+}
+
 /**
  * Produced-stock estimate of one boulder entry for one material: tons × yield ÷ the material's
  * tons per brass, rounded once (calc-posting.md "Boulder entry"; schema.md §9 "Produced estimate").

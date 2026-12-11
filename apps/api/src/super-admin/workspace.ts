@@ -266,7 +266,7 @@ export async function applyWorkspaceOps(
     entity: string;
     entity_id: string;
     version: number;
-    assigned?: { challan_no: string };
+    assigned?: { challan_no?: string; entry_no?: string };
     flags?: string[];
   }[] = [];
   for (const raw of body.ops) {

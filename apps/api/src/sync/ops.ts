@@ -2,27 +2,18 @@ import { schema, type Tx } from "@crusherdesk/db";
 import {
   type Action,
   AppError,
-  BoulderBilling,
-  boulderAmountPaise,
   businessDateIST,
   CashTransferKind,
   can,
   newId,
   PayMethod,
-  producedBrassMilli,
 } from "@crusherdesk/shared";
-import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
+import { deriveBoulderPostings } from "../boulder/postings.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
-import {
-  activeParty,
-  isDayClosed,
-  money,
-  normalizeReg,
-  positive,
-  retirePostings,
-} from "../trips/trip-core.ts";
+import { isDayClosed, money, positive, retirePostings } from "../trips/trip-core.ts";
 import {
   assertLive,
   audit,
@@ -44,7 +35,6 @@ const note = z.string().trim().max(300).nullish();
 
 type ExpenseRow = typeof schema.expenses.$inferSelect;
 type TransferRow = typeof schema.cashTransfers.$inferSelect;
-type BoulderRow = typeof schema.boulderEntries.$inferSelect;
 type AdjustmentRow = typeof schema.stockAdjustments.$inferSelect;
 type DatedRow = {
   id: string;
@@ -70,19 +60,6 @@ const TransferPayload = z.object({
   amount_paise: positive,
   to_user_id: z.uuid().nullish(),
   note,
-  device_at: deviceAt,
-});
-
-const BoulderPayload = z.object({
-  plant_id: z.uuid(),
-  supplier_id: z.uuid().nullish(), // null = own quarry
-  vehicle_id: z.uuid().nullish(),
-  vehicle_reg: z.string().trim().max(20).transform(normalizeReg).nullish(),
-  billing: BoulderBilling,
-  batch_id: z.uuid().nullish(), // bulk entry: N rows share one batch_id (44)
-  tons_milli: positive.nullish(),
-  rate_paise: money.optional(), // Hide Money devices send none
-  slip_no: z.string().trim().max(40).nullish(),
   device_at: deviceAt,
 });
 
@@ -139,66 +116,6 @@ export const deriveExpensePostings = (tx: Tx, e: ExpenseRow) =>
 /** Handover and deposit leave the drawer; float_in adds to it (32). */
 export const deriveTransferPostings = (tx: Tx, t: TransferRow) =>
   replaceCashPosting(tx, t, "transfer", t.kind === "float_in" ? t.amountPaise : -t.amountPaise);
-
-/**
- * Supplier is credited the amount (we owe); every active material with a yield gets a
- * produced estimate. Unknown tons skip the estimate (45); no yield, no estimate (46).
- */
-export async function deriveBoulderPostings(tx: Tx, e: BoulderRow): Promise<void> {
-  const pp = schema.partyPostings;
-  const sp = schema.stockPostings;
-  await retirePostings(
-    tx,
-    pp,
-    and(eq(pp.accountId, e.accountId), eq(pp.sourceType, "boulder"), eq(pp.sourceId, e.id))!,
-  );
-  await retirePostings(
-    tx,
-    sp,
-    and(eq(sp.accountId, e.accountId), eq(sp.sourceType, "produced_est"), eq(sp.sourceId, e.id))!,
-  );
-  if (e.deletedAt) return;
-  const posting = { accountId: e.accountId, plantId: e.plantId, businessDate: e.businessDate };
-  if (e.supplierId && e.amountPaise > 0) {
-    await tx.insert(pp).values({
-      id: newId(),
-      ...posting,
-      partyId: e.supplierId,
-      sourceType: "boulder",
-      sourceId: e.id,
-      creditPaise: e.amountPaise,
-    });
-  }
-  if (!e.tonsMilli) return;
-  const m = schema.materials;
-  const materials = await tx
-    .select()
-    .from(m)
-    .where(
-      and(
-        eq(m.accountId, e.accountId),
-        isNull(m.deletedAt),
-        eq(m.active, true),
-        isNotNull(m.yieldBp),
-        or(isNull(m.plantId), eq(m.plantId, e.plantId)),
-      ),
-    );
-  const rows = materials
-    .map((x) => ({
-      materialId: x.id,
-      delta: producedBrassMilli(e.tonsMilli!, x.yieldBp!, x.tonsPerBrassMilli),
-    }))
-    .filter((x) => x.delta > 0)
-    .map((x) => ({
-      id: newId(),
-      ...posting,
-      materialId: x.materialId,
-      sourceType: "produced_est",
-      sourceId: e.id,
-      deltaBrassMilli: x.delta,
-    }));
-  if (rows.length > 0) await tx.insert(sp).values(rows);
-}
 
 export async function deriveAdjustmentPostings(tx: Tx, a: AdjustmentRow): Promise<void> {
   const sp = schema.stockPostings;
@@ -352,55 +269,6 @@ const SPECS: Record<string, DatedSpec<never>> = {
       };
     },
   } as DatedSpec<never>,
-  boulder_entries: {
-    table: schema.boulderEntries as unknown as StdTable,
-    payload: BoulderPayload as never,
-    stamps: true,
-    perm: () => "boulder.create",
-    build: async (tx, member, p: z.infer<typeof BoulderPayload>) => {
-      const { accountId } = member;
-      // Hide Money devices push quantities only; there is no supplier rate to look up, so they
-      // are paid nothing here and the owner prices the load later.
-      if (member.hideMoney && p.rate_paise !== undefined)
-        throw new AppError("forbidden", { reason: "hide_money" });
-      if (p.supplier_id) await activeParty(tx, accountId, p.supplier_id, "supplier");
-      let vehicle: typeof schema.vehicles.$inferSelect | undefined;
-      if (p.vehicle_id) {
-        [vehicle] = await tx
-          .select()
-          .from(schema.vehicles)
-          .where(
-            and(
-              eq(schema.vehicles.accountId, accountId),
-              eq(schema.vehicles.id, p.vehicle_id),
-              isNull(schema.vehicles.deletedAt),
-            ),
-          );
-        if (!vehicle) throw new AppError("not_found", { entity: "vehicle" });
-      }
-      const reg = vehicle?.regNo ?? p.vehicle_reg;
-      if (!reg) throw new AppError("validation", { fields: ["payload/vehicle_reg"], keys: ["required"] });
-      const flags: string[] = [];
-      // Weighed tons, else the vehicle's usual tons per trip (45): unknown means no estimate.
-      const tonsMilli = p.tons_milli ?? vehicle?.boulderTonsPerTripMilli ?? null;
-      if (tonsMilli === null) flags.push("tons_unknown");
-      const rate = p.rate_paise ?? 0;
-      return {
-        cols: {
-          supplierId: p.supplier_id ?? null,
-          vehicleId: vehicle?.id ?? null,
-          vehicleReg: reg,
-          billing: p.billing,
-          batchId: p.batch_id ?? null,
-          tonsMilli,
-          ratePaise: rate,
-          amountPaise: boulderAmountPaise(p.billing, tonsMilli, rate),
-          slipNo: p.slip_no ?? null,
-        },
-        flags,
-      };
-    },
-  } as DatedSpec<never>,
   stock_adjustments: {
     table: schema.stockAdjustments as unknown as StdTable,
     payload: AdjustmentPayload as never,
@@ -461,22 +329,9 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
     throw new AppError("day_closed"); // 34: the owner reopens the day first
   }
 
-  const proofType =
-    op.entity === "boulder_entries" ? "boulder" : op.entity === "expenses" ? "expense" : undefined;
-  if (proofType) {
+  if (op.entity === "expenses" && !existing) {
     const settings = await plantWorkflows(tx, member, p.plant_id);
-    if (proofType === "boulder" && !settings.boulderIntake) throw new AppError("forbidden");
-    if (!existing)
-      await requireProof(
-        tx,
-        member,
-        p.plant_id,
-        settings.photoRequired,
-        proofType,
-        proofType === "boulder"
-          ? ((p as unknown as z.infer<typeof BoulderPayload>).batch_id ?? op.entity_id)
-          : op.entity_id,
-      );
+    await requireProof(tx, member, p.plant_id, settings.photoRequired, "expense", op.entity_id);
   }
   const built = await spec.build(tx, member, p as never);
   const common = { plantId: p.plant_id, updatedBy: userId, ...built.cols };

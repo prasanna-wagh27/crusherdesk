@@ -93,3 +93,33 @@ export function formatInvoiceNo(prefix: string, fy: string, seq: number): string
   if (no.length > INVOICE_NO_MAX_LENGTH) throw new RangeError("invoice number too long");
   return no;
 }
+
+// ---------------------------------------------------------------- boulder inward slips
+
+/**
+ * Boulder inward slip numbers (Fuel & Boulder spec §3.2): `{plant code}IN-{device code}-{6-digit seq}`,
+ * e.g. A1IN-003-000012, from a `challan_series` row with kind `boulder_in` and the usual per-device
+ * blocks. WEB and SRV take the device code online and when a block ran out. The `IN` suffix can
+ * never be mistaken for a dispatch challan: those continue with `-` (`A1N--003-...`) or `R`.
+ */
+export function boulderSeriesPrefix(plantCode: string): string {
+  if (!PLANT_CODE_RE.test(plantCode)) throw new RangeError("invalid plant code");
+  return `${plantCode}IN`;
+}
+
+const BOULDER_ENTRY_NO_RE = /^([A-Z0-9]{1,3})IN-([0-9A-Z]{3})-(\d{6})$/;
+
+export interface ParsedBoulderEntryNo {
+  prefix: string;
+  plantCode: string;
+  deviceCode: string;
+  seq: number;
+}
+
+export function parseBoulderEntryNo(no: string): ParsedBoulderEntryNo | null {
+  const m = BOULDER_ENTRY_NO_RE.exec(no);
+  if (!m) return null;
+  const seq = Number(m[3]);
+  if (seq < 1) return null;
+  return { prefix: `${m[1]}IN`, plantCode: m[1]!, deviceCode: m[2]!, seq };
+}

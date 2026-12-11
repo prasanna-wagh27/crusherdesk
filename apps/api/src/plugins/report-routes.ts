@@ -51,9 +51,11 @@ export async function reportRoutes(
   app.get("/v1/reports/dues-ageing", { schema: { querystring: DuesQuery } }, async (req) =>
     duesAgeing(opts.db, await who(req), req.query),
   );
-  app.get("/v1/reports/boulder-stock", { schema: { querystring: BoulderStockQuery } }, async (req) =>
-    boulderStock(opts.db, await who(req), req.query),
-  );
+  // `boulder-yield` is the spec's name (Fuel & Boulder §7) for the same Boulder Intake and Stock Summary.
+  for (const path of ["/v1/reports/boulder-stock", "/v1/reports/boulder-yield"])
+    app.get(path, { schema: { querystring: BoulderStockQuery } }, async (req) =>
+      boulderStock(opts.db, await who(req), req.query),
+    );
   app.get("/v1/reports/expenses", { schema: { querystring: ExpensesQuery } }, async (req) =>
     expensesReport(opts.db, await who(req), req.query),
   );

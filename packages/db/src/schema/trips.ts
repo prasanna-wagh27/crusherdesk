@@ -27,10 +27,11 @@ export const challanSeries = pgTable(
       .references(() => plants.id),
     gst: boolean().notNull(),
     royalty: boolean().notNull(),
-    prefix: text().notNull(), // 'A1GR' = plant A1, GST, royalty
+    prefix: text().notNull(), // 'A1GR' = plant A1, GST, royalty; 'A1IN' = boulder inward slips of plant A1
+    kind: text().notNull().default("dispatch"), // dispatch | boulder_in (migration 0012)
   },
   (t) => [
-    uniqueIndex("challan_series_kind").on(t.plantId, t.gst, t.royalty).where(sql`deleted_at is null`),
+    uniqueIndex("challan_series_kind").on(t.plantId, t.kind, t.gst, t.royalty).where(sql`deleted_at is null`),
     index("challan_series_seq").on(t.accountId, t.serverSeq),
   ],
 );

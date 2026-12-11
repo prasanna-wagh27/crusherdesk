@@ -3,7 +3,7 @@ import { AppError, can, Language, newId, RoleCode, UnitCode } from "@crusherdesk
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import type { Member } from "../member.ts";
-import { ensureSeries } from "../trips/trip-core.ts";
+import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
 
 import { supplierFields } from "./supplier.ts";
 
@@ -21,6 +21,7 @@ export const SettingsBody = z
     signed_slip_tracking: z.boolean(),
     rejected_load_tracking: z.boolean(),
     boulder_intake: z.boolean(),
+    boulder_slip_print: z.boolean(),
     oversell: z.enum(["warn", "block"]),
     day_close_roles: z.array(RoleCode).min(1),
     challan_lang: Language,
@@ -47,6 +48,7 @@ const present = (s: SettingsRow, supplier: { address: string | null; gstin: stri
   signed_slip_tracking: s.signedSlipTracking,
   rejected_load_tracking: s.rejectedLoadTracking,
   boulder_intake: s.boulderIntake,
+  boulder_slip_print: s.boulderSlipPrint,
   oversell: s.oversell,
   day_close_roles: s.dayCloseRoles,
   challan_lang: s.challanLang,
@@ -126,6 +128,7 @@ export async function putSettings(
         ...(b.signed_slip_tracking !== undefined && { signedSlipTracking: b.signed_slip_tracking }),
         ...(b.rejected_load_tracking !== undefined && { rejectedLoadTracking: b.rejected_load_tracking }),
         ...(b.boulder_intake !== undefined && { boulderIntake: b.boulder_intake }),
+        ...(b.boulder_slip_print !== undefined && { boulderSlipPrint: b.boulder_slip_print }),
         ...(b.oversell !== undefined && { oversell: b.oversell }),
         ...(b.day_close_roles !== undefined && { dayCloseRoles: b.day_close_roles }),
         ...(b.challan_lang !== undefined && { challanLang: b.challan_lang }),
@@ -147,6 +150,14 @@ export async function putSettings(
         .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
       for (const gst of after!.gstEnabled ? [false, true] : [false])
         await ensureSeries(tx, member.accountId, plant!, gst, royalty, member.userId);
+    }
+    if (after!.boulderSlipPrint && !before.boulderSlipPrint) {
+      // The numbered inward slip needs its series (kind boulder_in); devices pull it and ask for blocks.
+      const [plant] = await tx
+        .select({ id: schema.plants.id, code: schema.plants.code })
+        .from(schema.plants)
+        .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
+      await ensureBoulderSeries(tx, member.accountId, plant!, member.userId);
     }
     await tx.insert(schema.auditLog).values({
       id: newId(),

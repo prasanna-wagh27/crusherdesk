@@ -9,7 +9,7 @@ import {
 } from "@crusherdesk/shared";
 import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Member } from "../member.ts";
-import { ensureSeries } from "../trips/trip-core.ts";
+import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
 
 // docs/spec/sync-numbering.md "Numbering": only mobile/desktop get a code and blocks.
 
@@ -112,27 +112,36 @@ export async function registerDevice(
 
     const blocks: BlockOut[] = [];
     const dispatchPlants = member.plantIds.filter((plant) => can(member, "trip.create", plant));
-    if (code && dispatchPlants.length) {
+    const boulderPlants = member.plantIds.filter((plant) => can(member, "boulder.create", plant));
+    const numbered = [...new Set([...dispatchPlants, ...boulderPlants])];
+    if (code && numbered.length) {
       const plants = await tx
         .select({
           id: schema.plants.id,
           code: schema.plants.code,
           gst: schema.plantSettings.gstEnabled,
           royaltyMode: schema.plantSettings.royaltyMode,
+          boulderSlips: schema.plantSettings.boulderSlipPrint,
         })
         .from(schema.plants)
         .innerJoin(schema.plantSettings, eq(schema.plantSettings.plantId, schema.plants.id))
         .where(
           and(
             eq(schema.plants.accountId, accountId),
-            inArray(schema.plants.id, dispatchPlants),
+            inArray(schema.plants.id, numbered),
             isNull(schema.plants.deletedAt),
           ),
         )
         .orderBy(schema.plants.code);
       for (const p of plants) {
-        for (const gst of p.gst ? [true, false] : [false]) {
-          const s = await ensureSeries(tx, accountId, p, gst, p.royaltyMode !== "off", userId);
+        if (dispatchPlants.includes(p.id))
+          for (const gst of p.gst ? [true, false] : [false]) {
+            const s = await ensureSeries(tx, accountId, p, gst, p.royaltyMode !== "off", userId);
+            blocks.push(await issueBlock(tx, accountId, { ...s, plantId: p.id }, id, userId));
+          }
+        // Boulder inward slips are numbered from their own series, only where the plant prints them.
+        if (p.boulderSlips && boulderPlants.includes(p.id)) {
+          const s = await ensureBoulderSeries(tx, accountId, p, userId);
           blocks.push(await issueBlock(tx, accountId, { ...s, plantId: p.id }, id, userId));
         }
       }
@@ -148,7 +157,12 @@ export async function registerDevice(
 export async function topUpBlock(db: Db, member: Member, seriesId: string) {
   const { accountId, userId, deviceId } = member;
   if (!deviceId || !member.deviceCode) throw new AppError("forbidden", { reason: "offline_device_only" });
-  if (!member.plantIds.some((plant) => can(member, "trip.create", plant))) throw new AppError("forbidden");
+  if (
+    !member.plantIds.some(
+      (plant) => can(member, "trip.create", plant) || can(member, "boulder.create", plant),
+    )
+  )
+    throw new AppError("forbidden");
   return withTenantWrite(db, accountId, async (tx) => {
     const [series] = await tx
       .select()
@@ -162,7 +176,9 @@ export async function topUpBlock(db: Db, member: Member, seriesId: string) {
       );
     if (!series || !member.plantIds.includes(series.plantId))
       throw new AppError("not_found", { entity: "series" });
-    if (!can(member, "trip.create", series.plantId)) throw new AppError("forbidden");
+    // Boulder inward slips are numbered by whoever may enter boulders; dispatch challans by trip creators.
+    if (!can(member, series.kind === "boulder_in" ? "boulder.create" : "trip.create", series.plantId))
+      throw new AppError("forbidden");
     const open = await tx
       .select()
       .from(schema.deviceNumberBlocks)

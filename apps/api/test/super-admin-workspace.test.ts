@@ -18,7 +18,7 @@ const admins = {} as Record<SuperAdminRole, Admin>;
 const sa = (...args: Parameters<ReturnType<typeof adminKit>["sa"]>) => kit.sa(...args);
 const ws = (
   a: Admin,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "PATCH",
   id: string,
   path: string,
   body?: unknown,
@@ -749,5 +749,104 @@ describe("reports, exports and devices", () => {
     // billing has no workspace access, so no download either
     expect((await ws(admins.billing, "GET", co.id, `/exports/${ca}/download`)).statusCode).toBe(403);
     expect(h.jobs.some((j) => j.data.job_id === ca)).toBe(true);
+  });
+});
+
+describe("boulder intake in the workspace (Fuel & Boulder spec v1.5, Slice 1)", () => {
+  it("rates, entries, cancel and the report run as the company, locked to the target account", async () => {
+    const co = await onboard();
+    const supplier = newId();
+    const vehicle = newId();
+    expect(
+      (
+        await ws(admins.owner, "PUT", co.id, `/plants/${co.plantId}/settings`, {
+          boulder_intake: true,
+          boulder_slip_print: true,
+        })
+      ).statusCode,
+    ).toBe(200);
+    const masters = await ws(admins.owner, "POST", co.id, "/ops", {
+      ops: [
+        { entity: "parties", entity_id: supplier, payload: { type: "supplier", name: "Quarry Supplier" } },
+        { entity: "vehicles", entity_id: vehicle, payload: { reg_no: "MH12BB0001", owner_type: "hired" } },
+      ],
+    });
+    expect(masters.statusCode, masters.body).toBe(200);
+
+    // No rate yet: the entry is saved at ₹0 and flagged, never rejected.
+    const entry = (extra: Json = {}) => ({
+      plant_id: co.plantId,
+      supplier_id: supplier,
+      vehicle_id: vehicle,
+      billing: "per_trip",
+      ...extra,
+    });
+    const early = await ws(admins.owner, "POST", co.id, "/boulder-entries", entry());
+    expect(early.statusCode, early.body).toBe(201);
+    const first = early.json().entries[0];
+    expect(first).toMatchObject({ pricingSource: "rate_missing", amountPaise: 0 });
+    expect(first.entryNo).toMatch(/^W1IN-WEB-\d{6}$/); // the console has no device: the WEB series
+
+    // The rate arrives: the active rate_missing entry is re-priced.
+    const rate = await ws(admins.owner, "POST", co.id, "/boulder-rates", {
+      supplier_id: supplier,
+      billing: "per_trip",
+      rate_paise: 400_000,
+      effective_from: "2026-01-01",
+    });
+    expect(rate.statusCode, rate.body).toBe(201);
+    const list = await ws(admins.support, "GET", co.id, `/boulder-entries?plant=${co.plantId}`);
+    expect(list.json().entries.find((e: Json) => e.id === first.id)).toMatchObject({
+      pricingSource: "server",
+      amountPaise: 400_000,
+    });
+    const patched = await ws(admins.owner, "PATCH", co.id, `/boulder-rates/${rate.json().id}`, {
+      rate_paise: 450_000,
+    });
+    expect(patched.statusCode, patched.body).toBe(200);
+    const priced = await ws(admins.owner, "POST", co.id, "/boulder-entries", entry());
+    expect(priced.json().entries[0].amountPaise).toBe(450_000);
+
+    const cancelled = await ws(admins.owner, "POST", co.id, `/boulder-entries/${first.id}/cancel`, {
+      reason: "duplicate",
+    });
+    expect(cancelled.statusCode, cancelled.body).toBe(200);
+    const report = await ws(admins.owner, "GET", co.id, `/reports/boulder-yield?from=2026-01-01&to=${today}`);
+    expect(report.statusCode, report.body).toBe(200);
+    expect(report.json().intake.loads).toBe(1);
+    expect((await ws(admins.owner, "GET", co.id, "/boulder-rates")).json().rates).toHaveLength(1);
+
+    // The target lock covers the new routes too.
+    const other = newId();
+    for (const [method, path] of [
+      ["GET", "/boulder-entries"],
+      ["POST", "/boulder-entries"],
+      ["PATCH", `/boulder-entries/${first.id}`],
+      ["POST", `/boulder-entries/${first.id}/cancel`],
+      ["GET", "/boulder-rates"],
+      ["POST", "/boulder-rates"],
+      ["PATCH", `/boulder-rates/${rate.json().id}`],
+      ["GET", "/reports/boulder-yield"],
+    ] as const) {
+      const missing = await h.app.inject({
+        method,
+        url: `/v1/super-admin/accounts/${co.id}/workspace${path}`,
+      });
+      expect(missing.statusCode, `${method} ${path}`).toBe(400);
+      const wrong = await ws(admins.owner, method, co.id, path, undefined, { "x-target-account-id": other });
+      expect(wrong.statusCode, `${method} ${path}`).toBe(403);
+    }
+    // Billing staff cannot touch the workspace; support needs a reason for money edits.
+    expect((await ws(admins.billing, "GET", co.id, "/boulder-rates")).statusCode).toBe(403);
+    expect(
+      (
+        await ws(admins.support, "POST", co.id, "/boulder-rates", {
+          supplier_id: supplier,
+          billing: "per_ton",
+          rate_paise: 1,
+          effective_from: "2026-02-01",
+        })
+      ).statusCode,
+    ).toBe(400);
   });
 });

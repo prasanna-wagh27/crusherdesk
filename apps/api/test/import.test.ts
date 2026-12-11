@@ -493,6 +493,67 @@ describe("the other sheets", () => {
     });
   });
 
+  it("boulder rates refer to suppliers by name; the committed rows are the ones the pricing reads", async () => {
+    await seedParty(h, T, "Boulder Supplier", { type: "supplier" });
+    const header = ["Supplier", "Billing", "Rate", "Transport", "Effective From", "Plant"];
+    const bad = (
+      await upload(
+        owner,
+        "boulder_rates",
+        book(header, [
+          ["Nobody", "per_ton", 850, null, "2026-12-01", null],
+          ["Patil Builders", "per_ton", 850, null, "2026-12-01", null], // a customer, not a supplier
+          ["Boulder Supplier", "per_kg", 850, null, "2026-12-01", null],
+          ["Boulder Supplier", "per_ton", -1, null, "soon", "ZZ"],
+          ["Boulder Supplier", "per_ton", 850, null, "2026-12-02", null],
+          ["Boulder Supplier", "per_ton", 860, null, "2026-12-02", null], // same key twice in the file
+        ]),
+      )
+    ).json();
+    expect(bad.can_commit).toBe(false);
+    expect(bad.errors.map((e: Json) => `${e.row}:${e.column}:${e.code}`)).toEqual(
+      expect.arrayContaining([
+        "2:supplier:unknown_reference",
+        "4:billing:not_allowed",
+        "5:rate:out_of_range",
+        "7:effective_from:duplicate_in_file",
+      ]),
+    );
+    const dry = (
+      await upload(
+        owner,
+        "boulder_rates",
+        book(header, [
+          ["Boulder Supplier", "per_ton", 850.5, 120, "2026-12-01", null],
+          ["Boulder Supplier", "per_trip", 4000, null, "2026-12-01", "I1"],
+        ]),
+      )
+    ).json();
+    expect(dry.can_commit, JSON.stringify(dry.errors)).toBe(true);
+    expect((await commit(owner, dry.id)).json().created).toBe(2);
+    const rows = await as(h, T, (tx) => tx.select().from(schema.boulderRates));
+    expect(rows.find((r) => r.billing === "per_ton")).toMatchObject({
+      ratePaise: 85_050,
+      transportPaise: 12_000,
+      plantId: null,
+      effectiveFrom: "2026-12-01",
+    });
+    expect(rows.find((r) => r.billing === "per_trip")).toMatchObject({
+      ratePaise: 400_000,
+      plantId: T.plantId,
+    });
+    // a file with the same keys again is a row error, not a database error
+    const again = (
+      await upload(
+        owner,
+        "boulder_rates",
+        book(header, [["Boulder Supplier", "per_ton", 1, null, "2026-12-01", null]]),
+      )
+    ).json();
+    expect(again.can_commit).toBe(true);
+    expect((await commit(owner, again.id)).statusCode).toBe(409);
+  });
+
   it("opening dues post to the party ledger (debit when owed, credit for an advance) and refresh the credit state", async () => {
     const header = ["Customer", "Due Date", "Amount", "Note", "Plant"];
     const bad = (

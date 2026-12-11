@@ -110,6 +110,34 @@ export async function attentionItems(
     }
   }
 
+  // 1b. boulder loads saved without a supplier rate: priced at ₹0 and posting nothing until a rate
+  // exists (spec §3.3). Shown every day until a rate is added, then re-pricing clears them.
+  const be = schema.boulderEntries;
+  const unpriced = await tx
+    .select({ id: be.id, plantId: be.plantId, slipNo: be.slipNo, entryNo: be.entryNo, at: be.deviceAt })
+    .from(be)
+    .where(
+      and(
+        eq(be.accountId, member.accountId),
+        inArray(be.plantId, plants),
+        isNull(be.deletedAt),
+        eq(be.status, "active"),
+        eq(be.pricingSource, "rate_missing"),
+        lte(be.businessDate, date),
+      ),
+    )
+    .orderBy(be.businessDate, be.id);
+  for (const u of unpriced)
+    items.push({
+      category: "rate_missing",
+      code: "rate_missing",
+      entity: "boulder_entries",
+      entity_id: u.id,
+      plant_id: u.plantId,
+      at: u.at,
+      ref: u.entryNo ?? u.slipNo,
+    });
+
   // 2. slips nobody signed yet, on plants that track them
   const t = schema.trips;
   const unsigned = await tx

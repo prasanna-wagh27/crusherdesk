@@ -1,6 +1,7 @@
 import { schema, type Tx } from "@crusherdesk/db";
 import {
   AppError,
+  boulderSeriesPrefix,
   CHALLAN_SEQ_MAX,
   can,
   challanSeriesPrefix,
@@ -477,6 +478,7 @@ export async function ensureSeries(
   const where = and(
     eq(schema.challanSeries.accountId, accountId),
     eq(schema.challanSeries.plantId, plant.id),
+    eq(schema.challanSeries.kind, "dispatch"),
     eq(schema.challanSeries.gst, gst),
     eq(schema.challanSeries.royalty, royalty),
     isNull(schema.challanSeries.deletedAt),
@@ -488,6 +490,41 @@ export async function ensureSeries(
   const [created] = await tx
     .insert(schema.challanSeries)
     .values({ id: newId(), accountId, plantId: plant.id, gst, royalty, prefix, createdBy: userId })
+    .returning(cols);
+  return created!;
+}
+
+/**
+ * The plant's boulder inward slip series (`kind = boulder_in`, prefix `{plant}IN`), created lazily
+ * like the dispatch ones. GST and royalty do not apply to it, so both are false.
+ */
+export async function ensureBoulderSeries(
+  tx: Tx,
+  accountId: string,
+  plant: { id: string; code: string },
+  userId: string,
+): Promise<{ id: string; prefix: string }> {
+  const where = and(
+    eq(schema.challanSeries.accountId, accountId),
+    eq(schema.challanSeries.plantId, plant.id),
+    eq(schema.challanSeries.kind, "boulder_in"),
+    isNull(schema.challanSeries.deletedAt),
+  );
+  const cols = { id: schema.challanSeries.id, prefix: schema.challanSeries.prefix };
+  const [found] = await tx.select(cols).from(schema.challanSeries).where(where);
+  if (found) return found;
+  const [created] = await tx
+    .insert(schema.challanSeries)
+    .values({
+      id: newId(),
+      accountId,
+      plantId: plant.id,
+      kind: "boulder_in",
+      gst: false,
+      royalty: false,
+      prefix: boulderSeriesPrefix(plant.code),
+      createdBy: userId,
+    })
     .returning(cols);
   return created!;
 }

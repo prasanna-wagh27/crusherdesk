@@ -15,6 +15,21 @@ import {
   PreviewBody,
   previewInvoices,
 } from "../billing/invoices.ts";
+import {
+  CreateBoulderBody,
+  CreateRateBody,
+  cancelEntry,
+  createBoulderEntries,
+  createBoulderRate,
+  ListBoulderQuery,
+  ListRatesQuery,
+  listBoulderEntries,
+  listBoulderRates,
+  PatchBoulderBody,
+  PatchRateBody,
+  patchBoulderEntry,
+  patchBoulderRate,
+} from "../boulder/rest.ts";
 import { CashbookQuery, cashbook } from "../cash/cashbook.ts";
 import { CloseDayBody, closeDay, closingPreview, reopenDay } from "../cash/day-closing.ts";
 import { LedgerQuery, partyLedger } from "../cash/ledger.ts";
@@ -320,6 +335,76 @@ export async function workspaceRoutes(base: FastifyInstance, opts: WorkspaceDeps
     return reply.status(r.code).send(r.body);
   });
 
+  // ------------------------------------------------------------ boulder intake and rates
+  app.get(`${ws}/boulder-entries`, { schema: { params: id, querystring: ListBoulderQuery } }, (req) =>
+    read(req, ({ member }) => listBoulderEntries(db, member, req.query)),
+  );
+  app.post(`${ws}/boulder-entries`, { schema: { params: id, body: CreateBoulderBody } }, async (req, reply) =>
+    reply
+      .status(201)
+      .send(
+        await write(
+          req,
+          MONEY,
+          "boulder.create",
+          (w) => createBoulderEntries({ db: w.db }, w.member, req.body, req.traceId),
+          { plant_id: req.body.plant_id, trips: req.body.trips },
+        ),
+      ),
+  );
+  app.patch(
+    `${ws}/boulder-entries/:eid`,
+    { schema: { params: sub({ eid: z.uuid() }), body: PatchBoulderBody } },
+    (req) =>
+      write(
+        req,
+        MONEY,
+        "boulder.update",
+        (w) => patchBoulderEntry({ db: w.db }, w.member, req.params.eid, req.body, req.traceId),
+        { boulder_entry_id: req.params.eid, fields: Object.keys(req.body) },
+      ),
+  );
+  app.post(
+    `${ws}/boulder-entries/:eid/cancel`,
+    { schema: { params: sub({ eid: z.uuid() }), body: ReasonBody } },
+    (req) =>
+      write(
+        req,
+        MONEY,
+        "boulder.cancel",
+        (w) => cancelEntry({ db: w.db }, w.member, req.params.eid, req.body.reason, req.traceId),
+        { boulder_entry_id: req.params.eid },
+      ),
+  );
+  app.get(`${ws}/boulder-rates`, { schema: { params: id, querystring: ListRatesQuery } }, (req) =>
+    read(req, ({ member }) => listBoulderRates(db, member, req.query)),
+  );
+  app.post(`${ws}/boulder-rates`, { schema: { params: id, body: CreateRateBody } }, async (req, reply) =>
+    reply
+      .status(201)
+      .send(
+        await write(
+          req,
+          MONEY,
+          "boulder.rate.create",
+          (w) => createBoulderRate({ db: w.db }, w.member, req.body, req.traceId),
+          { supplier_id: req.body.supplier_id },
+        ),
+      ),
+  );
+  app.patch(
+    `${ws}/boulder-rates/:rid`,
+    { schema: { params: sub({ rid: z.uuid() }), body: PatchRateBody } },
+    (req) =>
+      write(
+        req,
+        MONEY,
+        "boulder.rate.update",
+        (w) => patchBoulderRate({ db: w.db }, w.member, req.params.rid, req.body, req.traceId),
+        { boulder_rate_id: req.params.rid, fields: Object.keys(req.body) },
+      ),
+  );
+
   // ------------------------------------------------------------ billing
   app.post(`${ws}/invoices/preview`, { schema: { params: id, body: PreviewBody } }, (req) =>
     read(req, ({ member }) => previewInvoices(db, member, req.body)),
@@ -454,9 +539,10 @@ export async function workspaceRoutes(base: FastifyInstance, opts: WorkspaceDeps
   app.get(`${ws}/reports/dues-ageing`, { schema: { params: id, querystring: DuesQuery } }, (req) =>
     read(req, ({ member }) => duesAgeing(db, member, req.query)),
   );
-  app.get(`${ws}/reports/boulder-stock`, { schema: { params: id, querystring: BoulderStockQuery } }, (req) =>
-    read(req, ({ member }) => boulderStock(db, member, req.query)),
-  );
+  for (const path of ["boulder-stock", "boulder-yield"])
+    app.get(`${ws}/reports/${path}`, { schema: { params: id, querystring: BoulderStockQuery } }, (req) =>
+      read(req, ({ member }) => boulderStock(db, member, req.query)),
+    );
   app.get(`${ws}/reports/expenses`, { schema: { params: id, querystring: ExpensesQuery } }, (req) =>
     read(req, ({ member }) => expensesReport(db, member, req.query)),
   );

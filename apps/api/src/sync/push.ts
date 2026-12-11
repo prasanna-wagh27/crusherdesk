@@ -32,7 +32,7 @@ export interface OpResult {
   version?: number;
   code?: ErrorCode;
   canonical_id?: string;
-  assigned?: { challan_no: string };
+  assigned?: { challan_no?: string; entry_no?: string };
   flags?: string[];
 }
 

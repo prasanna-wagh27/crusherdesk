@@ -11,6 +11,21 @@ import type {
   PreviewBody,
   previewInvoices,
 } from "../../../apps/api/src/billing/invoices.ts";
+import type {
+  CreateBoulderBody,
+  CreateRateBody,
+  cancelEntry,
+  createBoulderEntries,
+  createBoulderRate,
+  ListBoulderQuery,
+  ListRatesQuery,
+  listBoulderEntries,
+  listBoulderRates,
+  PatchBoulderBody,
+  PatchRateBody,
+  patchBoulderEntry,
+  patchBoulderRate,
+} from "../../../apps/api/src/boulder/rest.ts";
 import type { CashbookQuery, cashbook } from "../../../apps/api/src/cash/cashbook.ts";
 import type {
   CloseDayBody,
@@ -168,7 +183,7 @@ export class ApiError extends Error {
   }
 }
 type Query = Record<string, unknown>;
-type Method = "GET" | "POST" | "PUT";
+type Method = "GET" | "POST" | "PUT" | "PATCH";
 type Binary = ArrayBuffer | Blob;
 const segment = encodeURIComponent;
 
@@ -230,7 +245,7 @@ export function createApiClient(options: ClientOptions) {
   const get = async <T>(path: string, query: Query | undefined, opts?: RequestOptions): Promise<T> =>
     (await request("GET", path, opts, query)).json() as Promise<T>;
   const send = async <T>(
-    method: "POST" | "PUT",
+    method: "POST" | "PUT" | "PATCH",
     path: string,
     body: unknown,
     opts?: RequestOptions,
@@ -356,6 +371,20 @@ export function createApiClient(options: ClientOptions) {
       get<Result<typeof duesAgeing>>("/v1/reports/dues-ageing", query, opts),
     boulderStock: (query: z.input<typeof BoulderStockQuery> = {}, opts?: RequestOptions) =>
       get<Result<typeof boulderStock>>("/v1/reports/boulder-stock", query, opts),
+    boulderEntries: (query: z.input<typeof ListBoulderQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof listBoulderEntries>>("/v1/boulder-entries", query, opts),
+    createBoulderEntries: (body: z.input<typeof CreateBoulderBody>, opts?: RequestOptions) =>
+      send<Result<typeof createBoulderEntries>>("POST", "/v1/boulder-entries", body, opts),
+    patchBoulderEntry: (id: string, body: z.input<typeof PatchBoulderBody>, opts?: RequestOptions) =>
+      send<Result<typeof patchBoulderEntry>>("PATCH", `/v1/boulder-entries/${segment(id)}`, body, opts),
+    cancelBoulderEntry: (id: string, body: z.input<typeof ReasonBody>, opts?: RequestOptions) =>
+      send<Result<typeof cancelEntry>>("POST", `/v1/boulder-entries/${segment(id)}/cancel`, body, opts),
+    boulderRates: (query: z.input<typeof ListRatesQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof listBoulderRates>>("/v1/boulder-rates", query, opts),
+    createBoulderRate: (body: z.input<typeof CreateRateBody>, opts?: RequestOptions) =>
+      send<Result<typeof createBoulderRate>>("POST", "/v1/boulder-rates", body, opts),
+    patchBoulderRate: (id: string, body: z.input<typeof PatchRateBody>, opts?: RequestOptions) =>
+      send<Result<typeof patchBoulderRate>>("PATCH", `/v1/boulder-rates/${segment(id)}`, body, opts),
     expenses: (query: z.input<typeof ExpensesQuery> = {}, opts?: RequestOptions) =>
       get<Result<typeof expensesReport>>("/v1/reports/expenses", query, opts),
     vehicleFreight: (query: z.input<typeof VehicleFreightQuery> = {}, opts?: RequestOptions) =>

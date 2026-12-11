@@ -127,12 +127,13 @@ const ENTITY_OP: Record<Exclude<ImportEntity, "opening_dues">, string> = {
   materials: "materials",
   vehicles: "vehicles",
   rates: "rates",
+  boulder_rates: "boulder_rates",
 };
 
 /** The sync handler's payload for one validated row (same rules as a device pushing the record). */
 function payloadOf(entity: ImportEntity, row: ImportRow): Record<string, unknown> {
   const r = compact(row);
-  if (entity === "rates" || entity === "materials") {
+  if (entity === "rates" || entity === "boulder_rates" || entity === "materials") {
     const { plant_id, ...rest } = r;
     return plant_id ? { ...rest, plant_id } : rest;
   }

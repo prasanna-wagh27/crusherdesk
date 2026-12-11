@@ -7,6 +7,7 @@ import {
   fifoAgeing,
   overdueDays,
   PayMethod,
+  roundDiv,
   safeSum,
   TripStatus,
   UnitCode,
@@ -345,24 +346,76 @@ export async function duesAgeing(db: Db, member: Member, q: z.infer<typeof DuesQ
 
 // ---------------------------------------------------------------- Boulder Intake & Stock Summary
 
+/**
+ * Boulder intake of a date range (spec §3.6, §6): live, active entries only. Entries without tons
+ * (a Per Trip load of a truck with no estimate) are counted apart. One function for the report and
+ * the dashboard, so their totals are the same.
+ */
+export async function boulderIntakeFigures(
+  tx: Tx,
+  accountId: string,
+  plants: string[],
+  from?: string,
+  to?: string,
+) {
+  const b = schema.boulderEntries;
+  const [row] = await tx
+    .select({
+      loads: sql<string>`count(*)`,
+      tons: sumOf(b.tonsMilli),
+      amount: sumOf(b.amountPaise),
+      transport: sumOf(b.transportPaise),
+      own_tons: sql<string>`coalesce(sum(case when ${b.supplierId} is null then ${b.tonsMilli} else 0 end), 0)`,
+      unknown: sql<string>`count(*) filter (where ${b.tonsMilli} is null)`,
+      missing_rate: sql<string>`count(*) filter (where ${b.pricingSource} = 'rate_missing')`,
+    })
+    .from(b)
+    .where(
+      and(
+        eq(b.accountId, accountId),
+        inArray(b.plantId, plants),
+        isNull(b.deletedAt),
+        eq(b.status, "active"),
+        from ? gte(b.businessDate, from) : undefined,
+        to ? lte(b.businessDate, to) : undefined,
+      ),
+    );
+  return {
+    loads: n(row!.loads),
+    tons_milli: n(row!.tons),
+    amount_paise: n(row!.amount),
+    transport_paise: n(row!.transport),
+    own_quarry_tons_milli: n(row!.own_tons),
+    unknown_tons_loads: n(row!.unknown),
+    rate_missing_loads: n(row!.missing_rate),
+  };
+}
+
 export async function boulderStock(db: Db, member: Member, q: z.infer<typeof BoulderStockQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
-  const b = schema.boulderEntries;
   const sp = schema.stockPostings;
   return withTenant(db, member.accountId, async (tx) => {
-    const [intake] = await tx
-      .select({ loads: sql<string>`count(*)`, tons: sumOf(b.tonsMilli), amount: sumOf(b.amountPaise) })
-      .from(b)
+    const intake = await boulderIntakeFigures(tx, member.accountId, plants, q.from, q.to);
+    const t = schema.trips;
+    const ti = schema.tripItems;
+    const [dispatched] = await tx
+      .select({ tons: sumOf(ti.qtyTonMilli) })
+      .from(ti)
+      .innerJoin(t, and(eq(t.accountId, ti.accountId), eq(t.id, ti.tripId)))
       .where(
         and(
-          eq(b.accountId, member.accountId),
-          inArray(b.plantId, plants),
-          isNull(b.deletedAt),
-          q.from ? gte(b.businessDate, q.from) : undefined,
-          q.to ? lte(b.businessDate, q.to) : undefined,
+          eq(t.accountId, member.accountId),
+          inArray(t.plantId, plants),
+          isNull(t.deletedAt),
+          isNull(ti.deletedAt),
+          notInArray(t.status, ["cancelled", "rejected"]),
+          q.from ? gte(t.businessDate, q.from) : undefined,
+          q.to ? lte(t.businessDate, q.to) : undefined,
         ),
       );
+    const intakeTons = intake.tons_milli;
+    const dispatchTons = n(dispatched!.tons);
     const before = (type?: string) =>
       q.from
         ? sql`coalesce(sum(case when ${sp.businessDate} < ${q.from}${type ? sql` and ${sp.sourceType} = ${type}` : sql``} then ${sp.deltaBrassMilli} else 0 end), 0)`
@@ -394,7 +447,22 @@ export async function boulderStock(db: Db, member: Member, q: z.infer<typeof Bou
       .groupBy(sp.plantId, sp.materialId)
       .orderBy(asc(sp.plantId), asc(sql`max(${schema.materials.nameMr})`), asc(sp.materialId));
     return {
-      intake: { loads: n(intake!.loads), tons_milli: n(intake!.tons), amount_paise: n(intake!.amount) },
+      intake: {
+        loads: intake.loads,
+        tons_milli: intake.tons_milli,
+        amount_paise: intake.amount_paise,
+        transport_paise: intake.transport_paise,
+        own_quarry_tons_milli: intake.own_quarry_tons_milli,
+        rate_missing_loads: intake.rate_missing_loads,
+      },
+      // "Intake vs Dispatch" (not yield: stockpiles are ignored; true yield waits for production
+      // entry). Loads without tons are left out of intake and shown as a count beside the figure.
+      intake_vs_dispatch: {
+        intake_tons_milli: intakeTons,
+        dispatch_tons_milli: dispatchTons,
+        ratio_bp: intakeTons > 0 ? roundDiv(dispatchTons * 10_000, intakeTons) : null,
+        unknown_tons_loads: intake.unknown_tons_loads,
+      },
       stock: stock.map((s) => ({
         plant_id: s.plant_id,
         material_id: s.material_id,

@@ -78,6 +78,7 @@ const SPECS: PullSpec[] = [
   { entity: "party_opening_dues", table: schema.partyOpeningDues, plant: "nullable" },
   { entity: "rates", table: schema.rates, plant: "nullable" },
   { entity: "freight_rates", table: schema.freightRates },
+  { entity: "boulder_rates", table: schema.boulderRates, plant: "nullable" },
   { entity: "vehicles", table: schema.vehicles },
   { entity: "royalty_passes", table: schema.royaltyPasses, plant: "required" },
   { entity: "challan_series", table: schema.challanSeries, plant: "required" },
@@ -160,6 +161,8 @@ export function redact(entity: string, row: Row, member: Member): Record<string,
   const out = fields ? stripFields(row, fields) : row;
   // The gate cash an operator typed is the one amount that comes back to them (§14).
   if (entity === "trips" && row.createdBy === member.userId) out.paidNowPaise = row.paidNowPaise;
+  // Likewise what he paid a supplier at the gate: his own entries only (spec §3.2).
+  if (entity === "boulder_entries" && row.createdBy !== member.userId) delete out.paidNowPaise;
   return out;
 }
 

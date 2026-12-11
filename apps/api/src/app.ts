@@ -22,6 +22,7 @@ import { createWhatsAppOtp } from "./otp/whatsapp-cloud.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
 import { billingRoutes } from "./plugins/billing-routes.ts";
 import { binRoutes } from "./plugins/bin-routes.ts";
+import { boulderRoutes } from "./plugins/boulder-routes.ts";
 import { cashRoutes } from "./plugins/cash-routes.ts";
 import { diagRoutes } from "./plugins/diag-routes.ts";
 import { errorHandling } from "./plugins/errors.ts";
@@ -152,6 +153,7 @@ export async function buildApp(deps: AppDeps) {
     changeLanguage(deps, req, req.body.language),
   );
   await app.register(tripRoutes, { db: deps.db, auth: deps.auth });
+  await app.register(boulderRoutes, { db: deps.db, auth: deps.auth });
   await app.register(mastersRoutes, { db: deps.db, auth: deps.auth });
   await app.register(cashRoutes, { db: deps.db, auth: deps.auth, redis: deps.redis });
   await app.register(billingRoutes, { db: deps.db, auth: deps.auth });

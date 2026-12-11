@@ -10,6 +10,7 @@ type Grant = boolean | "if_allowed"; // "if_allowed": off unless memberships.per
 const DEFAULTS = {
   "trip.create": [true, true, true, false],
   "boulder.create": [true, true, true, false],
+  "boulder.rates": [true, "if_allowed", false, false], // supplier boulder rates (Fuel & Boulder spec §5)
   "expense.create": [true, true, true, false],
   "trip.edit.own": [true, true, true, false], // before day close, inside history window
   "trip.edit.any": [true, true, false, false],
@@ -129,12 +130,14 @@ export const HIDE_MONEY_FIELDS: Readonly<Record<string, readonly string[]>> = {
   trip_items: TRIP_ITEM_MONEY_FIELDS,
   materials: ["defaultRatePaise", "royaltyRatePaise", "gstBp"],
   parties: ["creditLimitPaise"], // credit_state stays: it is all a Hide Money device gets
-  boulder_entries: ["ratePaise", "amountPaise"],
+  // paidNowPaise stays: the operator typed it and sees only what he typed (spec §3.2)
+  boulder_entries: ["ratePaise", "amountPaise", "transportPaise", "rateId"],
   day_closings: ["expectedCashPaise", "countedCashPaise", "differencePaise", "differenceReason"],
 };
 
 export const HIDE_MONEY_EXCLUDED: readonly string[] = [
   "rates",
+  "boulder_rates",
   "freight_rates",
   "party_opening_dues",
   "cash_transfers",

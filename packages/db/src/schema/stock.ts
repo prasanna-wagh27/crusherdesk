@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { date, index, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { big, std, tstz } from "./_common.ts";
 import { unitCode } from "./enums.ts";
 
@@ -16,18 +16,73 @@ export const boulderEntries = pgTable(
     vehicleReg: text().notNull(),
     billing: text().notNull(), // per_ton | per_trip
     batchId: uuid(),
-    tonsMilli: big(), // weighed, or vehicle.boulder_tons_per_trip; null if unknown
+    tonsMilli: big(), // weighed (= net_kg), or vehicle.boulder_tons_per_trip; null if unknown
     ratePaise: big().notNull().default(0),
-    amountPaise: big().notNull().default(0),
-    slipNo: text(),
+    amountPaise: big().notNull().default(0), // owed to the supplier (material, plus transport when no transporter)
+    slipNo: text(), // the supplier's own slip / RST no.
     photoAttachmentId: uuid(),
     businessDate: date({ mode: "string" }).notNull(),
     deviceAt: tstz(),
     serverAt: tstz(),
+    // Fuel & Boulder spec v1.5 §3.5 (migration 0012): every column is nullable or defaulted so an
+    // older APK that does not know them keeps syncing.
+    transporterId: uuid(), // hired tipper owed the transport; null = none or supplier carries it
+    transportPaise: big().notNull().default(0),
+    grossKg: integer(),
+    tareKg: integer(),
+    netKg: integer(),
+    rateId: uuid(), // the boulder_rates row that priced the entry (server pricing)
+    pricingSource: text().notNull().default("device"), // device | server | rate_missing
+    paidNowPaise: big().notNull().default(0), // snapshot only; the linked payments row posts
+    entryNo: text(), // numbered inward slip, only when boulder_slip_print is on
+    seriesId: uuid(),
+    deviceId: uuid(),
+    clockDrift: boolean().notNull().default(false),
+    status: text().notNull().default("active"), // active | cancelled
+    cancelledReason: text(),
+    cancelledAt: tstz(),
   },
   (t) => [
     index("boulder_entries_plant_date").on(t.accountId, t.plantId, t.businessDate),
     index("boulder_entries_seq").on(t.accountId, t.serverSeq),
+    uniqueIndex("boulder_entry_no").on(t.accountId, t.entryNo).where(sql`entry_no is not null`),
+    check(
+      "boulder_weights_chk",
+      sql`((gross_kg is null) = (tare_kg is null)) and (gross_kg is null or (tare_kg >= 0 and gross_kg > tare_kg and net_kg = gross_kg - tare_kg))`,
+    ),
+    check("boulder_amounts_chk", sql`paid_now_paise >= 0 and transport_paise >= 0`),
+    check("boulder_paid_now_chk", sql`paid_now_paise = 0 or supplier_id is not null`),
+  ],
+);
+
+/**
+ * Supplier boulder rates (Fuel & Boulder spec v1.5 §3). plant_id null = every plant; the latest
+ * `effective_from <= business_date` wins, the plant's own rate before an all-plants one.
+ */
+export const boulderRates = pgTable(
+  "boulder_rates",
+  {
+    ...std(),
+    plantId: uuid(),
+    supplierId: uuid().notNull(),
+    billing: text().notNull(), // per_ton | per_trip
+    ratePaise: big().notNull(),
+    transportPaise: big().notNull().default(0),
+    effectiveFrom: date({ mode: "string" }).notNull(),
+  },
+  (t) => [
+    check("boulder_rates_rate_chk", sql`rate_paise >= 0 and transport_paise >= 0`),
+    check("boulder_rates_billing_chk", sql`billing in ('per_ton', 'per_trip')`),
+    uniqueIndex("boulder_rates_key")
+      .on(
+        t.accountId,
+        sql`coalesce(${t.plantId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+        t.supplierId,
+        t.billing,
+        t.effectiveFrom,
+      )
+      .where(sql`deleted_at is null`),
+    index("boulder_rates_seq").on(t.accountId, t.serverSeq),
   ],
 );
 

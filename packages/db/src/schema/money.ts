@@ -27,6 +27,7 @@ export const payments = pgTable(
     method: payMethod().notNull(),
     amountPaise: big().notNull(),
     tripId: uuid(), // gate payment created with the trip (same outbox batch)
+    boulderEntryId: uuid(), // paid at the gate with a boulder entry (first row of a bulk batch)
     reference: text(),
     proofAttachmentId: uuid(),
     businessDate: date({ mode: "string" }).notNull(),
@@ -38,6 +39,7 @@ export const payments = pgTable(
     check("payments_amount_chk", sql`amount_paise > 0`),
     index("payments_plant_date").on(t.accountId, t.plantId, t.businessDate),
     index("payments_trip").on(t.tripId).where(sql`trip_id is not null`),
+    index("payments_boulder_entry").on(t.boulderEntryId).where(sql`boulder_entry_id is not null`),
     index("payments_seq").on(t.accountId, t.serverSeq),
   ],
 );

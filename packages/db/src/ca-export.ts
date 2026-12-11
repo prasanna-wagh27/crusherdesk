@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Tx } from "./client.ts";
 import * as schema from "./schema/index.ts";
 
@@ -103,21 +104,66 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
     .orderBy(asc(p.businessDate), asc(p.id));
 
   const b = schema.boulderEntries;
-  const purchases = await tx
-    .select({ b, supplier: party.name, plant: schema.plants.name })
+  const supplier = alias(schema.parties, "supplier");
+  const transporter = alias(schema.parties, "transporter");
+  const boulder = await tx
+    .select({ b, supplier: supplier.name, transporter: transporter.name, plant: schema.plants.name })
     .from(b)
-    .innerJoin(party, and(eq(party.accountId, b.accountId), eq(party.id, b.supplierId)))
     .innerJoin(schema.plants, and(eq(schema.plants.accountId, b.accountId), eq(schema.plants.id, b.plantId)))
+    .leftJoin(supplier, and(eq(supplier.accountId, b.accountId), eq(supplier.id, b.supplierId)))
+    .leftJoin(transporter, and(eq(transporter.accountId, b.accountId), eq(transporter.id, b.transporterId)))
     .where(
       and(
         eq(b.accountId, s.accountId),
         inArray(b.plantId, s.plantIds),
         isNull(b.deletedAt),
+        eq(b.status, "active"), // cancelled entries owe nothing
+        ne(b.pricingSource, "rate_missing"), // saved at ₹0 until a rate exists: not a purchase yet
         gte(b.businessDate, s.from),
         lte(b.businessDate, s.to),
       ),
     )
     .orderBy(asc(b.businessDate), asc(b.id));
+  // What each party is owed (spec §6): the supplier its material, plus the transport when no separate
+  // transporter carries it; a transporter its transport as a row of its own. Own quarry with no
+  // transporter owes nobody (₹0) and has no row. Money that was paid never appears here (Payments out).
+  const purchases: (string | number | null)[][] = [];
+  for (const { b: row, supplier: supplierName, transporter: transporterName, plant } of boulder) {
+    const ref = row.slipNo ?? row.entryNo;
+    const tons = row.tonsMilli === null ? null : row.tonsMilli / 1000;
+    const billing = row.billing === "per_trip" ? "per trip" : "per ton";
+    if (row.supplierId && supplierName) {
+      const transport = row.transporterId ? 0 : row.transportPaise;
+      purchases.push([
+        row.businessDate,
+        plant,
+        supplierName,
+        ref,
+        row.vehicleReg,
+        billing,
+        tons,
+        rupees(row.ratePaise),
+        rupees(row.amountPaise - transport),
+        rupees(transport),
+        rupees(row.amountPaise),
+      ]);
+    }
+    if (row.transporterId && transporterName && row.transportPaise > 0) {
+      purchases.push([
+        row.businessDate,
+        plant,
+        transporterName,
+        ref,
+        row.vehicleReg,
+        billing,
+        tons,
+        null,
+        0,
+        rupees(row.transportPaise),
+        rupees(row.transportPaise),
+      ]);
+    }
+  }
 
   const e = schema.expenses;
   const expenses = await tx
@@ -205,17 +251,20 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
     },
     {
       name: "Purchases",
-      header: ["Date", "Plant", "Supplier", "Reference", "Quantity", "Unit", "Rate", "Amount"],
-      rows: purchases.map(({ b: row, plant, supplier }) => [
-        row.businessDate,
-        plant,
-        supplier,
-        row.slipNo,
-        row.billing === "per_trip" ? 1 : row.tonsMilli === null ? null : row.tonsMilli / 1000,
-        row.billing === "per_trip" ? "Trip" : "Ton",
-        rupees(row.ratePaise),
-        rupees(row.amountPaise),
-      ]),
+      header: [
+        "Date",
+        "Plant",
+        "Party",
+        "Slip no",
+        "Vehicle",
+        "Billing",
+        "Tons",
+        "Rate",
+        "Material",
+        "Transport",
+        "Amount owed",
+      ],
+      rows: purchases,
     },
     {
       name: "Payments out",

@@ -5,7 +5,13 @@ import { z } from "zod";
 import type { Member } from "../member.ts";
 import { assertDashboardViewer } from "./access.ts";
 import { attentionCount } from "./attention.ts";
-import { collectionFigures, expenseFigures, royaltyBalances, salesFigures } from "./reports.ts";
+import {
+  boulderIntakeFigures,
+  collectionFigures,
+  expenseFigures,
+  royaltyBalances,
+  salesFigures,
+} from "./reports.ts";
 
 export const DashboardQuery = z.object({
   /** One plant id, or `all` = every plant the member has (53). */
@@ -145,6 +151,7 @@ export async function dashboard(db: Db, member: Member, q: z.infer<typeof Dashbo
         plantId: schema.plantSettings.plantId,
         mode: schema.plantSettings.royaltyMode,
         threshold: schema.plantSettings.lowRoyaltyAlertMilli,
+        boulder: schema.plantSettings.boulderIntake,
       })
       .from(schema.plantSettings)
       .where(
@@ -153,6 +160,7 @@ export async function dashboard(db: Db, member: Member, q: z.infer<typeof Dashbo
           inArray(schema.plantSettings.plantId, plants),
         ),
       );
+    const settingsBoulder = settings.map((s) => ({ plantId: s.plantId, on: s.boulder }));
     const balances = await royaltyBalances(tx, member.accountId, plants);
     const royalty = settings
       .filter((s) => s.mode !== "off")
@@ -182,6 +190,11 @@ export async function dashboard(db: Db, member: Member, q: z.infer<typeof Dashbo
       };
     });
     const open = await unclosedDays(tx, member, plants, date);
+    // Today's boulder loads and tons, only where boulder intake is on (the same figures as the report).
+    const intakePlants = settingsBoulder.filter((s) => s.on).map((s) => s.plantId);
+    const boulder = intakePlants.length
+      ? await boulderIntakeFigures(tx, member.accountId, intakePlants, date, date)
+      : null;
 
     return {
       plant: q.plant,
@@ -203,6 +216,8 @@ export async function dashboard(db: Db, member: Member, q: z.infer<typeof Dashbo
       days,
       day_not_closed: open.length > 0,
       unclosed_days: open,
+      boulder_loads: boulder?.loads ?? null,
+      boulder_tons_milli: boulder?.tons_milli ?? null,
       attention_count: await attentionCount(tx, member, plants, date),
     };
   });

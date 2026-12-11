@@ -31,6 +31,7 @@ export const MASTER_ENTITIES = [
   "party_sites",
   "rates",
   "freight_rates",
+  "boulder_rates",
   "royalty_passes",
 ] as const;
 
@@ -46,6 +47,7 @@ export const MasterQuery = z.object({
   party_id: z.uuid().optional(), // party_sites, rates
   material_id: z.uuid().optional(), // rates
   transporter_id: z.uuid().optional(), // freight_rates
+  supplier_id: z.uuid().optional(), // boulder_rates
   active: z.enum(["true", "false"]).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).max(100_000).default(0),
@@ -149,6 +151,15 @@ function plan(entity: (typeof MASTER_ENTITIES)[number], q: MasterQuery): Plan {
         requirePlant: true,
         where: [q.q ? ilike(p.passNo, contains(q.q)) : undefined],
         order: [asc(p.passNo)],
+      };
+    }
+    case "boulder_rates": {
+      const r = schema.boulderRates;
+      return {
+        table: r,
+        plantScoped: true,
+        where: [q.supplier_id ? eq(r.supplierId, q.supplier_id) : undefined],
+        order: [desc(r.effectiveFrom), sql`${r.plantId} is null`],
       };
     }
     case "freight_rates": {

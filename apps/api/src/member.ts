@@ -186,6 +186,7 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           photoRequired: settings.photoRequired,
           rejectedLoadTracking: settings.rejectedLoadTracking,
           boulderIntake: settings.boulderIntake,
+          boulderSlipPrint: settings.boulderSlipPrint,
         },
       })
       .from(p)
