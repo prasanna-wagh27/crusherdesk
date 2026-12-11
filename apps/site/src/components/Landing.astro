@@ -15,6 +15,8 @@ import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
 import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
 import ChevronDown from "./ChevronDown.astro";
+import GateScene from "./GateScene.astro";
+import Glyph, { type GlyphName } from "./Glyph.astro";
 import SiteFooter from "./SiteFooter.astro";
 import SiteHeader from "./SiteHeader.astro";
 import Slip from "./Slip.astro";
@@ -33,6 +35,9 @@ const en = lang === "en";
 const phoneTrip = en ? phoneTripEn : phoneTripMr;
 const langDesk = en ? trips : dashboardMr;
 const langPhone = en ? phoneDashboardEn : phoneDashboardMr;
+// Icons follow the order of t.facts and t.more.items (same in both languages).
+const factGlyphs: GlyphName[] = ["offline", "print", "taps", "hide"];
+const moreGlyphs: GlyphName[] = ["qr", "papers", "plants", "roles", "bin", "lock"];
 const wide = "(min-width: 1180px) 1100px, 94vw";
 
 // WebSite gives Google the site name for results; Organization gives it the logo and contact.
@@ -121,8 +126,9 @@ const jsonLd = {
     <section class="facts" aria-label={lang === "en" ? "Why crushers use it" : "क्रशर का वापरतात"}>
       <div class="wrap facts-row">
         {
-          t.facts.map((f) => (
+          t.facts.map((f, i) => (
             <div class="fact">
+              <Glyph name={factGlyphs[i]} />
               <h2>{f.title}</h2>
               <p>{f.body}</p>
             </div>
@@ -150,6 +156,9 @@ const jsonLd = {
         <div class="phone">
           <Picture src={phoneTrip} alt={t.trip.phoneAlt} widths={[390, 780]} sizes="(min-width: 900px) 340px, 70vw" formats={["webp"]} fallbackFormat="webp" />
         </div>
+      </div>
+      <div class="wrap">
+        <GateScene caption={t.trip.scene} />
       </div>
     </section>
 
@@ -222,8 +231,9 @@ const jsonLd = {
         <h2 class="section-title">{t.more.title}</h2>
         <ul class="more-list">
           {
-            t.more.items.map((m) => (
+            t.more.items.map((m, i) => (
               <li>
+                <Glyph name={moreGlyphs[i]} />
                 <h3>{m.title}</h3>
                 <p>{m.body}</p>
               </li>
@@ -262,3 +272,11 @@ const jsonLd = {
   <SiteFooter lang={lang} route="home" />
   <WhatsAppFloat href={wa} label={t.nav.whatsapp} />
 </Base>
+
+<script>
+  // Pause looping illustrations while they are off screen, and hold draw-on icons until seen.
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) (e.target as HTMLElement).dataset.anim = e.isIntersecting ? "on" : "off";
+  });
+  for (const el of document.querySelectorAll("[data-anim]")) io.observe(el);
+</script>
