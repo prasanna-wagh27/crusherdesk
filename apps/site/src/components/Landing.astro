@@ -11,6 +11,7 @@ import phoneTripEn from "../assets/screens/phone-trip-entry.webp";
 import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
 import reports from "../assets/screens/reports.webp";
 import trips from "../assets/screens/trips.webp";
+import { type CityKey, cities } from "../content/cities.ts";
 import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
 import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
@@ -273,7 +274,15 @@ const jsonLd = {
         <p>{t.cta.body}</p>
         <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.cta.button}</a>
         <p class="cta-mail">{t.cta.or} <a href={mail}>{CONTACT}</a></p>
-        <p class="cta-mail">{t.cta.local.lead} <a href={ROUTES.pune[lang]}>{t.cta.local.link}</a></p>
+        <p class="cta-mail">
+          {t.cta.local.lead}{" "}
+          {(Object.keys(cities) as CityKey[]).map((k, i) => (
+            <>
+              {i > 0 && ", "}
+              <a href={ROUTES[k][lang]}>{cities[k][lang].crumb}</a>
+            </>
+          ))}
+        </p>
       </div>
     </section>
   </main>

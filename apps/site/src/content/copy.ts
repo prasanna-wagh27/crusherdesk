@@ -26,7 +26,7 @@ const en = {
     primary: "Book a demo on WhatsApp",
     secondary: "See how a trip works",
     points: [
-      "We set up and train at your plant",
+      "We set everything up for you",
       "Works without internet",
       "Any Android phone and Bluetooth printer",
     ],
@@ -180,7 +180,7 @@ const en = {
       },
       {
         q: "How do we get started?",
-        a: "We set up your company, import your masters, pair your printer and train your operators at the plant. You go live when the first real trip prints correctly.",
+        a: "We set up your company, import your masters, pair your printer and train your operators. You go live when the first real trip prints correctly.",
       },
     ],
   },
@@ -191,12 +191,11 @@ const en = {
     subject: "CrusherDesk demo",
     message: "Hi, I run a stone crusher and would like a CrusherDesk demo.",
     or: "Or email us at",
-    local: { lead: "Running a crusher around Pune or Pimpri-Chinchwad?", link: "See how we set up there" },
+    local: { lead: "We set everything up for crushers across Maharashtra:" },
   },
   footer: {
     madeBy: "Designed and developed by",
     login: "Log in to CrusherDesk",
-    pune: "Pune and Pimpri-Chinchwad",
     brass: "Brass calculator",
     challan: "Challan software",
     billing: "Billing software",
@@ -230,7 +229,7 @@ const mr: Copy = {
     body: "ऑपरेटर ३० सेकंदांत ट्रिपची नोंद करतो आणि चलन छापतो. ट्रिप्स, रोख आणि उधारी तुम्हाला कुठूनही फोनवर दिसते. प्लांटवर नेटवर्क नसलं तरी काम थांबत नाही.",
     primary: "WhatsApp वर डेमो बुक करा",
     secondary: "ट्रिप कशी होते ते पाहा",
-    points: ["प्लांटवर येऊन सेटअप आणि ट्रेनिंग", "इंटरनेटशिवाय चालतं", "कोणताही Android फोन आणि ब्लूटूथ प्रिंटर"],
+    points: ["सगळा सेटअप आम्ही करून देतो", "इंटरनेटशिवाय चालतं", "कोणताही Android फोन आणि ब्लूटूथ प्रिंटर"],
     slipCaption: "खरं चलन: CrusherDesk च्या प्रिंट इंजिनने 80 मिमी प्रिंटरसाठी तयार केलेलं.",
   },
   facts: [
@@ -380,7 +379,7 @@ const mr: Copy = {
       },
       {
         q: "सुरुवात कशी करायची?",
-        a: "आम्ही तुमची कंपनी तयार करतो, मास्टर्स भरतो, प्रिंटर जोडतो आणि प्लांटवर ऑपरेटरना शिकवतो. पहिली खरी ट्रिप बरोबर छापली गेली की तुम्ही सुरू.",
+        a: "आम्ही तुमची कंपनी तयार करतो, मास्टर्स भरतो, प्रिंटर जोडतो आणि ऑपरेटरना शिकवतो. पहिली खरी ट्रिप बरोबर छापली गेली की तुम्ही सुरू.",
       },
     ],
   },
@@ -391,12 +390,11 @@ const mr: Copy = {
     subject: "CrusherDesk डेमो",
     message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चा डेमो पाहायचा आहे.",
     or: "किंवा ईमेल करा:",
-    local: { lead: "पुणे किंवा पिंपरी-चिंचवड परिसरात क्रशर आहे?", link: "तिथे सुरुवात कशी होते ते पाहा" },
+    local: { lead: "महाराष्ट्रभरातील क्रशरसाठी सगळा सेटअप आम्ही करून देतो:" },
   },
   footer: {
     madeBy: "डिझाइन आणि डेव्हलपमेंट:",
     login: "CrusherDesk मध्ये लॉग इन",
-    pune: "पुणे आणि पिंपरी-चिंचवड",
     brass: "ब्रास कॅल्क्युलेटर",
     challan: "चलन सॉफ्टवेअर",
     billing: "बिलिंग सॉफ्टवेअर",
