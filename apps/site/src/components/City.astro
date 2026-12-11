@@ -120,6 +120,32 @@ const jsonLd = {
       </div>
     </section>
 
+    {
+      t.demand && (
+        <section class="band demand">
+          <div class="wrap">
+            <h2 class="section-title">{t.demand.title}</h2>
+            <ul class="demand-list">
+              {t.demand.items.map((d) => (
+                <li>{d}</li>
+              ))}
+            </ul>
+            <p class="sources">
+              {t.demand.sourcesLabel}:{" "}
+              {t.demand.sources.map((src, i) => (
+                <>
+                  {i > 0 && " · "}
+                  <a href={src.href} target="_blank" rel="noopener">
+                    {src.label}
+                  </a>
+                </>
+              ))}
+            </p>
+          </div>
+        </section>
+      )
+    }
+
     <section class="band owner">
       <div class="wrap">
         <h2 class="section-title">{t.owner.title}</h2>

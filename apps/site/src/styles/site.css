@@ -1835,3 +1835,8 @@ h3 {
   margin: 0;
   align-self: center;
 }
+
+.demand-list { max-width: 46rem; margin: 0 0 1rem; padding-left: 1.2rem; display: grid; gap: .7rem; }
+.demand-list li { line-height: 1.55; }
+.sources { max-width: 46rem; font-size: .85rem; color: var(--muted); line-height: 1.5; }
+.sources a { color: inherit; }
