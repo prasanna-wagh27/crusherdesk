@@ -580,7 +580,7 @@ describe("support bundles", () => {
       (
         await h.app.inject({
           method: "GET",
-          url: logs.replace(/sig=./, "sig=0"),
+          url: logs.replace(/sig=(.)/, (_m, c: string) => `sig=${c === "0" ? "1" : "0"}`),
           headers: { cookie: admins.support.cookie },
         })
       ).statusCode,
