@@ -2,7 +2,7 @@
 
 - **Product:** CrusherDesk (Phase 1.5 Internal Console)
 - **Baseline:** `main @ f7bab9e` (Fastify API, Postgres 16 + Drizzle, BullMQ + Valkey, Better Auth, Vite React Web, Expo Android)
-- **Admin Domain:** `admin.crusherdesk.in` (isolated `apps/admin` bundle behind Cloudflare Access)
+- **Admin Domain:** `admin.crusherdesk.com` (isolated `apps/admin` bundle behind Cloudflare Access)
 - **OTP Rail:** Direct Meta WhatsApp Cloud API on dedicated Outgrid prepaid SIM (`₹0/mo` fixed + `~₹0.136/OTP` incl. 18% GST; starts at 250 unique users/24h unverified tier)
 
 ---
@@ -56,7 +56,7 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
 ## 5. Security, RBAC & Meta WhatsApp Cloud API OTP
 
 ### Defense in Depth
-- **Network:** Separate `apps/admin` build on `admin.crusherdesk.in` behind Cloudflare Access (Outgrid email allow-list + MFA).
+- **Network:** Separate `apps/admin` build on `admin.crusherdesk.com` behind Cloudflare Access (Outgrid email allow-list + MFA).
 - **Identity:** Dedicated `super_admins` table with mandatory TOTP login + `requireFresh2FA` (Valkey 5-fail lockout + 90s replay guard) for sensitive mutations. Any tenant token hitting `/v1/super-admin/*` returns `403`.
 - **RBAC Roles:**
   - `owner`: Full access across all modules, Scenario #64 Owner 2FA reset (2FA), account suspension/purge (2FA), super-admin management & audit export.

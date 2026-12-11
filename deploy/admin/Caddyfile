@@ -1,4 +1,4 @@
-# admin.crusherdesk.in: the Outgrid console. Put it behind Cloudflare Access (Outgrid email
+# admin.crusherdesk.com: the Outgrid console. Put it behind Cloudflare Access (Outgrid email
 # allow-list + MFA) before it is reachable; this server only proxies /v1/super-admin/* to the API.
 {
 	admin off

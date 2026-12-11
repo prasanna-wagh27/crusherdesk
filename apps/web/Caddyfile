@@ -14,7 +14,7 @@
 	header Strict-Transport-Security "max-age=31536000"
 	header X-Content-Type-Options "nosniff"
 
-	# The Outgrid console API is served only from admin.crusherdesk.in (deploy/admin/Caddyfile).
+	# The Outgrid console API is served only from admin.crusherdesk.com (deploy/admin/Caddyfile).
 	@api {
 		path /v1 /v1/* /healthz /readyz
 		not path /v1/super-admin /v1/super-admin/*

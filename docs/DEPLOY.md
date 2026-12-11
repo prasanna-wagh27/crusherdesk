@@ -146,7 +146,7 @@ aws s3api put-bucket-encryption --region ap-south-1 --bucket "$S3_BUCKET" \
   --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
 ```
 
-In Coolify enter the variables from [the production template](../deploy/.env.production.example). Generate separate 32-byte hex values for the Postgres owner, app and diagnostic roles, Valkey and Better Auth with `openssl rand -hex 32`. Put matching passwords into the connection URLs. Use `PUBLIC_API_URL=https://desk.example.com` with your actual hostname. The web and mobile clients use the same origin. Leave `CORS_ORIGINS` empty for same-origin web. Set the worker's `AI_GATEWAY_API_KEY` and choose an available vision model. The Sentry DSN in the template is reserved for a scrubbed integration.
+In Coolify enter the variables from [the production template](../deploy/.env.production.example). Generate separate 32-byte hex values for the Postgres owner, app and diagnostic roles, Valkey and Better Auth with `openssl rand -hex 32`. Put matching passwords into the connection URLs. Use `PUBLIC_API_URL=https://app.crusherdesk.com`. The web and mobile clients use that same origin; there is no separate `api.` host. Leave `CORS_ORIGINS` empty for same-origin web. Set the worker's `AI_GATEWAY_API_KEY` and choose an available vision model. The Sentry DSN in the template is reserved for a scrubbed integration.
 
 Create the pgBackRest config on the VPS before deploying the stack. The bind-mounted config contains the backup key and is readable by the Postgres container user. Keep the values below in a root-owned file managed by your secret store. Enter values as literal shell assignments in the editor and keep passwords hexadecimal.
 
@@ -198,7 +198,7 @@ SH
 
 ## 4. Deploy the Compose application and verify HTTPS
 
-1. In Cloudflare create a **Proxied** A record for the public hostname pointing to the Lightsail static IP. Choose **Full (strict)** TLS and enable HTTPS redirects. Create an Origin CA certificate for that hostname.
+1. In Cloudflare create a **Proxied** A record for `app` and one for `admin`, both pointing to the Lightsail static IP. Choose **Full (strict)** TLS and enable HTTPS redirects. Create one Origin CA certificate for `crusherdesk.com` and `*.crusherdesk.com`.
 2. On the VPS install the certificate and key into Coolify's default Traefik proxy directory. The paths supplied to `install` are the files from the Cloudflare dashboard.
 
    ```bash
@@ -216,7 +216,7 @@ SH
          keyFile: /traefik/certs/crusherdesk.key
    ```
 
-4. Add a **Docker Compose from Git** app for the CrusherDesk repository on `main`. Set **Base Directory** to `/deploy` and **Docker Compose Location** to `/docker-compose.prod.yml`. Set the domain for `web` only to `https://desk.example.com:8080` with your hostname. Port 8080 selects the internal Caddy listener. Users connect on 443. Keep the shared predefined-network option off. Save the settings and deploy.
+4. Add a **Docker Compose from Git** app for the CrusherDesk repository on `main`. Set **Base Directory** to `/deploy` and **Docker Compose Location** to `/docker-compose.prod.yml`. Set the domain for `web` to `https://app.crusherdesk.com:8080` and for `admin` to `https://admin.crusherdesk.com:8081`. The ports select the internal Caddy listeners. Users connect on 443. Keep the shared predefined-network option off. Save the settings and deploy.
 5. Inspect the one-shot `migrate` service logs for `migrations applied` and `login enabled: app_user, diag_writer`. API and worker startup wait for this container to succeed. Verify HTTPS from the workstation.
 
 ```bash
@@ -251,11 +251,11 @@ node apps/api/src/scripts/create-account.ts --account-name 'Crusher company' \
 unset OWNER_INITIAL_PASSWORD
 ```
 
-### Outgrid console (admin.crusherdesk.in)
+### Outgrid console (admin.crusherdesk.com)
 
 The `admin` Compose service (`apps/admin/Dockerfile`, `deploy/admin/Caddyfile`, port 8081) serves the
 console and proxies only `/v1/super-admin/*` to the API; the tenant web host refuses that path. Publish
-`admin.crusherdesk.in` only behind Cloudflare Access (Outgrid email allow-list + MFA). Create the first
+`admin.crusherdesk.com` only behind Cloudflare Access (Outgrid email allow-list + MFA). Create the first
 super admin once, from the API container, and scan the printed `otpauth://` URI into an authenticator:
 
 ```sh
@@ -381,9 +381,9 @@ eas() { pnpm dlx eas-cli@latest "$@"; }
 eas login
 eas project:init
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL \
-  --value https://staging.desk.example.com --visibility plaintext
+  --value https://staging.crusherdesk.com --visibility plaintext
 eas env:create --environment production --name EXPO_PUBLIC_API_URL \
-  --value https://desk.example.com --visibility plaintext
+  --value https://app.crusherdesk.com --visibility plaintext
 eas build --platform android --profile staging
 eas build --platform android --profile production
 ```

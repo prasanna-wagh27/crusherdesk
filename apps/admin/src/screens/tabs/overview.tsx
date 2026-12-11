@@ -39,7 +39,7 @@ const CHECK_LABEL: Record<string, string> = {
   device: "Cabin phone registered (optional, can follow)",
 };
 
-const WEB = import.meta.env.VITE_WEB_URL ?? "https://app.crusherdesk.in";
+const WEB = import.meta.env.VITE_WEB_URL ?? "https://app.crusherdesk.com";
 const APK = import.meta.env.VITE_APK_URL ?? "";
 
 export function OverviewTab({ data, role }: { data: CompanyDetail; role: Role | undefined }) {

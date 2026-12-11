@@ -1,6 +1,6 @@
 import { ApiError } from "@crusherdesk/api-client";
 
-/** Console API: same origin (Caddy on admin.crusherdesk.in), session in an HttpOnly cookie. */
+/** Console API: same origin (Caddy on admin.crusherdesk.com), session in an HttpOnly cookie. */
 const BASE = `${import.meta.env.VITE_API_URL ?? ""}/v1/super-admin`;
 
 const ACCOUNT_PATH = /^\/accounts\/([0-9a-f-]{36})(?:\/|$|\?)/i;

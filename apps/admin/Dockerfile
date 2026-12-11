@@ -1,4 +1,4 @@
-# Outgrid console (admin.crusherdesk.in). Its own image and bundle: nothing here ships in apps/web.
+# Outgrid console (admin.crusherdesk.com). Its own image and bundle: nothing here ships in apps/web.
 FROM node:26.14.0-bookworm-slim AS build
 WORKDIR /app
 RUN npm install --global pnpm@10.34.9
