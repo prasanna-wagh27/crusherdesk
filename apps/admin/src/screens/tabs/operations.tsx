@@ -2,6 +2,7 @@ import { ErrorLine, rupees, Section, today } from "@admin/components/common.tsx"
 import { type CompanyDetail, sa, saDownload } from "@admin/lib/api.ts";
 import { selectClass } from "@admin/lib/labels.ts";
 import { BoulderSection } from "@admin/screens/tabs/boulder.tsx";
+import { DieselSection } from "@admin/screens/tabs/diesel.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { Badge } from "@/components/ui/badge.tsx";
@@ -81,6 +82,7 @@ export function OperationsTab({ data }: { data: CompanyDetail }) {
         <>
           <Trips accountId={id} plantId={plantId} customers={customers.data ?? []} />
           <BoulderSection accountId={id} plant={plantId} plants={data.plants} />
+          <DieselSection accountId={id} plant={plantId} plants={data.plants} />
           <Invoices accountId={id} plantId={plantId} customers={customers.data ?? []} />
           <CashBook accountId={id} plantId={plantId} customers={customers.data ?? []} />
         </>

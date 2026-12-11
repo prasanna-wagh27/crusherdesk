@@ -338,6 +338,7 @@ const IMPORTS = [
   { value: "vehicles", label: "Vehicles" },
   { value: "rates", label: "Custom rates" },
   { value: "boulder_rates", label: "Boulder rates" },
+  { value: "machinery", label: "Machinery" },
   { value: "opening_dues", label: "Opening dues" },
 ] as const;
 
