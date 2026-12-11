@@ -173,7 +173,7 @@ test("downloads a CA workbook with one click and opens the remaining report type
   });
   expect(first.subarray(0, 2).toString()).toBe("PK");
   await page.getByLabel("Report", { exact: true }).click();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(9);
+  await expect(page.getByRole("menuitemradio")).toHaveCount(10);
   await page.getByRole("menuitemradio", { name: "Material-wise sales" }).click();
   await expect(page.getByRole("heading", { name: "Material-wise sales" })).toBeVisible();
 });
