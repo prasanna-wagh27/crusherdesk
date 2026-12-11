@@ -679,11 +679,11 @@ const input = {
       },
     },
     en: {
-      name: "Chhatrapati Sambhajinagar (Aurangabad)",
+      name: "Chhatrapati Sambhajinagar",
       short: "Chhatrapati Sambhajinagar",
       district: "Chhatrapati Sambhajinagar district",
       span: "From Waluj to Paithan and Kannad to Sillod",
-      descPlaces: "Chhatrapati Sambhajinagar (Aurangabad), Waluj, Paithan, Gangapur and Sillod",
+      descPlaces: "Chhatrapati Sambhajinagar, Waluj, Paithan, Gangapur and Sillod",
       twoPlants: ["Waluj", "Paithan"],
       places: [
         "Chhatrapati Sambhajinagar",
@@ -699,11 +699,11 @@ const input = {
       ],
     },
     mr: {
-      name: "छत्रपती संभाजीनगर (औरंगाबाद)",
+      name: "छत्रपती संभाजीनगर",
       short: "छत्रपती संभाजीनगर",
       district: "छत्रपती संभाजीनगर जिल्ह्या",
       span: "वाळूज ते पैठण, कन्नड ते सिल्लोड",
-      descPlaces: "छत्रपती संभाजीनगर (औरंगाबाद), वाळूज, पैठण, गंगापूर आणि सिल्लोड",
+      descPlaces: "छत्रपती संभाजीनगर, वाळूज, पैठण, गंगापूर आणि सिल्लोड",
       twoPlants: ["वाळूज", "पैठण"],
       places: [
         "छत्रपती संभाजीनगर",

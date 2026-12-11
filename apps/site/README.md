@@ -18,7 +18,7 @@ pnpm --filter @crusherdesk/site build    # writes dist/
 The site runs as the Cloudflare Worker `crusherdesk-site`. All of `dist/` is embedded in a single script (`scripts/bundle-worker.mjs`), so a deploy is one script upload with the account API token. Custom domains: `crusherdesk.com`, plus `www`, which redirects to the apex.
 
 ```sh
-pnpm --filter @crusherdesk/site deploy   # build + bundle + wrangler deploy
+pnpm --filter @crusherdesk/site run deploy   # build + bundle + wrangler deploy
 ```
 
 Keep `dist/` well under the Worker size limit (3 MiB gzipped on the free plan). Fonts are woff2 only, and images are webp at two widths.
