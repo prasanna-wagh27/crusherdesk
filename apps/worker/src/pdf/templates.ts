@@ -51,6 +51,15 @@ const T = {
   party: { mr: "पार्टी", hi: "पार्टी", en: "Party" },
   status: { mr: "स्थिती", hi: "स्थिति", en: "Status" },
   advance: { mr: "आगाऊ", hi: "अग्रिम", en: "Advance" },
+  dieselReport: { mr: "डिझेल अहवाल", hi: "डीज़ल रिपोर्ट", en: "Diesel Report" },
+  truckOrMachine: { mr: "ट्रक / मशीन", hi: "ट्रक / मशीन", en: "Truck / machine" },
+  litres: { mr: "लिटर", hi: "लीटर", en: "Litres" },
+  km: { mr: "किमी", hi: "किमी", en: "km" },
+  hours: { mr: "तास", hi: "घंटे", en: "Hours" },
+  kmPerL: { mr: "किमी/लि", hi: "किमी/ली", en: "km/L" },
+  lPerHr: { mr: "लि/तास", hi: "ली/घंटा", en: "L/hr" },
+  lPerTrip: { mr: "लि/फेरी", hi: "ली/फेरा", en: "L/trip" },
+  costPerTrip: { mr: "खर्च/फेरी", hi: "खर्च/फेरा", en: "Cost/trip" },
 } as const;
 type Key = keyof typeof T;
 const t = (lang: Lang, k: Key) => T[k][lang];
@@ -371,5 +380,51 @@ export function customerTripsHtml(d: {
     t(l, "customerTrips"),
     `<h1>${t(l, "customerTrips")}</h1><h2>${esc(d.name)}</h2>
     <p>${dmy(d.from)} – ${dmy(d.to)}</p><table><thead><tr>${headers}</tr></thead><tbody>${rows}</tbody></table>`,
+  );
+}
+
+export interface DieselReportDoc {
+  lang: Lang;
+  plantNames: string[];
+  from: string;
+  to: string;
+  rows: {
+    name: string;
+    kind: "truck" | "machine";
+    litresMilli: number;
+    amountPaise: number;
+    km: number;
+    hoursTenth: number;
+    kmPerLitreMilli: number | null;
+    litresPerHourMilli: number | null;
+    litresPerTripMilli: number | null;
+    costPerTripPaise: number | null;
+  }[];
+}
+
+/** A ratio kept ×1000 as an integer → '3.5'; null is "—", never 0 (spec §4.3). */
+const ratio = (milli: number | null) => (milli === null ? "—" : (milli / 1000).toFixed(2));
+
+export function dieselReportHtml(d: DieselReportDoc): string {
+  const l = d.lang;
+  const litres = d.rows.reduce((x, r) => x + r.litresMilli, 0);
+  const amount = d.rows.reduce((x, r) => x + r.amountPaise, 0);
+  const rows = d.rows
+    .map(
+      (r) =>
+        `<tr><td>${esc(r.name)}</td><td class="n">${qty(r.litresMilli)}</td><td class="n">${inr(r.amountPaise)}</td>
+<td class="n">${r.kind === "truck" ? (r.km ? r.km : "—") : r.hoursTenth ? (r.hoursTenth / 10).toFixed(1) : "—"}</td>
+<td class="n">${ratio(r.kmPerLitreMilli)}</td><td class="n">${ratio(r.litresPerHourMilli)}</td>
+<td class="n">${ratio(r.litresPerTripMilli)}</td>
+<td class="n">${r.costPerTripPaise === null ? "—" : inr(r.costPerTripPaise)}</td></tr>`,
+    )
+    .join("");
+  return page(
+    l,
+    "diesel-report",
+    `<div class="head"><div><h1>${esc(d.plantNames.join(", "))}</h1></div><div class="r"><h2>${t(l, "dieselReport")}</h2>
+<div>${t(l, "period")}: ${dmy(d.from)} - ${dmy(d.to)}</div></div></div>
+<table style="font-size:9.5pt"><thead><tr><th>${t(l, "truckOrMachine")}</th><th class="n">${t(l, "litres")}</th><th class="n">${t(l, "amount")}</th><th class="n">${t(l, "km")} / ${t(l, "hours")}</th><th class="n">${t(l, "kmPerL")}</th><th class="n">${t(l, "lPerHr")}</th><th class="n">${t(l, "lPerTrip")}</th><th class="n">${t(l, "costPerTrip")}</th></tr></thead>
+<tbody>${rows}<tr class="sum"><td>${t(l, "total")}</td><td class="n">${qty(litres)}</td><td class="n">${inr(amount)}</td><td colspan="5"></td></tr></tbody></table>`,
   );
 }

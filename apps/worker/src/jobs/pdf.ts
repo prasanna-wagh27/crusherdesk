@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { ageingPostings, type Db, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
+import { ageingPostings, type Db, fuelReport, schema, type Tx, withTenantWrite } from "@crusherdesk/db";
 import {
   AGEING_BUCKET_LABELS,
   type AgeingPosting,
@@ -16,6 +16,7 @@ import {
   challanHtml,
   customerTripsHtml,
   dailySalesHtml,
+  dieselReportHtml,
   duesHtml,
   type InvoiceDoc,
   invoiceHtml,
@@ -32,7 +33,8 @@ export type PdfJobName =
   | "daily_sales"
   | "dues_ageing"
   | "customer_statement"
-  | "customer_trips";
+  | "customer_trips"
+  | "diesel_report";
 export interface PdfJobData {
   account_id: string;
   invoice_id?: string;
@@ -270,6 +272,12 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
       .limit(PDF_REPORT_MAX_ROWS + 1);
     if (rows.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
     return customerTripsHtml({ lang, name: party.name, from: p.from, to: p.to, rows });
+  }
+  if (name === "diesel_report") {
+    // The same figures as GET /v1/reports/fuel (one loader), so the PDF and the screen agree.
+    const r = await fuelReport(tx, { accountId, plantIds: p.plant_ids, from: p.from, to: p.to });
+    if (r.rows.length > PDF_REPORT_MAX_ROWS) throw new Error("pdf_row_limit");
+    return dieselReportHtml({ lang, plantNames, from: p.from, to: p.to, rows: r.rows });
   }
   if (name === "daily_sales") {
     const t = schema.trips;
