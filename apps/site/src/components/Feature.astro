@@ -1,6 +1,9 @@
 ---
 import { Picture } from "astro:assets";
 import billing from "../assets/screens/billing.webp";
+import cashbook from "../assets/screens/cashbook.webp";
+import ledger from "../assets/screens/ledger.webp";
+import trips from "../assets/screens/trips.webp";
 // One feature page (challan software, billing and so on), English or Marathi. Copy lives in
 // src/content/features.ts; the route pair in src/content/routes.ts.
 import { copy, type Lang, WHATSAPP } from "../content/copy.ts";
@@ -21,7 +24,7 @@ const { lang, feature } = Astro.props;
 const t = features[feature][lang];
 const base = copy[lang];
 // Pages with a screenshot hero name it here; the rest show the printed challan.
-const heroShots = { billing } as const;
+const heroShots = { billing, cashbook, ledger, trip: trips } as const;
 const heroShot = feature in heroShots ? heroShots[feature as keyof typeof heroShots] : undefined;
 const en = lang === "en";
 const site = Astro.site!;

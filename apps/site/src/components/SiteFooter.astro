@@ -20,7 +20,11 @@ const other = ROUTES[route][en ? "mr" : "en"];
     <p class="foot-links">
       {route !== "pune" && <a href={ROUTES.pune[lang]}>{t.footer.pune}</a>}
       {route !== "challan" && <a href={ROUTES.challan[lang]}>{t.footer.challan}</a>}
+      {route !== "trip" && <a href={ROUTES.trip[lang]}>{t.footer.trip}</a>}
       {route !== "billing" && <a href={ROUTES.billing[lang]}>{t.footer.billing}</a>}
+      {route !== "ledger" && <a href={ROUTES.ledger[lang]}>{t.footer.ledger}</a>}
+      {route !== "cashbook" && <a href={ROUTES.cashbook[lang]}>{t.footer.cashbook}</a>}
+      {route !== "royalty" && <a href={ROUTES.royalty[lang]}>{t.footer.royalty}</a>}
       {route !== "brass" && <a href={ROUTES.brass[lang]}>{t.footer.brass}</a>}
       <a href={APP_URL}>{t.footer.login}</a>
       <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>

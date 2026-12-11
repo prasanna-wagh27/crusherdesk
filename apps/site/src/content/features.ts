@@ -341,9 +341,617 @@ const billingMr: FeatureCopy = {
   },
 };
 
+const tripEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Weighbridge trip entry app for stone crushers | CrusherDesk",
+  description:
+    "Record every truck at the weighbridge in four taps on an Android phone. Net weight and brass are worked out as you type, two materials fit on one challan, and it works without internet.",
+  crumb: "Trip entry",
+  home: "Home",
+  hero: {
+    title: "Trip entry at the weighbridge, in four taps",
+    body: "Vehicle, customer, material, weight. Everything else fills in from that vehicle's last trip, so the truck is weighed, billed and out of the gate in under 30 seconds.",
+    primary: "Book a demo on WhatsApp",
+    heroAlt: "Trips list with challan numbers, vehicles, customers and totals",
+  },
+  points: {
+    title: "What the cabin app does",
+    items: [
+      {
+        problem: "Regular trucks are one tap away",
+        answer:
+          "The last eight vehicles show as buttons, with their tare weight already filled in. A new vehicle can be typed in on the spot.",
+      },
+      {
+        problem: "Customer and material are ready",
+        answer: "Both come from that vehicle's last trip. The operator changes only what's different today.",
+      },
+      {
+        problem: "Net and brass worked out as you type",
+        answer:
+          "Type the gross weight and CrusherDesk takes off the tare and converts to brass at that material's tons-per-brass.",
+      },
+      {
+        problem: "Read the weighbridge slip from a photo",
+        answer:
+          "Photograph the weighbridge slip and CrusherDesk reads the weights once the photo uploads. A person confirms them before they count.",
+      },
+      {
+        problem: "No weighbridge? Brass-only plants work too",
+        answer:
+          "In a brass-only plant the quantity comes from the vehicle's capacity. If the operator changes it for a part load, the owner sees it flagged.",
+      },
+      {
+        problem: "Two materials, one challan",
+        answer: "A truck carrying two materials gets two lines on one challan with one total.",
+      },
+      {
+        problem: "Mistakes get caught at the gate",
+        answer:
+          "The same vehicle, customer and material within 20 minutes brings a duplicate warning, and a customer over their credit limit gets a warning or a stop.",
+      },
+      {
+        problem: "Keeps going without internet",
+        answer:
+          "Trips save and print with no signal, with challan numbers from a block kept for that phone. They go up on their own when the network is back.",
+      },
+    ],
+  },
+  faq: {
+    title: "Trip entry questions",
+    items: [
+      {
+        q: "Does it connect to my weighbridge?",
+        a: "Not directly today. The operator types the weight from the weighbridge display, or photographs the slip and CrusherDesk reads it.",
+      },
+      {
+        q: "What if a trip was entered wrong?",
+        a: "The person who made it can edit it before the day is closed. The edit is flagged to the owner, and a reprint is stamped DUPLICATE.",
+      },
+      {
+        q: "Which phone do we need in the cabin?",
+        a: "Any Android phone and a Bluetooth thermal printer. The owner can use the same app or a browser.",
+      },
+    ],
+  },
+  cta: {
+    title: "Watch a trip go through with your own trucks",
+    body: "We'll set up a demo with your vehicles, materials and rates, and run a few trips the way your operator would.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I run a stone crusher and would like to see CrusherDesk's trip entry.",
+  },
+};
+
+const tripMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी वजन काटा ट्रिप नोंद ॲप | CrusherDesk",
+  description:
+    "प्रत्येक गाडीची नोंद Android फोनवर चार टॅपमध्ये. वजन टाकताच नेट वजन आणि ब्रास तयार, एका चलनावर दोन माल, आणि इंटरनेट नसतानाही काम चालू.",
+  crumb: "ट्रिप नोंद",
+  home: "मुख्य पान",
+  hero: {
+    title: "वजन काट्यावर ट्रिपची नोंद, चार टॅपमध्ये",
+    body: "गाडी, ग्राहक, माल, वजन. बाकी सगळं त्या गाडीच्या मागच्या ट्रिपमधून भरतं, त्यामुळे गाडीचं वजन, चलन आणि गेटबाहेर, सगळं 30 सेकंदांत.",
+    primary: "WhatsApp वर डेमो बुक करा",
+    heroAlt: "चलन क्रमांक, गाड्या, ग्राहक आणि रक्कम असलेली ट्रिप्सची यादी",
+  },
+  points: {
+    title: "केबिन ॲप काय करतं",
+    items: [
+      {
+        problem: "नेहमीच्या गाड्या एका टॅपवर",
+        answer: "शेवटच्या आठ गाड्या बटणांच्या रूपात दिसतात, त्यांचं टेअर वजन आधीच भरलेलं. नवीन गाडी जागेवरच टाइप करता येते.",
+      },
+      {
+        problem: "ग्राहक आणि माल तयार",
+        answer: "दोन्ही त्या गाडीच्या मागच्या ट्रिपमधून येतात. ऑपरेटर फक्त आज जे वेगळं आहे तेच बदलतो.",
+      },
+      {
+        problem: "टाइप करताच नेट आणि ब्रास",
+        answer: "ग्रॉस वजन टाका, CrusherDesk टेअर वजा करतं आणि त्या मालाच्या टन-प्रति-ब्रासने ब्रास काढतं.",
+      },
+      {
+        problem: "वजन काट्याची पावती फोटोवरून",
+        answer:
+          "वजन काट्याच्या पावतीचा फोटो घ्या, फोटो अपलोड झाल्यावर CrusherDesk वजन वाचतं. ते मोजण्याआधी एक व्यक्ती तपासून पक्कं करते.",
+      },
+      {
+        problem: "वजन काटा नाही? फक्त ब्रासवर चालणारे प्लांटही",
+        answer:
+          "फक्त ब्रासवर चालणाऱ्या प्लांटमध्ये प्रमाण गाडीच्या क्षमतेवरून येतं. अर्ध्या लोडसाठी ऑपरेटरने बदललं तर मालकाला ते वेगळं दिसतं.",
+      },
+      {
+        problem: "दोन माल, एक चलन",
+        answer: "एका गाडीत दोन माल असतील तर एका चलनावर दोन ओळी आणि एकच एकूण रक्कम.",
+      },
+      {
+        problem: "चुका गेटवरच पकडल्या जातात",
+        answer:
+          "तीच गाडी, तोच ग्राहक आणि तोच माल 20 मिनिटांत पुन्हा आला तर डुप्लिकेटची सूचना येते, आणि क्रेडिट मर्यादा ओलांडलेल्या ग्राहकाला सूचना किंवा थांबा.",
+      },
+      {
+        problem: "इंटरनेट नसतानाही चालू",
+        answer:
+          "सिग्नल नसतानाही ट्रिप सेव्ह होते आणि छापते, त्या फोनसाठी राखलेल्या क्रमांकांतून चलन क्रमांक येतो. नेटवर्क आल्यावर सगळं आपोआप वर जातं.",
+      },
+    ],
+  },
+  faq: {
+    title: "ट्रिप नोंदीबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "हे माझ्या वजन काट्याला जोडता येतं का?",
+        a: "सध्या थेट नाही. ऑपरेटर वजन काट्याच्या डिस्प्लेवरून वजन टाइप करतो, किंवा पावतीचा फोटो घेतो आणि CrusherDesk ते वाचतं.",
+      },
+      {
+        q: "ट्रिप चुकीची नोंदली गेली तर?",
+        a: "ज्याने नोंद केली तो दिवस बंद होण्याआधी ती दुरुस्त करू शकतो. हा बदल मालकाला दिसतो, आणि पुन्हा छापलेल्या चलनावर DUPLICATE शिक्का येतो.",
+      },
+      {
+        q: "केबिनमध्ये कोणता फोन लागतो?",
+        a: "कोणताही Android फोन आणि ब्लूटूथ थर्मल प्रिंटर. मालक तेच ॲप किंवा ब्राउझर वापरू शकतात.",
+      },
+    ],
+  },
+  cta: {
+    title: "तुमच्याच गाड्यांनी ट्रिप होताना पाहा",
+    body: "तुमच्या गाड्या, माल आणि दर घेऊन आम्ही डेमो तयार करतो, आणि तुमचा ऑपरेटर करेल तशा काही ट्रिप्स करून दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk ची ट्रिप नोंद पाहायची आहे.",
+  },
+};
+
+const ledgerEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Customer dues and udhari ledger for stone crushers | CrusherDesk",
+  description:
+    "Every trip and payment lands in the customer's ledger as it's saved. Set credit limits and credit days, see who is overdue, and share a PDF statement in two taps.",
+  crumb: "Customer ledger",
+  home: "Home",
+  hero: {
+    title: "Customer dues that keep themselves up to date",
+    body: "Every trip and payment lands in the customer's ledger the moment it's saved, at the gate or in the office. No end-of-day copying from the challan book into the udhari register.",
+    primary: "Book a demo on WhatsApp",
+    heroAlt: "Customer ledger with trips, payments and running balance",
+  },
+  points: {
+    title: "How dues are kept",
+    items: [
+      {
+        problem: "Trips and payments post on their own",
+        answer:
+          "A trip adds to what the customer owes and a payment takes it off, with a running balance you can trust.",
+      },
+      {
+        problem: "Part paid at the gate",
+        answer:
+          "If the customer pays part of the amount at the gate, that payment is credited and only the rest stays on their account.",
+      },
+      {
+        problem: "Credit limits and credit days",
+        answer:
+          "Set a limit and the days of credit for each customer. When they go over, the operator gets a warning, or the trip is stopped unless the owner or a partner allows it.",
+      },
+      {
+        problem: "Who is overdue, and for how long",
+        answer:
+          "The dues report splits each customer's balance by age, from 0 to 30 days up to over a year, and the dashboard shows the longest overdue.",
+      },
+      {
+        problem: "Advances handled",
+        answer:
+          "A customer who pays more than they owe has an advance, which is used up against their next trips.",
+      },
+      {
+        problem: "Statements in two taps",
+        answer:
+          "Share a PDF statement with the customer's trips, payments and running balance for any period.",
+      },
+      {
+        problem: "Old udhari comes with you",
+        answer:
+          "Each customer's old dues go in as opening balances when we set you up, so nothing from the old register is lost.",
+      },
+    ],
+  },
+  faq: {
+    title: "Ledger questions",
+    items: [
+      {
+        q: "Can the cabin operator see what customers owe?",
+        a: "Only if you want. With Hide Money on, the operator sees only a status for each customer, fine, warning or blocked, never the amount.",
+      },
+      {
+        q: "What if a payment went to the wrong customer?",
+        a: "Delete it and enter it again under the right customer. Both steps are kept in the history.",
+      },
+      {
+        q: "Can I see dues for every plant together?",
+        a: "Yes. The owner's dashboard shows dues for one plant or all of them.",
+      },
+    ],
+  },
+  cta: {
+    title: "See your own customers' dues in CrusherDesk",
+    body: "Send us your customer list and old balances, and we'll show you a ledger with your real names and a few of your trips.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I run a stone crusher and would like to see CrusherDesk's customer ledger.",
+  },
+};
+
+const ledgerMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी ग्राहक उधारी आणि खातेवही | CrusherDesk",
+  description:
+    "प्रत्येक ट्रिप आणि जमा रक्कम सेव्ह होताच ग्राहकाच्या खात्यात. क्रेडिट मर्यादा आणि दिवस ठरवा, थकबाकीदार पाहा, आणि दोन टॅपमध्ये PDF स्टेटमेंट पाठवा.",
+  crumb: "ग्राहक खाते",
+  home: "मुख्य पान",
+  hero: {
+    title: "आपोआप अपडेट होणारी ग्राहकांची उधारी",
+    body: "प्रत्येक ट्रिप आणि जमा रक्कम सेव्ह होताच ग्राहकाच्या खात्यात जाते, गेटवर असो वा ऑफिसमध्ये. दिवसाअखेरीस चलन वहीतून उधारी वहीत लिहायची गरज नाही.",
+    primary: "WhatsApp वर डेमो बुक करा",
+    heroAlt: "ट्रिप्स, जमा पैसे आणि चालू शिल्लक असलेलं ग्राहकाचं खातं",
+  },
+  points: {
+    title: "उधारी कशी ठेवली जाते",
+    items: [
+      {
+        problem: "ट्रिप आणि जमा आपोआप नोंद",
+        answer: "ट्रिपने ग्राहकाची बाकी वाढते आणि जमा रकमेने कमी होते, आणि चालू शिल्लक नेहमी बरोबर राहते.",
+      },
+      {
+        problem: "गेटवर काही रक्कम दिली तर",
+        answer: "ग्राहकाने गेटवर काही रक्कम दिली तर ती जमा होते आणि फक्त उरलेली रक्कम खात्यावर राहते.",
+      },
+      {
+        problem: "क्रेडिट मर्यादा आणि दिवस",
+        answer:
+          "प्रत्येक ग्राहकासाठी मर्यादा आणि उधारीचे दिवस ठरवा. मर्यादा ओलांडली की ऑपरेटरला सूचना येते, किंवा मालक किंवा भागीदाराने परवानगी दिल्याशिवाय ट्रिप थांबते.",
+      },
+      {
+        problem: "कोण किती दिवस थकबाकीदार",
+        answer:
+          "उधारी रिपोर्ट प्रत्येक ग्राहकाची बाकी दिवसांनुसार दाखवतो, 0 ते 30 दिवसांपासून वर्षापेक्षा जास्तपर्यंत, आणि डॅशबोर्डवर सर्वात जुने थकबाकीदार दिसतात.",
+      },
+      {
+        problem: "आगाऊ रक्कमही सांभाळली जाते",
+        answer: "ग्राहकाने बाकीपेक्षा जास्त पैसे दिले तर ती आगाऊ रक्कम होते आणि पुढच्या ट्रिप्सवर वापरली जाते.",
+      },
+      {
+        problem: "दोन टॅपमध्ये स्टेटमेंट",
+        answer: "कोणत्याही कालावधीसाठी ग्राहकाच्या ट्रिप्स, जमा रक्कम आणि चालू शिल्लक असलेलं PDF स्टेटमेंट पाठवा.",
+      },
+      {
+        problem: "जुनी उधारीही सोबत",
+        answer:
+          "सुरुवात करताना प्रत्येक ग्राहकाची जुनी बाकी सुरुवातीची शिल्लक म्हणून भरली जाते, त्यामुळे जुन्या वहीतलं काही हरवत नाही.",
+      },
+    ],
+  },
+  faq: {
+    title: "खात्याबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "केबिनमधल्या ऑपरेटरला ग्राहकाची बाकी दिसते का?",
+        a: "तुम्हाला हवं असेल तरच. Hide Money चालू असेल तर ऑपरेटरला प्रत्येक ग्राहकाची फक्त स्थिती दिसते, ठीक, सूचना किंवा थांबवलेला, रक्कम कधीच नाही.",
+      },
+      {
+        q: "पैसे चुकीच्या ग्राहकाच्या नावावर गेले तर?",
+        a: "ती नोंद काढून योग्य ग्राहकाच्या नावावर पुन्हा करा. दोन्ही बदल इतिहासात राहतात.",
+      },
+      {
+        q: "सगळ्या प्लांटची उधारी एकत्र पाहता येते का?",
+        a: "हो. मालकाच्या डॅशबोर्डवर एका प्लांटची किंवा सगळ्या प्लांटची उधारी दिसते.",
+      },
+    ],
+  },
+  cta: {
+    title: "तुमच्याच ग्राहकांची उधारी CrusherDesk मध्ये पाहा",
+    body: "तुमची ग्राहक यादी आणि जुनी बाकी पाठवा, आम्ही तुमच्या खऱ्या नावांनी आणि काही ट्रिप्सनी खातं दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चं ग्राहक खातं पाहायचं आहे.",
+  },
+};
+
+const cashbookEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Cash book and day closing software for stone crushers | CrusherDesk",
+  description:
+    "Gate cash, UPI, diesel, wages and handovers in one cash book. Count the drawer, close the day, and see any difference with its reason on the owner's dashboard.",
+  crumb: "Cash book",
+  home: "Home",
+  hero: {
+    title: "A cash book that matches the drawer",
+    body: "Gate cash, UPI, diesel, wages and handovers all land in one cash book as they happen. At the end of the day you count the drawer and close the day.",
+    primary: "Book a demo on WhatsApp",
+    heroAlt: "Cash book with opening balance, cash in, cash out and cash in hand",
+  },
+  points: {
+    title: "How the day closes",
+    items: [
+      {
+        problem: "Cash in hand, always worked out",
+        answer:
+          "Cash paid at the gate, cash payments and cash expenses move the cash in hand. UPI and bank payments are tracked, but don't change the drawer.",
+      },
+      {
+        problem: "Expenses by category",
+        answer:
+          "Diesel, wages and other spending go in with a category, and the expenses report adds them up for any period.",
+      },
+      {
+        problem: "Handovers to the owner",
+        answer:
+          "Record a handover or a bank deposit and the cash in hand drops by that amount, so the closing still matches.",
+      },
+      {
+        problem: "Count, then close",
+        answer:
+          "Enter what you counted. If it doesn't match, the difference is saved with a reason and shows on the owner's dashboard.",
+      },
+      {
+        problem: "A closed day stays closed",
+        answer:
+          "No one can add backdated entries to a closed day. Only the owner can reopen it, with an authenticator code, and then it needs a fresh count.",
+      },
+      {
+        problem: "Forgot to close?",
+        answer:
+          "The day stays open, the next day starts from the worked-out balance, and the dashboard shows the day wasn't closed.",
+      },
+      {
+        problem: "One cash book per plant",
+        answer: "Each plant has its own cash book and closing. The owner sees them together.",
+      },
+    ],
+  },
+  faq: {
+    title: "Cash book questions",
+    items: [
+      {
+        q: "What if a UPI payment comes in when there's no internet?",
+        a: "Save it with a screenshot. It uploads when the network is back, and the cash in hand doesn't change.",
+      },
+      {
+        q: "Who can close the day?",
+        a: "You choose the roles. By default the owner, a partner or the accountant can close it.",
+      },
+      {
+        q: "Is there a report for the day?",
+        a: "Yes. The cash book and a one-page day closing download as a report.",
+      },
+    ],
+  },
+  cta: {
+    title: "Close a day in CrusherDesk with your own numbers",
+    body: "We'll set up a demo with your expense heads and a day of your trips, and close it with you.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I run a stone crusher and would like to see CrusherDesk's cash book.",
+  },
+};
+
+const cashbookMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी रोख वही आणि दिवस बंदी सॉफ्टवेअर | CrusherDesk",
+  description:
+    "गेटवरची रोख, UPI, डिझेल, मजुरी आणि हस्तांतरण एकाच रोख वहीत. ड्रॉवर मोजा, दिवस बंद करा, आणि फरक कारणासह मालकाच्या डॅशबोर्डवर पाहा.",
+  crumb: "रोख वही",
+  home: "मुख्य पान",
+  hero: {
+    title: "ड्रॉवरशी जुळणारी रोख वही",
+    body: "गेटवरची रोख, UPI, डिझेल, मजुरी आणि हस्तांतरण जसं घडतं तसं एकाच रोख वहीत जातं. दिवसाअखेरीस ड्रॉवर मोजा आणि दिवस बंद करा.",
+    primary: "WhatsApp वर डेमो बुक करा",
+    heroAlt: "सुरुवातीची शिल्लक, रोख जमा, रोख खर्च आणि हातातील रोख दाखवणारी रोख वही",
+  },
+  points: {
+    title: "दिवस कसा बंद होतो",
+    items: [
+      {
+        problem: "हातातील रोख नेहमी तयार",
+        answer:
+          "गेटवर मिळालेली रोख, रोख जमा आणि रोख खर्च हातातील रोख बदलतात. UPI आणि बँकेची रक्कम नोंदली जाते, पण ड्रॉवरची रक्कम बदलत नाही.",
+      },
+      {
+        problem: "खर्च प्रकारानुसार",
+        answer: "डिझेल, मजुरी आणि इतर खर्च प्रकारासह नोंदले जातात, आणि खर्चाचा रिपोर्ट कोणत्याही कालावधीची बेरीज देतो.",
+      },
+      {
+        problem: "मालकाकडे रोख देणं",
+        answer: "मालकाकडे दिलेली रोख किंवा बँकेत भरलेली रक्कम नोंदा, हातातील रोख तितकी कमी होते आणि बंदी जुळते.",
+      },
+      {
+        problem: "आधी मोजा, मग बंद करा",
+        answer: "मोजलेली रक्कम टाका. ती जुळली नाही तर फरक कारणासह सेव्ह होतो आणि मालकाच्या डॅशबोर्डवर दिसतो.",
+      },
+      {
+        problem: "बंद दिवस बंदच राहतो",
+        answer:
+          "बंद झालेल्या दिवसात कोणीही मागच्या तारखेची नोंद करू शकत नाही. फक्त मालक ऑथेंटिकेटर कोडने तो पुन्हा उघडू शकतात, आणि मग पुन्हा मोजणी लागते.",
+      },
+      {
+        problem: "दिवस बंद करायचा विसरलात?",
+        answer:
+          "दिवस उघडाच राहतो, पुढचा दिवस मोजलेल्या शिल्लकेपासून सुरू होतो, आणि डॅशबोर्डवर दिवस बंद झाला नाही असं दिसतं.",
+      },
+      {
+        problem: "प्रत्येक प्लांटची वेगळी रोख वही",
+        answer: "प्रत्येक प्लांटची स्वतःची रोख वही आणि बंदी. मालकाला सगळ्या एकत्र दिसतात.",
+      },
+    ],
+  },
+  faq: {
+    title: "रोख वहीबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "इंटरनेट नसताना UPI आलं तर?",
+        a: "स्क्रीनशॉटसह नोंद सेव्ह करा. नेटवर्क आल्यावर ती अपलोड होते, आणि हातातील रोख बदलत नाही.",
+      },
+      {
+        q: "दिवस कोण बंद करू शकतं?",
+        a: "भूमिका तुम्ही ठरवता. सुरुवातीला मालक, भागीदार किंवा अकाउंटंट दिवस बंद करू शकतात.",
+      },
+      {
+        q: "दिवसाचा रिपोर्ट मिळतो का?",
+        a: "हो. रोख वही आणि एका पानाची दिवस बंदी रिपोर्ट म्हणून डाउनलोड होते.",
+      },
+    ],
+  },
+  cta: {
+    title: "तुमच्याच आकड्यांनी CrusherDesk मध्ये दिवस बंद करून पाहा",
+    body: "तुमचे खर्चाचे प्रकार आणि एका दिवसाच्या ट्रिप्स घेऊन आम्ही डेमो तयार करतो, आणि तुमच्यासोबत दिवस बंद करतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk ची रोख वही पाहायची आहे.",
+  },
+};
+
+const royaltyEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Royalty pass register for stone crushers in Maharashtra | CrusherDesk",
+  description:
+    "Scan the DigiTP QR at the gate, catch duplicate passes, flag passes with less brass than the trip, and keep your royalty balance and register up to date.",
+  crumb: "Royalty register",
+  home: "Home",
+  hero: {
+    title: "A royalty register that keeps up with the gate",
+    body: "Scan the DigiTP pass at the gate and CrusherDesk keeps your own register of royalty bought, passes used and the balance left.",
+    primary: "Book a demo on WhatsApp",
+    slipCaption: "Each plant prints from its own challan series, in Marathi or English.",
+  },
+  points: {
+    title: "What the register tracks",
+    items: [
+      {
+        problem: "Scan the pass at the gate",
+        answer:
+          "Scan the DigiTP QR with the phone camera, even without internet. A photo or screenshot of the pass is read once it uploads, and a person confirms it. You can also type it in.",
+      },
+      {
+        problem: "Duplicate passes caught",
+        answer:
+          "A pass number already used on another trip is refused, and CrusherDesk shows which trip used it.",
+      },
+      {
+        problem: "Short passes flagged",
+        answer: "A pass with less brass than the trip is saved but flagged, so you can check it.",
+      },
+      {
+        problem: "Royalty balance and a low alert",
+        answer:
+          "Enter the royalty you buy and CrusherDesk takes off every pass used. The dashboard warns you when the balance drops below the level you set.",
+      },
+      {
+        problem: "Trips without a pass",
+        answer: "In a plant that takes a pass per trip, the register lists every trip that has none yet.",
+      },
+      {
+        problem: "Royalty on the bill, if you charge it",
+        answer:
+          "Plants that bill royalty to the customer can add it as its own line, worked out from each material's royalty rate per brass.",
+      },
+    ],
+  },
+  faq: {
+    title: "Royalty questions",
+    items: [
+      {
+        q: "Does CrusherDesk file anything with the mining department?",
+        a: "No. It keeps your own record of royalty bought and passes used. Passes are still issued the usual way.",
+      },
+      {
+        q: "We pay royalty in bulk, not per trip. Does it still work?",
+        a: "Yes. In a bulk royalty plant trips have no pass field, and the register tracks only what you bought.",
+      },
+      {
+        q: "Can my accountant get the register?",
+        a: "Yes. The royalty register downloads as a report for any period.",
+      },
+    ],
+  },
+  cta: {
+    title: "See your royalty register in CrusherDesk",
+    body: "We'll set up a demo with your materials and royalty rates, and scan a pass the way your operator would.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I run a stone crusher and would like to see CrusherDesk's royalty register.",
+  },
+};
+
+const royaltyMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी रॉयल्टी पास रजिस्टर, महाराष्ट्र | CrusherDesk",
+  description:
+    "गेटवर DigiTP QR स्कॅन करा, डुप्लिकेट पास पकडा, ट्रिपपेक्षा कमी ब्रासचे पास ओळखा, आणि रॉयल्टी शिल्लक व रजिस्टर अद्ययावत ठेवा.",
+  crumb: "रॉयल्टी रजिस्टर",
+  home: "मुख्य पान",
+  hero: {
+    title: "गेटसोबत चालणारं रॉयल्टी रजिस्टर",
+    body: "गेटवर DigiTP पास स्कॅन करा, CrusherDesk घेतलेली रॉयल्टी, वापरलेले पास आणि उरलेली शिल्लक यांचं तुमचं स्वतःचं रजिस्टर ठेवतं.",
+    primary: "WhatsApp वर डेमो बुक करा",
+    slipCaption: "प्रत्येक प्लांटची स्वतःची चलन मालिका, मराठी किंवा इंग्रजीत.",
+  },
+  points: {
+    title: "रजिस्टरमध्ये काय राहतं",
+    items: [
+      {
+        problem: "गेटवर पास स्कॅन",
+        answer:
+          "फोनच्या कॅमेऱ्याने DigiTP QR स्कॅन करा, इंटरनेट नसतानाही. पासचा फोटो किंवा स्क्रीनशॉट अपलोड झाल्यावर वाचला जातो आणि एक व्यक्ती तो पक्का करते. टाइपही करता येतो.",
+      },
+      {
+        problem: "डुप्लिकेट पास पकडले जातात",
+        answer:
+          "दुसऱ्या ट्रिपवर आधीच वापरलेला पास क्रमांक नाकारला जातो, आणि तो कोणत्या ट्रिपवर वापरला ते CrusherDesk दाखवतं.",
+      },
+      {
+        problem: "कमी ब्रासचे पास ओळखले जातात",
+        answer: "ट्रिपपेक्षा कमी ब्रासचा पास सेव्ह होतो पण वेगळा दिसतो, त्यामुळे तुम्ही तो तपासू शकता.",
+      },
+      {
+        problem: "रॉयल्टी शिल्लक आणि कमी झाल्याची सूचना",
+        answer:
+          "घेतलेली रॉयल्टी नोंदा, CrusherDesk प्रत्येक वापरलेला पास वजा करतं. शिल्लक तुम्ही ठरवलेल्या पातळीखाली गेली की डॅशबोर्डवर सूचना येते.",
+      },
+      {
+        problem: "पास नसलेल्या ट्रिप्स",
+        answer: "प्रत्येक ट्रिपला पास लागणाऱ्या प्लांटमध्ये, अजून पास नसलेली प्रत्येक ट्रिप रजिस्टरमध्ये दिसते.",
+      },
+      {
+        problem: "हवं तर बिलावर रॉयल्टी",
+        answer: "ग्राहकाकडून रॉयल्टी घेणारे प्लांट ती वेगळ्या ओळीत लावू शकतात, प्रत्येक मालाच्या प्रति ब्रास रॉयल्टी दरावरून.",
+      },
+    ],
+  },
+  faq: {
+    title: "रॉयल्टीबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "CrusherDesk खाण विभागाकडे काही भरतं का?",
+        a: "नाही. ते घेतलेली रॉयल्टी आणि वापरलेल्या पासांचं तुमचं स्वतःचं रेकॉर्ड ठेवतं. पास नेहमीप्रमाणेच मिळतात.",
+      },
+      {
+        q: "आम्ही रॉयल्टी एकरकमी भरतो, प्रत्येक ट्रिपला नाही. तरी चालतं का?",
+        a: "हो. एकरकमी रॉयल्टीच्या प्लांटमध्ये ट्रिपवर पासची जागा नसते, आणि रजिस्टर फक्त घेतलेली रॉयल्टी दाखवतं.",
+      },
+      {
+        q: "आमच्या CA ना रजिस्टर मिळतं का?",
+        a: "हो. रॉयल्टी रजिस्टर कोणत्याही कालावधीसाठी रिपोर्ट म्हणून डाउनलोड होतं.",
+      },
+    ],
+  },
+  cta: {
+    title: "तुमचं रॉयल्टी रजिस्टर CrusherDesk मध्ये पाहा",
+    body: "तुमचे माल आणि रॉयल्टी दर घेऊन आम्ही डेमो तयार करतो, आणि तुमचा ऑपरेटर करेल तसा पास स्कॅन करून दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चं रॉयल्टी रजिस्टर पाहायचं आहे.",
+  },
+};
+
 export const features = {
   challan: { en: challanEn, mr: challanMr },
   billing: { en: billingEn, mr: billingMr },
+  trip: { en: tripEn, mr: tripMr },
+  ledger: { en: ledgerEn, mr: ledgerMr },
+  cashbook: { en: cashbookEn, mr: cashbookMr },
+  royalty: { en: royaltyEn, mr: royaltyMr },
 } satisfies Record<string, Record<Lang, FeatureCopy>>;
 
 export type FeatureKey = keyof typeof features;

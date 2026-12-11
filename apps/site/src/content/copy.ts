@@ -74,6 +74,9 @@ const en = {
     phoneAlt: "CrusherDesk new trip screen in Marathi on a phone, with vehicle numbers as buttons",
     more: "More about challan printing",
     billingMore: "More about billing",
+    ledgerMore: "More about customer dues",
+    cashbookMore: "More about the cash book",
+    tripMore: "More about trip entry",
     scene:
       "Truck on the scale, weight read, challan printed, gate open. The trip is already on the owner's phone.",
   },
@@ -197,6 +200,10 @@ const en = {
     brass: "Brass calculator",
     challan: "Challan software",
     billing: "Billing software",
+    trip: "Trip entry",
+    ledger: "Customer ledger",
+    cashbook: "Cash book",
+    royalty: "Royalty register",
   },
 };
 
@@ -266,6 +273,9 @@ const mr: Copy = {
     phoneAlt: "फोनवर मराठीतील नवीन ट्रिप स्क्रीन, गाडी नंबर बटणांच्या रूपात",
     more: "चलन छपाईबद्दल अधिक",
     billingMore: "बिलिंगबद्दल अधिक",
+    ledgerMore: "ग्राहक उधारीबद्दल अधिक",
+    cashbookMore: "रोख वहीबद्दल अधिक",
+    tripMore: "ट्रिप नोंदीबद्दल अधिक",
     scene: "गाडी काट्यावर, वजन नोंदलं, चलन छापलं, गेट उघडलं. ट्रिप मालकाच्या फोनवर आधीच पोचली आहे.",
   },
   owner: {
@@ -388,6 +398,10 @@ const mr: Copy = {
     brass: "ब्रास कॅल्क्युलेटर",
     challan: "चलन सॉफ्टवेअर",
     billing: "बिलिंग सॉफ्टवेअर",
+    trip: "ट्रिप नोंद",
+    ledger: "ग्राहक खाते",
+    cashbook: "रोख वही",
+    royalty: "रॉयल्टी रजिस्टर",
   },
 };
 
