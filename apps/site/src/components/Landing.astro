@@ -12,6 +12,7 @@ import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
 import reports from "../assets/screens/reports.webp";
 import trips from "../assets/screens/trips.webp";
 import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
+import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
 import ChevronDown from "./ChevronDown.astro";
 import SiteFooter from "./SiteFooter.astro";
@@ -33,9 +34,54 @@ const phoneTrip = en ? phoneTripEn : phoneTripMr;
 const langDesk = en ? trips : dashboardMr;
 const langPhone = en ? phoneDashboardEn : phoneDashboardMr;
 const wide = "(min-width: 1180px) 1100px, 94vw";
+
+// WebSite gives Google the site name for results; Organization gives it the logo and contact.
+const site = Astro.site!;
+const url = (p: string) => new URL(p, site).href;
+const org = `${url("/")}#org`;
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${url("/")}#website`,
+      name: "CrusherDesk",
+      url: url("/"),
+      inLanguage: ["en-IN", "mr"],
+      publisher: { "@id": org },
+    },
+    {
+      "@type": "Organization",
+      "@id": org,
+      name: "CrusherDesk",
+      url: url("/"),
+      logo: url("/logo.png"),
+      email: CONTACT,
+      contactPoint: {
+        "@type": "ContactPoint",
+        contactType: "sales",
+        email: CONTACT,
+        telephone: `+${WHATSAPP}`,
+        areaServed: "IN",
+        availableLanguage: ["mr", "hi", "en"],
+      },
+    },
+    {
+      "@type": "SoftwareApplication",
+      name: "CrusherDesk",
+      description: t.description,
+      url: url(ROUTES.home[lang]),
+      inLanguage: t.htmlLang,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Android, Web",
+      image: url("/og.jpg"),
+      publisher: { "@id": org },
+    },
+  ],
+};
 ---
 
-<Base meta={t} route="home" lang={lang}>
+<Base meta={t} route="home" lang={lang} jsonLd={jsonLd}>
   <SiteHeader lang={lang} route="home" />
 
   <main id="main">
