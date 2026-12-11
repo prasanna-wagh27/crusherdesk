@@ -1,6 +1,7 @@
 export * from "./admin.ts";
 export * from "./auth.ts";
 export * from "./enums.ts";
+export * from "./fuel.ts";
 export * from "./masters.ts";
 export * from "./money.ts";
 export * from "./stock.ts";

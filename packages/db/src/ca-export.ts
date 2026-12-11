@@ -180,6 +180,40 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
     )
     .orderBy(asc(e.businessDate), asc(e.id));
 
+  // Diesel (spec §6): live entries only; rows without an amount (own diesel) stay in for a litres audit.
+  const f = schema.fuelEntries;
+  const pump = alias(schema.parties, "pump");
+  const diesel = await tx
+    .select({
+      f,
+      plant: schema.plants.name,
+      machine: schema.machinery.name,
+      reg: schema.vehicles.regNo,
+      pump: pump.name,
+    })
+    .from(f)
+    .innerJoin(schema.plants, and(eq(schema.plants.accountId, f.accountId), eq(schema.plants.id, f.plantId)))
+    .leftJoin(
+      schema.vehicles,
+      and(eq(schema.vehicles.accountId, f.accountId), eq(schema.vehicles.id, f.vehicleId)),
+    )
+    .leftJoin(
+      schema.machinery,
+      and(eq(schema.machinery.accountId, f.accountId), eq(schema.machinery.id, f.machineryId)),
+    )
+    .leftJoin(pump, and(eq(pump.accountId, f.accountId), eq(pump.id, f.supplierId)))
+    .where(
+      and(
+        eq(f.accountId, s.accountId),
+        inArray(f.plantId, s.plantIds),
+        isNull(f.deletedAt),
+        ne(f.status, "cancelled"),
+        gte(f.businessDate, s.from),
+        lte(f.businessDate, s.to),
+      ),
+    )
+    .orderBy(asc(f.businessDate), asc(f.deviceAt), asc(f.id));
+
   // Balances as at the end of the range: debit − credit per party. Customers owe us (receivable);
   // suppliers and transporters are owed (payable = credit − debit).
   const pp = schema.partyPostings;
@@ -281,6 +315,20 @@ export async function caSheets(tx: Tx, s: CaScope): Promise<Sheet[]> {
       name: "Expenses",
       header: ["Date", "Category", "Method", "Amount"],
       rows: expenses.map((x) => [x.businessDate, x.category, x.method, rupees(x.amountPaise)]),
+    },
+    {
+      name: "Diesel",
+      header: ["Date", "Plant", "Truck or machine", "Litres", "Amount ₹", "Paid how", "Pump", "Slip no."],
+      rows: diesel.map(({ f: x, plant, machine, reg, pump: pumpName }) => [
+        x.businessDate,
+        plant,
+        reg ?? x.vehicleReg ?? machine,
+        x.litresMilli / 1000,
+        x.amountPaise === null ? null : rupees(x.amountPaise),
+        x.payMethod,
+        pumpName,
+        x.pumpSlipNo,
+      ]),
     },
     {
       name: "Payables",

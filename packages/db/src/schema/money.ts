@@ -121,7 +121,7 @@ export const partyPostings = pgTable(
     accountId: uuid().notNull(),
     plantId: uuid(),
     partyId: uuid().notNull(),
-    sourceType: text().notNull(), // opening | trip | payment | freight_payable | boulder
+    sourceType: text().notNull(), // opening | trip | payment | freight_payable | boulder | fuel
     sourceId: uuid().notNull(),
     businessDate: date({ mode: "string" }).notNull(),
     debitPaise: big().notNull().default(0),
@@ -144,7 +144,7 @@ export const cashPostings = pgTable(
     id: uuid().primaryKey(),
     accountId: uuid().notNull(),
     plantId: uuid().notNull(),
-    sourceType: text().notNull(), // payment | expense | transfer
+    sourceType: text().notNull(), // payment | expense | transfer | fuel
     sourceId: uuid().notNull(),
     businessDate: date({ mode: "string" }).notNull(),
     amountPaise: big().notNull(),

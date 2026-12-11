@@ -21,7 +21,7 @@ export const attachments = pgTable(
   {
     ...std(),
     plantId: uuid(),
-    ownerType: text().notNull(), // trip | expense | payment | boulder | pass | slip | invoice | export
+    ownerType: text().notNull(), // trip | expense | payment | boulder | fuel | pass | slip | invoice | export
     ownerId: uuid().notNull(),
     kind: text().notNull(),
     storageKey: text().notNull(), // '<account>/<yyyy>/<mm>/<id>.jpg' under the files root
