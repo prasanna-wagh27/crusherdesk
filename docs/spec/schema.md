@@ -273,8 +273,31 @@ create table boulder_entries (STD, plant_id uuid not null, supplier_id uuid,    
   batch_id uuid,                                                    -- bulk entry = N rows sharing batch_id
   tons_milli bigint,                                                -- weighed, or vehicle.boulder_tons_per_trip; null if unknown
   rate_paise bigint not null default 0, amount_paise bigint not null default 0, slip_no text,
-  photo_attachment_id uuid, business_date date not null, device_at timestamptz, server_at timestamptz);
+  photo_attachment_id uuid, business_date date not null, device_at timestamptz, server_at timestamptz,
+  -- migration 0012 (boulder intake): all nullable or defaulted so the previous APK keeps syncing
+  transporter_id uuid, transport_paise bigint not null default 0,
+  gross_kg int, tare_kg int, net_kg int,                            -- weighed: tons_milli = net_kg
+  rate_id uuid, pricing_source text not null default 'device',      -- device|server|rate_missing
+  paid_now_paise bigint not null default 0,                         -- snapshot; the payments row posts
+  entry_no text, series_id uuid, device_id uuid, clock_drift boolean not null default false,
+  status text not null default 'active', cancelled_reason text, cancelled_at timestamptz);
 create index on boulder_entries (account_id, plant_id, business_date);
+create unique index boulder_entry_no on boulder_entries (account_id, entry_no) where entry_no is not null;
+-- boulder_weights_chk: (gross is null) = (tare is null); gross > tare >= 0; net = gross - tare
+-- boulder_amounts_chk: paid_now_paise >= 0 and transport_paise >= 0
+-- boulder_paid_now_chk: paid_now_paise = 0 or supplier_id is not null (own quarry pays nobody)
+
+create table boulder_rates (STD, plant_id uuid,                     -- null = every plant
+  supplier_id uuid not null, billing text not null,                 -- per_ton|per_trip
+  rate_paise bigint not null, transport_paise bigint not null default 0, effective_from date not null);
+-- checks: rate_paise >= 0, transport_paise >= 0, billing in (per_ton, per_trip)
+create unique index boulder_rates_key on boulder_rates
+  (account_id, coalesce(plant_id, '00000000-0000-0000-0000-000000000000'), supplier_id, billing, effective_from)
+  where deleted_at is null;
+-- RLS tenant_isolation, stamp_row trigger and (account_id, server_seq) index as every synced table.
+-- Also in 0012: payments.boulder_entry_id uuid (partial index where not null);
+-- challan_series.kind text not null default 'dispatch' (dispatch|boulder_in), unique index now
+-- (plant_id, kind, gst, royalty) where deleted_at is null; plant_settings.boulder_slip_print boolean not null default false.
 
 create table production_entries (STD, plant_id uuid not null, material_id uuid not null, shift text,   -- Phase 1.5
   qty_milli bigint not null, unit unit_code not null, business_date date not null);

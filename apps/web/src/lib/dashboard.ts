@@ -16,6 +16,7 @@ export function paymentSplit(cashPaise: number, upiPaise: number): { cash: numbe
 export const ATTENTION_ORDER = [
   "drawer_difference",
   "override",
+  "rate_missing",
   "edit",
   "delete",
   "unsigned",
@@ -48,6 +49,7 @@ export const attentionTone = (category: string) =>
   category === "drawer_difference" || category === "delete" || category === "sync_rejected"
     ? "danger"
     : category === "override" ||
+        category === "rate_missing" ||
         category === "edit" ||
         category === "offline_breach" ||
         category === "pass_short"

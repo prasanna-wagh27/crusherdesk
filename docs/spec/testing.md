@@ -301,6 +301,26 @@ three trained operators.
 - [ ] **66** Numbering · Accountant enters a trip on the web → Online only; numbered from the plant's WEB series _(partial: WEB numbering in `apps/api/test/trips.test.ts`; accountant role path not exercised)_
 - [x] **67** Billing · Two-material trip with billed freight and a royalty line → Invoice has 2 material lines, 1 freight, 1 royalty; total = trip total = ledger debit — `apps/api/test/billing.test.ts`
 
+## Boulder intake, Slice 1 (Fuel & Boulder spec v1.5 §8; Slice 2 diesel items are not part of this branch)
+
+- [x] `pnpm lint && pnpm typecheck && pnpm db:check && pnpm test:coverage` and the web and admin builds pass (59 files, 739 tests) _(the Android build is not run in CI here)_
+- [x] Previous APK keeps syncing after migration 0012; bulk entry, Per Trip estimate, `tons_unknown` and the photo rule are unchanged — `apps/api/test/boulder-intake.test.ts` (older APKs), `apps/api/test/sync-entities.test.ts`, `packages/local-db/test/sqlite.test.ts` (v1 install upgrades in place)
+- [x] Hide Money operator's boulder entry is priced by the server from `boulder_rates` (plant rate beats all-plants rate; latest `effective_from` wins; no price or transport accepted from the device) — `apps/api/test/boulder-intake.test.ts`, `packages/shared/test/boulder.test.ts`
+- [x] No matching rate: saved at ₹0 (`rate_missing`), no postings, in Needs Attention, re-priced when the rate is created or edited; cancelled and already-priced entries never re-priced — `apps/api/test/boulder-intake.test.ts`
+- [x] Weighed entry: `tons_milli = net_kg`, tare pre-filled, never `tons_unknown`; weight, paid-now and amount CHECKs refuse bad rows — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Transport owed to the transporter or to the supplier, never both; typed → freight rates → `boulder_rates.transport_paise` — `apps/api/test/boulder-intake.test.ts`, `packages/shared/test/boulder.test.ts`
+- [x] Supplier balance = boulder amounts − paid now; cash paid now lowers Cash in Hand, UPI does not; excess is an advance — `apps/api/test/boulder-intake.test.ts`
+- [x] Bulk entry of 50 trips with ₹5,000 paid now creates one ₹5,000 payment, `paid_now_paise` on the first row only — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Paid now is not offered for own-quarry entries (entry, payment and REST all refuse it) — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Cancelling an entry with paid now leaves the payment as a supplier advance; Cash in Hand does not change — `apps/api/test/boulder-intake.test.ts`
+- [x] `MH 12 AB 1234` and `MH12AB1234` land on the same server-created `hired` vehicle — `apps/api/test/boulder-intake.test.ts`
+- [x] Two devices offline all day issue boulder slip numbers with no duplicates; a number outside the device's block is refused; SRV and WEB fallbacks — `apps/api/test/boulder-intake.test.ts`, `packages/sync/test/sync.test.ts`
+- [x] Slip: DUPLICATE on reprints, amounts only with `print_amounts` and never from Hide Money — `packages/print/test/print.test.ts`
+- [x] Intake vs Dispatch with the unknown-tons count; dashboard tons equal the report for the same plant and dates — `apps/api/test/boulder-intake.test.ts`
+- [x] CA Purchases sheet: transporter on its own row; cancelled, deleted, `rate_missing` and ₹0 own-quarry entries left out — `apps/api/test/boulder-intake.test.ts`
+- [x] Console workspace routes (`/workspace/boulder-*`, `boulder-yield`) with the `X-Target-Account-Id` lock; Excel import of boulder rates — `apps/api/test/super-admin-workspace.test.ts`, `apps/api/test/import.test.ts`
+- [x] `boulder_rates` syncs to money roles only; `paid_now_paise` hidden from other Hide Money devices — `apps/api/test/boulder-intake.test.ts`
+
 ## §26.9 Diagnostic logging tests (11 / 22)
 
 Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partitions, `/v1/diag/batch`, the retention job and the case upload (§26.10); consent, bundle and `support:bundle` rows belong to Phase 1.5.

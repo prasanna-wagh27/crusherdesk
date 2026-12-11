@@ -77,6 +77,12 @@ Row syncs first with `attachments.status='pending'`. Separate queue: `POST /v1/u
 ## Health
 Client shows outbox count; `devices.last_sync_at` feeds the Phase 1.5 "device not synced" alert.
 
+## Boulder inward slips (Slice 1)
+- Setting `plant_settings.boulder_slip_print` (default false). When on, the plant has a `challan_series` row `kind = 'boulder_in'`, prefix `{plant_code}IN`; numbers are `{plant_code}IN-{device_code}-{6-digit}`. Devices get `boulder_in` blocks at registration (members with `boulder.create`) and top up at 70% like dispatch series; `SRV` (sync push) and `WEB` (web, console) are the fallbacks and the push result carries `assigned.entry_no`.
+- `entry_no` must come from the pushing device's own block (else `validation`) and is unique per account (`duplicate_key`).
+- `boulder_rates` pushes and pulls for money roles only (`boulder.rates` permission: owner, partner if allowed); Hide Money devices never receive them or any money field of `boulder_entries`, and see `paid_now_paise` only on their own entries.
+- Local SQLite `user_version` 2 appends the new columns and `boulder_rates`; version 1 installs upgrade in place.
+
 ## Numbering
 Challan numbers: offline per-device blocks. Invoice numbers: server only, consecutive. Never share a series.
 

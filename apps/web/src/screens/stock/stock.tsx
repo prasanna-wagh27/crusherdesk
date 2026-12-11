@@ -164,6 +164,34 @@ export function StockResults({
           <KpiCard label={t("common.amount")} value={<Money paise={data.intake.amount_paise} />} />
         </div>
       )}
+      {data?.intake_vs_dispatch && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <KpiCard
+            label={t("web.stock.dispatchTons")}
+            value={<Quantity amount={data.intake_vs_dispatch.dispatch_tons_milli} />}
+          />
+          <KpiCard
+            label={t("web.stock.dispatchRatio")}
+            value={
+              data.intake_vs_dispatch.ratio_bp === null
+                ? "—"
+                : `${(data.intake_vs_dispatch.ratio_bp / 100).toFixed(1)}%`
+            }
+          />
+          <div className="flex flex-col justify-center gap-2">
+            {data.intake_vs_dispatch.unknown_tons_loads > 0 && (
+              <StatusBadge tone="warning">
+                {t("web.stock.unknownLoads", { count: data.intake_vs_dispatch.unknown_tons_loads })}
+              </StatusBadge>
+            )}
+            {data.intake.rate_missing_loads > 0 && (
+              <StatusBadge tone="danger">
+                {t("web.stock.rateMissingLoads", { count: data.intake.rate_missing_loads })}
+              </StatusBadge>
+            )}
+          </div>
+        </div>
+      )}
       <Rows
         rows={data?.stock ?? []}
         loading={loading}
@@ -296,6 +324,11 @@ function IntakeForm({
   const [vehicle, setVehicle] = useState<Choice | null>(null);
   const [supplier, setSupplier] = useState<Choice | null>(null);
   const [vehicleHasTons, setVehicleHasTons] = useState(false);
+  const [measure, setMeasure] = useState("typed");
+  const [gross, setGross] = useState("");
+  const [tare, setTare] = useState("");
+  const [transporter, setTransporter] = useState<Choice | null>(null);
+  const [paidMethod, setPaidMethod] = useState("cash");
   const [passType, setPassType] = useState("tp");
   const [error, setError] = useState<unknown>();
   const boulder = entity === "boulder_entries";
@@ -335,11 +368,26 @@ function IntakeForm({
               const ton = scaled(tons, 3);
               const loads = billing === "bulk" ? scaled(value(form, "loads"), 0) : 1;
               const registration = normalizeReg(value(form, "vehicle"));
+              const weighed = boulder && measure === "weighed" && billing !== "bulk";
+              const grossKg = scaled(gross, 0);
+              const tareKg = scaled(tare, 0);
+              const transportInput = value(form, "transport");
+              const transport = scaled(transportInput, 2);
+              const paidInput = value(form, "paid");
+              const paid = paidInput ? scaled(paidInput, 2) : 0;
+              const weightsBad =
+                weighed && (grossKg === undefined || tareKg === undefined || grossKg <= tareKg);
+              const payBad =
+                paid === undefined ||
+                (Boolean(paid) && !supplier) ||
+                (Boolean(transportInput) && transport === undefined);
               if (
                 !plant ||
                 (boulder
                   ? (!vehicle && !registration) ||
-                    (tons && !ton) ||
+                    (!weighed && tons && !ton) ||
+                    weightsBad ||
+                    payBad ||
                     !loads ||
                     loads > 200 ||
                     (Boolean(amountInput) && amount === undefined)
@@ -352,25 +400,43 @@ function IntakeForm({
               const payload = { plant_id: plant, device_at: now };
               if (boulder) {
                 const batch_id = billing === "bulk" ? newId() : null;
-                save.mutate(
-                  Array.from({ length: loads! }, (_, index) =>
-                    upsert(
-                      entity,
-                      {
-                        ...payload,
-                        billing: billing === "bulk" ? "per_trip" : billing,
-                        batch_id,
-                        vehicle_id: vehicle?.id,
-                        vehicle_reg: vehicle ? undefined : registration,
-                        supplier_id: supplier?.id,
-                        tons_milli: ton,
-                        rate_paise: identity.hideMoney ? undefined : amount,
-                        slip_no: value(form, "reference") || null,
-                      },
-                      index === 0 ? (batch_id ?? undefined) : undefined,
-                    ),
+                const firstId = batch_id ?? newId();
+                const entries = Array.from({ length: loads! }, (_, index) =>
+                  upsert(
+                    entity,
+                    {
+                      ...payload,
+                      billing: billing === "bulk" ? "per_trip" : billing,
+                      batch_id,
+                      vehicle_id: vehicle?.id,
+                      vehicle_reg: vehicle ? undefined : registration,
+                      supplier_id: supplier?.id,
+                      transporter_id: transporter?.id,
+                      tons_milli: weighed ? undefined : ton,
+                      gross_kg: weighed ? grossKg : undefined,
+                      tare_kg: weighed ? tareKg : undefined,
+                      rate_paise: identity.hideMoney ? undefined : amount,
+                      transport_paise: identity.hideMoney ? undefined : transport,
+                      // One payment for the whole batch: the snapshot sits on the first row only.
+                      paid_now_paise: index === 0 ? paid : 0,
+                      slip_no: value(form, "reference") || null,
+                    },
+                    index === 0 ? firstId : undefined,
                   ),
                 );
+                if (paid)
+                  entries.push(
+                    upsert("payments", {
+                      plant_id: plant,
+                      party_id: supplier?.id,
+                      direction: "out",
+                      method: paidMethod,
+                      amount_paise: paid,
+                      boulder_entry_id: firstId,
+                      device_at: now,
+                    }),
+                  );
+                save.mutate(entries);
               } else {
                 save.mutate([
                   upsert(
@@ -423,6 +489,7 @@ function IntakeForm({
               onSelect={(r) => {
                 setVehicle(r ? { id: String(r.id), label: String(r.regNo) } : null);
                 setVehicleHasTons(typeof r?.boulderTonsPerTripMilli === "number");
+                setTare(typeof r?.tareKg === "number" ? String(r.tareKg) : "");
               }}
             />
             {!vehicle && <TextField name="vehicle" label={t("web.trips.newPlate")} maxLength={20} required />}
@@ -434,19 +501,88 @@ function IntakeForm({
               selected={supplier}
               onSelect={(r) => setSupplier(r ? namedChoice(r) : null)}
             />
-            <TextField
-              name="tons"
-              label={t("units.ton")}
-              inputMode="decimal"
-              value={tons}
-              onChange={(e) => setTons(e.target.value)}
-            />
-            {!tons && !vehicleHasTons && (
-              <StatusBadge tone="warning">{t("web.stock.unknownTons")}</StatusBadge>
+            {billing !== "bulk" && (
+              <Select
+                label={t("web.stock.measure")}
+                value={measure}
+                onChange={setMeasure}
+                options={["typed", "weighed"].map((id) => ({ id, label: t(`web.stock.measure.${id}`) }))}
+              />
+            )}
+            {measure === "weighed" && billing !== "bulk" ? (
+              <>
+                <TextField
+                  name="gross"
+                  label={t("web.stock.gross")}
+                  inputMode="numeric"
+                  value={gross}
+                  onChange={(e) => setGross(e.target.value)}
+                />
+                <TextField
+                  name="tare"
+                  label={t("web.stock.tare")}
+                  inputMode="numeric"
+                  value={tare}
+                  onChange={(e) => setTare(e.target.value)}
+                />
+                {Number(gross) > Number(tare) && (
+                  <StatusBadge tone="neutral">{`${t("web.stock.net")}: ${Number(gross) - Number(tare)}`}</StatusBadge>
+                )}
+              </>
+            ) : (
+              <>
+                <TextField
+                  name="tons"
+                  label={t("units.ton")}
+                  inputMode="decimal"
+                  value={tons}
+                  onChange={(e) => setTons(e.target.value)}
+                />
+                {!tons && !vehicleHasTons && (
+                  <StatusBadge tone="warning">{t("web.stock.unknownTons")}</StatusBadge>
+                )}
+              </>
             )}
             {!identity.hideMoney && (
               <TextField name="amount" label={t("web.trips.rate")} inputMode="decimal" />
             )}
+            {identity.hideMoney && (
+              <p className="text-sm text-muted-foreground">{t("web.stock.priceSetByOffice")}</p>
+            )}
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer font-semibold">{t("web.stock.transport")}</summary>
+              <div className="mt-3 grid gap-4">
+                <MasterPicker
+                  entity="parties"
+                  label={t("web.stock.transporter")}
+                  filters={{ type: "transporter", active: "true" }}
+                  option={namedChoice}
+                  selected={transporter}
+                  onSelect={(r) => setTransporter(r ? namedChoice(r) : null)}
+                />
+                {!identity.hideMoney && (
+                  <TextField name="transport" label={t("web.stock.transportAmount")} inputMode="decimal" />
+                )}
+              </div>
+            </details>
+            <details className="rounded-lg border p-3">
+              <summary className="cursor-pointer font-semibold">{t("web.stock.paidNow")}</summary>
+              <div className="mt-3 grid gap-4">
+                {supplier ? (
+                  <>
+                    <Select
+                      label={t("web.stock.paidMethod")}
+                      value={paidMethod}
+                      onChange={setPaidMethod}
+                      options={["cash", "upi"].map((id) => ({ id, label: t(`payment.${id}`) }))}
+                    />
+                    <TextField name="paid" label={t("web.stock.paidAmount")} inputMode="decimal" />
+                  </>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t("web.stock.ownQuarryNoPay")}</p>
+                )}
+              </div>
+            </details>
           </>
         ) : (
           <>

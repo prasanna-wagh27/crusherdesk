@@ -13,6 +13,7 @@ const REPORTS = [
   { value: "material-sales", label: "Material-wise sales" },
   { value: "dues-ageing", label: "Dues ageing" },
   { value: "boulder-stock", label: "Boulder stock" },
+  { value: "boulder-yield", label: "Boulder intake vs dispatch" },
   { value: "expenses", label: "Expenses" },
   { value: "vehicle-freight", label: "Vehicle freight" },
   { value: "royalty-register", label: "Royalty register" },

@@ -32,7 +32,15 @@ import { useReady } from "@/lib/session.tsx";
 import { type Choice, invalidInput, MasterPicker, namedChoice, Select, scaled } from "../operations.tsx";
 import { RecordDrawer, Rows, TextField, upsert, useSaveRecords, value } from "../records.tsx";
 
-const entities = ["materials", "parties", "party_sites", "rates", "vehicles", "freight_rates"] as const;
+const entities = [
+  "materials",
+  "parties",
+  "party_sites",
+  "rates",
+  "vehicles",
+  "freight_rates",
+  "boulder_rates",
+] as const;
 type Entity = (typeof entities)[number];
 type Row = Record<string, unknown>;
 type Search = Parameters<ApiClient["searchMasters"]>[1];
@@ -122,6 +130,14 @@ const fields: Record<Entity, Spec[]> = {
     { name: "boulder_tons_per_trip_milli", ...qty },
     ...expiry.map((name) => ({ name, type: "date" as const })),
   ],
+  boulder_rates: [
+    { name: "plant_id", type: "plant" },
+    ref("supplier_id", "parties", true, { type: "supplier", active: "true" }),
+    { name: "billing", choices: ["per_ton", "per_trip"], prefix: "web.stock.basis.", initial: "per_ton" },
+    { name: "rate_paise", ...money, required: true },
+    { name: "transport_paise", ...money },
+    { name: "effective_from", required: true, type: "date" },
+  ],
   freight_rates: [
     ref("transporter_id", "parties", true, { type: "transporter", active: "true" }),
     { name: "basis", choices: FreightRateBasis.options, prefix: "web.master.option.", initial: "per_trip" },
@@ -141,7 +157,9 @@ const amountColumn = (entity: Entity) =>
       ? "ratePaise"
       : entity === "freight_rates"
         ? "amountPaise"
-        : undefined;
+        : entity === "boulder_rates"
+          ? "ratePaise"
+          : undefined;
 const importEntities = [
   "customers",
   "suppliers",
@@ -149,6 +167,7 @@ const importEntities = [
   "materials",
   "vehicles",
   "rates",
+  "boulder_rates",
   "opening_dues",
 ] as const;
 
@@ -163,7 +182,7 @@ export function MastersScreen() {
   const [editing, setEditing] = useState<Row | "new">();
   const [importing, setImporting] = useState(false);
   const plant = choice === "all" ? undefined : choice;
-  const searchable = entity !== "rates" && entity !== "freight_rates";
+  const searchable = entity !== "rates" && entity !== "freight_rates" && entity !== "boulder_rates";
   const filter = { plant, limit: LIMIT, offset, q: searchable ? search.trim() || undefined : undefined };
   const result = useQuery(
     apiQuery(api, ["masters", entity, filter], (a, o) => a.searchMasters(entity, filter, o)),
@@ -220,6 +239,8 @@ export function MastersScreen() {
                 <MasterName entity="materials" id={String(row.materialId)} />
               ) : entity === "freight_rates" ? (
                 <MasterName entity="parties" id={String(row.transporterId)} />
+              ) : entity === "boulder_rates" ? (
+                <MasterName entity="parties" id={String(row.supplierId)} />
               ) : (
                 String(
                   entity === "materials"
@@ -250,7 +271,7 @@ export function MastersScreen() {
                 },
               ]
             : []),
-          ...(entity === "rates" || entity === "freight_rates"
+          ...(entity === "rates" || entity === "freight_rates" || entity === "boulder_rates"
             ? [
                 {
                   key: "date",

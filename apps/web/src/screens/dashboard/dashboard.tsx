@@ -191,6 +191,14 @@ export function DashboardScreen() {
           other={d?.other_paise ?? 0}
           split={split}
         />
+        {d && d.boulder_tons_milli != null && (
+          <KpiCard
+            label={t("web.dash.boulder")}
+            value={`${f.qty(d.boulder_tons_milli)} ${t("units.ton")}`}
+            sub={t("web.dash.boulderSub", { loads: f.number(d.boulder_loads ?? 0) })}
+            icon={StackIcon}
+          />
+        )}
         <KpiCard
           label={t("web.dash.expenses")}
           value={d ? <Money paise={d.expenses_paise} /> : ""}

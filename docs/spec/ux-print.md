@@ -33,6 +33,9 @@ Printer profiles (`print/profiles.ts`): width in dots, cutter yes/no, max chunk,
 | Hide Money device (65) | no rates/amounts regardless of `print_amounts` |
 Tests: golden bitmaps per layout + language; byte-exact ESC/POS output.
 
+### Boulder inward slip
+`buildBoulderSlipLayout` (80 mm or 58 mm): number, date and time, plant, vehicle, supplier or "own quarry", gross/tare/net or "per trip", supplier slip no., signature line, QR. Same bitmap pipeline as dispatch challans; reprints show DUPLICATE (device-local counter). Amounts only when `print_amounts` is on and never from a Hide Money device. Offered only when `boulder_slip_print` is on and the entry has its number.
+
 ## §17 OCR and pass capture
 QR read on device (works offline); photos read by a vision model in the worker after upload; a person always confirms before values count.
 | Input | Where | How |

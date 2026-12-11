@@ -15,6 +15,8 @@ interface Settings {
   gstin: string | null;
   gst_enabled: boolean;
   royalty_as_bill_line: boolean;
+  boulder_intake: boolean;
+  boulder_slip_print: boolean;
   photo_required: Partial<Record<"trip" | "payment" | "expense" | "boulder", boolean>>;
   day_close_roles: string[];
   challan_lang: "mr" | "hi" | "en";
@@ -57,6 +59,8 @@ function PlantSettings({ accountId, plant }: { accountId: string; plant: Plant }
         address: s.address || null,
         gst_enabled: s.gst_enabled,
         royalty_as_bill_line: s.royalty_as_bill_line,
+        boulder_intake: s.boulder_intake,
+        boulder_slip_print: s.boulder_slip_print,
         photo_required: s.photo_required,
         day_close_roles: s.day_close_roles,
         challan_lang: s.challan_lang,
@@ -127,6 +131,22 @@ function PlantSettings({ accountId, plant }: { accountId: string; plant: Plant }
             onChange={(e) => setF({ ...f, royalty_as_bill_line: e.target.checked })}
           />
           Royalty as a bill line
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={f.boulder_intake}
+            onChange={(e) => setF({ ...f, boulder_intake: e.target.checked })}
+          />
+          Boulder intake
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={f.boulder_slip_print}
+            onChange={(e) => setF({ ...f, boulder_slip_print: e.target.checked })}
+          />
+          Numbered boulder inward slip
         </label>
         <fieldset>
           <legend className="mb-1.5 text-sm font-semibold">Roles that close the day</legend>

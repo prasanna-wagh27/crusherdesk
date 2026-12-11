@@ -20,6 +20,7 @@ export interface PlantPrintSettings {
   photoRequired?: Record<string, boolean>;
   rejectedLoadTracking?: boolean;
   boulderIntake?: boolean;
+  boulderSlipPrint?: boolean;
 }
 
 export type Identity = Me["membership"] & {
@@ -58,6 +59,7 @@ export function identityFromMe(me: Me): Identity {
           photoRequired: s?.photoRequired as Record<string, boolean> | undefined,
           rejectedLoadTracking: s?.rejectedLoadTracking,
           boulderIntake: s?.boulderIntake,
+          boulderSlipPrint: s?.boulderSlipPrint,
         },
       ]),
     ),

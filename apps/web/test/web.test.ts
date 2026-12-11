@@ -58,6 +58,7 @@ it("maps an authenticated membership and its accessible plants from /me", () => 
           photoRequired: {},
           rejectedLoadTracking: false,
           boulderIntake: true,
+          boulderSlipPrint: false,
           challanLang: "hi",
           paper: "a4",
           copies: 2,

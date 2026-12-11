@@ -33,6 +33,7 @@ const toggles = [
   "signed_slip_tracking",
   "rejected_load_tracking",
   "boulder_intake",
+  "boulder_slip_print",
   "print_amounts",
 ] as const;
 
