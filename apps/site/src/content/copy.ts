@@ -3,26 +3,29 @@ export type Lang = "en" | "mr";
 
 export const CONTACT = "hello@crusherdesk.com";
 export const APP_URL = "https://app.crusherdesk.com";
+export const WHATSAPP = "918010950380";
+export const OUTGRID_URL = "https://outgridlabs.com";
 
 const en = {
   htmlLang: "en-IN",
-  title: "CrusherDesk: trip, challan and hisab software for stone crushers",
+  title: "CrusherDesk: trip, challan and accounts software for stone crushers",
   description:
-    "Record every trip at the weighbridge, print Marathi challans on a Bluetooth printer and keep udhari, cash and bills up to date, even without internet. Made for stone crushers in Maharashtra.",
+    "Record every trip at the weighbridge, print Marathi or English challans on a Bluetooth printer and keep customer dues, cash and bills up to date, even without internet. Made for stone crushers in Maharashtra.",
   nav: {
     how: "How a trip works",
     owner: "For owners",
     faq: "Questions",
     login: "Log in",
     demo: "Book a demo",
+    whatsapp: "Chat on WhatsApp",
   },
   switchTo: { label: "मराठी", href: "/mr/" },
   hero: {
-    title: "The day's hisab is done before the last truck leaves.",
-    body: "CrusherDesk records every trip at the weighbridge, prints a Marathi challan on your Bluetooth printer, and keeps udhari, cash and bills up to date. It keeps working when the internet doesn't.",
-    primary: "Book a demo",
+    title: "The day's accounts are done before the last truck leaves.",
+    body: "CrusherDesk records every trip at the weighbridge, prints the challan on your Bluetooth printer in Marathi or English, and keeps customer dues, cash and bills up to date. It keeps working when the internet doesn't.",
+    primary: "Book a demo on WhatsApp",
     secondary: "See how a trip works",
-    note: "Android app for the cabin, web for the office. मराठी, हिंदी and English.",
+    note: "Android app for the cabin, web for the office. Marathi, Hindi and English.",
     slipCaption: "A real challan, laid out by CrusherDesk's print engine for an 80 mm printer.",
   },
   facts: [
@@ -57,22 +60,22 @@ const en = {
       },
       {
         title: "Enter the weight",
-        body: "Type the gross weight and net and brass are worked out as you type. Or photograph the dharam kanta slip and let CrusherDesk read it.",
+        body: "Type the gross weight and net and brass are worked out as you type. Or photograph the weighbridge slip and let CrusherDesk read it.",
       },
       {
         title: "Print the challan",
-        body: "A Marathi challan with a QR code comes out of the Bluetooth printer. If the printer is off, the trip is saved anyway and marked not printed.",
+        body: "A challan with a QR code comes out of the Bluetooth printer, in Marathi or English. If the printer is off, the trip is saved anyway and marked not printed.",
       },
     ],
     phoneAlt: "CrusherDesk new trip screen in Marathi on a phone, with vehicle numbers as buttons",
   },
   owner: {
     title: "Know where you stand without calling the plant",
-    body: "Open the dashboard on your phone or laptop: trips, brass, sales, cash and udhari for today or any day, for one plant or all of them.",
-    alt: "CrusherDesk dashboard showing today's trips, brass sold, sales, udhari, cash and UPI, expenses and top overdue customers",
+    body: "Open the dashboard on your phone or laptop: trips, brass, sales, cash and dues for today or any day, for one plant or all of them.",
+    alt: "CrusherDesk dashboard showing today's trips, brass sold, sales, customer dues, cash and UPI, expenses and top overdue customers",
     notes: [
       { title: "Today in one line", body: "Trips, brass and sales, before tax and after." },
-      { title: "Udhari at a glance", body: "What customers owe, and who is the longest overdue." },
+      { title: "Dues at a glance", body: "What customers owe, and who is the longest overdue." },
       { title: "Cash or UPI", body: "How today's money came in, and what is in the drawer." },
       {
         title: "Needs attention",
@@ -83,7 +86,7 @@ const en = {
   features: [
     {
       key: "ledger",
-      title: "Udhari that keeps itself",
+      title: "Customer accounts that keep themselves",
       body: "Every trip and payment lands in the customer's ledger the moment it's saved. Set a credit limit and credit days per customer, and CrusherDesk warns the operator or stops the trip when they go over. Share a PDF statement in two taps.",
       alt: "Customer ledger for Deshmukh Constructions with trips, payments and running balance",
     },
@@ -108,9 +111,9 @@ const en = {
   ],
   marathi: {
     title: "Marathi in the cabin, English in the office if you want",
-    body: "Each person picks their own language: मराठी, हिंदी or English. Operators get Marathi unless they choose otherwise, and challans print in the plant's language.",
-    alt: "The same dashboard in Marathi",
-    phoneAlt: "Marathi dashboard on a phone",
+    body: "Each person picks their own language: Marathi, Hindi or English. Operators get Marathi unless they choose otherwise, and challans print in the plant's language.",
+    alt: "Trips list with challan numbers, vehicles, customers and totals",
+    phoneAlt: "CrusherDesk dashboard on a phone",
   },
   more: {
     title: "Also in CrusherDesk",
@@ -173,10 +176,12 @@ const en = {
   cta: {
     title: "See it with your own trucks and rates",
     body: "We'll set up a demo with your materials, rates and a few of your customers, and show you a day at your gate.",
-    button: "Book a demo",
+    button: "Book a demo on WhatsApp",
     subject: "CrusherDesk demo",
+    message: "Hi, I run a stone crusher and would like a CrusherDesk demo.",
+    or: "Or email us at",
   },
-  footer: { madeBy: "CrusherDesk is made by Outgrid in Maharashtra.", login: "Log in to CrusherDesk" },
+  footer: { madeBy: "Designed and developed by", login: "Log in to CrusherDesk" },
 };
 
 export type Copy = typeof en;
@@ -186,12 +191,19 @@ const mr: Copy = {
   title: "CrusherDesk: स्टोन क्रशरसाठी ट्रिप, चलन आणि हिशोब",
   description:
     "वजनकाट्यावर प्रत्येक ट्रिपची नोंद, ब्लूटूथ प्रिंटरवर मराठी चलन, आणि उधारी, रोख व बिलं रोजच्या रोज. इंटरनेट नसतानाही. महाराष्ट्रातील स्टोन क्रशरसाठी बनवलेलं.",
-  nav: { how: "ट्रिप कशी होते", owner: "मालकांसाठी", faq: "प्रश्न", login: "लॉग इन", demo: "डेमो बुक करा" },
+  nav: {
+    how: "ट्रिप कशी होते",
+    owner: "मालकांसाठी",
+    faq: "प्रश्न",
+    login: "लॉग इन",
+    demo: "डेमो बुक करा",
+    whatsapp: "WhatsApp वर बोला",
+  },
   switchTo: { label: "English", href: "/" },
   hero: {
     title: "शेवटचा ट्रक निघेपर्यंत दिवसाचा हिशोब तयार.",
     body: "CrusherDesk वजनकाट्यावर प्रत्येक ट्रिपची नोंद करतं, ब्लूटूथ प्रिंटरवर मराठी चलन छापतं, आणि उधारी, रोख व बिलं अद्ययावत ठेवतं. इंटरनेट गेलं तरी काम थांबत नाही.",
-    primary: "डेमो बुक करा",
+    primary: "WhatsApp वर डेमो बुक करा",
     secondary: "ट्रिप कशी होते ते पाहा",
     note: "केबिनसाठी Android ॲप, ऑफिससाठी वेब. मराठी, हिंदी आणि English.",
     slipCaption: "खरं चलन: CrusherDesk च्या प्रिंट इंजिनने 80 मिमी प्रिंटरसाठी तयार केलेलं.",
@@ -344,10 +356,12 @@ const mr: Copy = {
   cta: {
     title: "तुमच्याच गाड्या आणि दरांसह पाहा",
     body: "तुमचा माल, दर आणि काही ग्राहक घेऊन आम्ही डेमो तयार करतो, आणि तुमच्या गेटवरचा एक दिवस दाखवतो.",
-    button: "डेमो बुक करा",
+    button: "WhatsApp वर डेमो बुक करा",
     subject: "CrusherDesk डेमो",
+    message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चा डेमो पाहायचा आहे.",
+    or: "किंवा ईमेल करा:",
   },
-  footer: { madeBy: "CrusherDesk महाराष्ट्रात Outgrid ने बनवलं आहे.", login: "CrusherDesk मध्ये लॉग इन" },
+  footer: { madeBy: "डिझाइन आणि डेव्हलपमेंट:", login: "CrusherDesk मध्ये लॉग इन" },
 };
 
 export const copy: Record<Lang, Copy> = { en, mr };

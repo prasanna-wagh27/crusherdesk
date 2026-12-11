@@ -30,4 +30,4 @@ CHROMIUM_PATH=/path/to/chromium \
 node apps/web/scripts/marketing-screenshots.ts /tmp/shots
 ```
 
-Convert the PNGs you need to webp and copy them into `src/assets/screens/`. The hero challan (`src/content/slip.json`) is written by the same run, using `packages/print`.
+Convert the PNGs you need to webp and copy them into `src/assets/screens/`. The hero challans (`src/content/slip-en.json`, `slip-mr.json`) are written by the same run, using `packages/print`.

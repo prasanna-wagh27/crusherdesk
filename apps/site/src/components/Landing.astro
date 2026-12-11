@@ -5,13 +5,17 @@ import cashbook from "../assets/screens/cashbook.webp";
 import dashboard from "../assets/screens/dashboard.webp";
 import dashboardMr from "../assets/screens/dashboard-mr.webp";
 import ledger from "../assets/screens/ledger.webp";
+import phoneDashboardEn from "../assets/screens/phone-dashboard.webp";
 import phoneDashboardMr from "../assets/screens/phone-dashboard-mr.webp";
-import phoneTrip from "../assets/screens/phone-trip-entry-mr.webp";
+import phoneTripEn from "../assets/screens/phone-trip-entry.webp";
+import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
 import reports from "../assets/screens/reports.webp";
-import { APP_URL, CONTACT, copy, type Lang } from "../content/copy.ts";
+import trips from "../assets/screens/trips.webp";
+import { APP_URL, CONTACT, copy, type Lang, OUTGRID_URL, WHATSAPP } from "../content/copy.ts";
 import Base from "./Base.astro";
 import Logo from "./Logo.astro";
 import Slip from "./Slip.astro";
+import WhatsAppIcon from "./WhatsAppIcon.astro";
 
 interface Props {
   lang: Lang;
@@ -20,7 +24,12 @@ const { lang } = Astro.props;
 const t = copy[lang];
 const home = lang === "en" ? "/" : "/mr/";
 const mail = `mailto:${CONTACT}?subject=${encodeURIComponent(t.cta.subject)}`;
+const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
 const shots = { ledger, billing, cashbook, reports };
+const en = lang === "en";
+const phoneTrip = en ? phoneTripEn : phoneTripMr;
+const langDesk = en ? trips : dashboardMr;
+const langPhone = en ? phoneDashboardEn : phoneDashboardMr;
 const wide = "(min-width: 1180px) 1100px, 94vw";
 ---
 
@@ -37,7 +46,7 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
       <div class="top-actions">
         <a class="lang" href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
         <a class="quiet" href={APP_URL}>{t.nav.login}</a>
-        <a class="btn btn-small" href={mail}>{t.nav.demo}</a>
+        <a class="btn btn-small" href={wa} target="_blank" rel="noopener">{t.nav.demo}</a>
       </div>
     </div>
   </header>
@@ -49,7 +58,7 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
           <h1>{t.hero.title}</h1>
           <p class="lede">{t.hero.body}</p>
           <div class="actions">
-            <a class="btn" href={mail}>{t.hero.primary}</a>
+            <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>
             <a class="btn btn-ghost" href="#trip">{t.hero.secondary}</a>
           </div>
           <p class="hero-note">{t.hero.note}</p>
@@ -60,7 +69,7 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
             <span class="printer-slot"></span>
           </div>
           <div class="paper-window">
-            <div class="paper"><Slip /></div>
+            <div class="paper"><Slip lang={lang} /></div>
           </div>
           <figcaption>{t.hero.slipCaption}</figcaption>
         </figure>
@@ -150,17 +159,17 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
     <section class="band marathi">
       <div class="wrap marathi-grid">
         <div class="marathi-copy">
-          <p class="big-mr" lang="mr" aria-hidden="true">मराठी</p>
+          {!en && <p class="big-mr" lang="mr" aria-hidden="true">मराठी</p>}
           <h2 class="section-title">{t.marathi.title}</h2>
           <p class="section-lede">{t.marathi.body}</p>
         </div>
         <div class="marathi-shots">
           <div class="browser">
             <div class="browser-bar"><span></span><span></span><span></span></div>
-            <Picture src={dashboardMr} alt={t.marathi.alt} widths={[700, 1400]} sizes="(min-width: 1180px) 640px, 94vw" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
+            <Picture src={langDesk} alt={t.marathi.alt} widths={[700, 1400]} sizes="(min-width: 1180px) 640px, 94vw" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
           </div>
           <div class="phone phone-small">
-            <Picture src={phoneDashboardMr} alt={t.marathi.phoneAlt} widths={[260, 520]} sizes="220px" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
+            <Picture src={langPhone} alt={t.marathi.phoneAlt} widths={[260, 520]} sizes="220px" formats={["webp"]} fallbackFormat="webp" loading="lazy" />
           </div>
         </div>
       </div>
@@ -202,8 +211,8 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
       <div class="wrap cta-inner">
         <h2>{t.cta.title}</h2>
         <p>{t.cta.body}</p>
-        <a class="btn" href={mail}>{t.cta.button}</a>
-        <p class="cta-mail"><a href={mail}>{CONTACT}</a></p>
+        <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.cta.button}</a>
+        <p class="cta-mail">{t.cta.or} <a href={mail}>{CONTACT}</a></p>
       </div>
     </section>
   </main>
@@ -211,12 +220,16 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
   <footer class="foot">
     <div class="wrap foot-inner">
       <Logo />
-      <p>{t.footer.madeBy}</p>
+      <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
       <p class="foot-links">
         <a href={APP_URL}>{t.footer.login}</a>
         <a href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
       </p>
-      <p class="fine">© {new Date().getFullYear()} Outgrid</p>
+      <p class="fine">© {new Date().getFullYear()} Outgrid Labs</p>
     </div>
   </footer>
+
+  <a class="wa-float" href={wa} target="_blank" rel="noopener" aria-label={t.nav.whatsapp} title={t.nav.whatsapp}>
+    <WhatsAppIcon />
+  </a>
 </Base>

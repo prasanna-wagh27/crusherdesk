@@ -427,12 +427,26 @@ async function main() {
     // 7. The hero slip: a real trip laid out by packages/print, exactly as the phones print it.
     const { trips } = await api(`/v1/trips?plant=${plantId}&limit=5`, token, undefined, h);
     const sample = trips.find((t: { payMode: string }) => t.payMode === "cash") ?? trips[0];
-    const [slip] = buildSlipLayouts(
-      { ...sample, plantName: "Chakan", businessName: "Shree Vighnaharta Stone Crusher" },
-      { copies: 1, challan_lang: "mr", print_amounts: true, hide_money: false },
-      PRINTER_PROFILES["80mm"],
-    );
-    await writeFile(join(OUT, "slip.json"), `${JSON.stringify(slip, null, 1)}\n`);
+    for (const lang of ["mr", "en"] as const) {
+      const [slip] = buildSlipLayouts(
+        {
+          ...sample,
+          plantName: "Chakan",
+          businessName: "Shree Vighnaharta Stone Crusher",
+          // English slips show the materials' English names, as a plant set up in English would.
+          items: sample.items.map((i: { materialName: string }) => ({
+            ...i,
+            materialName:
+              lang === "en"
+                ? (MATERIALS.find((m) => m.nameMr === i.materialName)?.nameEn ?? i.materialName)
+                : i.materialName,
+          })),
+        },
+        { copies: 1, challan_lang: lang, print_amounts: true, hide_money: false },
+        PRINTER_PROFILES["80mm"],
+      );
+      await writeFile(join(OUT, `slip-${lang}.json`), `${JSON.stringify(slip, null, 1)}\n`);
+    }
 
     // 8. Screens.
     const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -480,6 +494,12 @@ async function main() {
       await p.waitForLoadState("networkidle");
     }).catch((e) => console.error(`skip trip-slip: ${e}`));
     await desk.close();
+    const phoneEn = await session("en", { width: 390, height: 844 });
+    await shot(phoneEn.page, "phone-dashboard", "/").catch((e) => console.error(`skip phone: ${e}`));
+    await shot(phoneEn.page, "phone-trip-entry", "/trips/new").catch((e) =>
+      console.error(`skip phone: ${e}`),
+    );
+    await phoneEn.close();
     await api("/v1/me/language", token, { language: "mr" }, h, "PUT");
     const mr = await session("mr", { width: 1440, height: 900 });
     await shot(mr.page, "dashboard-mr", "/").catch((e) => console.error(`skip dashboard-mr: ${e}`));

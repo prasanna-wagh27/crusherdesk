@@ -1,24 +1,26 @@
-/* CrusherDesk marketing site. Palette from the plant: basalt, gravel, crusher dust, thermal paper,
-   and the app's own tipper orange as the one accent. */
+/* CrusherDesk marketing site. Light, with the same tokens and faces as the app (apps/web/src/styles.css):
+   white surfaces, near-black type, one bright orange. */
 :root {
-  --basalt: #25282c;
-  --basalt-2: #31353a;
-  --basalt-line: #41464c;
-  --gravel: #5d6269;
-  --gravel-light: #a9aeb3;
-  --dust: #e3e5e2;
-  --dust-2: #eef0ed;
-  --paper: #fdfdfb;
-  --ink: #26282a;
+  --ink: #161616;
+  --body: #474747;
+  --muted: #6f6f6f;
+  --surface: #f7f7f7;
+  --line: #ebebeb;
+  --line-strong: #dcdcdc;
+  --paper: #ffffff;
   --orange: #f76b15;
-  --orange-strong: #b84600;
-  --radius: 10px;
+  --orange-hover: #ef5f00;
+  --orange-strong: #cc4e00;
+  --orange-soft: #fff4e8;
+  --whatsapp: #25d366;
+  --radius: 12px;
   --wrap: 1180px;
-  font-family: "Mukta", system-ui, sans-serif;
+  font-family: "Hanken Grotesk", "Noto Sans Devanagari", system-ui, sans-serif;
   font-size: 18px;
   line-height: 1.55;
-  color: var(--basalt);
-  background: var(--dust-2);
+  color: var(--ink);
+  background: var(--paper);
+  color-scheme: light;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -67,22 +69,23 @@ a {
   z-index: 10;
   padding: 0.5rem 1rem;
   background: var(--orange);
-  color: var(--basalt);
+  color: #fff;
   font-weight: 700;
 }
 .skip:focus {
   top: 1rem;
 }
 
-/* Buttons: basalt lettering on tipper orange (6:1 contrast, like a truck's painted number). */
+/* Buttons: white on the app's orange, as on its "New trip" button. Text stays large and bold. */
 .btn {
   display: inline-flex;
   align-items: center;
+  gap: 0.6rem;
   min-height: 52px;
   padding: 0 1.4rem;
   border-radius: var(--radius);
   background: var(--orange);
-  color: var(--basalt);
+  color: #fff;
   font-weight: 700;
   font-size: 1.05rem;
   text-decoration: none;
@@ -90,7 +93,12 @@ a {
   transition: background-color 0.15s;
 }
 .btn:hover {
-  background: #ff8a3d;
+  background: var(--orange-hover);
+}
+.btn .wa-icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
 }
 .btn-small {
   min-height: 42px;
@@ -98,12 +106,12 @@ a {
   font-size: 0.95rem;
 }
 .btn-ghost {
-  background: transparent;
-  color: var(--paper);
-  box-shadow: inset 0 0 0 2px var(--basalt-line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
 }
 .btn-ghost:hover {
-  background: var(--basalt-2);
+  background: var(--surface);
 }
 
 /* Header */
@@ -111,10 +119,10 @@ a {
   position: sticky;
   top: 0;
   z-index: 5;
-  background: rgb(37 40 44 / 0.94);
-  backdrop-filter: blur(8px);
-  color: var(--paper);
-  border-bottom: 1px solid var(--basalt-line);
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(10px);
+  color: var(--ink);
+  border-bottom: 1px solid var(--line);
 }
 .top-inner {
   display: flex;
@@ -133,22 +141,19 @@ a {
 .top nav a,
 .quiet,
 .lang {
-  color: var(--gravel-light);
+  color: var(--body);
   text-decoration: none;
   font-weight: 500;
 }
 .top nav a:hover,
 .quiet:hover,
 .lang:hover {
-  color: var(--paper);
+  color: var(--orange-strong);
 }
 .top-actions {
   display: flex;
   align-items: center;
   gap: 1.2rem;
-}
-.lang {
-  font-family: "Mukta", sans-serif;
 }
 
 .logo {
@@ -171,14 +176,14 @@ a {
   font-weight: 800;
 }
 
-/* Hero: basalt, with the challan feeding out of the printer. */
+/* Hero: light, with the challan feeding out of the printer. */
 .hero {
   background:
-    radial-gradient(circle at 20% 30%, rgb(255 255 255 / 0.035) 0 1px, transparent 1.5px) 0 0 / 23px 23px,
-    radial-gradient(circle at 70% 60%, rgb(255 255 255 / 0.03) 0 1.2px, transparent 1.8px) 0 0 / 37px 37px,
-    var(--basalt);
-  color: var(--paper);
+    radial-gradient(circle at 20% 30%, rgb(22 22 22 / 0.05) 0 1px, transparent 1.5px) 0 0 / 23px 23px,
+    linear-gradient(var(--paper), var(--surface));
+  color: var(--ink);
   overflow: hidden;
+  border-bottom: 1px solid var(--line);
 }
 .hero-grid {
   display: grid;
@@ -194,8 +199,8 @@ a {
   font-size: clamp(2.6rem, 5.6vw, 4.5rem);
   font-weight: 800;
   line-height: 1.04;
-  letter-spacing: -0.025em;
-  max-width: 15ch;
+  letter-spacing: -0.035em;
+  max-width: 17ch;
 }
 .hero h1:lang(mr) {
   line-height: 1.25;
@@ -205,7 +210,7 @@ a {
   margin-top: 1.5rem;
   font-size: 1.25rem;
   line-height: 1.6;
-  color: #d4d7d9;
+  color: var(--body);
   max-width: 34em;
 }
 .actions {
@@ -216,7 +221,7 @@ a {
 }
 .hero-note {
   margin-top: 1.4rem;
-  color: var(--gravel-light);
+  color: var(--muted);
   font-size: 0.95rem;
 }
 
@@ -231,7 +236,7 @@ a {
   background: linear-gradient(#4b5056, #3a3e43);
   box-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 12px 30px rgb(0 0 0 / 0.35);
+    0 14px 30px -8px rgb(22 22 22 / 0.35);
 }
 .printer-led {
   position: absolute;
@@ -261,7 +266,8 @@ a {
   background: var(--paper);
   color: var(--ink);
   padding: 22px 20px 34px;
-  box-shadow: 0 18px 40px rgb(0 0 0 / 0.35);
+  box-shadow: 0 18px 40px -10px rgb(22 22 22 / 0.25);
+  border-inline: 1px solid var(--line);
   clip-path: polygon(
     0 0,
     100% 0,
@@ -299,7 +305,7 @@ a {
 }
 .printer figcaption {
   margin: 1rem 32px 2.5rem;
-  color: var(--gravel-light);
+  color: var(--muted);
   font-size: 0.85rem;
   line-height: 1.45;
 }
@@ -337,8 +343,8 @@ a {
 
 /* Facts under the hero */
 .facts {
-  background: var(--dust);
-  border-bottom: 1px solid #d3d6d2;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
 }
 .facts-row {
   display: grid;
@@ -346,7 +352,7 @@ a {
 }
 .fact {
   padding: 2rem 1.6rem 2.2rem;
-  border-left: 1px solid #c9ccc8;
+  border-left: 1px solid var(--line);
 }
 .fact:first-child {
   border-left: 0;
@@ -359,7 +365,7 @@ a {
 }
 .fact p {
   margin-top: 0.4rem;
-  color: var(--gravel);
+  color: var(--body);
   font-size: 0.98rem;
 }
 
@@ -371,7 +377,7 @@ a {
   font-size: clamp(1.9rem, 3.4vw, 2.75rem);
   font-weight: 800;
   line-height: 1.12;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   max-width: 22ch;
 }
 .section-title:lang(mr) {
@@ -380,7 +386,7 @@ a {
 }
 .section-lede {
   margin-top: 1rem;
-  color: var(--gravel);
+  color: var(--body);
   font-size: 1.15rem;
   max-width: 36em;
 }
@@ -418,15 +424,15 @@ a {
   font-weight: 700;
 }
 .steps p {
-  color: var(--gravel);
+  color: var(--body);
   max-width: 34em;
 }
 
 .phone {
   border-radius: 34px;
   padding: 10px;
-  background: var(--basalt);
-  box-shadow: 0 30px 60px -20px rgb(37 40 44 / 0.45);
+  background: #1f1f1f;
+  box-shadow: 0 30px 60px -24px rgb(22 22 22 / 0.4);
 }
 .phone img {
   border-radius: 25px;
@@ -441,15 +447,16 @@ a {
 }
 
 .owner {
-  background: var(--dust);
+  background: var(--surface);
+  border-block: 1px solid var(--line);
 }
 .browser {
   margin-top: 3rem;
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
-  border: 1px solid #cfd2ce;
-  box-shadow: 0 40px 80px -40px rgb(37 40 44 / 0.4);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 40px 80px -40px rgb(22 22 22 / 0.3);
 }
 .browser-bar {
   display: flex;
@@ -457,20 +464,20 @@ a {
   gap: 7px;
   height: 36px;
   padding: 0 14px;
-  background: #f4f5f3;
-  border-bottom: 1px solid #e1e3e0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 .browser-bar span {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: #d5d8d4;
+  background: var(--line-strong);
 }
 .browser-bar em {
   margin-left: 1rem;
   font-style: normal;
   font-size: 0.8rem;
-  color: var(--gravel);
+  color: var(--body);
 }
 .notes {
   display: grid;
@@ -488,7 +495,7 @@ a {
 }
 .notes dd {
   margin-top: 0.3rem;
-  color: var(--gravel);
+  color: var(--body);
   font-size: 0.98rem;
 }
 
@@ -513,7 +520,7 @@ a {
 
 .marathi {
   background: var(--paper);
-  border-block: 1px solid #dfe1de;
+  border-block: 1px solid var(--line);
   overflow: hidden;
 }
 .marathi-grid {
@@ -526,7 +533,7 @@ a {
   font-size: clamp(4.5rem, 10vw, 8rem);
   font-weight: 800;
   line-height: 1.1;
-  color: var(--dust);
+  color: var(--orange-soft);
   margin-bottom: 0.4rem;
 }
 .marathi-shots {
@@ -551,7 +558,7 @@ a {
   gap: 2.6rem 3rem;
 }
 .more-list li {
-  border-top: 1px solid #c9ccc8;
+  border-top: 1px solid var(--line-strong);
   padding-top: 1.1rem;
 }
 .more-list h3 {
@@ -560,11 +567,12 @@ a {
 }
 .more-list p {
   margin-top: 0.35rem;
-  color: var(--gravel);
+  color: var(--body);
 }
 
 .faq {
-  background: var(--dust);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
 }
 .faq-grid {
   display: grid;
@@ -572,10 +580,10 @@ a {
   gap: 4rem;
 }
 .faq details {
-  border-bottom: 1px solid #c9ccc8;
+  border-bottom: 1px solid var(--line-strong);
 }
 .faq details:first-child {
-  border-top: 1px solid #c9ccc8;
+  border-top: 1px solid var(--line-strong);
 }
 .faq summary {
   cursor: pointer;
@@ -602,20 +610,21 @@ a {
 }
 .faq details p {
   padding-bottom: 1.3rem;
-  color: var(--gravel);
+  color: var(--body);
   max-width: 38em;
 }
 
 .cta {
-  background: var(--basalt);
-  color: var(--paper);
+  background: var(--orange-soft);
+  color: var(--ink);
   padding-block: 6rem;
+  border-top: 1px solid #fde3c8;
 }
 .cta-inner h2 {
   font-size: clamp(2rem, 4vw, 3.1rem);
   font-weight: 800;
   line-height: 1.1;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   max-width: 18ch;
 }
 .cta-inner h2:lang(mr),
@@ -624,22 +633,24 @@ a {
 }
 .cta-inner > p {
   margin: 1rem 0 2rem;
-  color: #d4d7d9;
+  color: var(--body);
   font-size: 1.15rem;
   max-width: 34em;
 }
 .cta .cta-mail {
-  margin: 1rem 0 0;
+  margin: 1.2rem 0 0;
   font-size: 0.95rem;
+  color: var(--body);
 }
 .cta-mail a {
-  color: var(--gravel-light);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .foot {
-  background: var(--basalt);
-  color: var(--gravel-light);
-  border-top: 1px solid var(--basalt-line);
+  background: var(--paper);
+  color: var(--muted);
+  border-top: 1px solid var(--line);
   padding-block: 2.5rem;
   font-size: 0.95rem;
 }
@@ -650,7 +661,14 @@ a {
   gap: 1rem 2rem;
 }
 .foot .logo {
-  color: var(--paper);
+  color: var(--ink);
+}
+.credit a {
+  color: var(--ink);
+  font-weight: 700;
+}
+.credit a:hover {
+  color: var(--orange-strong);
 }
 .foot-links {
   display: flex;
@@ -661,7 +679,7 @@ a {
   text-decoration: none;
 }
 .foot a:hover {
-  color: var(--paper);
+  color: var(--ink);
 }
 .fine {
   width: 100%;
@@ -736,7 +754,7 @@ a {
   .fact {
     border-left: 0;
     padding: 1.4rem 0;
-    border-top: 1px solid #c9ccc8;
+    border-top: 1px solid var(--line);
   }
   .fact:first-child {
     border-top: 0;
@@ -768,6 +786,35 @@ a {
 }
 .missing .quiet {
   margin-left: 1rem;
-  color: var(--gravel);
+  color: var(--body);
   text-decoration: underline;
+}
+
+/* WhatsApp: the brand's green with the white glyph, always within thumb reach. */
+.wa-float {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: var(--whatsapp);
+  color: #fff;
+  box-shadow: 0 10px 24px -6px rgb(22 22 22 / 0.35);
+  transition: transform 0.15s;
+}
+.wa-float:hover {
+  transform: scale(1.06);
+}
+.wa-float .wa-icon {
+  width: 32px;
+  height: 32px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wa-float {
+    transition: none;
+  }
 }
