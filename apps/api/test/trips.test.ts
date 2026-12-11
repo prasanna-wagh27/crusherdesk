@@ -100,6 +100,8 @@ beforeAll(async () => {
     VALKEY_URL: inject("valkeyUrl"),
     PUBLIC_API_URL: "http://localhost:3000",
     BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-0001",
+    // Test files share one Valkey and one client IP; keep the per-IP limit out of their way.
+    RATE_LIMIT_PER_MIN: "100000",
   });
   dbh = createDb({ connectionString: env.DATABASE_URL, max: 8 });
   redis = new Redis(env.VALKEY_URL);
