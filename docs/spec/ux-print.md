@@ -36,6 +36,9 @@ Tests: golden bitmaps per layout + language; byte-exact ESC/POS output.
 ### Boulder inward slip
 `buildBoulderSlipLayout` (80 mm or 58 mm): number, date and time, plant, vehicle, supplier or "own quarry", gross/tare/net or "per trip", supplier slip no., signature line, QR. Same bitmap pipeline as dispatch challans; reprints show DUPLICATE (device-local counter). Amounts only when `print_amounts` is on and never from a Hide Money device. Offered only when `boulder_slip_print` is on and the entry has its number.
 
+## Diesel log (Slice 2)
+Phone: a "Diesel" tab (and quick action) after Cash. Truck chip or typed plate, or a machine chip; litres; odometer (truck) or hour meter (machine); "Meter changed"; an "Amount paid" chip (amount, Cash/UPI/Credit, pump) and a "Driver and slip" chip; optional photo (required when `photo_required.fuel`). Choosing "Diesel" on the Expense screen opens this screen. Hide Money operators can type the amount but see no amounts afterwards. Web: Diesel Log screen with list, add, edit, cancel (reason), Machinery in Masters, Diesel Report with PDF and Excel/CSV.
+
 ## §17 OCR and pass capture
 QR read on device (works offline); photos read by a vision model in the worker after upload; a person always confirms before values count.
 | Input | Where | How |

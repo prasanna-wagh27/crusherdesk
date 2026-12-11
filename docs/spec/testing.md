@@ -301,7 +301,7 @@ three trained operators.
 - [ ] **66** Numbering · Accountant enters a trip on the web → Online only; numbered from the plant's WEB series _(partial: WEB numbering in `apps/api/test/trips.test.ts`; accountant role path not exercised)_
 - [x] **67** Billing · Two-material trip with billed freight and a royalty line → Invoice has 2 material lines, 1 freight, 1 royalty; total = trip total = ledger debit — `apps/api/test/billing.test.ts`
 
-## Boulder intake, Slice 1 (Fuel & Boulder spec v1.5 §8; Slice 2 diesel items are not part of this branch)
+## Boulder intake, Slice 1 (Fuel & Boulder spec v1.5 §8)
 
 - [x] `pnpm lint && pnpm typecheck && pnpm db:check && pnpm test:coverage` and the web and admin builds pass (59 files, 741 tests) _(the Android build is not run in CI here)_
 - [x] Previous APK keeps syncing after migration 0012; bulk entry, Per Trip estimate, `tons_unknown` and the photo rule are unchanged — `apps/api/test/boulder-intake.test.ts` (older APKs), `apps/api/test/sync-entities.test.ts`, `packages/local-db/test/sqlite.test.ts` (v1 install upgrades in place)
@@ -322,6 +322,28 @@ three trained operators.
 - [x] Mobile pull of `boulder_rates`, extended entries, `boulder_in` series and `boulder_slip_print` into SQLite — `packages/sync/test/sync.test.ts`
 - [x] Console workspace routes (`/workspace/boulder-*`, `boulder-yield`) with the `X-Target-Account-Id` lock; Excel import of boulder rates — `apps/api/test/super-admin-workspace.test.ts`, `apps/api/test/import.test.ts`
 - [x] `boulder_rates` syncs to money roles only; `paid_now_paise` hidden from other Hide Money devices — `apps/api/test/boulder-intake.test.ts`
+
+## Diesel log, Slice 2 (Fuel & Boulder spec v1.5 §8)
+
+- [x] `pnpm lint && pnpm typecheck && pnpm db:check && pnpm test:coverage` and the web and admin builds pass (61 test files, 801 tests, all coverage gates met)
+- [x] Postings: cash fill → −amount in Cash in Hand; UPI fill → nothing posted, listed under Bank/UPI; credit fill → credit on the pump's ledger; no amount (own diesel) → nothing; never through `payments` — `apps/api/test/fuel-log.test.ts`
+- [x] Edit re-derives both postings from the new values (cash → credit → UPI → cash); cancel keeps the row with its reason and reverses the postings; delete and restore follow the recycle bin — `apps/api/test/fuel-log.test.ts`
+- [x] Expense screen: choosing "Diesel" opens the Diesel Log on the phone and the web (new entries only, English/Marathi/Hindi spellings); old diesel `expenses` still sync and stay in Cash Book and the Expenses sheet, never in the Diesel sheet — `apps/mobile/test/remaining.test.ts`, `packages/shared/test/fuel.test.ts`, `apps/api/test/fuel-log.test.ts`
+- [x] km/L: baseline reading shows "—"; a fill without a reading joins the next interval; hand-verified 690 km ÷ 250 L = 2.76 km/L over skipped readings; `meter_changed` starts a new segment; cancelled and deleted fills are left out — `packages/shared/test/fuel.test.ts`, `apps/api/test/fuel-log.test.ts`
+- [x] L/hr for machines (200 L over 30.0 h = 6.667) and Σ-based totals; L/trip and Cost per trip count active dispatch and boulder trips, are "—" with 0 trips and always "—" for machines — `apps/api/test/fuel-log.test.ts`
+- [x] Needs Attention: truck interval below 0.75× its 30-day km/L and machine interval above 1.25× its L/hr, only after 3 valid earlier intervals; rollback without `meter_changed`; an offline entry that syncs days late is ordered by `(business_date, device_at, id)` and causes no false alert — `packages/shared/test/fuel.test.ts`, `apps/api/test/fuel-log.test.ts`
+- [x] Offline `fuel` photo: the phone holds the entry (and later edits of it) behind its photo via `proof_ids`; the server refuses an entry without it when `photo_required.fuel` is on — `packages/sync/test/sync.test.ts`, `apps/mobile/test/remaining.test.ts`, `apps/api/test/fuel-log.test.ts`
+- [x] `MH 12 AB 1234` and `MH12AB1234` typed on the phone, over sync and on the web land on one server-created `hired` vehicle; an existing vehicle typed with other spacing resolves to it — `apps/api/test/fuel-log.test.ts`
+- [x] Hide Money: the operator can type litres and an amount; every server read (list, sync pull) leaves the amount out, the device keeps none, dashboard and report are refused — `apps/api/test/fuel-log.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Dashboard diesel litres equal the Diesel Report total for the same plant and date; cancelled and deleted entries leave both — `apps/api/test/fuel-log.test.ts`
+- [x] CA export `Diesel` sheet (`Date, Plant, Truck or machine, Litres, Amount ₹, Paid how, Pump, Slip no.`): cancelled and deleted rows left out, `pay_method` null rows kept with blank Amount and Paid how — `apps/api/test/fuel-log.test.ts`, `apps/api/test/worker-jobs.test.ts` (nine sheets)
+- [x] Diesel Report PDF in Marathi/Hindi/English from the same loader as the screen; Excel/CSV built from localized headers — `apps/api/test/pdf.test.ts`, `apps/web/test/web.test.ts`
+- [x] The nine CHECK constraints refuse what the application would have caught; old APKs keep syncing — `apps/api/test/fuel-log.test.ts`
+- [x] Machinery: owner and allowed partner manage it, operators and accountants cannot; plant-specific vs all-plants; archive hides it from new entries only; unique per plant; sync down to Hide Money devices; Excel import — `apps/api/test/fuel-log.test.ts`, `apps/api/test/import.test.ts`
+- [x] Tenancy and RLS: another company sees nothing and cannot use our machines or plants — `apps/api/test/fuel-log.test.ts`
+- [x] SQLite v3: a v2 (and v1) install upgrades in place with `machinery` and `fuel_entries`, `photo_required.fuel` needs no migration; pull of both entities — `packages/local-db/test/sqlite.test.ts`, `packages/sync/test/sync.test.ts`
+- [x] Console: Machinery & Diesel under Operations, `machinery` Excel import; workspace routes with the `X-Target-Account-Id` lock — `apps/api/test/super-admin-workspace.test.ts`, `apps/api/test/import.test.ts`
+- [x] Web: Diesel Log (list, add, edit, cancel with reason), Machinery in Masters, `photo_required.fuel` toggle, diesel alerts in all three languages, dashboard tile, Diesel Report — `apps/web/test/web.test.ts` (menu, labels, workbook); screens are covered by typecheck and the web and admin builds, not rendered tests
 
 ## §26.9 Diagnostic logging tests (11 / 22)
 

@@ -299,6 +299,37 @@ create unique index boulder_rates_key on boulder_rates
 -- challan_series.kind text not null default 'dispatch' (dispatch|boulder_in), unique index now
 -- (plant_id, kind, gst, royalty) where deleted_at is null; plant_settings.boulder_slip_print boolean not null default false.
 
+-- Slice 2 (migration 0013): the diesel log. Both tables have RLS tenant_isolation, the stamp_row trigger
+-- and an (account_id, server_seq) index; fuel_entries is purgeable from the recycle bin.
+create table machinery (STD, plant_id uuid,                         -- null = every plant
+  name text not null, category text not null,                       -- excavator|loader|dg_set|other
+  active boolean not null default true);                            -- archived machines keep showing on old entries
+create unique index machinery_name on machinery
+  (account_id, coalesce(plant_id, '00000000-0000-0000-0000-000000000000'), lower(name)) where deleted_at is null;
+
+create table fuel_entries (STD, plant_id uuid not null,
+  vehicle_id uuid, vehicle_reg text,                                -- a truck: the typed plate becomes a hired vehicle
+  machinery_id uuid,                                                -- or a machine
+  driver_name text, litres_milli bigint not null,
+  amount_paise bigint, pay_method text,                             -- cash|upi|credit; both null = own diesel
+  supplier_id uuid,                                                 -- the pump (a supplier party); required for credit
+  odometer_km int, hour_meter_tenth int, meter_changed boolean not null default false,
+  pump_slip_no text, photo_attachment_id uuid,
+  status text not null default 'active', cancelled_reason text, cancelled_at timestamptz,
+  business_date date not null, device_at timestamptz, server_at timestamptz, clock_drift boolean not null default false);
+-- fuel_entries_litres_chk litres_milli > 0
+-- fuel_entries_one_target_chk (vehicle_id is not null) <> (machinery_id is not null)
+-- fuel_entries_odometer_truck_chk odometer_km is null or vehicle_id is not null
+-- fuel_entries_hours_machine_chk hour_meter_tenth is null or machinery_id is not null
+-- fuel_entries_odometer_chk / fuel_entries_hours_chk  readings >= 0
+-- fuel_entries_pay_method_chk pay_method is null or in (cash, upi, credit)
+-- fuel_entries_paid_how_chk (pay_method is null) = (amount_paise is null)
+-- fuel_entries_amount_chk amount_paise is null or > 0
+-- fuel_entries_credit_pump_chk pay_method is distinct from 'credit' or supplier_id is not null
+-- indexes: (account_id, plant_id, business_date), partial (account_id, vehicle_id|machinery_id, business_date), (account_id, server_seq)
+-- Also in 0013: attachments.owner_type, cash_postings.source_type and party_postings.source_type accept 'fuel';
+-- plant_settings.photo_required accepts a `fuel` key; purge_records may purge fuel_entries.
+
 create table production_entries (STD, plant_id uuid not null, material_id uuid not null, shift text,   -- Phase 1.5
   qty_milli bigint not null, unit unit_code not null, business_date date not null);
 

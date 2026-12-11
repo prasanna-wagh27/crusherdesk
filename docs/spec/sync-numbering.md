@@ -83,6 +83,13 @@ Client shows outbox count; `devices.last_sync_at` feeds the Phase 1.5 "device no
 - `boulder_rates` pushes and pulls for money roles only (`boulder.rates` permission: owner, partner if allowed); Hide Money devices never receive them or any money field of `boulder_entries`, and see `paid_now_paise` only on their own entries.
 - Local SQLite `user_version` 2 appends the new columns and `boulder_rates`; version 1 installs upgrade in place.
 
+## Diesel log (Slice 2)
+- New push/pull entities `machinery` (perm `machinery.manage`: owner, partner if allowed; every role pulls it, Hide Money devices included) and `fuel_entries` (perm `fuel.create`, plant-scoped). Hide Money devices pull fuel entries without `amount_paise` and keep none locally; the server keeps what they typed and posts it.
+- A device may send `vehicle_reg` instead of `vehicle_id`: the server normalizes it (`MH 12 AB 1234` = `MH12AB1234`), resolves it to an existing vehicle or creates a `hired` one in the same transaction.
+- `photo_required.fuel`: the phone puts the photo's id in `proof_ids`, and the outbox holds that entry and its later edits until the photo has uploaded; the server refuses the entry without it (`validation`). Upload `owner_type` is `fuel`.
+- Closed day → `day_closed` on create, `locked` on edit and delete; a cancelled entry is locked. Old APKs skip the unknown entities on pull and keep sending diesel as an `expenses` row, which the server keeps accepting.
+- Local SQLite `user_version` 3 adds `machinery` and `fuel_entries`; v0, v1 and v2 installs upgrade in place.
+
 ## Numbering
 Challan numbers: offline per-device blocks. Invoice numbers: server only, consecutive. Never share a series.
 
