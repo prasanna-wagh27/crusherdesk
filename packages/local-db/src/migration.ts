@@ -789,3 +789,60 @@ CREATE INDEX boulder_rates_supplier ON boulder_rates (supplier_id, effective_fro
 CREATE INDEX boulder_entries_entry_no ON boulder_entries (entry_no);
 CREATE INDEX payments_boulder_entry_id ON payments (boulder_entry_id);
 `;
+
+/** Diesel log (Fuel & Boulder spec v1.5, Slice 2): two new tables, so v1 and v2 installs upgrade in place. */
+export const fuelDieselMigration = `
+CREATE TABLE machinery (
+  id TEXT PRIMARY KEY NOT NULL,
+  account_id TEXT,
+  version INTEGER,
+  server_seq INTEGER,
+  created_by TEXT,
+  created_at TEXT,
+  updated_by TEXT,
+  updated_at TEXT,
+  deleted_at TEXT,
+  deleted_by TEXT,
+  plant_id TEXT,
+  name TEXT,
+  category TEXT,
+  active INTEGER
+);
+CREATE INDEX machinery_plant ON machinery (plant_id);
+CREATE TABLE fuel_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  account_id TEXT,
+  version INTEGER,
+  server_seq INTEGER,
+  created_by TEXT,
+  created_at TEXT,
+  updated_by TEXT,
+  updated_at TEXT,
+  deleted_at TEXT,
+  deleted_by TEXT,
+  plant_id TEXT,
+  vehicle_id TEXT,
+  vehicle_reg TEXT,
+  machinery_id TEXT,
+  driver_name TEXT,
+  litres_milli INTEGER,
+  amount_paise INTEGER,
+  pay_method TEXT,
+  supplier_id TEXT,
+  odometer_km INTEGER,
+  hour_meter_tenth INTEGER,
+  meter_changed INTEGER,
+  pump_slip_no TEXT,
+  photo_attachment_id TEXT,
+  status TEXT,
+  cancelled_reason TEXT,
+  cancelled_at TEXT,
+  business_date TEXT,
+  device_at TEXT,
+  server_at TEXT,
+  clock_drift INTEGER
+);
+CREATE INDEX fuel_entries_business_date ON fuel_entries (business_date);
+CREATE INDEX fuel_entries_vehicle ON fuel_entries (vehicle_id, business_date);
+CREATE INDEX fuel_entries_machinery ON fuel_entries (machinery_id, business_date);
+`;

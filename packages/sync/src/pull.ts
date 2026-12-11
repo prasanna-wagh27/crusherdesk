@@ -12,6 +12,7 @@ const dated = [
   "cash_transfers",
   "day_closings",
   "boulder_entries",
+  "fuel_entries",
   "royalty_purchases",
   "stock_adjustments",
 ] as const;

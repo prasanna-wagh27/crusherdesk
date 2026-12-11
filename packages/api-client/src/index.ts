@@ -48,6 +48,21 @@ import type {
   putFile,
   UploadBody,
 } from "../../../apps/api/src/files/attachments.ts";
+import type {
+  CreateFuelBody,
+  CreateMachineryBody,
+  cancelFuel,
+  createFuelEntry,
+  createMachinery,
+  ListFuelQuery,
+  ListMachineryQuery,
+  listFuelEntries,
+  listMachinery,
+  PatchFuelBody,
+  PatchMachineryBody,
+  patchFuelEntry,
+  patchMachinery,
+} from "../../../apps/api/src/fuel/rest.ts";
 import type { commitImport, dryRun } from "../../../apps/api/src/import/service.ts";
 import type { MasterQuery, searchMasters } from "../../../apps/api/src/masters/search.ts";
 import type { getMe } from "../../../apps/api/src/member.ts";
@@ -86,6 +101,8 @@ import type {
   duesAgeing,
   ExpensesQuery,
   expensesReport,
+  FuelReportQuery,
+  fuelReportOf,
   MaterialSalesQuery,
   materialSales,
   RoyaltyQuery,
@@ -379,6 +396,22 @@ export function createApiClient(options: ClientOptions) {
       send<Result<typeof patchBoulderEntry>>("PATCH", `/v1/boulder-entries/${segment(id)}`, body, opts),
     cancelBoulderEntry: (id: string, body: z.input<typeof ReasonBody>, opts?: RequestOptions) =>
       send<Result<typeof cancelEntry>>("POST", `/v1/boulder-entries/${segment(id)}/cancel`, body, opts),
+    fuelEntries: (query: z.input<typeof ListFuelQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof listFuelEntries>>("/v1/fuel/entries", query, opts),
+    createFuelEntry: (body: z.input<typeof CreateFuelBody>, opts?: RequestOptions) =>
+      send<Result<typeof createFuelEntry>>("POST", "/v1/fuel/entries", body, opts),
+    patchFuelEntry: (id: string, body: z.input<typeof PatchFuelBody>, opts?: RequestOptions) =>
+      send<Result<typeof patchFuelEntry>>("PATCH", `/v1/fuel/entries/${segment(id)}`, body, opts),
+    cancelFuelEntry: (id: string, body: z.input<typeof ReasonBody>, opts?: RequestOptions) =>
+      send<Result<typeof cancelFuel>>("POST", `/v1/fuel/entries/${segment(id)}/cancel`, body, opts),
+    machinery: (query: z.input<typeof ListMachineryQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof listMachinery>>("/v1/machinery", query, opts),
+    createMachinery: (body: z.input<typeof CreateMachineryBody>, opts?: RequestOptions) =>
+      send<Result<typeof createMachinery>>("POST", "/v1/machinery", body, opts),
+    patchMachinery: (id: string, body: z.input<typeof PatchMachineryBody>, opts?: RequestOptions) =>
+      send<Result<typeof patchMachinery>>("PATCH", `/v1/machinery/${segment(id)}`, body, opts),
+    fuelReport: (query: z.input<typeof FuelReportQuery> = {}, opts?: RequestOptions) =>
+      get<Result<typeof fuelReportOf>>("/v1/reports/fuel", query, opts),
     boulderRates: (query: z.input<typeof ListRatesQuery> = {}, opts?: RequestOptions) =>
       get<Result<typeof listBoulderRates>>("/v1/boulder-rates", query, opts),
     createBoulderRate: (body: z.input<typeof CreateRateBody>, opts?: RequestOptions) =>

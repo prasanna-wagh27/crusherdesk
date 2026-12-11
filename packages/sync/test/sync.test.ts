@@ -580,3 +580,85 @@ it("pulls boulder_rates and the extended boulder entries into SQLite, and a late
   applyPullPage(db(), page(7, { boulder_entries: [row("b2", 1, 7, { status: "active" })] }));
   expect(db().row("boulder_entries", "b2")).toMatchObject({ amountPaise: null, ratePaise: null });
 });
+
+it("pulls machinery and fuel_entries into SQLite; a Hide Money pull has no amount and a later pull replaces the row", () => {
+  applyPullPage(
+    db(),
+    page(5, {
+      machinery: [row("m1", 1, 1, { name: "JCB 3DX", category: "loader", plantId: null, active: true })],
+      fuel_entries: [
+        row("f1", 1, 2, {
+          plantId: "p",
+          machineryId: "m1",
+          litresMilli: 60_000,
+          hourMeterTenth: 1250,
+          status: "active",
+          businessDate: "2026-12-05",
+          deviceAt: "2026-12-05T06:30:00.000Z",
+        }),
+      ],
+    } as PullPage["rows"]),
+  );
+  expect(db().row("machinery", "m1")).toMatchObject({ name: "JCB 3DX", active: true });
+  expect(db().row("fuel_entries", "f1")).toMatchObject({
+    machineryId: "m1",
+    litresMilli: 60_000,
+    amountPaise: null,
+    hourMeterTenth: 1250,
+  });
+  applyPullPage(
+    db(),
+    page(6, {
+      fuel_entries: [
+        row("f1", 2, 6, { plantId: "p", machineryId: "m1", litresMilli: 55_000, status: "cancelled" }),
+      ],
+    } as PullPage["rows"]),
+  );
+  expect(db().row("fuel_entries", "f1")).toMatchObject({
+    version: 2,
+    litresMilli: 55_000,
+    status: "cancelled",
+    hourMeterTenth: null,
+  });
+});
+
+it("diesel entries wait for their photo (proof_ids), later edits of the same entry wait too, and other rows sync", async () => {
+  db().run(
+    "INSERT INTO photo_queue (id, owner_type, owner_id, plant_id, kind, local_path, bytes, next_attempt_at, trace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "fuel-proof",
+    "fuel",
+    "f1",
+    "p",
+    "photo",
+    "/private/slip.jpg",
+    128,
+    0,
+    "trace",
+  );
+  const stageFuel = (payload: ClientRow, id = "f1") =>
+    stageOperation(
+      db(),
+      {
+        entity: "fuel_entries",
+        entityId: id,
+        action: "upsert",
+        payload: { plant_id: "p", vehicle_id: "v", litres_milli: 40_000, ...payload },
+        optimisticRow: { id, plantId: "p", litresMilli: payload.litres_milli ?? 40_000 },
+      },
+      now,
+    );
+  stageFuel({ proof_ids: ["fuel-proof"] });
+  stageFuel({ litres_milli: 41_000 }); // an edit of the same entry stays behind its photo
+  stageFuel({}, "f2"); // own diesel without a photo requirement
+  queue("unrelated");
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  await expect(pushBatch(db(), { push })).resolves.toBe(2);
+  expect(push.mock.calls[0]?.[0].map((op) => op.entity_id)).toEqual(["f2", "unrelated"]);
+  db().run("DELETE FROM photo_queue WHERE id = ?", "fuel-proof");
+  await expect(pushBatch(db(), { push })).resolves.toBe(2);
+  expect(push.mock.calls[1]?.[0].map((op) => `${op.entity}:${op.entity_id}`)).toEqual([
+    "fuel_entries:f1",
+    "fuel_entries:f1",
+  ]);
+  expect(readLocalRow(db(), "fuel_entries", "f1")).toMatchObject({ litresMilli: 41_000 });
+});

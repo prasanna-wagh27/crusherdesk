@@ -535,6 +535,59 @@ export const boulderRates = sqliteTable("boulder_rates", {
   effectiveFrom: text("effective_from"),
 });
 
+/** The machinery list (Fuel & Boulder spec v1.5 §4.4). plantId null = every plant. */
+export const machinery = sqliteTable("machinery", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id"),
+  version: integer("version"),
+  serverSeq: integer("server_seq"),
+  createdBy: text("created_by"),
+  createdAt: text("created_at"),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at"),
+  deletedAt: text("deleted_at"),
+  deletedBy: text("deleted_by"),
+  plantId: text("plant_id"),
+  name: text("name"),
+  category: text("category"),
+  active: integer("active", { mode: "boolean" }),
+});
+
+/** The diesel log. Hide Money devices never receive amountPaise (HIDE_MONEY_FIELDS). */
+export const fuelEntries = sqliteTable("fuel_entries", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id"),
+  version: integer("version"),
+  serverSeq: integer("server_seq"),
+  createdBy: text("created_by"),
+  createdAt: text("created_at"),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at"),
+  deletedAt: text("deleted_at"),
+  deletedBy: text("deleted_by"),
+  plantId: text("plant_id"),
+  vehicleId: text("vehicle_id"),
+  vehicleReg: text("vehicle_reg"),
+  machineryId: text("machinery_id"),
+  driverName: text("driver_name"),
+  litresMilli: integer("litres_milli"),
+  amountPaise: integer("amount_paise"),
+  payMethod: text("pay_method"),
+  supplierId: text("supplier_id"),
+  odometerKm: integer("odometer_km"),
+  hourMeterTenth: integer("hour_meter_tenth"),
+  meterChanged: integer("meter_changed", { mode: "boolean" }),
+  pumpSlipNo: text("pump_slip_no"),
+  photoAttachmentId: text("photo_attachment_id"),
+  status: text("status"),
+  cancelledReason: text("cancelled_reason"),
+  cancelledAt: text("cancelled_at"),
+  businessDate: text("business_date"),
+  deviceAt: text("device_at"),
+  serverAt: text("server_at"),
+  clockDrift: integer("clock_drift", { mode: "boolean" }),
+});
+
 export const royaltyPurchases = sqliteTable("royalty_purchases", {
   id: text("id").primaryKey(),
   accountId: text("account_id"),
@@ -713,6 +766,8 @@ export const syncedTables = {
   day_closings: dayClosings,
   boulder_entries: boulderEntries,
   boulder_rates: boulderRates,
+  machinery,
+  fuel_entries: fuelEntries,
   royalty_purchases: royaltyPurchases,
   stock_adjustments: stockAdjustments,
   party_postings: partyPostings,

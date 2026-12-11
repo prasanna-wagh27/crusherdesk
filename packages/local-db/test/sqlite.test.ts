@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { getTableColumns } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
 import {
+  boulderIntakeMigration,
   entityId,
   initialMigration,
   isEntity,
@@ -77,7 +78,7 @@ it("upgrades a v1 install in place with the boulder intake columns and keeps its
     getAllSync: <Row>(sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params) as Row[],
   };
   const db = new LocalDatabase(connection);
-  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 2 });
+  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
   expect(db.row("boulder_entries", "b1")).toMatchObject({
     billing: "per_trip",
     tonsMilli: 9000,
@@ -86,10 +87,61 @@ it("upgrades a v1 install in place with the boulder intake columns and keeps its
   });
   db.replace("boulder_rates", { id: "r1", supplierId: "s1", billing: "per_ton", ratePaise: 85000 });
   expect(db.row("boulder_rates", "r1")).toMatchObject({ ratePaise: 85000 });
-  for (const t of ["boulder_entries", "boulder_rates", "payments", "challan_series", "plant_settings"]) {
+  for (const t of [
+    "boulder_entries",
+    "boulder_rates",
+    "payments",
+    "challan_series",
+    "plant_settings",
+    "machinery",
+    "fuel_entries",
+  ]) {
     const cols = db.all<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name);
     expect(cols).toEqual(
       Object.values(getTableColumns(syncedTables[t as keyof typeof syncedTables])).map((c) => c.name),
     );
   }
+});
+
+it("upgrades a v2 install in place with the diesel log tables, keeps its rows and then syncs fuel rows", () => {
+  const raw = new DatabaseSync(":memory:");
+  fixtures.push(raw);
+  raw.exec(`${initialMigration}\n${boulderIntakeMigration}\nPRAGMA user_version = 2;`);
+  raw.exec("INSERT INTO boulder_entries (id, billing, tons_milli) VALUES ('b1', 'per_trip', 9000)");
+  raw.exec("INSERT INTO plant_settings (plant_id, photo_required) VALUES ('p', '{\"trip\":true}')");
+  const connection: SQLiteConnection = {
+    execSync: (sql) => raw.exec(sql),
+    runSync: (sql, ...params) => raw.prepare(sql).run(...params),
+    getAllSync: <Row>(sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params) as Row[],
+  };
+  const db = new LocalDatabase(connection);
+  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
+  expect(db.row("boulder_entries", "b1")).toMatchObject({ billing: "per_trip", tonsMilli: 9000 });
+  // photo_required is a JSON column: the new `fuel` key needs no migration
+  db.replace("plant_settings", { plantId: "p", photoRequired: { trip: true, fuel: true } });
+  expect(db.row("plant_settings", "p")).toMatchObject({ photoRequired: { trip: true, fuel: true } });
+  db.replace("machinery", { id: "m1", name: "JCB", category: "loader", plantId: null, active: true });
+  db.replace("fuel_entries", {
+    id: "f1",
+    plantId: "p",
+    vehicleId: "v1",
+    litresMilli: 50_000,
+    amountPaise: 450_000,
+    payMethod: "cash",
+    meterChanged: false,
+    odometerKm: 12_345,
+    businessDate: "2026-12-05",
+  });
+  expect(db.row("machinery", "m1")).toMatchObject({ name: "JCB", active: true, plantId: null });
+  expect(db.row("fuel_entries", "f1")).toMatchObject({
+    litresMilli: 50_000,
+    amountPaise: 450_000,
+    meterChanged: false,
+    odometerKm: 12_345,
+  });
+  // an authoritative replacement for a Hide Money device clears the amount
+  db.replace("fuel_entries", { id: "f1", plantId: "p", vehicleId: "v1", litresMilli: 50_000 });
+  expect(db.row("fuel_entries", "f1")).toMatchObject({ amountPaise: null, payMethod: null });
+  // reopening a v3 file is a no-op
+  expect(new LocalDatabase(connection).row("fuel_entries", "f1")).toMatchObject({ litresMilli: 50_000 });
 });
