@@ -1,0 +1,195 @@
+---
+import { brass, BRASS_CFT, BRASS_M3, DEFAULT_TONS_PER_BRASS } from "../content/brass.ts";
+import { copy, type Lang, WHATSAPP } from "../content/copy.ts";
+import { ROUTES } from "../content/routes.ts";
+import Base from "./Base.astro";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
+import WhatsAppFloat from "./WhatsAppFloat.astro";
+import WhatsAppIcon from "./WhatsAppIcon.astro";
+
+interface Props {
+  lang: Lang;
+}
+const { lang } = Astro.props;
+const t = brass[lang];
+const base = copy[lang];
+const en = lang === "en";
+const site = Astro.site!;
+const url = (p: string) => new URL(p, site).href;
+const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
+const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const units = ["brass", "ton", "cft", "m3"] as const;
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebApplication",
+      name: t.hero.title,
+      description: t.description,
+      url: url(ROUTES.brass[lang]),
+      inLanguage: t.htmlLang,
+      applicationCategory: "UtilitiesApplication",
+      operatingSystem: "Any",
+      isAccessibleForFree: true,
+      provider: { "@type": "Organization", name: "CrusherDesk", url: url("/") },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: t.home, item: url(ROUTES.home[lang]) },
+        { "@type": "ListItem", position: 2, name: t.crumb, item: url(ROUTES.brass[lang]) },
+      ],
+    },
+  ],
+};
+---
+
+<Base meta={t} route="brass" lang={lang} jsonLd={jsonLd}>
+  <SiteHeader lang={lang} route="brass" />
+
+  <main id="main">
+    <section class="hero">
+      <div class="wrap">
+        <nav class="crumbs" aria-label={en ? "Breadcrumb" : "पानाचा मार्ग"}>
+          <ol>
+            <li><a href={ROUTES.home[lang]}>{t.home}</a></li>
+            <li aria-current="page">{t.crumb}</li>
+          </ol>
+        </nav>
+        <h1 class="city-title">{t.hero.title}</h1>
+        <p class="lede">{t.hero.body}</p>
+
+        <form class="calc" id="brass-calc" aria-label={t.calc.label} data-cft={BRASS_CFT} data-m3={BRASS_M3}>
+          <div class="calc-inputs">
+            <label>
+              <span>{t.calc.amount}</span>
+              <input name="amount" type="number" inputmode="decimal" min="0" step="any" value="1" />
+            </label>
+            <label>
+              <span>{t.calc.unit}</span>
+              <select name="unit">
+                {units.map((u) => <option value={u}>{t.calc.units[u]}</option>)}
+              </select>
+            </label>
+            <label>
+              <span>{t.calc.tpb}</span>
+              <input name="tpb" type="number" inputmode="decimal" min="0" step="any" value={DEFAULT_TONS_PER_BRASS} />
+              <small>{t.calc.tpbHint}</small>
+            </label>
+          </div>
+          <p class="calc-result-label">{t.calc.result}</p>
+          <dl class="calc-out" aria-live="polite">
+            <div><dt>{t.calc.units.brass}</dt><dd data-out="brass">1</dd></div>
+            <div><dt>{t.calc.units.ton}</dt><dd data-out="ton">{fmt(DEFAULT_TONS_PER_BRASS)}</dd></div>
+            <div><dt>{t.calc.units.cft}</dt><dd data-out="cft">{fmt(BRASS_CFT)}</dd></div>
+            <div><dt>{t.calc.units.m3}</dt><dd data-out="m3">{fmt(BRASS_M3)}</dd></div>
+          </dl>
+        </form>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <h2 class="section-title">{t.how.title}</h2>
+        <dl class="pairs">
+          {
+            t.how.items.map((i) => (
+              <div>
+                <dt>{i.problem}</dt>
+                <dd>{i.answer}</dd>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </section>
+
+    <section class="band start">
+      <div class="wrap">
+        <h2 class="section-title">{t.table.title}</h2>
+        <table class="calc-table">
+          <thead>
+            <tr>{t.table.head.map((h) => <th scope="col">{h}</th>)}</tr>
+          </thead>
+          <tbody>
+            {
+              t.table.rows.map((b) => (
+                <tr>
+                  <th scope="row">{fmt(b)}</th>
+                  <td>{fmt(b * BRASS_CFT)}</td>
+                  <td>{fmt(b * BRASS_M3)}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="wrap">
+        <h2 class="section-title">{t.product.title}</h2>
+        <p class="section-lede">{t.product.body}</p>
+        <p class="section-lede"><a href={`${ROUTES.home[lang]}#trip`}>{t.product.link}</a></p>
+      </div>
+    </section>
+
+    <section class="band faq">
+      <div class="wrap faq-grid">
+        <h2 class="section-title">{t.faq.title}</h2>
+        <div class="faq-list">
+          {
+            t.faq.items.map((f) => (
+              <details>
+                <summary>{f.q}</summary>
+                <p>{f.a}</p>
+              </details>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="cta">
+      <div class="wrap cta-inner" data-wa-hide>
+        <h2>{t.cta.title}</h2>
+        <p>{t.cta.body}</p>
+        <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.cta.button}</a>
+      </div>
+    </section>
+  </main>
+
+  <SiteFooter lang={lang} route="brass" />
+  <WhatsAppFloat href={wa} label={base.nav.whatsapp} />
+</Base>
+
+<script>
+  // Everything goes through brass: brass = 100 cft = 2.8317 m³ = tons-per-brass tons.
+  const form = document.getElementById("brass-calc") as HTMLFormElement | null;
+  if (form) {
+    const cft = Number(form.dataset.cft);
+    const m3 = Number(form.dataset.m3);
+    const fmt = (n: number) => (Number.isFinite(n) ? n.toLocaleString("en-IN", { maximumFractionDigits: 3 }) : "–");
+    const field = (name: string) => form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+    const out = (key: string, n: number) => {
+      const el = form.querySelector<HTMLElement>(`[data-out="${key}"]`);
+      if (el) el.textContent = fmt(n);
+    };
+    const update = () => {
+      const amount = Number(field("amount").value);
+      const tpb = Number(field("tpb").value);
+      const unit = field("unit").value;
+      const perBrass: Record<string, number> = { brass: 1, ton: tpb, cft, m3 };
+      const b = perBrass[unit] > 0 ? amount / perBrass[unit] : Number.NaN;
+      out("brass", b);
+      out("ton", b * tpb);
+      out("cft", b * cft);
+      out("m3", b * m3);
+    };
+    form.addEventListener("input", update);
+    form.addEventListener("submit", (e) => e.preventDefault());
+    update();
+  }
+</script>

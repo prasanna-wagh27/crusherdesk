@@ -1752,3 +1752,80 @@ h3 {
     opacity: 0;
   }
 }
+
+/* Brass calculator */
+.calc {
+  margin-top: 2.4rem;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 1.6rem;
+  max-width: 760px;
+}
+.calc-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 1.2rem;
+}
+.calc label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.calc input,
+.calc select {
+  font: inherit;
+  font-size: 1.15rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.calc small {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.calc-result-label {
+  margin-top: 1.6rem;
+  color: var(--muted);
+}
+.calc-out {
+  margin-top: 0.5rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.8rem;
+}
+.calc-out div {
+  background: var(--orange-soft);
+  border-radius: 8px;
+  padding: 0.8rem 1rem;
+}
+.calc-out dt {
+  font-size: 0.9rem;
+  color: var(--body);
+}
+.calc-out dd {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--ink);
+}
+.calc-table {
+  margin-top: 2rem;
+  border-collapse: collapse;
+  min-width: min(100%, 520px);
+  font-size: 1.05rem;
+}
+.calc-table th,
+.calc-table td {
+  text-align: right;
+  padding: 0.7rem 1.2rem;
+  border-bottom: 1px solid var(--line-strong);
+}
+.calc-table thead th {
+  color: var(--muted);
+  font-weight: 600;
+}

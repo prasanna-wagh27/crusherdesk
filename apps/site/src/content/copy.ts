@@ -192,6 +192,7 @@ const en = {
     madeBy: "Designed and developed by",
     login: "Log in to CrusherDesk",
     pune: "Pune and Pimpri-Chinchwad",
+    brass: "Brass calculator",
   },
 };
 
@@ -378,6 +379,7 @@ const mr: Copy = {
     madeBy: "डिझाइन आणि डेव्हलपमेंट:",
     login: "CrusherDesk मध्ये लॉग इन",
     pune: "पुणे आणि पिंपरी-चिंचवड",
+    brass: "ब्रास कॅल्क्युलेटर",
   },
 };
 
