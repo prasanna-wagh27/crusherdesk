@@ -26,7 +26,7 @@ import { OwnerTotp } from "./owner-totp.tsx";
 
 type Settings = Awaited<ReturnType<ApiClient["plantSettings"]>>;
 type Patch = Parameters<ApiClient["putPlantSettings"]>[1];
-const proofTypes = ["trip", "payment", "expense", "boulder"] as const;
+const proofTypes = ["trip", "payment", "expense", "boulder", "fuel"] as const;
 const toggles = [
   "gst_enabled",
   "royalty_as_bill_line",

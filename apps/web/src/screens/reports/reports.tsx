@@ -14,7 +14,7 @@ import { type Choice, MasterPicker, namedChoice, PlantField, Select } from "../o
 import { Period, Rows } from "../records.tsx";
 import { RoyaltyResults, StockResults } from "../stock/stock.tsx";
 
-import { saveReportFile } from "./report-files.ts";
+import { dieselSheets, saveReportFile } from "./report-files.ts";
 
 const reports = [
   "daily_sales",
@@ -26,6 +26,7 @@ const reports = [
   "expenses",
   "vehicle_freight",
   "royalty",
+  "diesel",
 ] as const;
 type Report = (typeof reports)[number];
 type Export = Parameters<ApiClient["createExport"]>[0]["report"];
@@ -58,6 +59,8 @@ async function loadReport(
       return { key, data: await api.vehicleFreight(range, options) };
     case "royalty":
       return { key, data: await api.royaltyRegister(range, options) };
+    case "diesel":
+      return { key, data: await api.fuelReport(range, options) };
   }
 }
 
@@ -88,7 +91,8 @@ export function ReportsScreen() {
     enabled,
   });
   const exporter = allowed(identity, "exports");
-  const downloadable = key === "daily_sales" || key === "dues_ageing" || key === "customer_statement";
+  const downloadable =
+    key === "daily_sales" || key === "dues_ageing" || key === "customer_statement" || key === "diesel";
   const jobKey = [key, plant, party?.id, from, to].join(":");
   return (
     <Page>
@@ -147,7 +151,11 @@ export function ReportsScreen() {
                 key={format}
                 variant="outline"
                 onClick={() => {
-                  if (query.data) saveReportFile(query.data.key, query.data.data, format);
+                  if (!query.data) return;
+                  // The diesel report is built from labels, so the file reads in the screen's language.
+                  if (query.data.key === "diesel")
+                    saveReportFile(query.data.key, {}, format, dieselSheets(query.data.data, t));
+                  else saveReportFile(query.data.key, query.data.data, format);
                 }}
               >
                 {t(`web.reports.download.${format}`)}
@@ -155,7 +163,7 @@ export function ReportsScreen() {
             ))}
           {exporter && downloadable && enabled && (
             <ExportButton
-              kind={key}
+              kind={key === "diesel" ? "diesel_report" : key}
               range={{ ...range, from: key === "dues_ageing" ? to : from }}
               party={party?.id}
             />
@@ -382,6 +390,47 @@ function ReportRows({ result }: { result: Awaited<ReturnType<typeof loadReport>>
               { key: "category", header: t("web.cash.category"), cell: (r) => r.category },
               { key: "count", header: t("web.work.records"), cell: (r) => f.number(r.count) },
               { key: "total", header: t("common.amount"), cell: (r) => <Money paise={r.total_paise} /> },
+            ]}
+          />
+        </>
+      );
+    case "diesel":
+      return (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <KpiCard label={t("web.diesel.litres")} value={`${f.qty(result.data.totals.litres_milli)} L`} />
+            <KpiCard
+              label={t("web.diesel.amount")}
+              value={<Money paise={result.data.totals.amount_paise} />}
+            />
+          </div>
+          <Rows
+            rows={result.data.rows}
+            rowKey={(r) => r.target_id}
+            columns={[
+              { key: "name", header: t("web.diesel.target"), cell: (r) => r.name },
+              { key: "litres", header: t("web.diesel.litres"), cell: (r) => f.qty(r.litres_milli) },
+              { key: "amount", header: t("common.amount"), cell: (r) => <Money paise={r.amount_paise} /> },
+              {
+                key: "km",
+                header: t("web.diesel.kmPerLitre"),
+                cell: (r) => (r.km_per_litre_milli === null ? "—" : f.qty(r.km_per_litre_milli)),
+              },
+              {
+                key: "lph",
+                header: t("web.diesel.litresPerHour"),
+                cell: (r) => (r.litres_per_hour_milli === null ? "—" : f.qty(r.litres_per_hour_milli)),
+              },
+              {
+                key: "perTrip",
+                header: t("web.diesel.litresPerTrip"),
+                cell: (r) => (r.litres_per_trip_milli === null ? "—" : f.qty(r.litres_per_trip_milli)),
+              },
+              {
+                key: "cost",
+                header: t("web.diesel.costPerTrip"),
+                cell: (r) => (r.cost_per_trip_paise === null ? "—" : <Money paise={r.cost_per_trip_paise} />),
+              },
             ]}
           />
         </>

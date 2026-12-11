@@ -159,7 +159,11 @@ function AttentionRow({ item, plantName }: { item: AttentionItem; plantName: Pla
         )}
       </span>
       <span className="block truncate text-sm text-body">
-        {[plantName(item.plant_id), item.difference_paise !== undefined ? f.paise(item.difference_paise) : ""]
+        {[
+          plantName(item.plant_id),
+          item.difference_paise !== undefined ? f.paise(item.difference_paise) : "",
+          item.entity === "fuel_entries" ? labelOr(t, "web.attn.code", item.code) : "",
+        ]
           .filter(Boolean)
           .join(" · ") || labelOr(t, "web.attn.entity", item.entity)}
       </span>

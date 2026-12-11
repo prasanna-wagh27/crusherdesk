@@ -39,7 +39,7 @@ export function pickedPhoto(form: FormData) {
 export async function uploadProof(
   api: ApiClient,
   file: File,
-  owner: "trip" | "boulder" | "expense" | "payment",
+  owner: "trip" | "boulder" | "fuel" | "expense" | "payment",
   record: string,
   plant: string,
   attachment: string,
@@ -77,7 +77,9 @@ export async function uploadRecordProof(api: ApiClient, operations: SyncOperatio
           ? "payment"
           : op.entity === "boulder_entries"
             ? "boulder"
-            : undefined;
+            : op.entity === "fuel_entries"
+              ? "fuel"
+              : undefined;
     const target = op.payload?.batch_id ?? op.entity_id;
     if (!owner || typeof op.payload?.plant_id !== "string" || target !== op.entity_id) continue;
     await uploadProof(api, file, owner, target, op.payload.plant_id, op.op_id);

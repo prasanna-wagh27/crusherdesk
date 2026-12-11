@@ -28,6 +28,8 @@ export const ATTENTION_ORDER = [
   "tons_unknown",
   "low_royalty",
   "low_stock",
+  "diesel_efficiency",
+  "meter_rollback",
   "vehicle_doc",
   "totals_mismatch",
 ] as const;

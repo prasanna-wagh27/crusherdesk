@@ -9,6 +9,7 @@ import { attentionCategories, paymentSplit } from "../src/lib/dashboard.ts";
 import { errorText } from "../src/lib/errors.ts";
 import { type Identity, identityFromMe } from "../src/lib/identity.ts";
 import { canSee, homePath, isActivePath, navFor, navItem } from "../src/lib/nav.ts";
+import { dieselSheets, reportCsv } from "../src/screens/reports/report-files.ts";
 
 const P1 = "11111111-1111-1111-1111-111111111111";
 const identity = (over: Partial<Identity>): Identity => ({
@@ -88,7 +89,14 @@ it("shows each role its own menu and hides money screens from Hide Money logins"
   expect(ids(identity({ role: "partner", permissions: { settings: true } }))).toContain("settings");
   expect(ids(identity({ role: "accountant" }))).toEqual(expect.arrayContaining(["cashbook", "reports"]));
   expect(ids(identity({ role: "accountant" }))).not.toContain("dashboard");
-  expect(ids(identity({ role: "operator" }))).toEqual(["trips", "customers", "royalty", "stock", "support"]);
+  expect(ids(identity({ role: "operator" }))).toEqual([
+    "trips",
+    "customers",
+    "royalty",
+    "diesel",
+    "stock",
+    "support",
+  ]);
   expect(canSee(navItem("dashboard"), identity({ role: "owner", hideMoney: true }))).toBe(false);
   expect(canSee(navItem("billing"), identity({ role: "partner", hideMoney: true }))).toBe(false);
   expect(canSee(navItem("billing"), identity({ role: "accountant" }))).toBe(true);
@@ -210,4 +218,113 @@ it("puts a missing boulder rate right after overrides on the attention feed, wit
     expect(dictionaries[lang]["web.settings.boulder_slip_print"]).toBeTruthy();
     expect(dictionaries[lang]["web.entity.boulder_rates"]).toBeTruthy();
   }
+});
+
+it("shows the Diesel log to everyone who may enter diesel, Hide Money logins included, and not to the accountant", () => {
+  const ids = (i: Identity) => navFor(i).map((n) => n.id);
+  expect(ids(identity({ role: "owner" }))).toContain("diesel");
+  expect(ids(identity({ role: "partner" }))).toContain("diesel");
+  expect(ids(identity({ role: "operator", hideMoney: true }))).toContain("diesel");
+  expect(ids(identity({ role: "accountant" }))).not.toContain("diesel");
+  expect(
+    ids(
+      identity({
+        role: "operator",
+        plantIds: [P1],
+        permissions: { "fuel.create": false },
+      }),
+    ),
+  ).not.toContain("diesel");
+});
+
+it("puts diesel efficiency and meter rollback alerts on the attention feed, labelled in every language", () => {
+  const order = attentionCategories({ low_stock: 1, meter_rollback: 1, diesel_efficiency: 2, edit: 1 }).map(
+    (c) => c.category,
+  );
+  expect(order).toEqual(["edit", "low_stock", "diesel_efficiency", "meter_rollback"]);
+  for (const lang of ["mr", "hi", "en"] as const)
+    for (const key of [
+      "web.attn.cat.diesel_efficiency",
+      "web.attn.cat.meter_rollback",
+      "web.attn.code.truck_low_efficiency",
+      "web.attn.code.machine_high_consumption",
+      "web.attn.code.meter_rollback",
+      "web.attn.entity.fuel_entries",
+      "web.settings.photo.fuel",
+      "web.admin.permission.fuel.create",
+      "web.dash.diesel",
+      "web.reports.diesel",
+      "web.entity.machinery",
+    ])
+      expect(dictionaries[lang][key], `${lang}/${key}`).toBeTruthy();
+});
+
+it("builds the Diesel report workbook with localized headers, plain numbers and blanks for figures that do not exist", () => {
+  const data = {
+    rows: [
+      {
+        name: "MH12AB1234",
+        kind: "truck" as const,
+        litres_milli: 320_000,
+        amount_paise: 1_130_000,
+        km: 690,
+        hours_tenth: null,
+        km_per_litre_milli: 2760,
+        litres_per_hour_milli: null,
+        trips: 4,
+        litres_per_trip_milli: 80_000,
+        cost_per_trip_paise: 282_500,
+      },
+      {
+        name: "JCB 3DX",
+        kind: "machine" as const,
+        litres_milli: 200_000,
+        amount_paise: 0,
+        km: null,
+        hours_tenth: 300,
+        km_per_litre_milli: null,
+        litres_per_hour_milli: 6667,
+        trips: 0,
+        litres_per_trip_milli: null,
+        cost_per_trip_paise: null,
+      },
+    ],
+    totals: { litres_milli: 520_000, amount_paise: 1_130_000 },
+  };
+  for (const lang of ["en", "mr", "hi"] as const) {
+    const [sheet] = dieselSheets(data, translator(lang));
+    expect(sheet!.header).toHaveLength(11);
+    expect(sheet!.header[0]).toBe(dictionaries[lang]["web.diesel.target"]);
+    expect(sheet!.header[2]).toBe(dictionaries[lang]["web.diesel.litres"]);
+    expect(sheet!.name).toBe(dictionaries[lang]["web.reports.diesel"]);
+    expect(sheet!.rows[0]).toEqual([
+      "MH12AB1234",
+      dictionaries[lang]["web.diesel.target.truck"],
+      320,
+      11_300,
+      690,
+      null,
+      2.76,
+      null,
+      4,
+      80,
+      2825,
+    ]);
+    // a machine has no km/L, no trips and no cost per trip; its hours are in hours, not tenths
+    expect(sheet!.rows[1]).toEqual([
+      "JCB 3DX",
+      dictionaries[lang]["web.diesel.target.machine"],
+      200,
+      0,
+      null,
+      30,
+      null,
+      6.667,
+      null,
+      null,
+      null,
+    ]);
+    expect(sheet!.rows[2]!.slice(0, 4)).toEqual([dictionaries[lang]["challan.total"], null, 520, 11_300]);
+  }
+  expect(reportCsv(dieselSheets(data, translator("en")))).toContain("MH12AB1234");
 });

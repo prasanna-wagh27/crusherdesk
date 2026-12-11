@@ -17,6 +17,7 @@ import { ChangePasswordScreen } from "@/screens/change-password.tsx";
 import { CompanySelectScreen } from "@/screens/company-select.tsx";
 import { CustomersScreen } from "@/screens/customers/customers.tsx";
 import { DashboardScreen } from "@/screens/dashboard/dashboard.tsx";
+import { DieselScreen } from "@/screens/diesel/diesel.tsx";
 import { LoginScreen } from "@/screens/login.tsx";
 import { ReportsScreen } from "@/screens/reports/reports.tsx";
 import { StockScreen } from "@/screens/stock/stock.tsx";
@@ -38,6 +39,7 @@ const SCREENS: Record<string, React.ReactNode> = {
   "day-closing": <CashScreen closing />,
   stock: <StockScreen />,
   royalty: <StockScreen royalty />,
+  diesel: <DieselScreen />,
   reports: <ReportsScreen />,
   masters: <MastersScreen />,
   "recycle-bin": <RecycleScreen />,

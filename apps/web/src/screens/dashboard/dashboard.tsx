@@ -2,6 +2,7 @@ import { apiQuery, useApiQuery } from "@crusherdesk/api-client/query";
 import { businessDateIST } from "@crusherdesk/shared";
 import {
   CurrencyInrIcon,
+  GasPumpIcon,
   HandCoinsIcon,
   StackIcon,
   TrendDownIcon,
@@ -97,6 +98,7 @@ export function DashboardScreen() {
       "web.stock.addBoulder",
       plants.some((p) => identity.settings[p.id]?.boulderIntake && allowed(identity, "boulder.create", p.id)),
     ],
+    ["/diesel", "nav.diesel", plants.some((p) => allowed(identity, "fuel.create", p.id))],
     [
       "/cashbook?entry=expense",
       "web.cash.expense",
@@ -199,6 +201,12 @@ export function DashboardScreen() {
             icon={StackIcon}
           />
         )}
+        <KpiCard
+          label={t("web.dash.diesel")}
+          value={d ? `${f.qty(d.diesel_litres_milli)} L` : ""}
+          icon={GasPumpIcon}
+          loading={!d}
+        />
         <KpiCard
           label={t("web.dash.expenses")}
           value={d ? <Money paise={d.expenses_paise} /> : ""}

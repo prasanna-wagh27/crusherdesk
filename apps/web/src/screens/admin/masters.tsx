@@ -5,6 +5,7 @@ import {
   businessDateIST,
   CreditPolicy,
   FreightRateBasis,
+  MachineryCategory,
   newId,
   PARTY_TYPES,
   RATE_TYPES,
@@ -40,6 +41,7 @@ const entities = [
   "vehicles",
   "freight_rates",
   "boulder_rates",
+  "machinery",
 ] as const;
 type Entity = (typeof entities)[number];
 type Row = Record<string, unknown>;
@@ -138,6 +140,17 @@ const fields: Record<Entity, Spec[]> = {
     { name: "transport_paise", ...money },
     { name: "effective_from", required: true, type: "date" },
   ],
+  machinery: [
+    { name: "name", required: true, max: 80 },
+    {
+      name: "category",
+      choices: MachineryCategory.options,
+      prefix: "web.diesel.category.",
+      initial: "loader",
+    },
+    { name: "plant_id", type: "plant" },
+    { name: "active", type: "bool", initial: true },
+  ],
   freight_rates: [
     ref("transporter_id", "parties", true, { type: "transporter", active: "true" }),
     { name: "basis", choices: FreightRateBasis.options, prefix: "web.master.option.", initial: "per_trip" },
@@ -168,6 +181,7 @@ const importEntities = [
   "vehicles",
   "rates",
   "boulder_rates",
+  "machinery",
   "opening_dues",
 ] as const;
 
@@ -253,6 +267,25 @@ export function MastersScreen() {
                 )
               ),
           },
+          ...(entity === "machinery"
+            ? [
+                {
+                  key: "category",
+                  header: t("web.master.field.category"),
+                  cell: (row: Row) => (
+                    <span>
+                      {t(`web.diesel.category.${row.category}`)}
+                      {row.active === false && (
+                        <>
+                          {" "}
+                          <StatusBadge tone="neutral">{t("web.diesel.archived")}</StatusBadge>
+                        </>
+                      )}
+                    </span>
+                  ),
+                },
+              ]
+            : []),
           ...(entity === "vehicles"
             ? [
                 {

@@ -1,9 +1,9 @@
 import type { ApiClient } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
-import { businessDateIST, CashTransferKind, PAY_METHODS } from "@crusherdesk/shared";
+import { businessDateIST, CashTransferKind, isDieselCategory, PAY_METHODS } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import {
   Button,
   EmptyState,
@@ -284,6 +284,12 @@ export function CashRows({ data }: { data: CashData }) {
       signed: r.direction === "out" ? -r.amount_paise : r.amount_paise,
     })),
     ...data.non_cash_expenses.map((r) => ({ ...r, detail: r.category, signed: -r.amount_paise })),
+    ...data.non_cash_fuel.map((r) => ({
+      ...r,
+      method: r.method ?? "upi",
+      detail: t("web.diesel.title"),
+      signed: -(r.amount_paise ?? 0),
+    })),
   ];
   return (
     <>
@@ -347,6 +353,8 @@ function CashRecord({
 }) {
   const t = useT();
   const { identity } = useReady();
+  const navigate = useNavigate();
+  const diesel = allowed(identity, "fuel.create", plant);
   const [proof, setProof] = useState<File>();
   const save = useSaveRecords([["cashbook"], ["closing"], ["reports"], ["dashboard"]], onClose, proof);
   const [error, setError] = useState<unknown>();
@@ -369,6 +377,11 @@ function CashRecord({
       error={error ?? save.error}
       action={save.retrying ? t("web.ops.retry") : undefined}
       onSave={(form) => {
+        // "Diesel" is not a plain expense any more: it opens the Diesel Log (spec §4.1).
+        if (expense && diesel && isDieselCategory(value(form, "category"))) {
+          navigate("/diesel");
+          return;
+        }
         const paise = scaled(value(form, "amount"), 2);
         if (
           !save.retrying &&
@@ -397,6 +410,11 @@ function CashRecord({
             onChange={setProof}
             required={identity.settings[plant]?.photoRequired?.expense && !save.retrying}
           />
+        )}
+        {expense && diesel && (
+          <Button type="button" variant="outline" asChild>
+            <Link to="/diesel">{t("web.diesel.useLog")}</Link>
+          </Button>
         )}
         {expense && <TextField name="category" label={t("web.cash.category")} required maxLength={60} />}
         <Select

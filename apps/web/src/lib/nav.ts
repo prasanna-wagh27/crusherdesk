@@ -14,6 +14,7 @@ export type NavIcon =
   | "customers"
   | "billing"
   | "royalty"
+  | "diesel"
   | "cashbook"
   | "stock"
   | "reports"
@@ -98,6 +99,16 @@ export const NAV: readonly NavItem[] = [
     icon: "royalty",
     group: "main",
     roles: ["owner", "partner", "operator"],
+    menu: true,
+    built: true,
+  },
+  {
+    id: "diesel",
+    href: "/diesel",
+    labelKey: "nav.diesel",
+    icon: "diesel",
+    group: "main",
+    action: "fuel.create",
     menu: true,
     built: true,
   },
