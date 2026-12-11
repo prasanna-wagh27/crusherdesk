@@ -24,7 +24,7 @@ const { lang, feature } = Astro.props;
 const t = features[feature][lang];
 const base = copy[lang];
 // Pages with a screenshot hero name it here; the rest show the printed challan.
-const heroShots = { billing, cashbook, ledger, trip: trips } as const;
+const heroShots = { billing, billFormat: billing, cashbook, ledger, trip: trips } as const;
 const heroShot = feature in heroShots ? heroShots[feature as keyof typeof heroShots] : undefined;
 const en = lang === "en";
 const site = Astro.site!;
@@ -75,7 +75,15 @@ const jsonLd = {
           <h1 class="city-title">{t.hero.title}</h1>
           <p class="lede">{t.hero.body}</p>
           <div class="actions" data-wa-hide>
-            <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>
+            {t.downloads?.map((d) => (
+              <a class="btn" href={d.href} download>
+                {d.label}
+              </a>
+            ))}
+            <a class:list={["btn", { "btn-ghost": t.downloads }]} href={wa} target="_blank" rel="noopener">
+              <WhatsAppIcon />
+              {t.hero.primary}
+            </a>
           </div>
         </div>
         {heroShot ? (

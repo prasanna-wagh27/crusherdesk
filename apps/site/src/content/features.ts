@@ -14,6 +14,8 @@ export interface FeatureCopy {
   points: { title: string; items: { problem: string; answer: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: string; body: string; button: string; message: string };
+  // Free format pages: files in public/formats, shown as download buttons in the hero.
+  downloads?: { label: string; href: string }[];
 }
 
 const challanEn: FeatureCopy = {
@@ -945,6 +947,279 @@ const royaltyMr: FeatureCopy = {
   },
 };
 
+const challanFormatEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Free stone crusher challan format in Excel and PDF | CrusherDesk",
+  description:
+    "Download a free delivery challan format for stone crushers, in Excel or PDF. It has weights, brass, rate, royalty pass number and signatures, and the Excel works out net weight, brass and amount.",
+  crumb: "Challan format",
+  home: "Home",
+  hero: {
+    title: "Free challan format for stone crushers",
+    body: "A delivery challan to send with every truck, in Excel or as a PDF to print. Fill in the gross and tare weight, and the Excel works out the net weight, brass and amount for you.",
+    primary: "Or let CrusherDesk print it",
+    slipCaption: "The same challan as CrusherDesk prints it from a phone on an 80 mm printer.",
+  },
+  downloads: [
+    { label: "Download Excel", href: "/formats/crusher-challan-format-en.xlsx" },
+    { label: "Download PDF", href: "/formats/crusher-challan-format-en.pdf" },
+  ],
+  points: {
+    title: "What's on the challan",
+    items: [
+      {
+        problem: "Your plant's details",
+        answer:
+          "Plant name, address, GSTIN and phone at the top, and a line to mark the plant copy or the customer copy.",
+      },
+      { problem: "Challan number, date and time", answer: "So every truck can be traced back to one slip." },
+      { problem: "Vehicle, driver and customer", answer: "With the delivery site and the material loaded." },
+      {
+        problem: "Weights and brass",
+        answer:
+          "Gross, tare and net weight, tons per brass and the quantity in brass. The Excel works out net and brass as you type.",
+      },
+      {
+        problem: "Rate, freight and total",
+        answer:
+          "Rate per brass, amount, freight and the total, with what was paid at the gate and the balance left on the customer's account.",
+      },
+      { problem: "Royalty pass number", answer: "A box for the pass that goes with the load." },
+      {
+        problem: "Signatures",
+        answer: "Spaces for the driver, the person receiving the material and the plant.",
+      },
+    ],
+  },
+  faq: {
+    title: "Challan format questions",
+    items: [
+      {
+        q: "Is this challan a GST tax invoice?",
+        a: "No. It's a delivery challan that goes with the truck. Bill the customer separately, for example with the free bill format.",
+      },
+      {
+        q: "Can I change it?",
+        a: "Yes. Open the Excel file and change the labels, add your logo or move things around.",
+      },
+      {
+        q: "How is brass worked out?",
+        a: "Brass is the net weight in tons divided by that material's tons per brass. One brass is 100 cubic feet.",
+      },
+      {
+        q: "What does CrusherDesk do differently?",
+        a: "It prints this challan from an Android phone in under 30 seconds, numbers it for you, and puts the trip straight into the customer's account.",
+      },
+    ],
+  },
+  cta: {
+    title: "Stop writing challans by hand",
+    body: "CrusherDesk prints the challan, keeps the numbers in order and updates the customer's dues in one go. We'll show you with your own trucks and rates.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I downloaded the challan format and would like to see CrusherDesk print challans.",
+  },
+};
+
+const challanFormatMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी मोफत चलन नमुना, Excel आणि PDF | CrusherDesk",
+  description:
+    "स्टोन क्रशरसाठी मोफत डिलिव्हरी चलन नमुना Excel किंवा PDF मध्ये डाउनलोड करा. वजन, ब्रास, दर, रॉयल्टी पास क्रमांक आणि सह्या, आणि Excel निव्वळ वजन, ब्रास व रक्कम स्वतः काढतो.",
+  crumb: "चलन नमुना",
+  home: "मुख्य पान",
+  hero: {
+    title: "स्टोन क्रशरसाठी मोफत चलन नमुना",
+    body: "प्रत्येक गाडीसोबत द्यायचं डिलिव्हरी चलन, Excel मध्ये किंवा छापण्यासाठी PDF. भरलेले आणि रिकामे वजन टाका, Excel निव्वळ वजन, ब्रास आणि रक्कम काढतो.",
+    primary: "किंवा CrusherDesk ने छापा",
+    slipCaption: "हेच चलन, CrusherDesk फोनवरून 80 मिमी प्रिंटरवर छापतं तसं.",
+  },
+  downloads: [
+    { label: "Excel डाउनलोड करा", href: "/formats/crusher-challan-format-mr.xlsx" },
+    { label: "PDF डाउनलोड करा", href: "/formats/crusher-challan-format-mr.pdf" },
+  ],
+  points: {
+    title: "चलनावर काय आहे",
+    items: [
+      {
+        problem: "तुमच्या प्लांटची माहिती",
+        answer: "वर प्लांटचं नाव, पत्ता, GSTIN आणि फोन, आणि प्लांट प्रत की ग्राहक प्रत हे खुणावण्याची ओळ.",
+      },
+      { problem: "चलन क्रमांक, तारीख आणि वेळ", answer: "त्यामुळे प्रत्येक गाडी एका चलनापर्यंत शोधता येते." },
+      { problem: "गाडी, ड्रायव्हर आणि ग्राहक", answer: "डिलिव्हरीचं ठिकाण आणि भरलेला माल यांसह." },
+      {
+        problem: "वजन आणि ब्रास",
+        answer:
+          "भरलेले, रिकामे आणि निव्वळ वजन, टन प्रति ब्रास आणि ब्रासमध्ये प्रमाण. टाइप करताच Excel निव्वळ वजन आणि ब्रास काढतो.",
+      },
+      {
+        problem: "दर, भाडं आणि एकूण",
+        answer: "प्रति ब्रास दर, रक्कम, भाडं आणि एकूण, गेटवर दिलेली रक्कम आणि ग्राहकाच्या खात्यावर उरलेली बाकी.",
+      },
+      { problem: "रॉयल्टी पास क्रमांक", answer: "मालासोबत जाणाऱ्या पासासाठी जागा." },
+      { problem: "सह्या", answer: "ड्रायव्हर, माल घेणारा आणि प्लांट यांच्या सहीसाठी जागा." },
+    ],
+  },
+  faq: {
+    title: "चलन नमुन्याबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "हे चलन GST टॅक्स इनव्हॉइस आहे का?",
+        a: "नाही. हे गाडीसोबत जाणारं डिलिव्हरी चलन आहे. ग्राहकाला वेगळं बिल द्या, उदाहरणार्थ मोफत बिल नमुन्याने.",
+      },
+      { q: "यात बदल करता येतो का?", a: "हो. Excel फाइल उघडा आणि शब्द बदला, तुमचा लोगो टाका किंवा मांडणी बदला." },
+      {
+        q: "ब्रास कसा काढला जातो?",
+        a: "टनांमधलं निव्वळ वजन त्या मालाच्या टन प्रति ब्रासने भागलं की ब्रास मिळतो. एक ब्रास म्हणजे 100 घनफूट.",
+      },
+      {
+        q: "CrusherDesk यापेक्षा काय वेगळं करतं?",
+        a: "ते हे चलन Android फोनवरून 30 सेकंदांत छापतं, क्रमांक स्वतः देतं, आणि ट्रिप थेट ग्राहकाच्या खात्यात टाकतं.",
+      },
+    ],
+  },
+  cta: {
+    title: "हाताने चलन लिहिणं बंद करा",
+    body: "CrusherDesk एकाच वेळी चलन छापतं, क्रमांक क्रमाने ठेवतं आणि ग्राहकाची उधारी अपडेट करतं. तुमच्याच गाड्या आणि दर घेऊन आम्ही दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, मी चलन नमुना डाउनलोड केला. मला CrusherDesk ने चलन छापताना पाहायचं आहे.",
+  },
+};
+
+const billFormatEn: FeatureCopy = {
+  htmlLang: "en-IN",
+  title: "Free stone crusher bill format: GST and non-GST, Excel and PDF | CrusherDesk",
+  description:
+    "Download a free monthly bill format for stone crushers, with a GST tax invoice and a non-GST bill. The Excel adds up the challans, tax, freight and royalty for you.",
+  crumb: "Bill format",
+  home: "Home",
+  hero: {
+    title: "Free bill format for stone crushers",
+    body: "A monthly bill that lists a customer's challans, with a GST tax invoice and a non-GST bill in one file. Type the quantity and rate, and the Excel adds up the bill.",
+    primary: "Or let CrusherDesk make it",
+    heroAlt: "CrusherDesk billing and invoices list with two issued bills",
+  },
+  downloads: [
+    { label: "Download Excel", href: "/formats/crusher-bill-format-en.xlsx" },
+    { label: "Download PDF", href: "/formats/crusher-bill-format-en.pdf" },
+  ],
+  points: {
+    title: "What's on the bill",
+    items: [
+      {
+        problem: "GST and non-GST in one file",
+        answer: "One sheet is a GST tax invoice and the other a non-GST bill, so the two never get mixed.",
+      },
+      {
+        problem: "One line per challan",
+        answer:
+          "Challan number, date, vehicle, material, quantity, unit and rate. The amount works out as you type.",
+      },
+      {
+        problem: "Tax worked out",
+        answer:
+          "Type the CGST and SGST rate, or IGST for a customer in another state, and the tax and total fill in.",
+      },
+      {
+        problem: "Freight and royalty",
+        answer: "Separate lines for freight and royalty, added to the bill total.",
+      },
+      {
+        problem: "The details a tax invoice asks for",
+        answer:
+          "Spaces for invoice number and date, your and the customer's GSTIN, HSN, state and code, place of supply, reverse charge and signature, the items CGST Rule 46 lists.",
+      },
+    ],
+  },
+  faq: {
+    title: "Bill format questions",
+    items: [
+      {
+        q: "Can I use this as my GST invoice?",
+        a: "It has spaces for what a tax invoice needs, but check it with your CA before you use it, since your business may need more.",
+      },
+      {
+        q: "Can I bill a whole month on one bill?",
+        a: "Yes. It has 15 lines, one per challan. Add more rows in Excel if you need them.",
+      },
+      {
+        q: "What does CrusherDesk do differently?",
+        a: "It makes this bill from the challans you already printed, keeps GST and non-GST numbering separate and makes sure no trip is billed twice.",
+      },
+    ],
+  },
+  cta: {
+    title: "Make the month's bills from your challans",
+    body: "CrusherDesk turns a customer's trips into one bill in a few taps, and the total always matches the trips. We'll show you with your own customers.",
+    button: "Book a demo on WhatsApp",
+    message: "Hi, I downloaded the bill format and would like to see CrusherDesk's billing.",
+  },
+};
+
+const billFormatMr: FeatureCopy = {
+  htmlLang: "mr",
+  title: "स्टोन क्रशरसाठी मोफत बिल नमुना: GST आणि बिगर-GST, Excel आणि PDF | CrusherDesk",
+  description:
+    "स्टोन क्रशरसाठी मोफत मासिक बिल नमुना डाउनलोड करा, GST टॅक्स इनव्हॉइस आणि बिगर-GST बिलासह. Excel चलनं, कर, भाडं आणि रॉयल्टी स्वतः जोडतो.",
+  crumb: "बिल नमुना",
+  home: "मुख्य पान",
+  hero: {
+    title: "स्टोन क्रशरसाठी मोफत बिल नमुना",
+    body: "ग्राहकाची चलनं दाखवणारं मासिक बिल, एकाच फाइलमध्ये GST टॅक्स इनव्हॉइस आणि बिगर-GST बिल. प्रमाण आणि दर टाका, Excel बिलाची बेरीज करतो.",
+    primary: "किंवा CrusherDesk ने करा",
+    heroAlt: "CrusherDesk मधील बिलं आणि इनव्हॉइसची यादी, दोन बिलांसह",
+  },
+  downloads: [
+    { label: "Excel डाउनलोड करा", href: "/formats/crusher-bill-format-mr.xlsx" },
+    { label: "PDF डाउनलोड करा", href: "/formats/crusher-bill-format-mr.pdf" },
+  ],
+  points: {
+    title: "बिलावर काय आहे",
+    items: [
+      {
+        problem: "GST आणि बिगर-GST एकाच फाइलमध्ये",
+        answer: "एका शीटवर GST टॅक्स इनव्हॉइस आणि दुसऱ्यावर बिगर-GST बिल, त्यामुळे दोन्ही कधी मिसळत नाहीत.",
+      },
+      {
+        problem: "प्रत्येक चलनाची एक ओळ",
+        answer: "चलन क्रमांक, तारीख, गाडी, माल, प्रमाण, एकक आणि दर. टाइप करताच रक्कम येते.",
+      },
+      {
+        problem: "कर आपोआप",
+        answer: "CGST आणि SGST दर टाका, किंवा दुसऱ्या राज्यातील ग्राहकासाठी IGST, आणि कर व एकूण रक्कम भरते.",
+      },
+      { problem: "भाडं आणि रॉयल्टी", answer: "भाडं आणि रॉयल्टीसाठी वेगळ्या ओळी, बिलाच्या एकूण रकमेत जोडलेल्या." },
+      {
+        problem: "टॅक्स इनव्हॉइसला लागणारी माहिती",
+        answer:
+          "बिल क्रमांक व तारीख, तुमचा आणि ग्राहकाचा GSTIN, HSN, राज्य व कोड, पुरवठ्याचं ठिकाण, रिव्हर्स चार्ज आणि सही यांसाठी जागा, CGST नियम 46 मध्ये दिलेल्या बाबी.",
+      },
+    ],
+  },
+  faq: {
+    title: "बिल नमुन्याबद्दलचे प्रश्न",
+    items: [
+      {
+        q: "हे GST इनव्हॉइस म्हणून वापरता येईल का?",
+        a: "टॅक्स इनव्हॉइसला लागणाऱ्या माहितीसाठी जागा आहे, पण वापरण्याआधी तुमच्या CA कडून तपासून घ्या, कारण तुमच्या व्यवसायाला आणखी काही लागू शकतं.",
+      },
+      {
+        q: "पूर्ण महिन्याचं एक बिल करता येईल का?",
+        a: "हो. यात प्रत्येक चलनासाठी एक, अशा 15 ओळी आहेत. लागल्यास Excel मध्ये ओळी वाढवा.",
+      },
+      {
+        q: "CrusherDesk यापेक्षा काय वेगळं करतं?",
+        a: "ते आधी छापलेल्या चलनांपासून हे बिल करतं, GST आणि बिगर-GST क्रमांक वेगळे ठेवतं आणि एकही ट्रिप दोनदा बिलात जाऊ देत नाही.",
+      },
+    ],
+  },
+  cta: {
+    title: "चलनांपासून महिन्याची बिलं करा",
+    body: "CrusherDesk ग्राहकाच्या ट्रिप्सचं एक बिल काही टॅपमध्ये करतं, आणि बेरीज नेहमी ट्रिप्सशी जुळते. तुमच्याच ग्राहकांसह आम्ही दाखवतो.",
+    button: "WhatsApp वर डेमो बुक करा",
+    message: "नमस्कार, मी बिल नमुना डाउनलोड केला. मला CrusherDesk चं बिलिंग पाहायचं आहे.",
+  },
+};
+
 export const features = {
   challan: { en: challanEn, mr: challanMr },
   billing: { en: billingEn, mr: billingMr },
@@ -952,6 +1227,8 @@ export const features = {
   ledger: { en: ledgerEn, mr: ledgerMr },
   cashbook: { en: cashbookEn, mr: cashbookMr },
   royalty: { en: royaltyEn, mr: royaltyMr },
+  challanFormat: { en: challanFormatEn, mr: challanFormatMr },
+  billFormat: { en: billFormatEn, mr: billFormatMr },
 } satisfies Record<string, Record<Lang, FeatureCopy>>;
 
 export type FeatureKey = keyof typeof features;

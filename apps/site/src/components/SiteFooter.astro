@@ -25,6 +25,8 @@ const other = ROUTES[route][en ? "mr" : "en"];
       {route !== "ledger" && <a href={ROUTES.ledger[lang]}>{t.footer.ledger}</a>}
       {route !== "cashbook" && <a href={ROUTES.cashbook[lang]}>{t.footer.cashbook}</a>}
       {route !== "royalty" && <a href={ROUTES.royalty[lang]}>{t.footer.royalty}</a>}
+      {route !== "challanFormat" && <a href={ROUTES.challanFormat[lang]}>{t.footer.challanFormat}</a>}
+      {route !== "billFormat" && <a href={ROUTES.billFormat[lang]}>{t.footer.billFormat}</a>}
       {route !== "brass" && <a href={ROUTES.brass[lang]}>{t.footer.brass}</a>}
       <a href={APP_URL}>{t.footer.login}</a>
       <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>

@@ -204,6 +204,8 @@ const en = {
     ledger: "Customer ledger",
     cashbook: "Cash book",
     royalty: "Royalty register",
+    challanFormat: "Free challan format",
+    billFormat: "Free bill format",
   },
 };
 
@@ -402,6 +404,8 @@ const mr: Copy = {
     ledger: "ग्राहक खाते",
     cashbook: "रोख वही",
     royalty: "रॉयल्टी रजिस्टर",
+    challanFormat: "मोफत चलन नमुना",
+    billFormat: "मोफत बिल नमुना",
   },
 };
 

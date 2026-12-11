@@ -16,6 +16,8 @@ export const ROUTES = {
   ledger: { en: "/customer-ledger/", mr: "/mr/customer-ledger/", updated: "2026-12-11" },
   cashbook: { en: "/cash-book/", mr: "/mr/cash-book/", updated: "2026-12-11" },
   royalty: { en: "/royalty-register/", mr: "/mr/royalty-register/", updated: "2026-12-11" },
+  challanFormat: { en: "/challan-format/", mr: "/mr/challan-format/", updated: "2026-12-11" },
+  billFormat: { en: "/bill-format/", mr: "/mr/bill-format/", updated: "2026-12-11" },
   brass: { en: "/brass-calculator/", mr: "/mr/brass-calculator/", updated: "2026-12-11" },
 } satisfies Record<string, Route>;
 
