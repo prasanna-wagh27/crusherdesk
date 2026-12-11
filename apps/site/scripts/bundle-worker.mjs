@@ -18,6 +18,8 @@ const TYPES = {
   ".jpg": "image/jpeg",
   ".png": "image/png",
   ".woff2": "font/woff2",
+  ".pdf": "application/pdf",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 const TEXT = new Set([".html", ".css", ".js", ".svg", ".txt", ".xml"]);
 

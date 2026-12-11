@@ -3,8 +3,8 @@ import { Picture } from "astro:assets";
 import dashboard from "../assets/screens/dashboard.webp";
 import phoneTripEn from "../assets/screens/phone-trip-entry.webp";
 import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
+import { type CityKey, cities } from "../content/cities.ts";
 import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
-import { pune } from "../content/pune.ts";
 import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
 import ChevronDown from "./ChevronDown.astro";
@@ -15,15 +15,27 @@ import WhatsAppIcon from "./WhatsAppIcon.astro";
 
 interface Props {
   lang: Lang;
+  city: CityKey;
 }
-const { lang } = Astro.props;
-const t = pune[lang];
+const { lang, city } = Astro.props;
+const t = cities[city][lang];
 const base = copy[lang];
 const en = lang === "en";
 const site = Astro.site!;
 const url = (p: string) => new URL(p, site).href;
 const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
 const mail = `mailto:${CONTACT}?subject=${encodeURIComponent(base.cta.subject)}`;
+
+// Plain English names for schema.org, whatever the page language.
+const areaServed: Record<CityKey, string[]> = {
+  pune: ["Pune", "Pimpri-Chinchwad"],
+  nashik: ["Nashik"],
+  ahilyanagar: ["Ahilyanagar"],
+  satara: ["Satara", "Karad"],
+  kolhapur: ["Kolhapur", "Ichalkaranji"],
+  sambhajinagar: ["Chhatrapati Sambhajinagar"],
+  mumbai: ["Mumbai", "Thane", "Navi Mumbai"],
+};
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -33,20 +45,17 @@ const jsonLd = {
       name: t.hero.title,
       serviceType: en ? "Stone crusher management software" : "स्टोन क्रशर व्यवस्थापन सॉफ्टवेअर",
       description: t.description,
-      url: url(ROUTES.pune[lang]),
+      url: url(ROUTES[city][lang]),
       inLanguage: t.htmlLang,
       availableLanguage: ["mr", "hi", "en"],
-      areaServed: [
-        { "@type": "City", name: "Pune" },
-        { "@type": "City", name: "Pimpri-Chinchwad" },
-      ],
+      areaServed: areaServed[city].map((name) => ({ "@type": "City", name })),
       provider: { "@type": "Organization", name: "CrusherDesk", url: url("/"), email: CONTACT },
     },
     {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: t.home, item: url(ROUTES.home[lang]) },
-        { "@type": "ListItem", position: 2, name: t.crumb, item: url(ROUTES.pune[lang]) },
+        { "@type": "ListItem", position: 2, name: t.crumb, item: url(ROUTES[city][lang]) },
       ],
     },
     {
@@ -61,8 +70,8 @@ const jsonLd = {
 };
 ---
 
-<Base meta={t} route="pune" lang={lang} jsonLd={jsonLd}>
-  <SiteHeader lang={lang} route="pune" />
+<Base meta={t} route={city} lang={lang} jsonLd={jsonLd}>
+  <SiteHeader lang={lang} route={city} />
 
   <main id="main">
     <section class="hero">
@@ -110,6 +119,32 @@ const jsonLd = {
         </dl>
       </div>
     </section>
+
+    {
+      t.demand && (
+        <section class="band demand">
+          <div class="wrap">
+            <h2 class="section-title">{t.demand.title}</h2>
+            <ul class="demand-list">
+              {t.demand.items.map((d) => (
+                <li>{d}</li>
+              ))}
+            </ul>
+            <p class="sources">
+              {t.demand.sourcesLabel}:{" "}
+              {t.demand.sources.map((src, i) => (
+                <>
+                  {i > 0 && " · "}
+                  <a href={src.href} target="_blank" rel="noopener">
+                    {src.label}
+                  </a>
+                </>
+              ))}
+            </p>
+          </div>
+        </section>
+      )
+    }
 
     <section class="band owner">
       <div class="wrap">
@@ -180,6 +215,6 @@ const jsonLd = {
     </section>
   </main>
 
-  <SiteFooter lang={lang} route="pune" />
+  <SiteFooter lang={lang} route={city} />
   <WhatsAppFloat href={wa} label={base.nav.whatsapp} />
 </Base>

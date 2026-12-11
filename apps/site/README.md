@@ -23,6 +23,8 @@ pnpm --filter @crusherdesk/site deploy   # build + bundle + wrangler deploy
 
 Keep `dist/` well under the Worker size limit (3 MiB gzipped on the free plan). Fonts are woff2 only, and images are webp at two widths.
 
+The `Deploy site` workflow runs the same deploy after CI passes on `main`. It needs the repository secret `CLOUDFLARE_API_TOKEN` (and `CLOUDFLARE_ACCOUNT_ID` if the token reaches more than one account); without it the job skips with a notice.
+
 ## Screenshots
 
 The screens in `src/assets/screens/` come from the real web app, running against a throwaway database seeded with fictional data. To regenerate them, start local Postgres 16 and Redis, then run:

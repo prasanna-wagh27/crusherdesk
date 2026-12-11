@@ -8,7 +8,7 @@ export const OUTGRID_URL = "https://outgridlabs.com";
 
 const en = {
   htmlLang: "en-IN",
-  title: "CrusherDesk: trip, challan and accounts software for stone crushers",
+  title: "Stone crusher software for trips, challans and accounts | CrusherDesk",
   description:
     "Record every trip at the weighbridge, print Marathi or English challans on a Bluetooth printer and keep customer dues, cash and bills up to date, even without internet. Made for stone crushers in Maharashtra.",
   nav: {
@@ -26,7 +26,7 @@ const en = {
     primary: "Book a demo on WhatsApp",
     secondary: "See how a trip works",
     points: [
-      "We set up and train at your plant",
+      "We set everything up for you",
       "Works without internet",
       "Any Android phone and Bluetooth printer",
     ],
@@ -72,6 +72,11 @@ const en = {
       },
     ],
     phoneAlt: "CrusherDesk new trip screen in Marathi on a phone, with vehicle numbers as buttons",
+    more: "More about challan printing",
+    billingMore: "More about billing",
+    ledgerMore: "More about customer dues",
+    cashbookMore: "More about the cash book",
+    tripMore: "More about trip entry",
     scene:
       "Truck on the scale, weight read, challan printed, gate open. The trip is already on the owner's phone.",
   },
@@ -175,7 +180,7 @@ const en = {
       },
       {
         q: "How do we get started?",
-        a: "We set up your company, import your masters, pair your printer and train your operators at the plant. You go live when the first real trip prints correctly.",
+        a: "We set up your company, import your masters, pair your printer and train your operators. You go live when the first real trip prints correctly.",
       },
     ],
   },
@@ -186,11 +191,20 @@ const en = {
     subject: "CrusherDesk demo",
     message: "Hi, I run a stone crusher and would like a CrusherDesk demo.",
     or: "Or email us at",
+    local: { lead: "We set everything up for crushers across Maharashtra:" },
   },
   footer: {
     madeBy: "Designed and developed by",
     login: "Log in to CrusherDesk",
-    pune: "Pune and Pimpri-Chinchwad",
+    brass: "Brass calculator",
+    challan: "Challan software",
+    billing: "Billing software",
+    trip: "Trip entry",
+    ledger: "Customer ledger",
+    cashbook: "Cash book",
+    royalty: "Royalty register",
+    challanFormat: "Free challan format",
+    billFormat: "Free bill format",
   },
 };
 
@@ -198,7 +212,7 @@ export type Copy = typeof en;
 
 const mr: Copy = {
   htmlLang: "mr",
-  title: "CrusherDesk: स्टोन क्रशरसाठी ट्रिप, चलन आणि हिशोब",
+  title: "स्टोन क्रशर सॉफ्टवेअर: ट्रिप, चलन आणि हिशोब | CrusherDesk",
   description:
     "वजनकाट्यावर प्रत्येक ट्रिपची नोंद, ब्लूटूथ प्रिंटरवर मराठी चलन, आणि उधारी, रोख व बिलं रोजच्या रोज. इंटरनेट नसतानाही. महाराष्ट्रातील स्टोन क्रशरसाठी बनवलेलं.",
   nav: {
@@ -215,7 +229,7 @@ const mr: Copy = {
     body: "ऑपरेटर ३० सेकंदांत ट्रिपची नोंद करतो आणि चलन छापतो. ट्रिप्स, रोख आणि उधारी तुम्हाला कुठूनही फोनवर दिसते. प्लांटवर नेटवर्क नसलं तरी काम थांबत नाही.",
     primary: "WhatsApp वर डेमो बुक करा",
     secondary: "ट्रिप कशी होते ते पाहा",
-    points: ["प्लांटवर येऊन सेटअप आणि ट्रेनिंग", "इंटरनेटशिवाय चालतं", "कोणताही Android फोन आणि ब्लूटूथ प्रिंटर"],
+    points: ["सगळा सेटअप आम्ही करून देतो", "इंटरनेटशिवाय चालतं", "कोणताही Android फोन आणि ब्लूटूथ प्रिंटर"],
     slipCaption: "खरं चलन: CrusherDesk च्या प्रिंट इंजिनने 80 मिमी प्रिंटरसाठी तयार केलेलं.",
   },
   facts: [
@@ -258,6 +272,11 @@ const mr: Copy = {
       },
     ],
     phoneAlt: "फोनवर मराठीतील नवीन ट्रिप स्क्रीन, गाडी नंबर बटणांच्या रूपात",
+    more: "चलन छपाईबद्दल अधिक",
+    billingMore: "बिलिंगबद्दल अधिक",
+    ledgerMore: "ग्राहक उधारीबद्दल अधिक",
+    cashbookMore: "रोख वहीबद्दल अधिक",
+    tripMore: "ट्रिप नोंदीबद्दल अधिक",
     scene: "गाडी काट्यावर, वजन नोंदलं, चलन छापलं, गेट उघडलं. ट्रिप मालकाच्या फोनवर आधीच पोचली आहे.",
   },
   owner: {
@@ -360,7 +379,7 @@ const mr: Copy = {
       },
       {
         q: "सुरुवात कशी करायची?",
-        a: "आम्ही तुमची कंपनी तयार करतो, मास्टर्स भरतो, प्रिंटर जोडतो आणि प्लांटवर ऑपरेटरना शिकवतो. पहिली खरी ट्रिप बरोबर छापली गेली की तुम्ही सुरू.",
+        a: "आम्ही तुमची कंपनी तयार करतो, मास्टर्स भरतो, प्रिंटर जोडतो आणि ऑपरेटरना शिकवतो. पहिली खरी ट्रिप बरोबर छापली गेली की तुम्ही सुरू.",
       },
     ],
   },
@@ -371,11 +390,20 @@ const mr: Copy = {
     subject: "CrusherDesk डेमो",
     message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चा डेमो पाहायचा आहे.",
     or: "किंवा ईमेल करा:",
+    local: { lead: "महाराष्ट्रभरातील क्रशरसाठी सगळा सेटअप आम्ही करून देतो:" },
   },
   footer: {
     madeBy: "डिझाइन आणि डेव्हलपमेंट:",
     login: "CrusherDesk मध्ये लॉग इन",
-    pune: "पुणे आणि पिंपरी-चिंचवड",
+    brass: "ब्रास कॅल्क्युलेटर",
+    challan: "चलन सॉफ्टवेअर",
+    billing: "बिलिंग सॉफ्टवेअर",
+    trip: "ट्रिप नोंद",
+    ledger: "ग्राहक खाते",
+    cashbook: "रोख वही",
+    royalty: "रॉयल्टी रजिस्टर",
+    challanFormat: "मोफत चलन नमुना",
+    billFormat: "मोफत बिल नमुना",
   },
 };
 

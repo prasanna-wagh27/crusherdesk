@@ -11,6 +11,7 @@ import phoneTripEn from "../assets/screens/phone-trip-entry.webp";
 import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
 import reports from "../assets/screens/reports.webp";
 import trips from "../assets/screens/trips.webp";
+import { type CityKey, cities } from "../content/cities.ts";
 import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
 import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
@@ -31,6 +32,8 @@ const t = copy[lang];
 const mail = `mailto:${CONTACT}?subject=${encodeURIComponent(t.cta.subject)}`;
 const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
 const shots = { ledger, billing, cashbook, reports };
+// Home feature sections that have their own page, with the link text for each.
+const featureMore = { ledger: t.trip.ledgerMore, billing: t.trip.billingMore, cashbook: t.trip.cashbookMore };
 const en = lang === "en";
 const phoneTrip = en ? phoneTripEn : phoneTripMr;
 const langDesk = en ? trips : dashboardMr;
@@ -152,6 +155,7 @@ const jsonLd = {
               ))
             }
           </ol>
+          <p class="section-lede"><a href={ROUTES.challan[lang]}>{t.trip.more}</a> · <a href={ROUTES.trip[lang]}>{t.trip.tripMore}</a></p>
         </div>
         <div class="phone">
           <Picture src={phoneTrip} alt={t.trip.phoneAlt} widths={[390, 780]} sizes="(min-width: 900px) 340px, 70vw" formats={["webp"]} fallbackFormat="webp" />
@@ -190,6 +194,11 @@ const jsonLd = {
             <div class="feature-copy">
               <h2 class="section-title">{f.title}</h2>
               <p class="section-lede">{f.body}</p>
+              {featureMore[f.key as keyof typeof featureMore] && (
+                <p class="section-lede">
+                  <a href={ROUTES[f.key as keyof typeof featureMore][lang]}>{featureMore[f.key as keyof typeof featureMore]}</a>
+                </p>
+              )}
             </div>
             <div class="browser browser-tilt">
               <div class="browser-bar"><span></span><span></span><span></span></div>
@@ -265,6 +274,15 @@ const jsonLd = {
         <p>{t.cta.body}</p>
         <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.cta.button}</a>
         <p class="cta-mail">{t.cta.or} <a href={mail}>{CONTACT}</a></p>
+        <p class="cta-mail">
+          {t.cta.local.lead}{" "}
+          {(Object.keys(cities) as CityKey[]).map((k, i) => (
+            <>
+              {i > 0 && ", "}
+              <a href={ROUTES[k][lang]}>{cities[k][lang].crumb}</a>
+            </>
+          ))}
+        </p>
       </div>
     </section>
   </main>

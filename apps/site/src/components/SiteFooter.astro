@@ -1,4 +1,5 @@
 ---
+import { type CityKey, cities } from "../content/cities.ts";
 import { APP_URL, copy, type Lang, OUTGRID_URL } from "../content/copy.ts";
 import { ROUTES, type RouteKey } from "../content/routes.ts";
 import Logo from "./Logo.astro";
@@ -11,6 +12,7 @@ const { lang, route } = Astro.props;
 const t = copy[lang];
 const en = lang === "en";
 const other = ROUTES[route][en ? "mr" : "en"];
+const cityKeys = Object.keys(cities) as CityKey[];
 ---
 
 <footer class="foot">
@@ -18,9 +20,20 @@ const other = ROUTES[route][en ? "mr" : "en"];
     <Logo />
     <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
     <p class="foot-links">
-      {route !== "pune" && <a href={ROUTES.pune[lang]}>{t.footer.pune}</a>}
+      {route !== "challan" && <a href={ROUTES.challan[lang]}>{t.footer.challan}</a>}
+      {route !== "trip" && <a href={ROUTES.trip[lang]}>{t.footer.trip}</a>}
+      {route !== "billing" && <a href={ROUTES.billing[lang]}>{t.footer.billing}</a>}
+      {route !== "ledger" && <a href={ROUTES.ledger[lang]}>{t.footer.ledger}</a>}
+      {route !== "cashbook" && <a href={ROUTES.cashbook[lang]}>{t.footer.cashbook}</a>}
+      {route !== "royalty" && <a href={ROUTES.royalty[lang]}>{t.footer.royalty}</a>}
+      {route !== "challanFormat" && <a href={ROUTES.challanFormat[lang]}>{t.footer.challanFormat}</a>}
+      {route !== "billFormat" && <a href={ROUTES.billFormat[lang]}>{t.footer.billFormat}</a>}
+      {route !== "brass" && <a href={ROUTES.brass[lang]}>{t.footer.brass}</a>}
       <a href={APP_URL}>{t.footer.login}</a>
       <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
+    </p>
+    <p class="foot-links">
+      {cityKeys.filter((k) => k !== route).map((k) => <a href={ROUTES[k][lang]}>{cities[k][lang].crumb}</a>)}
     </p>
     <p class="fine">© {new Date().getFullYear()} Outgrid Labs</p>
   </div>
