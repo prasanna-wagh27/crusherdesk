@@ -1,0 +1,27 @@
+---
+import { APP_URL, copy, type Lang, OUTGRID_URL } from "../content/copy.ts";
+import { ROUTES, type RouteKey } from "../content/routes.ts";
+import Logo from "./Logo.astro";
+
+interface Props {
+  lang: Lang;
+  route: RouteKey;
+}
+const { lang, route } = Astro.props;
+const t = copy[lang];
+const en = lang === "en";
+const other = ROUTES[route][en ? "mr" : "en"];
+---
+
+<footer class="foot">
+  <div class="wrap foot-inner">
+    <Logo />
+    <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
+    <p class="foot-links">
+      {route !== "pune" && <a href={ROUTES.pune[lang]}>{t.footer.pune}</a>}
+      <a href={APP_URL}>{t.footer.login}</a>
+      <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
+    </p>
+    <p class="fine">© {new Date().getFullYear()} Outgrid Labs</p>
+  </div>
+</footer>

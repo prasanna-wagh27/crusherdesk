@@ -1,0 +1,35 @@
+---
+import { APP_URL, copy, type Lang, WHATSAPP } from "../content/copy.ts";
+import { ROUTES, type RouteKey } from "../content/routes.ts";
+import Logo from "./Logo.astro";
+
+interface Props {
+  lang: Lang;
+  route: RouteKey;
+}
+const { lang, route } = Astro.props;
+const t = copy[lang];
+const en = lang === "en";
+const home = ROUTES.home[lang];
+// Section links point at the home page's sections; on the home page they stay in-page.
+const at = (id: string) => (route === "home" ? `#${id}` : `${home}#${id}`);
+const other = ROUTES[route][en ? "mr" : "en"];
+const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
+---
+
+<a class="skip" href="#main">{en ? "Skip to content" : "मुख्य मजकुराकडे जा"}</a>
+<header class="top">
+  <div class="wrap top-inner">
+    <a href={home} class="brand" aria-label="CrusherDesk"><Logo /></a>
+    <nav aria-label={en ? "Main" : "मुख्य"}>
+      <a href={at("trip")}>{t.nav.how}</a>
+      <a href={at("owner")}>{t.nav.owner}</a>
+      <a href={at("faq")}>{t.nav.faq}</a>
+    </nav>
+    <div class="top-actions">
+      <a class="lang" href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
+      <a class="quiet" href={APP_URL}>{t.nav.login}</a>
+      <a class="btn btn-small" href={wa} target="_blank" rel="noopener">{t.nav.demo}</a>
+    </div>
+  </div>
+</header>

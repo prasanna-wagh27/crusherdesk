@@ -1,0 +1,15 @@
+// Every public page, as an English/Marathi pair. Base.astro writes hreflang links from this
+// and src/pages/sitemap.xml.ts builds the sitemap from it, so a new page only needs adding here.
+// `updated` is the date the page's content last changed meaningfully (sitemap <lastmod>).
+export interface Route {
+  en: string;
+  mr: string;
+  updated: string;
+}
+
+export const ROUTES = {
+  home: { en: "/", mr: "/mr/", updated: "2026-12-11" },
+  pune: { en: "/pune/", mr: "/mr/pune/", updated: "2026-12-11" },
+} satisfies Record<string, Route>;
+
+export type RouteKey = keyof typeof ROUTES;

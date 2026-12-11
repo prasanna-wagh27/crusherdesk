@@ -72,8 +72,9 @@ export default {
       return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
     }
     const p = url.pathname;
-    if (p === "/mr") {
-      url.pathname = "/mr/";
+    // One URL per page: /pune and /mr/pune redirect to their trailing-slash form.
+    if (!p.endsWith("/") && FILES[p + "/index.html"]) {
+      url.pathname = p + "/";
       return Response.redirect(url.toString(), 301);
     }
     let f = FILES[p] || FILES[p.endsWith("/") ? p + "index.html" : p + "/index.html"];

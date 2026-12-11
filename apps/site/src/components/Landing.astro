@@ -11,10 +11,13 @@ import phoneTripEn from "../assets/screens/phone-trip-entry.webp";
 import phoneTripMr from "../assets/screens/phone-trip-entry-mr.webp";
 import reports from "../assets/screens/reports.webp";
 import trips from "../assets/screens/trips.webp";
-import { APP_URL, CONTACT, copy, type Lang, OUTGRID_URL, WHATSAPP } from "../content/copy.ts";
+import { CONTACT, copy, type Lang, WHATSAPP } from "../content/copy.ts";
 import Base from "./Base.astro";
-import Logo from "./Logo.astro";
+import ChevronDown from "./ChevronDown.astro";
+import SiteFooter from "./SiteFooter.astro";
+import SiteHeader from "./SiteHeader.astro";
 import Slip from "./Slip.astro";
+import WhatsAppFloat from "./WhatsAppFloat.astro";
 import WhatsAppIcon from "./WhatsAppIcon.astro";
 
 interface Props {
@@ -22,7 +25,6 @@ interface Props {
 }
 const { lang } = Astro.props;
 const t = copy[lang];
-const home = lang === "en" ? "/" : "/mr/";
 const mail = `mailto:${CONTACT}?subject=${encodeURIComponent(t.cta.subject)}`;
 const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
 const shots = { ledger, billing, cashbook, reports };
@@ -33,23 +35,8 @@ const langPhone = en ? phoneDashboardEn : phoneDashboardMr;
 const wide = "(min-width: 1180px) 1100px, 94vw";
 ---
 
-<Base t={t} path={home}>
-  <a class="skip" href="#main">{lang === "en" ? "Skip to content" : "मुख्य मजकुराकडे जा"}</a>
-  <header class="top">
-    <div class="wrap top-inner">
-      <a href={home} class="brand" aria-label="CrusherDesk"><Logo /></a>
-      <nav aria-label={lang === "en" ? "Main" : "मुख्य"}>
-        <a href="#trip">{t.nav.how}</a>
-        <a href="#owner">{t.nav.owner}</a>
-        <a href="#faq">{t.nav.faq}</a>
-      </nav>
-      <div class="top-actions">
-        <a class="lang" href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
-        <a class="quiet" href={APP_URL}>{t.nav.login}</a>
-        <a class="btn btn-small" href={wa} target="_blank" rel="noopener">{t.nav.demo}</a>
-      </div>
-    </div>
-  </header>
+<Base meta={t} route="home" lang={lang}>
+  <SiteHeader lang={lang} route="home" />
 
   <main id="main">
     <section class="hero">
@@ -59,7 +46,7 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
           <p class="lede">{t.hero.body}</p>
           <div class="actions" data-wa-hide>
             <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>
-            <a class="btn btn-ghost" href="#trip">{t.hero.secondary}</a>
+            <a class="btn btn-ghost btn-more" href="#trip">{t.hero.secondary}<ChevronDown /></a>
           </div>
           <ul class="hero-points">
             {
@@ -226,31 +213,6 @@ const wide = "(min-width: 1180px) 1100px, 94vw";
     </section>
   </main>
 
-  <footer class="foot">
-    <div class="wrap foot-inner">
-      <Logo />
-      <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
-      <p class="foot-links">
-        <a href={APP_URL}>{t.footer.login}</a>
-        <a href={t.switchTo.href} hreflang={lang === "en" ? "mr" : "en"}>{t.switchTo.label}</a>
-      </p>
-      <p class="fine">© {new Date().getFullYear()} Outgrid Labs</p>
-    </div>
-  </footer>
-
-  <a class="wa-float" href={wa} target="_blank" rel="noopener" aria-label={t.nav.whatsapp} title={t.nav.whatsapp}>
-    <WhatsAppIcon />
-  </a>
-  <script>
-    // Hide the floating WhatsApp button while a full-size WhatsApp button is already on screen.
-    const fab = document.querySelector(".wa-float");
-    const seen = new Set<Element>();
-    if (fab && "IntersectionObserver" in window) {
-      const io = new IntersectionObserver((entries) => {
-        for (const e of entries) e.isIntersecting ? seen.add(e.target) : seen.delete(e.target);
-        fab.classList.toggle("wa-float-off", seen.size > 0);
-      });
-      for (const el of document.querySelectorAll("[data-wa-hide]")) io.observe(el);
-    }
-  </script>
+  <SiteFooter lang={lang} route="home" />
+  <WhatsAppFloat href={wa} label={t.nav.whatsapp} />
 </Base>

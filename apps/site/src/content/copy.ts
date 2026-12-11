@@ -185,7 +185,11 @@ const en = {
     message: "Hi, I run a stone crusher and would like a CrusherDesk demo.",
     or: "Or email us at",
   },
-  footer: { madeBy: "Designed and developed by", login: "Log in to CrusherDesk" },
+  footer: {
+    madeBy: "Designed and developed by",
+    login: "Log in to CrusherDesk",
+    pune: "Pune and Pimpri-Chinchwad",
+  },
 };
 
 export type Copy = typeof en;
@@ -365,7 +369,11 @@ const mr: Copy = {
     message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चा डेमो पाहायचा आहे.",
     or: "किंवा ईमेल करा:",
   },
-  footer: { madeBy: "डिझाइन आणि डेव्हलपमेंट:", login: "CrusherDesk मध्ये लॉग इन" },
+  footer: {
+    madeBy: "डिझाइन आणि डेव्हलपमेंट:",
+    login: "CrusherDesk मध्ये लॉग इन",
+    pune: "पुणे आणि पिंपरी-चिंचवड",
+  },
 };
 
 export const copy: Record<Lang, Copy> = { en, mr };

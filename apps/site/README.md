@@ -1,6 +1,10 @@
 # CrusherDesk marketing site
 
-Static Astro site for crusherdesk.com. English lives at `/` and Marathi at `/mr/`. Copy is in `src/content/copy.ts`.
+Static Astro site for crusherdesk.com. English lives at `/` and Marathi at `/mr/`. Copy is in `src/content/copy.ts`; the Pune and Pimpri-Chinchwad page (`/pune/`, `/mr/pune/`) has its own copy in `src/content/pune.ts`.
+
+## Adding a page
+
+List the English/Marathi pair in `src/content/routes.ts`. That one entry drives the page's canonical and hreflang tags and its entries in `/sitemap.xml` (built by `src/pages/sitemap.xml.ts`). Bump `updated` when a page's content changes meaningfully.
 
 ## Develop
 

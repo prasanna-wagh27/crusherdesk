@@ -4,7 +4,7 @@ import Logo from "../components/Logo.astro";
 import { copy } from "../content/copy.ts";
 ---
 
-<Base t={copy.en} path="/">
+<Base meta={copy.en} route="home" lang="en" noindex>
   <main class="wrap missing">
     <a href="/" class="brand" aria-label="CrusherDesk"><Logo /></a>
     <h1>This page doesn't exist.</h1>
