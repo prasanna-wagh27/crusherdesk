@@ -8,7 +8,7 @@ export const OUTGRID_URL = "https://outgridlabs.com";
 
 const en = {
   htmlLang: "en-IN",
-  title: "CrusherDesk: trip, challan and accounts software for stone crushers",
+  title: "Stone crusher software for trips, challans and accounts | CrusherDesk",
   description:
     "Record every trip at the weighbridge, print Marathi or English challans on a Bluetooth printer and keep customer dues, cash and bills up to date, even without internet. Made for stone crushers in Maharashtra.",
   nav: {
@@ -186,6 +186,7 @@ const en = {
     subject: "CrusherDesk demo",
     message: "Hi, I run a stone crusher and would like a CrusherDesk demo.",
     or: "Or email us at",
+    local: { lead: "Running a crusher around Pune or Pimpri-Chinchwad?", link: "See how we set up there" },
   },
   footer: {
     madeBy: "Designed and developed by",
@@ -198,7 +199,7 @@ export type Copy = typeof en;
 
 const mr: Copy = {
   htmlLang: "mr",
-  title: "CrusherDesk: स्टोन क्रशरसाठी ट्रिप, चलन आणि हिशोब",
+  title: "स्टोन क्रशर सॉफ्टवेअर: ट्रिप, चलन आणि हिशोब | CrusherDesk",
   description:
     "वजनकाट्यावर प्रत्येक ट्रिपची नोंद, ब्लूटूथ प्रिंटरवर मराठी चलन, आणि उधारी, रोख व बिलं रोजच्या रोज. इंटरनेट नसतानाही. महाराष्ट्रातील स्टोन क्रशरसाठी बनवलेलं.",
   nav: {
@@ -371,6 +372,7 @@ const mr: Copy = {
     subject: "CrusherDesk डेमो",
     message: "नमस्कार, माझा स्टोन क्रशर आहे. मला CrusherDesk चा डेमो पाहायचा आहे.",
     or: "किंवा ईमेल करा:",
+    local: { lead: "पुणे किंवा पिंपरी-चिंचवड परिसरात क्रशर आहे?", link: "तिथे सुरुवात कशी होते ते पाहा" },
   },
   footer: {
     madeBy: "डिझाइन आणि डेव्हलपमेंट:",
