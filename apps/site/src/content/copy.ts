@@ -72,6 +72,8 @@ const en = {
       },
     ],
     phoneAlt: "CrusherDesk new trip screen in Marathi on a phone, with vehicle numbers as buttons",
+    scene:
+      "Truck on the scale, weight read, challan printed, gate open. The trip is already on the owner's phone.",
   },
   owner: {
     title: "Know where you stand without calling the plant",
@@ -256,6 +258,7 @@ const mr: Copy = {
       },
     ],
     phoneAlt: "फोनवर मराठीतील नवीन ट्रिप स्क्रीन, गाडी नंबर बटणांच्या रूपात",
+    scene: "गाडी काट्यावर, वजन नोंदलं, चलन छापलं, गेट उघडलं. ट्रिप मालकाच्या फोनवर आधीच पोचली आहे.",
   },
   owner: {
     title: "प्लांटवर फोन न करता सगळं समजतं",

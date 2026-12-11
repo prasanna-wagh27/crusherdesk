@@ -1078,3 +1078,677 @@ h3 {
     transition: none;
   }
 }
+
+/* Gate scene: one 10 s trip at the gate (GateScene.astro). Base styles are the still frame used with
+   reduced motion; every animation shares the --gate duration so the parts stay in step. */
+.gate {
+  margin-top: 4.5rem;
+  --gate: 10s;
+}
+.gate-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.gate-svg * {
+  animation-duration: var(--gate);
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+.gate figcaption {
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  text-align: center;
+}
+.gate-lane {
+  stroke: #dcdcdc;
+  stroke-width: 3;
+  stroke-dasharray: 22 16;
+}
+.gate-stones circle {
+  animation: gate-fall 1.4s cubic-bezier(0.5, 0, 1, 1) infinite;
+}
+.gate-stones circle:nth-child(2) {
+  animation-delay: 0.45s;
+}
+.gate-stones circle:nth-child(3) {
+  animation-delay: 0.9s;
+}
+.gate-truck {
+  transform: translateX(445px);
+  animation-name: gate-drive;
+}
+.gate-wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: gate-roll;
+}
+.gate-bridge {
+  transform: translateY(2px);
+  animation-name: gate-dip;
+}
+.gate-readout text {
+  fill: var(--orange);
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+.gate-readout .gr3 {
+  opacity: 1;
+}
+.gate-readout .gr0 {
+  animation-name: gate-r0;
+}
+.gate-readout .gr1 {
+  animation-name: gate-r1;
+}
+.gate-readout .gr2 {
+  animation-name: gate-r2;
+}
+.gate-readout .gr3,
+.gate-stable {
+  animation-name: gate-r3;
+}
+.gate-tile {
+  fill: var(--orange);
+  animation-name: gate-tap;
+}
+.gate-tile.t2 {
+  animation-delay: 0.3s;
+}
+.gate-tile.t3 {
+  animation-delay: 0.6s;
+}
+.gate-tile.t4 {
+  animation-delay: 0.9s;
+}
+.gate-slip {
+  animation-name: gate-print;
+}
+.gate-led {
+  animation-name: gate-blink;
+}
+.gate-wire,
+.gate-sync,
+.gate-cloud,
+.gate-check {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gate-wire {
+  stroke: #dcdcdc;
+  stroke-dasharray: 0.02 0.03;
+}
+.gate-sync {
+  stroke: var(--orange);
+  stroke-dasharray: 0.16 1.2;
+  stroke-dashoffset: 0.16;
+  opacity: 0;
+  animation-name: gate-sync;
+}
+.gate-cloud {
+  fill: var(--paper);
+  stroke: var(--orange);
+  animation-name: gate-cloud;
+}
+.gate-check {
+  stroke: var(--orange);
+  stroke-dasharray: 1;
+  animation-name: gate-check;
+}
+.gate-arm {
+  transform-origin: 946px 178px;
+  animation-name: gate-arm;
+}
+
+@keyframes gate-fall {
+  from {
+    transform: translate(0, 0);
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(-6px, 26px);
+    opacity: 0;
+  }
+}
+@keyframes gate-drive {
+  0% {
+    transform: translateX(-260px);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  22%,
+  70% {
+    transform: translateX(445px);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  92%,
+  100% {
+    transform: translateX(1160px);
+  }
+}
+@keyframes gate-roll {
+  0% {
+    transform: rotate(0);
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  22%,
+  70% {
+    transform: rotate(2520deg);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.6);
+  }
+  92%,
+  100% {
+    transform: rotate(5040deg);
+  }
+}
+@keyframes gate-dip {
+  0%,
+  21% {
+    transform: none;
+  }
+  23%,
+  72% {
+    transform: translateY(2px);
+  }
+  75%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes gate-r0 {
+  0%,
+  23% {
+    opacity: 1;
+  }
+  23.1%,
+  75.9% {
+    opacity: 0;
+  }
+  76%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes gate-r1 {
+  0%,
+  23% {
+    opacity: 0;
+  }
+  23.1%,
+  27% {
+    opacity: 1;
+  }
+  27.1%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gate-r2 {
+  0%,
+  27% {
+    opacity: 0;
+  }
+  27.1%,
+  31% {
+    opacity: 1;
+  }
+  31.1%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gate-r3 {
+  0%,
+  31% {
+    opacity: 0;
+  }
+  31.1%,
+  75.9% {
+    opacity: 1;
+  }
+  76%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes gate-tap {
+  0%,
+  35.9% {
+    fill: #474747;
+  }
+  36%,
+  76% {
+    fill: var(--orange);
+  }
+  76.1%,
+  100% {
+    fill: #474747;
+  }
+}
+@keyframes gate-print {
+  0%,
+  48% {
+    transform: translateY(22px);
+    opacity: 1;
+  }
+  57%,
+  74% {
+    transform: none;
+    opacity: 1;
+  }
+  78%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes gate-blink {
+  0%,
+  48%,
+  52%,
+  56%,
+  100% {
+    opacity: 1;
+  }
+  50%,
+  54% {
+    opacity: 0.2;
+  }
+}
+@keyframes gate-sync {
+  0%,
+  57% {
+    stroke-dashoffset: 0.16;
+    opacity: 1;
+  }
+  67% {
+    stroke-dashoffset: -1;
+    opacity: 1;
+  }
+  67.1%,
+  100% {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+@keyframes gate-cloud {
+  0%,
+  66% {
+    stroke: #cfcfcf;
+  }
+  68%,
+  94% {
+    stroke: var(--orange);
+  }
+  97%,
+  100% {
+    stroke: #cfcfcf;
+  }
+}
+@keyframes gate-check {
+  0%,
+  67% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  73%,
+  94% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  97%,
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+@keyframes gate-arm {
+  0%,
+  60% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  66%,
+  91% {
+    transform: rotate(-80deg);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  97%,
+  100% {
+    transform: none;
+  }
+}
+
+/* Glyphs: looping icons over the facts (fx) and drawn-once icons in the "Also in" list (dr). */
+.glyph {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 1rem;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+.glyph text {
+  stroke: none;
+  fill: var(--ink);
+  font-family: inherit;
+}
+.glyph .ac {
+  stroke: var(--orange-strong);
+}
+.fx * {
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+
+.fx-offline * {
+  animation-duration: 6s;
+}
+.fx-cloud {
+  stroke: var(--orange-strong);
+  animation-name: fx-cloud;
+}
+.fx-cut {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation-name: fx-cut;
+}
+.fx-trip {
+  fill: var(--orange);
+  stroke: none;
+}
+.fx-trip.a {
+  animation-name: fx-trip-a;
+}
+.fx-trip.b {
+  animation-name: fx-trip-b;
+}
+.fx-trip.c {
+  animation-name: fx-trip-c;
+}
+.fx-trips {
+  animation-name: fx-upload;
+}
+@keyframes fx-cloud {
+  0%,
+  55% {
+    stroke: #c4c4c4;
+  }
+  60%,
+  100% {
+    stroke: var(--orange-strong);
+  }
+}
+@keyframes fx-cut {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  8%,
+  50% {
+    stroke-dashoffset: 0;
+  }
+  58%,
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes fx-trip-a {
+  0%,
+  14% {
+    opacity: 0;
+  }
+  18%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes fx-trip-b {
+  0%,
+  26% {
+    opacity: 0;
+  }
+  30%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes fx-trip-c {
+  0%,
+  38% {
+    opacity: 0;
+  }
+  42%,
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes fx-upload {
+  0%,
+  62% {
+    transform: none;
+    opacity: 1;
+  }
+  80%,
+  100% {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+}
+
+.fx-print * {
+  animation-duration: 4s;
+}
+.fx-printer {
+  fill: var(--ink);
+}
+.fx-print path {
+  stroke: #000;
+}
+.fx-paper rect {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.fx-paper text {
+  fill: var(--orange-strong);
+}
+.fx-paper {
+  animation-name: fx-feed;
+}
+.fx-led {
+  fill: #4ade80;
+  stroke: none;
+  animation-name: fx-led;
+}
+@keyframes fx-feed {
+  0%,
+  10% {
+    transform: translateY(-30px);
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+  55%,
+  85% {
+    transform: none;
+    opacity: 1;
+  }
+  95%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
+}
+@keyframes fx-led {
+  0%,
+  10%,
+  55%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  40% {
+    opacity: 0.25;
+  }
+  30% {
+    opacity: 1;
+  }
+}
+
+.fx-taps * {
+  animation-duration: 4.8s;
+}
+.fx-key {
+  fill: var(--orange);
+  stroke: var(--orange);
+  animation-name: fx-key;
+}
+.fx-key.k2 {
+  animation-delay: 0.35s;
+}
+.fx-key.k3 {
+  animation-delay: 0.7s;
+}
+.fx-key.k4 {
+  animation-delay: 1.05s;
+}
+.fx-ripple {
+  stroke: var(--orange);
+  stroke-width: 2;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: fx-ripple;
+  animation-delay: 1.05s;
+}
+@keyframes fx-key {
+  0%,
+  8% {
+    fill: transparent;
+    stroke: var(--ink);
+  }
+  12%,
+  75% {
+    fill: var(--orange);
+    stroke: var(--orange);
+  }
+  85%,
+  100% {
+    fill: transparent;
+    stroke: var(--ink);
+  }
+}
+@keyframes fx-ripple {
+  0%,
+  10% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  12% {
+    opacity: 1;
+  }
+  30%,
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+.fx-hide * {
+  animation-duration: 5s;
+}
+.fx-hide text {
+  animation-name: fx-show;
+}
+.fx-dots {
+  fill: var(--ink);
+  stroke: none;
+  opacity: 0;
+  animation-name: fx-hide;
+}
+@keyframes fx-show {
+  0%,
+  35% {
+    opacity: 1;
+    filter: blur(0);
+  }
+  50%,
+  85% {
+    opacity: 0;
+    filter: blur(3px);
+  }
+  95%,
+  100% {
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+@keyframes fx-hide {
+  0%,
+  42% {
+    opacity: 0;
+  }
+  52%,
+  82% {
+    opacity: 1;
+  }
+  90%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.dr * {
+  stroke-dasharray: 1;
+  animation: dr-draw 1.1s cubic-bezier(0.6, 0, 0.3, 1) both;
+}
+.dr .ac {
+  animation-delay: 0.45s;
+}
+@keyframes dr-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Offscreen animations pause (Landing.astro toggles data-anim). */
+[data-anim="off"],
+[data-anim="off"] * {
+  animation-play-state: paused !important;
+}
+
+@media (max-width: 720px) {
+  .gate {
+    margin-inline: -1rem;
+  }
+  .glyph {
+    width: 48px;
+    height: 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-svg *,
+  .glyph,
+  .glyph * {
+    animation: none !important;
+  }
+  .gate-sync {
+    opacity: 0;
+  }
+  .fx-cut,
+  .fx-dots,
+  .fx-ripple {
+    opacity: 0;
+  }
+}
