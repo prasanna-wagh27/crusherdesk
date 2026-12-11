@@ -19,6 +19,7 @@ const other = ROUTES[route][en ? "mr" : "en"];
     <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
     <p class="foot-links">
       {route !== "pune" && <a href={ROUTES.pune[lang]}>{t.footer.pune}</a>}
+      {route !== "challan" && <a href={ROUTES.challan[lang]}>{t.footer.challan}</a>}
       {route !== "brass" && <a href={ROUTES.brass[lang]}>{t.footer.brass}</a>}
       <a href={APP_URL}>{t.footer.login}</a>
       <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>

@@ -72,6 +72,7 @@ const en = {
       },
     ],
     phoneAlt: "CrusherDesk new trip screen in Marathi on a phone, with vehicle numbers as buttons",
+    more: "More about challan printing",
     scene:
       "Truck on the scale, weight read, challan printed, gate open. The trip is already on the owner's phone.",
   },
@@ -193,6 +194,7 @@ const en = {
     login: "Log in to CrusherDesk",
     pune: "Pune and Pimpri-Chinchwad",
     brass: "Brass calculator",
+    challan: "Challan software",
   },
 };
 
@@ -260,6 +262,7 @@ const mr: Copy = {
       },
     ],
     phoneAlt: "फोनवर मराठीतील नवीन ट्रिप स्क्रीन, गाडी नंबर बटणांच्या रूपात",
+    more: "चलन छपाईबद्दल अधिक",
     scene: "गाडी काट्यावर, वजन नोंदलं, चलन छापलं, गेट उघडलं. ट्रिप मालकाच्या फोनवर आधीच पोचली आहे.",
   },
   owner: {
@@ -380,6 +383,7 @@ const mr: Copy = {
     login: "CrusherDesk मध्ये लॉग इन",
     pune: "पुणे आणि पिंपरी-चिंचवड",
     brass: "ब्रास कॅल्क्युलेटर",
+    challan: "चलन सॉफ्टवेअर",
   },
 };
 
