@@ -1,6 +1,16 @@
 import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import type { ClientRow, LocalDatabase } from "@crusherdesk/local-db";
-import { businessDateIST, can, newId, normalizeReg, type PayMethod } from "@crusherdesk/shared";
+import {
+  businessDateIST,
+  can,
+  isDieselCategory,
+  newId,
+  normalizeReg,
+  type PayMethod,
+} from "@crusherdesk/shared";
+
+export { isDieselCategory };
+
 import { readLocalRow, stageBoulderInTransaction, stageOperation } from "@crusherdesk/sync";
 import type { CabinSession } from "./session.ts";
 import { decimal, receiptOf, TripIssue } from "./trip.ts";
@@ -251,6 +261,9 @@ export function saveCash(
   if (draft.kind === "expense") {
     const category = draft.category.trim();
     if (!category || category.length > 60) throw new TripIssue("cabin.expenseCategory");
+    // New diesel goes to the Diesel Log; members who cannot use it still book the plain expense.
+    if (isDieselCategory(category) && can(member, "fuel.create", plant))
+      throw new TripIssue("cabin.useDieselLog");
     entity = "expenses";
     payload = { ...base, category, method: draft.method };
   } else if (draft.kind === "handover") {
@@ -432,6 +445,173 @@ export function saveBoulder(
       );
   });
   return count;
+}
+
+export type FuelDraft = {
+  target: "truck" | "machine";
+  /** A truck chip (vehicle id) or a typed number plate. */
+  vehicle?: string;
+  reg?: string;
+  machinery?: string;
+  /** Litres, up to 3 decimals. */
+  litres: string;
+  /** Optional: rupees paid at the pump, and how. Blank = own diesel, nothing posts. */
+  amount?: string;
+  payMethod?: "cash" | "upi" | "credit";
+  pump?: string;
+  /** Whole km (truck) or hours with one decimal (machine). Optional: a skipped reading is fine. */
+  odometer?: string;
+  hours?: string;
+  meterChanged?: boolean;
+  driver?: string;
+  slip?: string;
+};
+
+/** Trucks to choose from, in plate order. */
+export function fuelVehicles(db: LocalDatabase) {
+  return db.all<{ id: string; reg_no: string }>(
+    "SELECT id, reg_no FROM vehicles WHERE deleted_at IS NULL ORDER BY reg_no LIMIT 80",
+  );
+}
+
+/** Active machines usable on this plant (all-plants machines have no plant). */
+export function fuelMachinery(db: LocalDatabase, plant: string) {
+  return db.all<{ id: string; name: string }>(
+    `SELECT id, name FROM machinery WHERE deleted_at IS NULL AND COALESCE(active, 1) = 1
+     AND (plant_id IS NULL OR plant_id = ?) ORDER BY name LIMIT 100`,
+    plant,
+  );
+}
+
+/** Today's diesel entries of the plant, newest first, with the truck or machine's name. Amounts only for money viewers. */
+export function todayFuel(session: CabinSession, plant: string, now = new Date()) {
+  const date = businessDateIST(now);
+  const hide = session.me.membership.hideMoney;
+  return session.db
+    .all<Record<string, unknown>>(
+      `SELECT f.id, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km, f.hour_meter_tenth,
+         COALESCE(f.vehicle_reg, v.reg_no, m.name) AS name
+       FROM fuel_entries f
+       LEFT JOIN vehicles v ON v.id = f.vehicle_id
+       LEFT JOIN machinery m ON m.id = f.machinery_id
+       WHERE f.plant_id = ? AND f.business_date = ? AND f.deleted_at IS NULL
+       ORDER BY f.device_at DESC, f.id DESC LIMIT 50`,
+      plant,
+      date,
+    )
+    .map((row) => ({
+      id: String(row.id),
+      name: String(row.name ?? ""),
+      litresMilli: Number(row.litres_milli),
+      amountPaise: hide || row.amount_paise === null ? null : Number(row.amount_paise),
+      payMethod: hide ? null : ((row.pay_method as string | null) ?? null),
+      cancelled: row.status === "cancelled",
+    }));
+}
+
+/** Saves one diesel entry offline (Fuel & Boulder spec v1.5 §4.4). Returns the entry id. */
+export function saveFuel(
+  session: CabinSession,
+  plant: string,
+  draft: FuelDraft,
+  now = new Date(),
+  proof?: { id: string; attachment?: string },
+) {
+  checkPlant(session, plant);
+  const member = session.me.membership;
+  if (!can(member, "fuel.create", plant)) throw new TripIssue("cabin.forbidden");
+  if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
+  const litres = positive(draft.litres, 3);
+  let vehicleId: string | undefined;
+  let reg: string | undefined;
+  let machineryId: string | undefined;
+  if (draft.target === "truck") {
+    const plate = draft.vehicle ? undefined : normalizeReg(draft.reg ?? "");
+    const known = draft.vehicle
+      ? session.db.one<{ id: string }>(
+          "SELECT id FROM vehicles WHERE id = ? AND deleted_at IS NULL",
+          draft.vehicle,
+        )
+      : plate
+        ? session.db.one<{ id: string }>(
+            "SELECT id FROM vehicles WHERE reg_no = ? AND deleted_at IS NULL",
+            plate,
+          )
+        : undefined;
+    if (draft.vehicle && !known) throw new TripIssue("cabin.fuelTarget");
+    if (!draft.vehicle && (!plate || plate.length > 20)) throw new TripIssue("cabin.fuelTarget");
+    vehicleId = known?.id;
+    reg = vehicleId ? undefined : plate;
+    if (draft.hours) throw new TripIssue("cabin.fuelTarget");
+  } else {
+    if (
+      !draft.machinery ||
+      !fuelMachinery(session.db, plant).some((m) => m.id === draft.machinery) ||
+      draft.odometer
+    )
+      throw new TripIssue("cabin.fuelTarget");
+    machineryId = draft.machinery;
+  }
+  const odometer = draft.odometer ? decimal(draft.odometer, 0) : null;
+  const hours = draft.hours ? decimal(draft.hours, 1) : null;
+  if ((draft.odometer && odometer === null) || (draft.hours && hours === null))
+    throw new TripIssue("cabin.positiveAmount");
+  const amount = draft.amount ? positive(draft.amount, 2) : null;
+  const payMethod = amount ? (draft.payMethod ?? "cash") : null;
+  if (payMethod === "credit" && !draft.pump) throw new TripIssue("cabin.fuelPump");
+  const settings = session.me.plants.find((p) => p.id === plant)?.settings;
+  if ((settings?.photoRequired as Record<string, boolean> | undefined)?.fuel && !proof?.attachment)
+    throw new TripIssue("cabin.photoRequired");
+  const id = proof?.id ?? newId();
+  const driver = draft.driver?.trim().slice(0, 80) || null;
+  const slip = draft.slip?.trim().slice(0, 40) || null;
+  const row = {
+    plant_id: plant,
+    vehicle_id: vehicleId,
+    vehicle_reg: reg,
+    machinery_id: machineryId,
+    litres_milli: litres,
+    amount_paise: amount ?? undefined,
+    pay_method: payMethod ?? undefined,
+    supplier_id: amount && draft.pump ? draft.pump : undefined,
+    odometer_km: odometer ?? undefined,
+    hour_meter_tenth: hours ?? undefined,
+    meter_changed: !!draft.meterChanged && (odometer !== null || hours !== null),
+    pump_slip_no: slip ?? undefined,
+    driver_name: driver ?? undefined,
+  };
+  stageOperation(
+    session.db,
+    {
+      entity: "fuel_entries",
+      entityId: id,
+      action: "upsert",
+      traceId: newId(),
+      payload: {
+        ...row,
+        proof_ids: proof?.attachment ? [proof.attachment] : undefined,
+        device_at: now.toISOString(),
+      },
+      // Hide Money devices keep no amount on the phone, even their own.
+      optimisticRow: {
+        id,
+        plantId: plant,
+        vehicleId: vehicleId ?? null,
+        vehicleReg: reg ?? null,
+        machineryId: machineryId ?? null,
+        litresMilli: litres,
+        amountPaise: member.hideMoney ? null : amount,
+        payMethod: member.hideMoney ? null : payMethod,
+        odometerKm: odometer,
+        hourMeterTenth: hours,
+        status: "active",
+        businessDate: businessDateIST(now),
+        deviceAt: now.toISOString(),
+      },
+    },
+    now,
+  );
+  return id;
 }
 
 export function savePass(

@@ -37,6 +37,7 @@ import {
   BoulderScreen,
   CashScreen,
   CustomerShare,
+  DieselScreen,
   OwnerScreen,
   type QuickAction,
   SignScreen,
@@ -44,7 +45,17 @@ import {
 } from "./operations.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
-type Page = "trip" | "today" | "sign" | "cash" | "royalty" | "owner" | "settings" | "support" | "customers";
+type Page =
+  | "trip"
+  | "today"
+  | "sign"
+  | "cash"
+  | "diesel"
+  | "royalty"
+  | "owner"
+  | "settings"
+  | "support"
+  | "customers";
 type Exit = "expired" | "revoked" | "scope" | "logout";
 type Pref = { address: string | null; profile: "58mm" | "80mm" };
 const initialState: EngineState = {
@@ -54,7 +65,7 @@ const initialState: EngineState = {
   storageWarning: false,
   photosAllowed: false,
 };
-const tabs: Page[] = ["trip", "today", "sign", "cash", "royalty", "owner", "settings"];
+const tabs: Page[] = ["trip", "today", "sign", "cash", "diesel", "royalty", "owner", "settings"];
 
 export function Workspace({
   session,
@@ -282,6 +293,7 @@ export function Workspace({
 
   const nav = tabs
     .filter((route) => route !== "owner" || (session.me.membership.role === "owner" && !hideMoney))
+    .filter((route) => route !== "diesel" || (!!plant && can(session.me.membership, "fuel.create", plant.id)))
     .map((route) => (
       <CabinButton
         key={route}
@@ -444,7 +456,11 @@ export function Workspace({
                 engine={engine}
                 photos={state.photosAllowed}
                 entry={cashEntry}
+                openDiesel={() => go("diesel")}
               />
+            )}
+            {page === "diesel" && engine && plant && (
+              <DieselScreen key={plant.id} t={t} session={session} plant={plant} engine={engine} />
             )}
             {page === "royalty" && engine && plant && (
               <BoulderScreen
@@ -470,7 +486,7 @@ export function Workspace({
             {page === "customers" && engine && !hideMoney && can(session.me.membership, "exports") && (
               <CustomerShare t={t} session={session} active={() => engine.active && !denying.current} />
             )}
-            {["today", "cash", "royalty", "owner"].includes(page) && !plant && (
+            {["today", "cash", "diesel", "royalty", "owner"].includes(page) && !plant && (
               <View className="flex-1 p-3">
                 <CabinText>{t("cabin.noPlant")}</CabinText>
               </View>

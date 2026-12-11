@@ -13,11 +13,15 @@ import {
   editCabinTrip,
   endTrip,
   findUnsigned,
+  fuelMachinery,
+  isDieselCategory,
   lookupUnsigned,
   resetOperator,
   saveBoulder,
   saveCash,
+  saveFuel,
   savePass,
+  todayFuel,
   todayTrips,
 } from "../src/core/operations.ts";
 import type { CabinSession } from "../src/core/session.ts";
@@ -224,12 +228,7 @@ it("retries an offline समस्या कळवा case and uploads only eli
 });
 
 it("queues integer paise for expenses, handover and payments, and saves bulk entries under one batch ID", () => {
-  saveCash(
-    session(),
-    plantId,
-    { kind: "expense", amount: "100.25", method: "cash", category: "Diesel" },
-    now,
-  );
+  saveCash(session(), plantId, { kind: "expense", amount: "100.25", method: "cash", category: "Tea" }, now);
   saveCash(
     session(),
     plantId,
@@ -515,4 +514,192 @@ it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry 
     `P1IN-${sess.device.code}-000001`,
     `P1IN-${sess.device.code}-000002`,
   ]);
+});
+
+it("diesel log: truck chip or typed plate, optional amount, credit needs a pump, meter fields, saved offline", () => {
+  const sess = session("operator");
+  const fuel = () => operations().filter((o) => o.entity === "fuel_entries");
+  db().replace("vehicles", { id: "v-1", regNo: "MH12FU0001" });
+  db().replace("machinery", { id: "m-all", name: "JCB", category: "loader", plantId: null, active: true });
+  db().replace("machinery", { id: "m-here", name: "DG", category: "dg_set", plantId, active: true });
+  db().replace("machinery", {
+    id: "m-other",
+    name: "Elsewhere",
+    category: "loader",
+    plantId: "other",
+    active: true,
+  });
+  db().replace("machinery", {
+    id: "m-old",
+    name: "Archived",
+    category: "loader",
+    plantId: null,
+    active: false,
+  });
+  expect(fuelMachinery(db(), plantId).map((m) => m.name)).toEqual(["DG", "JCB"]);
+
+  // truck chip, own diesel: no amount, no pay method
+  const a = saveFuel(
+    sess,
+    plantId,
+    { target: "truck", vehicle: "v-1", litres: "50.5", odometer: "10450" },
+    now,
+  );
+  expect(fuel()[0]!.body).toMatchObject({
+    vehicle_id: "v-1",
+    litres_milli: 50_500,
+    odometer_km: 10_450,
+    meter_changed: false,
+    device_at: now.toISOString(),
+  });
+  expect(fuel()[0]!.body).not.toHaveProperty("amount_paise", expect.any(Number));
+  expect(fuel()[0]!.body.pay_method).toBeUndefined();
+  expect(readLocalRow(db(), "fuel_entries", a)).toMatchObject({
+    litresMilli: 50_500,
+    status: "active",
+    businessDate: "2026-12-05",
+  });
+  // a typed plate that is not known yet goes up as vehicle_reg (the server makes the hired vehicle); a known one resolves
+  saveFuel(sess, plantId, { target: "truck", reg: "mh 12 zz 9999", litres: "10" }, now);
+  saveFuel(sess, plantId, { target: "truck", reg: "MH 12-FU 0001", litres: "5" }, now);
+  expect(fuel()[1]!.body).toMatchObject({ vehicle_reg: "MH12ZZ9999" });
+  expect(fuel()[1]!.body.vehicle_id).toBeUndefined();
+  expect(fuel()[2]!.body).toMatchObject({ vehicle_id: "v-1" });
+  expect(fuel()[2]!.body.vehicle_reg).toBeUndefined();
+  // a machine with the hour meter in tenths; amount, UPI, pump and slip
+  saveFuel(
+    sess,
+    plantId,
+    {
+      target: "machine",
+      machinery: "m-all",
+      litres: "60",
+      hours: "125.5",
+      amount: "5400",
+      payMethod: "upi",
+      slip: " S-9 ",
+      driver: "Ram",
+      meterChanged: true,
+    },
+    now,
+  );
+  expect(fuel()[3]!.body).toMatchObject({
+    machinery_id: "m-all",
+    hour_meter_tenth: 1255,
+    amount_paise: 540_000,
+    pay_method: "upi",
+    pump_slip_no: "S-9",
+    driver_name: "Ram",
+    meter_changed: true,
+  });
+  // credit pays through the pump's account; the amount defaults to cash
+  saveFuel(
+    sess,
+    plantId,
+    { target: "truck", vehicle: "v-1", litres: "20", amount: "1800", payMethod: "credit", pump: "pump" },
+    now,
+  );
+  expect(fuel()[4]!.body).toMatchObject({ pay_method: "credit", supplier_id: "pump", amount_paise: 180_000 });
+  saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "20", amount: "100" }, now);
+  expect(fuel()[5]!.body).toMatchObject({ pay_method: "cash", amount_paise: 10_000 });
+  // "meter changed" means nothing without a reading
+  saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "1", meterChanged: true }, now);
+  expect(fuel()[6]!.body.meter_changed).toBe(false);
+
+  const bad = (draft: object) =>
+    expect(() => saveFuel(sess, plantId, { target: "truck", litres: "5", ...draft } as never, now));
+  bad({}).toThrow("cabin.fuelTarget"); // no truck
+  bad({ vehicle: "ghost" }).toThrow("cabin.fuelTarget");
+  bad({ vehicle: "v-1", hours: "5" }).toThrow("cabin.fuelTarget"); // hour meter on a truck
+  bad({ target: "machine", machinery: "m-other" }).toThrow("cabin.fuelTarget"); // another plant's machine
+  bad({ target: "machine", machinery: "m-old" }).toThrow("cabin.fuelTarget"); // archived
+  bad({ target: "machine", machinery: "m-all", odometer: "5" }).toThrow("cabin.fuelTarget");
+  bad({ vehicle: "v-1", litres: "0" }).toThrow("cabin.positiveAmount");
+  bad({ vehicle: "v-1", litres: "1.2345" }).toThrow("cabin.positiveAmount");
+  bad({ vehicle: "v-1", odometer: "12.5" }).toThrow("cabin.positiveAmount");
+  bad({ vehicle: "v-1", amount: "100", payMethod: "credit" }).toThrow("cabin.fuelPump");
+  expect(() => saveFuel(sess, "elsewhere", { target: "truck", vehicle: "v-1", litres: "5" }, now)).toThrow(
+    "cabin.forbidden",
+  );
+  expect(fuel()).toHaveLength(7); // nothing from the refused ones
+});
+
+it("diesel log: the photo rule holds the entry's op behind its photo; a closed day refuses; accountants cannot", () => {
+  const sess = session("operator");
+  sess.me.plants[0]!.settings = { photoRequired: { fuel: true } } as never;
+  db().replace("vehicles", { id: "v-1", regNo: "MH12FU0001" });
+  expect(() => saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now)).toThrow(
+    "cabin.photoRequired",
+  );
+  const id = saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now, {
+    id: "fuel-1",
+    attachment: "photo-1",
+  });
+  expect(id).toBe("fuel-1");
+  expect(operations().at(-1)!.body.proof_ids).toEqual(["photo-1"]);
+  db().replace("day_closings", { id: "dc", plantId, businessDate: "2026-12-05" });
+  expect(() => saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now)).toThrow(
+    "cabin.cannotChange",
+  );
+  db().run("DELETE FROM day_closings");
+  expect(() =>
+    saveFuel(session("accountant"), plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now),
+  ).toThrow("cabin.forbidden");
+});
+
+it("diesel log: Hide Money devices send the amount but keep none locally, and today's list shows no money", () => {
+  const sess = session("operator", true);
+  db().replace("vehicles", { id: "v-1", regNo: "MH12FU0001" });
+  const id = saveFuel(
+    sess,
+    plantId,
+    { target: "truck", vehicle: "v-1", litres: "40", amount: "3600", payMethod: "cash" },
+    now,
+  );
+  expect(operations().at(-1)!.body).toMatchObject({ amount_paise: 360_000, pay_method: "cash" });
+  const optimistic = JSON.parse(
+    db().one<{ optimistic_row: string }>("SELECT optimistic_row FROM outbox ORDER BY sequence DESC LIMIT 1")!
+      .optimistic_row,
+  );
+  expect(optimistic).toMatchObject({ id, litresMilli: 40_000, amountPaise: null, payMethod: null });
+  // the same row as the server would pull it for a money viewer, shown to the Hide Money member: still no money
+  db().replace("fuel_entries", {
+    id,
+    plantId,
+    vehicleId: "v-1",
+    litresMilli: 40_000,
+    amountPaise: 360_000,
+    payMethod: "cash",
+    status: "active",
+    businessDate: "2026-12-05",
+    deviceAt: now.toISOString(),
+  });
+  expect(todayFuel(sess, plantId, now)).toEqual([
+    { id, name: "MH12FU0001", litresMilli: 40_000, amountPaise: null, payMethod: null, cancelled: false },
+  ]);
+  expect(todayFuel(session("operator"), plantId, now)[0]).toMatchObject({
+    amountPaise: 360_000,
+    payMethod: "cash",
+  });
+});
+
+it("expense 'Diesel' routes to the Diesel Log: no new plain diesel expense, other categories and old rows unaffected", () => {
+  const sess = session("operator");
+  expect(["Diesel", " diesel ", "डिझेल", "डीजल"].every(isDieselCategory)).toBe(true);
+  expect(isDieselCategory("diesel pump repair")).toBe(false);
+  expect(() =>
+    saveCash(sess, plantId, { kind: "expense", amount: "100", method: "cash", category: "Diesel" }, now),
+  ).toThrow("cabin.useDieselLog");
+  expect(operations()).toHaveLength(0);
+  saveCash(sess, plantId, { kind: "expense", amount: "100", method: "cash", category: "tea" }, now);
+  expect(operations().at(-1)).toMatchObject({ entity: "expenses", body: { category: "tea" } });
+  // an old diesel expense that already synced stays in the local database and keeps being shown
+  db().replace("expenses", {
+    id: "old",
+    plantId,
+    category: "diesel",
+    amountPaise: 123_400,
+    businessDate: "2026-12-05",
+  });
+  expect(db().row("expenses", "old")).toMatchObject({ category: "diesel", amountPaise: 123_400 });
 });
