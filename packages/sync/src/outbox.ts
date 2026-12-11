@@ -94,6 +94,7 @@ function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult) {
   const current = db.one<OutboxRow>("SELECT * FROM outbox WHERE sequence = ?", op.sequence)!;
   const row: ClientRow = current.optimistic_row ? JSON.parse(current.optimistic_row) : {};
   if (op.entity === "trips" && result.assigned) row.challanNo = result.assigned.challan_no;
+  if (op.entity === "boulder_entries" && result.assigned?.entry_no) row.entryNo = result.assigned.entry_no;
   db.run(
     "UPDATE outbox SET state = 'sent', optimistic_row = ? WHERE sequence = ?",
     Object.keys(row).length ? JSON.stringify(row) : null,

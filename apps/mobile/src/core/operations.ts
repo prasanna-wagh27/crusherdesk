@@ -1,7 +1,7 @@
 import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import type { ClientRow, LocalDatabase } from "@crusherdesk/local-db";
 import { businessDateIST, can, newId, normalizeReg, type PayMethod } from "@crusherdesk/shared";
-import { readLocalRow, stageOperation } from "@crusherdesk/sync";
+import { readLocalRow, stageBoulderInTransaction, stageOperation } from "@crusherdesk/sync";
 import type { CabinSession } from "./session.ts";
 import { decimal, receiptOf, TripIssue } from "./trip.ts";
 
@@ -197,7 +197,11 @@ function checkPlant(session: CabinSession, plant: string) {
   if (!session.me.membership.plantIds.includes(plant)) throw new TripIssue("cabin.forbidden");
 }
 
-export function operationParties(db: LocalDatabase, type: "supplier" | "customer" | null, search = "") {
+export function operationParties(
+  db: LocalDatabase,
+  type: "supplier" | "customer" | "transporter" | null,
+  search = "",
+) {
   return db.all<{ id: string; name: string }>(
     `SELECT id, name FROM parties WHERE deleted_at IS NULL AND active = 1
      AND (? IS NULL OR type = ?) AND (? = '' OR instr(lower(name), lower(?)) > 0)
@@ -296,7 +300,44 @@ export type BoulderDraft = {
   trips: string;
   tons: string;
   rate: string;
+  /** Weighed entry (single only), in kg. Tare falls back to the vehicle's last tare. */
+  gross?: string;
+  tare?: string;
+  /** Collapsed "Transport" chip: a separate transporter and/or a typed amount (rupees). */
+  transporter?: string;
+  transport?: string;
+  /** Collapsed "Paid now" chip: rupees handed to the supplier at the gate. Never for own quarry. */
+  paid?: string;
+  paidMethod?: "cash" | "upi";
 };
+
+/** The vehicle's last weighed tare (kg), to pre-fill the tare field. */
+export function boulderTare(db: LocalDatabase, reg: string) {
+  const plate = normalizeReg(reg);
+  if (!plate) return null;
+  return (
+    db.one<{ tare_kg: number | null }>(
+      "SELECT tare_kg FROM vehicles WHERE reg_no = ? AND deleted_at IS NULL",
+      plate,
+    )?.tare_kg ?? null
+  );
+}
+
+/** The device's own `boulder_in` series for numbered slips; null while the plant does not print them. */
+function boulderSeries(db: LocalDatabase, plant: string) {
+  const on = db.one<{ printing: number | null }>(
+    "SELECT boulder_slip_print AS printing FROM plant_settings WHERE plant_id = ?",
+    plant,
+  );
+  if (!on?.printing) return null;
+  return (
+    db.one<{ id: string }>(
+      "SELECT id FROM challan_series WHERE plant_id = ? AND kind = 'boulder_in' AND deleted_at IS NULL ORDER BY id LIMIT 1",
+      plant,
+    )?.id ?? null
+  );
+}
+
 export function saveBoulder(
   session: CabinSession,
   plant: string,
@@ -310,40 +351,80 @@ export function saveBoulder(
   if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
   const reg = normalizeReg(draft.reg);
   if (!reg || reg.length > 20) throw new TripIssue("cabin.incomplete");
-  const count = draft.mode === "bulk" ? positive(draft.trips, 0) : 1;
+  const bulk = draft.mode === "bulk";
+  const count = bulk ? positive(draft.trips, 0) : 1;
   if (count > 200) throw new TripIssue("cabin.batchLimit");
-  const tons = draft.tons || draft.mode === "per_ton" ? positive(draft.tons, 3) : null;
+  const weighed = !!draft.gross;
+  if (weighed && bulk) throw new TripIssue("cabin.incomplete");
+  const gross = weighed ? positive(draft.gross ?? "", 0) : null;
+  const tare = weighed
+    ? draft.tare
+      ? (decimal(draft.tare, 0) ?? Number.NaN)
+      : (boulderTare(session.db, reg) ?? Number.NaN)
+    : null;
+  if (weighed && !(Number.isSafeInteger(tare) && gross! > tare!)) throw new TripIssue("cabin.incomplete");
+  const tons = !weighed && (draft.tons || draft.mode === "per_ton") ? positive(draft.tons, 3) : null;
   const rate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
+  const transport = !member.hideMoney && draft.transport ? positive(draft.transport, 2) : undefined;
+  const paid = draft.paid ? positive(draft.paid, 2) : 0;
+  if (paid && !draft.supplier) throw new TripIssue("cabin.incomplete"); // own quarry: nobody to pay
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
   if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
   if ((settings?.photoRequired as Record<string, boolean> | undefined)?.boulder && !proof?.attachment)
     throw new TripIssue("cabin.photoRequired");
   const firstId = proof?.id ?? newId();
-  const batch = draft.mode === "bulk" ? firstId : null;
+  const batch = bulk ? firstId : null;
   const traceId = newId();
   const vehicle = session.db.one<{ id: string }>(
     "SELECT id FROM vehicles WHERE reg_no = ? AND deleted_at IS NULL",
     reg,
   );
+  const seriesId = boulderSeries(session.db, plant);
   session.db.transaction(() => {
     for (let i = 0; i < count; i++)
-      stageOperation(
+      stageBoulderInTransaction(
         session.db,
         {
-          entity: "boulder_entries",
           entityId: i ? newId() : firstId,
-          action: "upsert",
           traceId,
+          seriesId,
+          deviceCode: session.device.code,
           payload: {
             plant_id: plant,
             supplier_id: draft.supplier || null,
+            transporter_id: draft.transporter || null,
             vehicle_reg: reg,
             vehicle_id: vehicle?.id,
             billing: draft.mode === "per_ton" ? "per_ton" : "per_trip",
             batch_id: batch,
             proof_ids: proof?.attachment ? [proof.attachment] : undefined,
             tons_milli: tons,
+            gross_kg: gross ?? undefined,
+            tare_kg: gross === null ? undefined : (tare ?? undefined),
             rate_paise: rate,
+            transport_paise: transport,
+            // One payment for the whole batch: the snapshot sits on the first row only.
+            paid_now_paise: i === 0 ? paid : 0,
+            device_at: now.toISOString(),
+          },
+        },
+        now,
+      );
+    if (paid)
+      stageOperation(
+        session.db,
+        {
+          entity: "payments",
+          action: "upsert",
+          entityId: newId(),
+          traceId,
+          payload: {
+            plant_id: plant,
+            party_id: draft.supplier,
+            direction: "out",
+            method: draft.paidMethod ?? "cash",
+            amount_paise: paid,
+            boulder_entry_id: firstId,
             device_at: now.toISOString(),
           },
         },

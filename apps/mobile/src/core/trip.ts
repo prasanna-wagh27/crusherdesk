@@ -54,6 +54,7 @@ export interface Plant {
   defaultUnit?: UnitCode;
   photoRequired?: Record<string, boolean>;
   boulderIntake?: boolean;
+  boulderSlipPrint?: boolean;
   rejectedLoadTracking?: boolean;
 }
 export interface Hint {

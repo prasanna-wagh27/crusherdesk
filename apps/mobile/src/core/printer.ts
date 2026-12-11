@@ -1,5 +1,6 @@
 import type { LocalDatabase } from "@crusherdesk/local-db";
 import {
+  buildBoulderSlipLayout,
   buildSlipLayouts,
   encodeEscPos,
   type ImagePixels,
@@ -9,6 +10,7 @@ import {
   sendSpp,
 } from "@crusherdesk/print";
 import { newId } from "@crusherdesk/shared";
+import { readLocalRow } from "@crusherdesk/sync";
 import { type Plant, receiptOf, recordPrint } from "./trip.ts";
 
 export interface PairedPrinter {
@@ -140,5 +142,64 @@ export async function printReceipt(input: {
     if (ok) recordPrint(input.db, receipt, traceId);
     input.result?.(ok, traceId);
   }
+  return ok;
+}
+
+const printedKey = (id: string) => `cabin.boulderPrints:${id}`;
+
+/**
+ * Prints the numbered boulder inward slip of a saved entry (spec §3.2). Reprints are stamped
+ * DUPLICATE from a device-local counter; the slip carries amounts only when the plant prints amounts
+ * and this member sees money. An entry still waiting for its SRV number cannot print yet.
+ */
+export async function printBoulderSlip(input: {
+  db: LocalDatabase;
+  id: string;
+  plant: Plant;
+  hideMoney: boolean;
+  profile: PrinterProfile;
+  printer: ReturnType<typeof printerController>;
+  capture: SlipCapture;
+  active: () => boolean;
+}) {
+  const row = readLocalRow(input.db, "boulder_entries", input.id);
+  if (!row?.entryNo || !input.active()) return false;
+  const name = (id: unknown) =>
+    typeof id === "string"
+      ? (input.db.one<{ name: string }>("SELECT name FROM parties WHERE id = ?", id)?.name ?? null)
+      : null;
+  const num = (v: unknown) => (typeof v === "number" ? v : null);
+  const printed = Number(input.db.state(printedKey(input.id)) ?? "0");
+  const layout = buildBoulderSlipLayout(
+    {
+      id: input.id,
+      entryNo: String(row.entryNo),
+      plantName: input.plant.name,
+      plantAddress: input.plant.address,
+      deviceAt: String(row.deviceAt ?? new Date().toISOString()),
+      vehicleReg: String(row.vehicleReg ?? ""),
+      supplierName: name(row.supplierId),
+      transporterName: name(row.transporterId),
+      billing: row.billing === "per_ton" ? "per_ton" : "per_trip",
+      slipNo: typeof row.slipNo === "string" ? row.slipNo : null,
+      grossKg: num(row.grossKg),
+      tareKg: num(row.tareKg),
+      netKg: num(row.netKg),
+      tonsMilli: num(row.tonsMilli),
+      reprintCount: printed,
+      ratePaise: num(row.ratePaise),
+      transportPaise: num(row.transportPaise),
+      amountPaise: num(row.amountPaise),
+      paidNowPaise: num(row.paidNowPaise),
+    },
+    {
+      challan_lang: input.plant.language,
+      print_amounts: input.plant.printAmounts,
+      hide_money: input.hideMoney,
+    },
+    input.profile,
+  );
+  const ok = await input.printer.send([layout], input.capture, input.profile, input.active);
+  if (ok && input.active()) input.db.setState(printedKey(input.id), String(Math.min(99, printed + 1)));
   return ok;
 }

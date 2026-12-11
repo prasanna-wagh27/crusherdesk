@@ -24,6 +24,7 @@ const references: Readonly<Record<string, Entity>> = {
   vehicle_id: "vehicles",
   royalty_pass_id: "royalty_passes",
   trip_id: "trips",
+  boulder_entry_id: "boulder_entries",
   diverted_trip_id: "trips",
   trip_item_id: "trip_items",
   invoice_id: "invoices",

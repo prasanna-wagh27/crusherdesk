@@ -12,6 +12,7 @@ import {
   pushBatch,
   readLocalRow,
   recordDiagnostics,
+  stageNewBoulder,
   stageNewTrip,
   stageOperation,
   storeNumberBlocks,
@@ -466,4 +467,72 @@ it("holds a trip and its dependent ops until the required photo uploads while un
   db().run("DELETE FROM photo_queue WHERE id = ?", "proof");
   await expect(pushBatch(db(), { push })).resolves.toBe(3);
   expect(push.mock.calls[1]?.[0].map((op) => op.entity_id)).toEqual(["protected", "gate", "protected"]);
+});
+
+it("boulder slips: numbered from the device's boulder_in block offline, SRV number comes back on push", async () => {
+  storeNumberBlocks(db(), [
+    { id: "bb", series_id: "bs", plant_id: "p", prefix: "A1IN", start_no: 1, end_no: 2, next_no: 1 },
+  ]);
+  const stage = (id: string) =>
+    stageNewBoulder(
+      db(),
+      { entityId: id, seriesId: "bs", deviceCode: "003", payload: { plant_id: "p", billing: "per_trip" } },
+      now,
+    );
+  const a = stage("b1");
+  const b = stage("b2");
+  const c = stage("b3"); // block used up: goes out unnumbered
+  expect([a.entryNo, b.entryNo, c.entryNo]).toEqual(["A1IN-003-000001", "A1IN-003-000002", null]);
+  expect(c.numberPending).toBe(true);
+  expect(readLocalRow(db(), "boulder_entries", "b1")).toMatchObject({ entryNo: "A1IN-003-000001" });
+  const push = vi.fn(async (ops: SyncOperation[]) => {
+    expect(ops[0]).toMatchObject({ payload: { entry_no: "A1IN-003-000001" } });
+    expect(ops[2]!.payload).not.toHaveProperty("entry_no");
+    const ack = accepted(ops);
+    ack.results[2]!.assigned = { entry_no: "A1IN-SRV-000009" };
+    return ack;
+  });
+  await pushBatch(db(), { push });
+  expect(readLocalRow(db(), "boulder_entries", "b3")).toMatchObject({ entryNo: "A1IN-SRV-000009" });
+  // no series (slip printing off) or no assignable device code: never numbered, never throws
+  expect(stageNewBoulder(db(), { entityId: "b4" }, now).entryNo).toBeNull();
+  expect(
+    stageNewBoulder(db(), { entityId: "b5", seriesId: "bs", deviceCode: "WEB" }, now).entryNo,
+  ).toBeNull();
+});
+
+it("boulder_in series are topped up only while the plant prints slips and the device holds a block", async () => {
+  db().replace("plant_settings", { plantId: "p", boulderSlipPrint: false });
+  db().replace("challan_series", {
+    id: "bs",
+    plantId: "p",
+    prefix: "A1IN",
+    kind: "boulder_in",
+    gst: false,
+    royalty: false,
+  });
+  db().setState("cursor", "20");
+  const block = {
+    id: "bb",
+    series_id: "bs",
+    plant_id: "p",
+    prefix: "A1IN",
+    start_no: 1,
+    end_no: 10,
+    next_no: 8,
+  };
+  const topUp = vi.fn(async () => ({
+    block: { ...block, id: "bb2", start_no: 11, end_no: 20, next_no: 11 },
+  }));
+  storeNumberBlocks(db(), [block]);
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).not.toHaveBeenCalled(); // slips off
+  db().replace("plant_settings", { plantId: "p", boulderSlipPrint: true });
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).toHaveBeenCalledExactlyOnceWith("bs", undefined);
+  // a device that never got a boulder block does not ask for one
+  db().run("DELETE FROM local_number_blocks");
+  topUp.mockClear();
+  await topUpNumberBlocks(db(), { topUp });
+  expect(topUp).not.toHaveBeenCalled();
 });

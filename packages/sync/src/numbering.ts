@@ -5,6 +5,7 @@ import {
   CHALLAN_SEQ_MAX,
   formatChallanNo,
   isAssignableDeviceCode,
+  parseBoulderEntryNo,
   parseChallanNo,
 } from "@crusherdesk/shared";
 import { type StageOperation, stageOperation } from "./outbox.ts";
@@ -20,7 +21,7 @@ export function storeNumberBlocks(db: LocalDatabase, blocks: readonly BlockOut[]
       block.end_no > CHALLAN_SEQ_MAX ||
       block.next_no < block.start_no ||
       block.next_no > block.end_no + 1 ||
-      !parseChallanNo(`${block.prefix}-001-000001`)
+      !(parseChallanNo(`${block.prefix}-001-000001`) || parseBoulderEntryNo(`${block.prefix}-001-000001`))
     )
       throw new Error("Invalid device number block");
     db.run(
@@ -92,6 +93,47 @@ export function stageNewTrip(
   });
 }
 
+/**
+ * A numbered boulder inward slip (spec §3.2): the number is consumed from the device's `boulder_in`
+ * block in the same transaction as the entry. With no block (slip printing off, or the block used up)
+ * the entry goes out without a number and the server assigns the next SRV one on push.
+ */
+type BoulderStage = Omit<StageOperation, "entity" | "action" | "baseVersion"> & {
+  seriesId?: string | null;
+  deviceCode?: string | null;
+  afterStage?: (entryNo: string | null) => void;
+};
+
+/** Call within the caller's transaction, e.g. to stage a whole bulk batch and its one payment together. */
+export function stageBoulderInTransaction(db: LocalDatabase, input: BoulderStage, now = new Date()) {
+  const entryNo =
+    input.seriesId && input.deviceCode && isAssignableDeviceCode(input.deviceCode)
+      ? allocate(db, input.seriesId, input.deviceCode)
+      : null;
+  const opId = stageOperation(
+    db,
+    {
+      ...input,
+      entity: "boulder_entries",
+      action: "upsert",
+      deviceAt: input.deviceAt ?? now.toISOString(),
+      payload: {
+        ...input.payload,
+        device_at: input.payload?.device_at ?? input.deviceAt ?? now.toISOString(),
+        ...(entryNo ? { entry_no: entryNo } : {}),
+      },
+      optimisticRow: { ...input.optimisticRow, entryNo, ...(entryNo ? { seriesId: input.seriesId } : {}) },
+    },
+    now,
+  );
+  input.afterStage?.(entryNo);
+  return { opId, entryNo, numberPending: entryNo === null };
+}
+
+export function stageNewBoulder(db: LocalDatabase, input: BoulderStage, now = new Date()) {
+  return db.transaction(() => stageBoulderInTransaction(db, input, now));
+}
+
 export async function topUpNumberBlocks(
   db: LocalDatabase,
   api: Pick<ApiClient, "topUp">,
@@ -102,8 +144,10 @@ export async function topUpNumberBlocks(
   const eligible = db.all<{ id: string }>(`SELECT s.id FROM challan_series s
     LEFT JOIN plant_settings p ON p.plant_id = s.plant_id
     WHERE s.deleted_at IS NULL AND
-      (p.plant_id IS NULL OR
-        ((s.gst = 0 OR p.gst_enabled = 1) AND s.royalty = (p.royalty_mode <> 'off')))
+      (CASE WHEN s.kind = 'boulder_in'
+        THEN p.boulder_slip_print = 1 AND EXISTS (SELECT 1 FROM local_number_blocks b WHERE b.series_id = s.id)
+        ELSE (p.plant_id IS NULL OR
+          ((s.gst = 0 OR p.gst_enabled = 1) AND s.royalty = (p.royalty_mode <> 'off'))) END)
     ORDER BY s.id`);
   for (const { id } of eligible) bySeries.set(id, []);
   const replicated = db.state("cursor") !== undefined;

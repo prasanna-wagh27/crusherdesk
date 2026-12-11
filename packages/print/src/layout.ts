@@ -58,6 +58,31 @@ export interface SlipTrip {
   netKg?: number | null;
 }
 
+export interface SlipBoulder {
+  id: string;
+  entryNo: string | null;
+  plantName: string;
+  plantAddress?: string | null;
+  businessName?: string | null;
+  deviceAt: string;
+  vehicleReg: string;
+  /** Null for own quarry. */
+  supplierName: string | null;
+  transporterName?: string | null;
+  billing: "per_ton" | "per_trip";
+  /** Supplier's own slip / royalty-weighbridge number. */
+  slipNo?: string | null;
+  grossKg?: number | null;
+  tareKg?: number | null;
+  netKg?: number | null;
+  tonsMilli?: number | null;
+  reprintCount?: number;
+  ratePaise?: number | null;
+  transportPaise?: number | null;
+  amountPaise?: number | null;
+  paidNowPaise?: number | null;
+}
+
 const copies = ["print.original", "print.customerCopy", "print.transportCopy"] as const;
 const textRow = (text: string, bold = false, align: "left" | "center" = "left"): SlipRow => ({
   type: "text",
@@ -142,6 +167,63 @@ export function buildSlipLayouts(
     fonts: ["Noto Sans Devanagari", "Noto Sans"],
     rows: [...heading, textRow(t(copy), true, "center"), { type: "rule" }, ...rows],
   }));
+}
+
+/**
+ * The numbered boulder inward slip (Fuel & Boulder spec §3.2): one copy, same bitmap pipeline as a
+ * dispatch challan. Reprints are stamped DUPLICATE; amounts print only when `print_amounts` is on and
+ * never from a Hide Money device.
+ */
+export function buildBoulderSlipLayout(
+  entry: SlipBoulder,
+  settings: Omit<SlipSettings, "copies">,
+  profile: PrinterProfile = SAFE_PRINTER,
+): SlipLayout {
+  if (!entry.entryNo) throw new Error("entry_number_pending");
+  const t = translator(settings.challan_lang);
+  const showMoney = settings.print_amounts && !settings.hide_money;
+  const rows: SlipRow[] = [];
+  const pair = (key: string, value: string, bold = false) => {
+    rows.push({ type: "pair", label: t(key), value, bold });
+  };
+  pair("challan.entryNo", entry.entryNo, true);
+  pair("challan.date", formatISTDateTime(entry.deviceAt, settings.challan_lang));
+  pair("challan.vehicle", entry.vehicleReg);
+  pair("challan.supplier", entry.supplierName ?? t("challan.ownQuarry"), true);
+  if (entry.transporterName) pair("challan.transporter", entry.transporterName);
+  if (entry.slipNo) pair("challan.supplierSlipNo", entry.slipNo);
+  rows.push({ type: "rule" });
+  if (entry.grossKg != null && entry.tareKg != null) {
+    pair("challan.gross", `${entry.grossKg} ${t("units.kg")}`);
+    pair("challan.tare", `${entry.tareKg} ${t("units.kg")}`);
+    pair("challan.net", `${entry.netKg ?? entry.grossKg - entry.tareKg} ${t("units.kg")}`, true);
+  } else if (entry.billing === "per_trip") {
+    pair("challan.qty", t("challan.perTrip"), true);
+  }
+  if (entry.tonsMilli != null && entry.grossKg == null)
+    pair("challan.qty", `${formatQuantity(entry.tonsMilli)} ${t("units.ton")}`);
+  if (showMoney) {
+    rows.push({ type: "rule" });
+    if (entry.ratePaise) pair("challan.rate", formatPaise(entry.ratePaise));
+    if (entry.transportPaise) pair("challan.transport", formatPaise(entry.transportPaise));
+    if (entry.amountPaise != null) pair("challan.total", formatPaise(entry.amountPaise), true);
+    if (entry.paidNowPaise) pair("challan.paid", formatPaise(entry.paidNowPaise));
+  }
+  rows.push(
+    { type: "qr", value: entry.id, modules: qrModules(entry.id), quietModules: 4 },
+    textRow(t("challan.signature"), false, "center"),
+  );
+  const heading: SlipRow[] = [textRow(entry.businessName ?? entry.plantName, true, "center")];
+  if (entry.businessName) heading.push(textRow(entry.plantName, false, "center"));
+  if (entry.plantAddress) heading.push(textRow(entry.plantAddress, false, "center"));
+  heading.push(textRow(t("print.boulderIn"), true, "center"));
+  if ((entry.reprintCount ?? 0) > 0) heading.push(textRow(t("print.duplicate"), true, "center"));
+  return {
+    width: profile.width,
+    language: settings.challan_lang,
+    fonts: ["Noto Sans Devanagari", "Noto Sans"],
+    rows: [...heading, { type: "rule" }, ...rows],
+  };
 }
 
 export function qrModules(value: string) {

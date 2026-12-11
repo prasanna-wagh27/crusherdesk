@@ -110,3 +110,46 @@ it("chunks at 512 bytes and waits only between Bluetooth writes", async () => {
   expect(wait.mock.calls).toEqual([[20], [20]]);
   expect(() => [...sppChunks(payload, { ...SAFE_PRINTER, chunkBytes: 513 })]).toThrow("chunk size");
 });
+
+it("builds the boulder inward slip: DUPLICATE on reprints, amounts only when allowed and never on Hide Money", async () => {
+  const { buildBoulderSlipLayout } = await import("../src/index.ts");
+  const entry = {
+    id: "019afa9d-1000-7000-8000-000000000007",
+    entryNo: "A1IN-003-000012",
+    plantName: "Plant A1",
+    deviceAt: "2026-12-11T06:30:00Z",
+    vehicleReg: "MH12TT0002",
+    supplierName: "Supplier One",
+    billing: "per_ton" as const,
+    grossKg: 31_250,
+    tareKg: 12_000,
+    netKg: 19_250,
+    ratePaise: 85_000,
+    amountPaise: 1_636_250,
+    paidNowPaise: 100_000,
+  };
+  const text = (l: ReturnType<typeof buildBoulderSlipLayout>) =>
+    l.rows.map((r) => ("text" in r ? r.text : "label" in r ? `${r.label}=${r.value}` : r.type)).join("|");
+  const base = { challan_lang: "en" as const, print_amounts: false, hide_money: false };
+  const plain = buildBoulderSlipLayout(entry, base);
+  expect(text(plain)).toContain("A1IN-003-000012");
+  expect(text(plain)).toContain("Supplier One");
+  expect(text(plain)).toContain("19250");
+  expect(text(plain)).not.toContain("DUPLICATE");
+  expect(text(plain)).not.toContain("16,362.50");
+  expect(plain.rows.some((r) => r.type === "qr")).toBe(true);
+  expect(text(buildBoulderSlipLayout({ ...entry, reprintCount: 1 }, base))).toMatch(/duplicate/i);
+  expect(text(buildBoulderSlipLayout(entry, { ...base, print_amounts: true }))).toContain("16,362.50");
+  expect(
+    text(buildBoulderSlipLayout(entry, { ...base, print_amounts: true, hide_money: true })),
+  ).not.toContain("16,362.50");
+  // own quarry and per trip, in Marathi
+  const own = buildBoulderSlipLayout(
+    { ...entry, supplierName: null, grossKg: null, tareKg: null, netKg: null, billing: "per_trip" },
+    { ...base, challan_lang: "mr" },
+  );
+  expect(text(own)).toContain("स्वतःची खाण");
+  expect(text(own)).toContain("बोल्डर आवक पावती");
+  expect(() => buildBoulderSlipLayout({ ...entry, entryNo: null }, base)).toThrow("entry_number_pending");
+  expect(buildBoulderSlipLayout(entry, base, PRINTER_PROFILES["80mm"]).width).toBe(576);
+});

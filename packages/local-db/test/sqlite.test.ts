@@ -1,7 +1,15 @@
-import type { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 import { getTableColumns } from "drizzle-orm";
 import { afterEach, expect, it } from "vitest";
-import { entityId, isEntity, LocalDatabase, syncedTables } from "../src/index.ts";
+import {
+  entityId,
+  initialMigration,
+  isEntity,
+  LocalDatabase,
+  type SQLiteConnection,
+  type SqlValue,
+  syncedTables,
+} from "../src/index.ts";
 import { openMemory } from "./sqlite.ts";
 
 const fixtures: DatabaseSync[] = [];
@@ -56,4 +64,32 @@ it("rolls back all work when a write fails", () => {
   ).toThrow();
   expect(db.state("cursor")).toBeUndefined();
   expect(db.row("trips", "trip")).toBeUndefined();
+});
+
+it("upgrades a v1 install in place with the boulder intake columns and keeps its rows", () => {
+  const raw = new DatabaseSync(":memory:");
+  fixtures.push(raw);
+  raw.exec(`${initialMigration}\nPRAGMA user_version = 1;`);
+  raw.exec("INSERT INTO boulder_entries (id, billing, tons_milli) VALUES ('b1', 'per_trip', 9000)");
+  const connection: SQLiteConnection = {
+    execSync: (sql) => raw.exec(sql),
+    runSync: (sql, ...params) => raw.prepare(sql).run(...params),
+    getAllSync: <Row>(sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params) as Row[],
+  };
+  const db = new LocalDatabase(connection);
+  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 2 });
+  expect(db.row("boulder_entries", "b1")).toMatchObject({
+    billing: "per_trip",
+    tonsMilli: 9000,
+    entryNo: null,
+    paidNowPaise: null,
+  });
+  db.replace("boulder_rates", { id: "r1", supplierId: "s1", billing: "per_ton", ratePaise: 85000 });
+  expect(db.row("boulder_rates", "r1")).toMatchObject({ ratePaise: 85000 });
+  for (const t of ["boulder_entries", "boulder_rates", "payments", "challan_series", "plant_settings"]) {
+    const cols = db.all<{ name: string }>(`PRAGMA table_info(${t})`).map((c) => c.name);
+    expect(cols).toEqual(
+      Object.values(getTableColumns(syncedTables[t as keyof typeof syncedTables])).map((c) => c.name),
+    );
+  }
 });

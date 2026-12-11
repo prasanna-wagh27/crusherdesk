@@ -1,5 +1,6 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
+import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, TextInput } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -17,6 +18,7 @@ import {
 import type { Engine } from "../core/engine.ts";
 import {
   type BoulderDraft,
+  boulderTare,
   cabinEditItems,
   canEndTrip,
   customerPdf,
@@ -503,7 +505,14 @@ export function CashScreen({
   );
 }
 
-export function BoulderScreen({ t, session, plant, engine }: Props) {
+export function BoulderScreen({
+  t,
+  session,
+  plant,
+  engine,
+  printSlip,
+}: Props & { printSlip?: (id: string) => void }) {
+  const [lastSaved, setLastSaved] = useState<string>();
   const [draft, setDraft] = useState<BoulderDraft>({
     reg: "",
     supplier: "",
@@ -511,7 +520,14 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
     trips: "",
     tons: "",
     rate: "",
+    gross: "",
+    tare: "",
+    transporter: "",
+    transport: "",
+    paid: "",
+    paidMethod: "cash",
   });
+  const [open, setOpen] = useState<"" | "weigh" | "transport" | "paid">("");
   const [photo, setPhoto] = useState<string>();
   const [activeMode, setMode] = useState<"intake" | "qr">("intake");
   const boulder = plant.boulderIntake !== false && can(session.me.membership, "boulder.create", plant.id);
@@ -534,6 +550,13 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
   const update = <K extends keyof BoulderDraft>(field: K, value: BoulderDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
   const suppliers = operationParties(session.db, "supplier");
+  const hideMoney = session.me.membership.hideMoney;
+  const transporters = open === "transport" ? operationParties(session.db, "transporter") : [];
+  const tare = draft.tare || (boulderTare(session.db, draft.reg)?.toString() ?? "");
+  const net = Number(draft.gross) > Number(tare) ? Number(draft.gross) - Number(tare) : null;
+  const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
+  const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
+  const toggle = (what: "weigh" | "transport" | "paid") => setOpen((old) => (old === what ? "" : what));
   if (!boulder && !digiTp) return <CabinText>{t("cabin.forbidden")}</CabinText>;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
@@ -571,7 +594,10 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
             <CabinButton
               title={t("cabin.ownQuarry")}
               selected={!draft.supplier}
-              onPress={() => update("supplier", "")}
+              onPress={() => {
+                update("supplier", "");
+                update("paid", "");
+              }}
             />
             {suppliers.map((p) => (
               <CabinButton
@@ -590,11 +616,101 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
               max={3}
             />
           )}
-          <Field label={t("cabin.ton")} value={draft.tons} set={(v) => update("tons", v)} max={10} />
-          {!session.me.membership.hideMoney && (
+          {open !== "weigh" && (
+            <Field label={t("cabin.ton")} value={draft.tons} set={(v) => update("tons", v)} max={10} />
+          )}
+          {open === "weigh" && draft.mode !== "bulk" && (
+            <>
+              <Field
+                label={t("cabin.boulder.gross")}
+                value={draft.gross ?? ""}
+                set={(v) => update("gross", v)}
+                max={7}
+              />
+              <Field label={t("cabin.boulder.tare")} value={tare} set={(v) => update("tare", v)} max={7} />
+              {netLabel !== "" && <CabinText>{netLabel}</CabinText>}
+            </>
+          )}
+          {!hideMoney && (
             <Field label={t("cabin.rate")} value={draft.rate} set={(v) => update("rate", v)} max={12} />
           )}
+          {hideMoney && <CabinText>{t("cabin.boulder.priceLater")}</CabinText>}
+          <ChipRow>
+            {draft.mode !== "bulk" && (
+              <CabinButton
+                title={t("cabin.boulder.weighed")}
+                selected={open === "weigh"}
+                onPress={() => {
+                  toggle("weigh");
+                  update("gross", "");
+                  update("tare", "");
+                }}
+              />
+            )}
+            <CabinButton
+              title={t("cabin.boulder.transport")}
+              selected={open === "transport"}
+              onPress={() => toggle("transport")}
+            />
+            {!!draft.supplier && (
+              <CabinButton
+                title={t("cabin.boulder.paidNow")}
+                selected={open === "paid"}
+                onPress={() => toggle("paid")}
+              />
+            )}
+          </ChipRow>
+          {open === "transport" && (
+            <>
+              <ChipRow>
+                <CabinButton
+                  title={t("cabin.boulder.sameAsSupplier")}
+                  selected={!draft.transporter}
+                  onPress={() => update("transporter", "")}
+                />
+                {transporters.map((p) => (
+                  <CabinButton
+                    key={p.id}
+                    title={p.name}
+                    selected={draft.transporter === p.id}
+                    onPress={() => update("transporter", p.id)}
+                  />
+                ))}
+              </ChipRow>
+              {!hideMoney && (
+                <Field
+                  label={t("cabin.boulder.transportAmount")}
+                  value={draft.transport ?? ""}
+                  set={(v) => update("transport", v)}
+                  max={12}
+                />
+              )}
+            </>
+          )}
+          {open === "paid" && !!draft.supplier && (
+            <>
+              <ChipRow>
+                {(["cash", "upi"] as const).map((method) => (
+                  <CabinButton
+                    key={method}
+                    title={t(`cabin.boulder.${method}`)}
+                    selected={draft.paidMethod === method}
+                    onPress={() => update("paidMethod", method)}
+                  />
+                ))}
+              </ChipRow>
+              <Field
+                label={t("cabin.boulder.paidAmount")}
+                value={draft.paid ?? ""}
+                set={(v) => update("paid", v)}
+                max={12}
+              />
+            </>
+          )}
           <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
+          {!!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
+            <CabinButton title={t("cabin.print")} onPress={() => printSlip(lastSaved)} />
+          )}
           <CabinButton
             tone="primary"
             title={t("cabin.save")}
@@ -609,11 +725,17 @@ export function BoulderScreen({ t, session, plant, engine }: Props) {
                       newId(),
                     )
                   : undefined;
-                saveBoulder(session, plant.id, draft, new Date(), { id, attachment });
+                saveBoulder(session, plant.id, { ...draft, tare }, new Date(), { id, attachment });
+                setLastSaved(draft.mode === "bulk" ? undefined : id);
                 setPhoto(undefined);
                 update("reg", "");
                 update("trips", "");
                 update("tons", "");
+                update("gross", "");
+                update("tare", "");
+                update("transport", "");
+                update("paid", "");
+                setOpen("");
                 setFeedback(t("cabin.recordSaved"));
                 engine.update();
                 void engine.tick();

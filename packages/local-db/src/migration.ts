@@ -746,3 +746,46 @@ CREATE TABLE diag_event_entities (
 );
 CREATE INDEX diag_event_entities_entity ON diag_event_entities (entity_id);
 `;
+
+/** Boulder intake & slips (Fuel & Boulder spec v1.5, Slice 1): columns are appended so v1 installs upgrade in place. */
+export const boulderIntakeMigration = `
+ALTER TABLE boulder_entries ADD COLUMN transporter_id TEXT;
+ALTER TABLE boulder_entries ADD COLUMN transport_paise INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN gross_kg INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN tare_kg INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN net_kg INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN rate_id TEXT;
+ALTER TABLE boulder_entries ADD COLUMN pricing_source TEXT;
+ALTER TABLE boulder_entries ADD COLUMN paid_now_paise INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN entry_no TEXT;
+ALTER TABLE boulder_entries ADD COLUMN series_id TEXT;
+ALTER TABLE boulder_entries ADD COLUMN device_id TEXT;
+ALTER TABLE boulder_entries ADD COLUMN clock_drift INTEGER;
+ALTER TABLE boulder_entries ADD COLUMN status TEXT;
+ALTER TABLE boulder_entries ADD COLUMN cancelled_reason TEXT;
+ALTER TABLE boulder_entries ADD COLUMN cancelled_at TEXT;
+ALTER TABLE payments ADD COLUMN boulder_entry_id TEXT;
+ALTER TABLE challan_series ADD COLUMN kind TEXT;
+ALTER TABLE plant_settings ADD COLUMN boulder_slip_print INTEGER;
+CREATE TABLE boulder_rates (
+  id TEXT PRIMARY KEY NOT NULL,
+  account_id TEXT,
+  version INTEGER,
+  server_seq INTEGER,
+  created_by TEXT,
+  created_at TEXT,
+  updated_by TEXT,
+  updated_at TEXT,
+  deleted_at TEXT,
+  deleted_by TEXT,
+  plant_id TEXT,
+  supplier_id TEXT,
+  billing TEXT,
+  rate_paise INTEGER,
+  transport_paise INTEGER,
+  effective_from TEXT
+);
+CREATE INDEX boulder_rates_supplier ON boulder_rates (supplier_id, effective_from);
+CREATE INDEX boulder_entries_entry_no ON boulder_entries (entry_no);
+CREATE INDEX payments_boulder_entry_id ON payments (boulder_entry_id);
+`;

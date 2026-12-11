@@ -29,7 +29,7 @@ import { supportWhen } from "../core/background.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
-import { printerController, printReceipt } from "../core/printer.ts";
+import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
 import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
@@ -213,6 +213,33 @@ export function Workspace({
       profile: printerProfile(pref.current.profile),
       active: () => engine.active,
       result: (ok, traceId) => engine.printResult(ok, traceId, receipt.id),
+    })
+      .then((ok) => {
+        if (engine.active) setFailedPrint(!ok);
+      })
+      .catch(() => {
+        if (engine.active) setFailedPrint(true);
+      })
+      .finally(() => {
+        sending.current = false;
+        if (engine.active) setJob(false);
+      });
+  }
+
+  function makeBoulderPrint(id: string) {
+    if (!plant || !engine?.active || denying.current || sending.current) return;
+    sending.current = true;
+    setJob(true);
+    setFailedPrint(false);
+    void printBoulderSlip({
+      db,
+      id,
+      plant,
+      hideMoney,
+      printer,
+      capture,
+      profile: printerProfile(pref.current.profile),
+      active: () => engine.active,
     })
       .then((ok) => {
         if (engine.active) setFailedPrint(!ok);
@@ -420,7 +447,14 @@ export function Workspace({
               />
             )}
             {page === "royalty" && engine && plant && (
-              <BoulderScreen key={plant.id} t={t} session={session} plant={plant} engine={engine} />
+              <BoulderScreen
+                key={plant.id}
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                printSlip={makeBoulderPrint}
+              />
             )}
             {page === "owner" && engine && plant && session.me.membership.role === "owner" && (
               <OwnerScreen

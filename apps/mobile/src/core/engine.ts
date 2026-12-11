@@ -58,6 +58,7 @@ export function plantsFrom(me: Me): Plant[] {
       settings?.defaultUnit === "ton" || settings?.defaultUnit === "cft" ? settings.defaultUnit : "brass",
     photoRequired: settings?.photoRequired as Record<string, boolean> | undefined,
     boulderIntake: settings?.boulderIntake,
+    boulderSlipPrint: settings?.boulderSlipPrint === true,
     rejectedLoadTracking: settings?.rejectedLoadTracking,
   }));
 }

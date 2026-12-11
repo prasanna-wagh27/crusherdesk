@@ -46,6 +46,7 @@ export const plantSettings = sqliteTable("plant_settings", {
   serverSeq: integer("server_seq"),
   updatedBy: text("updated_by"),
   updatedAt: text("updated_at"),
+  boulderSlipPrint: integer("boulder_slip_print", { mode: "boolean" }),
 });
 
 export const memberships = sqliteTable("memberships", {
@@ -258,6 +259,7 @@ export const challanSeries = sqliteTable("challan_series", {
   gst: integer("gst", { mode: "boolean" }),
   royalty: integer("royalty", { mode: "boolean" }),
   prefix: text("prefix"),
+  kind: text("kind"),
 });
 
 export const deviceNumberBlocks = sqliteTable("device_number_blocks", {
@@ -401,6 +403,7 @@ export const payments = sqliteTable("payments", {
   deviceAt: text("device_at"),
   serverAt: text("server_at"),
   note: text("note"),
+  boulderEntryId: text("boulder_entry_id"),
 });
 
 export const expenses = sqliteTable("expenses", {
@@ -495,6 +498,41 @@ export const boulderEntries = sqliteTable("boulder_entries", {
   businessDate: text("business_date"),
   deviceAt: text("device_at"),
   serverAt: text("server_at"),
+  transporterId: text("transporter_id"),
+  transportPaise: integer("transport_paise"),
+  grossKg: integer("gross_kg"),
+  tareKg: integer("tare_kg"),
+  netKg: integer("net_kg"),
+  rateId: text("rate_id"),
+  pricingSource: text("pricing_source"),
+  paidNowPaise: integer("paid_now_paise"),
+  entryNo: text("entry_no"),
+  seriesId: text("series_id"),
+  deviceId: text("device_id"),
+  clockDrift: integer("clock_drift", { mode: "boolean" }),
+  status: text("status"),
+  cancelledReason: text("cancelled_reason"),
+  cancelledAt: text("cancelled_at"),
+});
+
+/** Money roles only: Hide Money devices never receive rates (HIDE_MONEY_EXCLUDED). */
+export const boulderRates = sqliteTable("boulder_rates", {
+  id: text("id").primaryKey(),
+  accountId: text("account_id"),
+  version: integer("version"),
+  serverSeq: integer("server_seq"),
+  createdBy: text("created_by"),
+  createdAt: text("created_at"),
+  updatedBy: text("updated_by"),
+  updatedAt: text("updated_at"),
+  deletedAt: text("deleted_at"),
+  deletedBy: text("deleted_by"),
+  plantId: text("plant_id"),
+  supplierId: text("supplier_id"),
+  billing: text("billing"),
+  ratePaise: integer("rate_paise"),
+  transportPaise: integer("transport_paise"),
+  effectiveFrom: text("effective_from"),
 });
 
 export const royaltyPurchases = sqliteTable("royalty_purchases", {
@@ -674,6 +712,7 @@ export const syncedTables = {
   cash_transfers: cashTransfers,
   day_closings: dayClosings,
   boulder_entries: boulderEntries,
+  boulder_rates: boulderRates,
   royalty_purchases: royaltyPurchases,
   stock_adjustments: stockAdjustments,
   party_postings: partyPostings,

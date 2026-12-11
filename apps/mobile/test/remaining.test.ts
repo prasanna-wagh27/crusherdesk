@@ -8,6 +8,7 @@ import { addMedia, queueCase, sendCases, supportWhen, syncMedia } from "../src/c
 import { catalog, installCabinTables } from "../src/core/catalog.ts";
 import { cabinEngine } from "../src/core/engine.ts";
 import {
+  boulderTare,
   canEndTrip,
   editCabinTrip,
   endTrip,
@@ -391,4 +392,127 @@ it("keeps DigiTP OCR fields for confirmation and permits a typed ZRTP without a 
     fields: JSON.stringify(fields),
   });
   expect(operations()).toHaveLength(1);
+});
+
+it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry never pays, numbered slips", () => {
+  const sess = session("operator");
+  const sent = () => operations().filter((o) => o.entity === "boulder_entries" || o.entity === "payments");
+  const firstEntryId = () =>
+    db().one<{ entity_id: string }>(
+      "SELECT entity_id FROM outbox WHERE entity = 'boulder_entries' ORDER BY sequence LIMIT 1",
+    )!.entity_id;
+  db().replace("vehicles", { id: "v-tare", regNo: "MH12TT0002", tareKg: 12_000 });
+  expect(boulderTare(db(), "mh 12 tt 0002")).toBe(12_000);
+  saveBoulder(
+    sess,
+    plantId,
+    {
+      reg: "MH12TT0002",
+      supplier: "sup",
+      mode: "per_ton",
+      trips: "",
+      tons: "",
+      rate: "850",
+      gross: "31250",
+      paid: "100",
+      paidMethod: "upi",
+      transporter: "tr",
+      transport: "500",
+    },
+    now,
+  );
+  const [entry, payment] = sent();
+  expect(entry!.body).toMatchObject({
+    gross_kg: 31_250,
+    tare_kg: 12_000, // pre-filled from the vehicle
+    rate_paise: 85_000,
+    transport_paise: 50_000,
+    transporter_id: "tr",
+    paid_now_paise: 10_000,
+    billing: "per_ton",
+  });
+  expect(entry!.body).not.toHaveProperty("tons_milli", expect.any(Number));
+  expect(payment).toMatchObject({
+    entity: "payments",
+    body: {
+      direction: "out",
+      method: "upi",
+      amount_paise: 10_000,
+      party_id: "sup",
+      boulder_entry_id: firstEntryId(),
+    },
+  });
+  // bulk of 4 with ₹5,000: one payment, the snapshot on the first row only
+  db().run("DELETE FROM outbox");
+  saveBoulder(
+    sess,
+    plantId,
+    { reg: "MH12AB1", supplier: "sup", mode: "bulk", trips: "4", tons: "", rate: "4000", paid: "5000" },
+    now,
+  );
+  const bulk = sent();
+  expect(bulk.filter((o) => o.entity === "payments")).toHaveLength(1);
+  const rows = bulk.filter((o) => o.entity === "boulder_entries");
+  expect(rows.map((o) => o.body.paid_now_paise)).toEqual([500_000, 0, 0, 0]);
+  expect(bulk.at(-1)!.body.boulder_entry_id).toBe(firstEntryId());
+  // refused: paid now for own quarry, weights in bulk, gross not above tare, no tare known
+  const bad = (draft: object) =>
+    expect(() =>
+      saveBoulder(
+        sess,
+        plantId,
+        { reg: "MH12ZZ9", supplier: "", mode: "per_ton", trips: "", tons: "1", rate: "", ...draft } as never,
+        now,
+      ),
+    );
+  bad({ paid: "10" }).toThrow("cabin.incomplete");
+  bad({ supplier: "sup", mode: "bulk", trips: "2", gross: "5000", tare: "100" }).toThrow("cabin.incomplete");
+  bad({ gross: "5000", tare: "5000" }).toThrow("cabin.incomplete");
+  bad({ gross: "5000" }).toThrow("cabin.incomplete");
+  // Hide Money devices send quantity and paid-now only
+  db().run("DELETE FROM outbox");
+  saveBoulder(
+    session("operator", true),
+    plantId,
+    {
+      reg: "MH12HM1",
+      supplier: "sup",
+      mode: "per_trip",
+      trips: "",
+      tons: "",
+      rate: "9",
+      transport: "9",
+      paid: "70",
+    },
+    now,
+  );
+  const [hm, hmPay] = sent();
+  expect(hm!.body).not.toHaveProperty("rate_paise");
+  expect(hm!.body).not.toHaveProperty("transport_paise");
+  expect(hm!.body).toMatchObject({ paid_now_paise: 7_000 });
+  expect(hmPay!.body).toMatchObject({ amount_paise: 7_000 });
+  // numbered slips only while the plant prints them: the device's boulder_in block is used
+  db().run("DELETE FROM outbox");
+  db().replace("plant_settings", { plantId, boulderSlipPrint: true });
+  db().replace("challan_series", {
+    id: "bs",
+    plantId,
+    prefix: "P1IN",
+    kind: "boulder_in",
+    gst: false,
+    royalty: false,
+  });
+  storeNumberBlocks(db(), [
+    { id: "bb", series_id: "bs", plant_id: plantId, prefix: "P1IN", start_no: 1, end_no: 5, next_no: 1 },
+  ]);
+  saveBoulder(
+    sess,
+    plantId,
+    { reg: "MH12SL1", supplier: "sup", mode: "bulk", trips: "2", tons: "", rate: "10" },
+    now,
+  );
+  expect(sent().map((o) => o.body.entry_no)).toEqual([
+    `P1IN-${sess.device.code}-000001`,
+    `P1IN-${sess.device.code}-000002`,
+  ]);
 });

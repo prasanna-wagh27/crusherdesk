@@ -1,9 +1,9 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { initialMigration } from "./migration.ts";
+import { boulderIntakeMigration, initialMigration } from "./migration.ts";
 import { syncedTables } from "./schema.ts";
 
-export { initialMigration } from "./migration.ts";
+export { boulderIntakeMigration, initialMigration } from "./migration.ts";
 export * from "./schema.ts";
 
 export type SqlValue = string | number | null | Uint8Array;
@@ -44,8 +44,10 @@ export class LocalDatabase {
     connection.execSync("PRAGMA foreign_keys = ON");
     this.transaction(() => {
       const version = this.one<{ user_version: number }>("PRAGMA user_version")!.user_version;
-      if (version === 0) connection.execSync(`${initialMigration}\nPRAGMA user_version = 1;`);
-      else if (version !== 1) throw new Error(`Unsupported local SQLite version ${version}`);
+      if (version === 0)
+        connection.execSync(`${initialMigration}\n${boulderIntakeMigration}\nPRAGMA user_version = 2;`);
+      else if (version === 1) connection.execSync(`${boulderIntakeMigration}\nPRAGMA user_version = 2;`);
+      else if (version !== 2) throw new Error(`Unsupported local SQLite version ${version}`);
     });
   }
 
