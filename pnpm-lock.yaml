@@ -375,6 +375,9 @@ importers:
         specifier: 2.6.0
         version: 2.6.0
     devDependencies:
+      '@babel/plugin-transform-react-jsx':
+        specifier: 7.29.17
+        version: 7.29.17(@babel/core@7.29.17)
       '@types/react':
         specifier: ~19.1.0
         version: 19.1.17
