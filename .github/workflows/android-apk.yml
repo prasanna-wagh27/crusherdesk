@@ -73,7 +73,8 @@ jobs:
             export KS_PASS="$ANDROID_KEYSTORE_PASSWORD" KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" KEY_ALIAS="$ANDROID_KEY_ALIAS"
           else
             echo "::warning::No release keystore secrets set: signing with a throwaway key. Uninstall the old app before installing the next build."
-            export KS_PASS=$(openssl rand -hex 16) KEY_PASS="$KS_PASS" KEY_ALIAS=throwaway
+            KS_PASS=$(openssl rand -hex 16)
+            export KS_PASS KEY_PASS="$KS_PASS" KEY_ALIAS=throwaway
             keytool -genkeypair -keystore "$ks" -storepass "$KS_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CrusherDesk smoke test"
           fi
