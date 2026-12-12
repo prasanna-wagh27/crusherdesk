@@ -83,7 +83,7 @@ jobs:
           out="dist/CrusherDesk-${{ github.run_number }}-${GITHUB_SHA::7}.apk"
           # The Gradle output is already zip-aligned; apksigner replaces its signature without moving entries.
           "$bt/apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --key-pass env:KEY_PASS --ks-key-alias "$KEY_ALIAS" --out "$out" "$src"
-          "$bt/apksigner" verify --print-certs "$out" | grep -E "^Signer #1 certificate (DN|SHA-256)"
+          "$bt/apksigner" verify --verbose --print-certs "$out"
           echo "APK=$out" >> "$GITHUB_ENV"
           echo "BT=$bt" >> "$GITHUB_ENV"
       - name: Check the APK
