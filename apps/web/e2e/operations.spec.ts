@@ -7,7 +7,9 @@ const dialog = (page: Page) => page.getByRole("dialog").last();
 async function login(page: Page, phone: string, path: string) {
   await page.addInitScript(() => localStorage.setItem("crusherdesk.lang", "en"));
   await page.goto(path);
-  await page.getByLabel(/phone|email/i).fill(phone);
+  // Login with OTP is the default view; these runs use the password fallback.
+  await page.getByRole("button", { name: "Login with password" }).click();
+  await page.getByLabel("Mobile Number").fill(phone);
   await page.getByLabel(/password/i).fill(PASSWORD);
   const identity = page.waitForResponse((r) => r.url().endsWith("/v1/me") && r.ok());
   await page.locator('button[type="submit"]').click();

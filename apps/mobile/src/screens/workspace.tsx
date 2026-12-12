@@ -109,6 +109,7 @@ export function Workspace({
     printerController(printerPort, () => pref.current.address, setPrintOnline),
   );
   const [pages, setPages] = useState(false);
+  const [pickPlant, setPickPlant] = useState(false);
   const [slips, setSlips] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
   const [job, setJob] = useState(false);
@@ -317,6 +318,13 @@ export function Workspace({
         state={state}
         onPrinter={showPrinter}
         onSupport={() => go("support")}
+        place={
+          plant && {
+            company: session.me.company?.name ?? "",
+            plant: plant.name,
+            onSwitch: plants.length > 1 && !locked ? () => setPickPlant(true) : undefined,
+          }
+        }
       >
         {state.stockWarning && !locked && (
           <CabinButton
@@ -512,6 +520,23 @@ export function Workspace({
             />
           )}
         </Modal>
+      )}
+      {pickPlant && !locked && (
+        <CabinSheet t={t} title={t("cabin.choosePlant")} onClose={() => setPickPlant(false)}>
+          {plants.map((item) => (
+            <CabinButton
+              key={item.id}
+              testID={`cabin-plant-${item.code}`}
+              title={item.name}
+              selected={item.id === plant?.id}
+              onPress={() => {
+                db.setState("cabin.plant", item.id);
+                setPlantId(item.id);
+                setPickPlant(false);
+              }}
+            />
+          ))}
+        </CabinSheet>
       )}
       {pages && !locked && (
         <CabinSheet t={t} title={t("nav.more")} onClose={() => setPages(false)}>

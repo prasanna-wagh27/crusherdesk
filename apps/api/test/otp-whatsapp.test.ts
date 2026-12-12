@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Admin, adminKit } from "./admin-support.ts";
-import { type Harness, type Json, startHarness } from "./support.ts";
+import { type Harness, type Json, registerPhones, startHarness } from "./support.ts";
 
 // Meta WhatsApp Cloud API OTP rail (docs/spec/admin-panel.md §5): hashed 5-minute codes, single
 // use, 5-attempt lockout, 60 s cooldown, the 250/24 h quota alert and webhook error records.
@@ -44,6 +44,11 @@ beforeAll(async () => {
   kit = adminKit(h);
   support = await kit.makeAdmin("support");
   billing = await kit.makeAdmin("billing");
+  // Login with OTP sends only to members (not_registered otherwise).
+  await registerPhones(h, "OTP WhatsApp Co", "OW", [
+    ...[1, 2, 3, 4, 5].map((n) => `+91981000000${n}`),
+    ...Array.from({ length: 11 }, (_, i) => num(900 + i)),
+  ]);
 });
 afterAll(async () => {
   await clear();
@@ -90,7 +95,7 @@ describe("send and verify", () => {
     expect((await verify("+919810000002", wrong(c))).statusCode).toBe(400);
     const ok = await verify("9810000002", c); // any spelling of the same number
     expect(ok.statusCode, ok.body).toBe(200);
-    expect(ok.json()).toEqual({ verified: true });
+    expect(ok.json()).toMatchObject({ token: expect.any(String), user: { phoneNumber: "+919810000002" } });
     expect(await h.redis.keys("otp:wa:code:*")).toEqual([]);
     const again = await verify("+919810000002", c);
     expect(again.statusCode).toBe(400);

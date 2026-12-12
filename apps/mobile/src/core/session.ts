@@ -4,6 +4,7 @@ import {
   companyCodesRequired,
   createApiClient,
   type Me,
+  otpErrorKey,
   type RequestOptions,
 } from "@crusherdesk/api-client";
 import { type LocalDatabase, syncedTables } from "@crusherdesk/local-db";
@@ -244,6 +245,34 @@ export function sessionService(
       await finishWipe();
       const action = authCredentials(id, password);
       const response = await apiWith().auth(action.path, "POST", action.body);
+      const body = (await response.clone().json()) as { twoFactorRedirect?: boolean };
+      if (body.twoFactorRedirect) return { kind: "totp" };
+      return { kind: "ready", session: await authenticated(response) };
+    },
+    /** Login with OTP, step 1. Unknown numbers are refused by the server before any OTP is spent. */
+    async sendOtp(id: string): Promise<{ phone: string; resendIn: number }> {
+      const phone = loginPhone(id);
+      if (!phone) throw new Error("login.mobileInvalid");
+      const response = await apiWith()
+        .auth("otp/send", "POST", { phone })
+        .catch((error: unknown) => {
+          throw new Error(otpErrorKey(error) ?? "cabin.authFailed");
+        });
+      const body = (await response.json()) as { resend_in?: number };
+      return { phone, resendIn: body.resend_in ?? 60 };
+    },
+    /** Login with OTP, step 2: the same session as a password login (TOTP and company choice included). */
+    async verifyOtp(
+      phone: string,
+      code: string,
+    ): Promise<{ kind: "totp" } | { kind: "ready"; session: CabinSession }> {
+      if (!/^\d{6}$/.test(code)) throw new Error("login.otpInvalid");
+      await finishWipe();
+      const response = await apiWith()
+        .auth("otp/verify", "POST", { phone, code })
+        .catch((error: unknown) => {
+          throw new Error(otpErrorKey(error) ?? "cabin.authFailed");
+        });
       const body = (await response.clone().json()) as { twoFactorRedirect?: boolean };
       if (body.twoFactorRedirect) return { kind: "totp" };
       return { kind: "ready", session: await authenticated(response) };

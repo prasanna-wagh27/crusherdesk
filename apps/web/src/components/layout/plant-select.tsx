@@ -12,7 +12,10 @@ import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { cn } from "@/lib/utils.ts";
 
-/** All plants of the login, or one. A login with a single plant just sees its name. */
+/**
+ * The active company and plant after sign-in. A login with 2+ plants switches between all of
+ * them and one; a login with a single plant just sees its name.
+ */
 export function PlantSelect({ className }: { className?: string }) {
   const t = useT();
   const { identity } = useReady();
@@ -23,6 +26,19 @@ export function PlantSelect({ className }: { className?: string }) {
         ? t("plant.all")
         : (plants[0]?.name ?? "")
       : (plants[0]?.name ?? "");
+  const text = (
+    <span className="flex min-w-0 flex-col items-start leading-tight">
+      {identity.company?.name && (
+        <span
+          className="max-w-full truncate text-xs font-medium text-muted-foreground"
+          data-testid="company-name"
+        >
+          {identity.company.name}
+        </span>
+      )}
+      <span className="max-w-full truncate">{label}</span>
+    </span>
+  );
   const pill = cn(
     "inline-flex h-11 min-w-0 items-center gap-2 rounded-xl border border-input bg-card px-3 text-[15px] font-semibold",
     className,
@@ -31,7 +47,7 @@ export function PlantSelect({ className }: { className?: string }) {
     return (
       <span className={pill}>
         <FactoryIcon weight="duotone" className="size-5 shrink-0 text-primary" />
-        <span className="truncate">{label}</span>
+        {text}
       </span>
     );
   }
@@ -42,7 +58,7 @@ export function PlantSelect({ className }: { className?: string }) {
         className={cn(pill, "outline-none hover:bg-surface focus-visible:ring-2 focus-visible:ring-ring/50")}
       >
         <FactoryIcon weight="duotone" className="size-5 shrink-0 text-primary" />
-        <span className="truncate">{label}</span>
+        {text}
         <CaretDownIcon weight="bold" className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-60">

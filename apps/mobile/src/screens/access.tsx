@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BigNumericPad, CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
 
+/** +919822012345 → +91 98220 12345 */
+const showPhone = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
+
+/**
+ * Login with OTP first (मोबाईल नंबर → OTP पाठवा → 6 अंकी OTP), "Login with password" below it.
+ * No company code: a phone in several companies picks one after signing in (CompanyScreen).
+ */
 export function LoginScreen({
   t,
   busy,
   message,
   challenge,
+  otp,
   signIn,
+  sendOtp,
+  verifyOtp,
+  changeNumber,
   verify,
   cancel,
 }: {
@@ -16,13 +27,38 @@ export function LoginScreen({
   busy: boolean;
   message?: string;
   challenge: boolean;
+  /** The number the OTP went to, and when it may be sent again (epoch ms). */
+  otp?: { phone: string; resendAt: number };
   signIn: (id: string, password: string) => void;
+  sendOtp: (id: string) => void;
+  verifyOtp: (code: string) => void;
+  changeNumber: () => void;
   verify: (code: string) => void;
   cancel: () => void;
 }) {
+  const [mode, setMode] = useState<"otp" | "password">("otp");
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [clock, setClock] = useState(() => Date.now());
+  const resendAt = otp?.resendAt ?? 0;
+  useEffect(() => {
+    setOtpCode("");
+    setClock(Date.now());
+    if (resendAt <= Date.now()) return;
+    const timer = setInterval(() => setClock(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [resendAt]);
+  const resendIn = Math.max(0, Math.ceil((resendAt - clock) / 1000));
+  const sent = mode === "otp" && otp !== undefined;
+  const primary = challenge
+    ? { title: "cabin.confirm", press: () => verify(code), off: code.length !== 6 }
+    : mode === "password"
+      ? { title: "cabin.signIn", press: () => signIn(id, password), off: !id || !password }
+      : sent
+        ? { title: "login.verifyOtp", press: () => verifyOtp(otpCode), off: otpCode.length !== 6 }
+        : { title: "login.sendOtp", press: () => sendOtp(id), off: !id.trim() };
   return (
     <SafeAreaView style={styles.background}>
       <KeyboardAvoidingView style={styles.flex} behavior="height">
@@ -32,31 +68,7 @@ export function LoginScreen({
               {t("app.name")}
             </CabinText>
             <CabinText strong>{t(challenge ? "cabin.authCode" : "cabin.signIn")}</CabinText>
-            {!challenge ? (
-              <>
-                <TextInput
-                  testID="cabin-login-id"
-                  value={id}
-                  onChangeText={setId}
-                  accessibilityLabel={t("cabin.loginId")}
-                  placeholder={t("cabin.loginId")}
-                  placeholderTextColor={palette.secondary}
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-                <TextInput
-                  testID="cabin-login-password"
-                  value={password}
-                  onChangeText={setPassword}
-                  accessibilityLabel={t("cabin.password")}
-                  placeholder={t("cabin.password")}
-                  placeholderTextColor={palette.secondary}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  style={styles.input}
-                />
-              </>
-            ) : (
+            {challenge ? (
               <TextInput
                 value={code}
                 onChangeText={setCode}
@@ -65,17 +77,62 @@ export function LoginScreen({
                 maxLength={6}
                 style={styles.input}
               />
+            ) : (
+              <>
+                <CabinText>{t(mode === "otp" ? "login.otpSubtitle" : "login.passwordSubtitle")}</CabinText>
+                <TextInput
+                  testID="cabin-login-id"
+                  value={sent ? showPhone(otp.phone) : id}
+                  onChangeText={setId}
+                  editable={!sent}
+                  accessibilityLabel={t("cabin.loginId")}
+                  placeholder={t("cabin.loginId")}
+                  placeholderTextColor={palette.secondary}
+                  keyboardType={mode === "otp" ? "phone-pad" : "default"}
+                  autoComplete={mode === "otp" ? "tel" : "username"}
+                  autoCapitalize="none"
+                  style={styles.input}
+                />
+                {mode === "password" && (
+                  <TextInput
+                    testID="cabin-login-password"
+                    value={password}
+                    onChangeText={setPassword}
+                    accessibilityLabel={t("cabin.password")}
+                    placeholder={t("cabin.password")}
+                    placeholderTextColor={palette.secondary}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    style={styles.input}
+                  />
+                )}
+                {sent && (
+                  <>
+                    <CabinText>{t("login.otpSent", { phone: showPhone(otp.phone) })}</CabinText>
+                    <TextInput
+                      testID="cabin-login-otp"
+                      value={otpCode}
+                      onChangeText={(v) => setOtpCode(v.replace(/\D/g, "").slice(0, 6))}
+                      accessibilityLabel={t("login.otp")}
+                      placeholder={t("login.otp")}
+                      placeholderTextColor={palette.secondary}
+                      keyboardType="number-pad"
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                      maxLength={6}
+                      style={[styles.input, styles.otp]}
+                    />
+                  </>
+                )}
+              </>
             )}
             {!!message && <CabinText accessibilityRole="alert">{message}</CabinText>}
             <CabinButton
               tone="primary"
               testID="cabin-sign-in"
-              title={t(busy ? "cabin.working" : challenge ? "cabin.confirm" : "cabin.signIn")}
-              onPress={() => {
-                if (challenge) verify(code);
-                else signIn(id, password);
-              }}
-              disabled={busy || (challenge ? code.length !== 6 : !id || !password)}
+              title={t(busy ? "cabin.working" : primary.title)}
+              onPress={primary.press}
+              disabled={busy || primary.off}
             />
             {challenge && (
               <CabinButton
@@ -83,6 +140,29 @@ export function LoginScreen({
                 onPress={() => {
                   setCode("");
                   cancel();
+                }}
+              />
+            )}
+            {!challenge && sent && (
+              <>
+                <CabinButton
+                  testID="cabin-login-resend"
+                  title={resendIn > 0 ? t("login.resendIn", { seconds: resendIn }) : t("login.resend")}
+                  disabled={busy || resendIn > 0}
+                  onPress={() => sendOtp(otp.phone)}
+                />
+                <CabinButton title={t("login.changeNumber")} disabled={busy} onPress={changeNumber} />
+              </>
+            )}
+            {!challenge && (
+              <CabinButton
+                testID="cabin-login-mode"
+                title={t(mode === "otp" ? "login.withPassword" : "login.withOtp")}
+                disabled={busy}
+                onPress={() => {
+                  setMode(mode === "otp" ? "password" : "otp");
+                  setPassword("");
+                  changeNumber();
                 }}
               />
             )}
@@ -249,6 +329,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, padding: 16, justifyContent: "center" },
   form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 13, padding: 16 },
   title: { fontSize: 25, lineHeight: 34 },
+  otp: { textAlign: "center", fontSize: 24, letterSpacing: 8 },
   input: {
     minHeight: 56,
     borderWidth: 1.5,

@@ -143,6 +143,7 @@ export async function buildApp(deps: AppDeps) {
   await app.register(otpRoutes, {
     otp,
     db: deps.db,
+    auth: deps.auth,
     redis: deps.redis,
     verifyToken: deps.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
     appSecret: deps.env.WHATSAPP_APP_SECRET,

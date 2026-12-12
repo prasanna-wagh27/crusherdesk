@@ -35,6 +35,18 @@ export async function signIn(api: ApiClient, id: string, password: string): Prom
   return body?.twoFactorRedirect === true ? "totp" : "ok";
 }
 
+/** Login with OTP, step 1: the code goes to the member's mobile (WhatsApp or MiniMoth rail). */
+export async function sendLoginOtp(api: ApiClient, phoneE164: string): Promise<{ resendIn: number }> {
+  const body = await jsonOf(await api.auth("otp/send", "POST", { phone: phoneE164 }));
+  return { resendIn: typeof body?.resend_in === "number" ? body.resend_in : 60 };
+}
+
+/** Login with OTP, step 2: the same session as a password login; "totp" when an authenticator app is on. */
+export async function verifyLoginOtp(api: ApiClient, phoneE164: string, code: string): Promise<SignInResult> {
+  const body = await jsonOf(await api.auth("otp/verify", "POST", { phone: phoneE164, code }));
+  return body?.twoFactorRedirect === true ? "totp" : "ok";
+}
+
 export async function verifyTotp(api: ApiClient, code: string): Promise<void> {
   await api.auth("two-factor/verify-totp", "POST", { code });
 }

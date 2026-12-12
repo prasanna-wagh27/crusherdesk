@@ -1,6 +1,6 @@
 import { type Db, schema } from "@crusherdesk/db";
 import { eq } from "drizzle-orm";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Auth } from "../auth.ts";
 import { webHeaders } from "../member.ts";
 
@@ -34,14 +34,19 @@ export async function authRoutes(app: FastifyInstance, opts: { auth: Auth; baseU
           .update(schema.users)
           .set({ mustChangePassword: false })
           .where(eq(schema.users.authUserId, before.user.id));
-      reply.status(res.status);
-      for (const [key, value] of res.headers) {
-        if (key.toLowerCase() !== "set-cookie") reply.header(key, value);
-      }
-      reply.header("cache-control", "no-store");
-      const cookies = res.headers.getSetCookie();
-      if (cookies.length > 0) reply.header("set-cookie", cookies);
-      return reply.send(res.body ? Buffer.from(await res.arrayBuffer()) : null);
+      return sendFetchResponse(reply, res);
     },
   });
+}
+
+/** Relays a Better Auth (Fetch) response through Fastify: status, headers, every cookie, body. */
+export async function sendFetchResponse(reply: FastifyReply, res: Response) {
+  reply.status(res.status);
+  for (const [key, value] of res.headers) {
+    if (key.toLowerCase() !== "set-cookie") reply.header(key, value);
+  }
+  reply.header("cache-control", "no-store");
+  const cookies = res.headers.getSetCookie();
+  if (cookies.length > 0) reply.header("set-cookie", cookies);
+  return reply.send(res.body ? Buffer.from(await res.arrayBuffer()) : null);
 }

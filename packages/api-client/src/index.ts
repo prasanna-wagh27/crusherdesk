@@ -173,6 +173,33 @@ export function companyCodesRequired(error: unknown): string[] | null {
   return Array.isArray(codes) && codes.every((c) => typeof c === "string") ? (codes as string[]) : null;
 }
 
+/**
+ * Login with OTP refusals (POST /v1/auth/otp/send and /verify) → the `login.*` message key the
+ * screen shows, or null for any other error.
+ */
+export function otpErrorKey(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const reason = error.details.reason;
+  const keys = Array.isArray(error.details.keys) ? error.details.keys : [];
+  if (reason === "not_registered") return "login.notRegistered";
+  if (reason === "otp_cooldown") return "login.otpWait";
+  if (reason === "otp_locked") return "login.otpLocked";
+  if (keys.includes("otp_invalid")) return "login.otpInvalid";
+  if (error.code === "validation") return "login.mobileInvalid";
+  if (
+    typeof reason === "string" &&
+    [
+      "otp_ip_limit",
+      "daily_unique_limit",
+      "otp_not_configured",
+      "otp_send_failed",
+      "otp_verify_failed",
+    ].includes(reason)
+  )
+    return "login.otpBusy";
+  return null;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode | "http_error";

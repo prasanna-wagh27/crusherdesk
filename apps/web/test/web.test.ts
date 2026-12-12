@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { ApiError, companyCodesRequired } from "@crusherdesk/api-client";
+import { ApiError, companyCodesRequired, createApiClient } from "@crusherdesk/api-client";
 import { dictionaries, translator } from "@crusherdesk/i18n";
 import { ERROR_HTTP_STATUS } from "@crusherdesk/shared";
 import { expect, it } from "vitest";
-import { toPhoneE164 } from "../src/lib/auth.ts";
+import { sendLoginOtp, toPhoneE164, verifyLoginOtp } from "../src/lib/auth.ts";
 import { attentionCategories, paymentSplit } from "../src/lib/dashboard.ts";
 import { errorText } from "../src/lib/errors.ts";
 import { type Identity, identityFromMe } from "../src/lib/identity.ts";
@@ -40,6 +40,7 @@ it("explains trip edit refusals using localized reasons without operator jargon"
 it("maps an authenticated membership and its accessible plants from /me", () => {
   const result = identityFromMe({
     twoFactorEnabled: false,
+    company: { name: "Shree Stone", code: "SHREE" },
     appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
     user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword: false },
     membership: { plantIds: [P1], role: "partner", hideMoney: true, historyDays: 7, permissions: {} },
@@ -73,6 +74,7 @@ it("maps an authenticated membership and its accessible plants from /me", () => 
     ],
   });
   expect(result).toMatchObject({ userId: "u", role: "partner", hideMoney: true, plantIds: [P1] });
+  expect(result.company).toEqual({ name: "Shree Stone", code: "SHREE" });
   expect(result.plants[0]).toMatchObject({ name: "Chakan", mode: "brass_only" });
   expect(result.settings[P1]).toMatchObject({
     paper: "a4",
@@ -187,6 +189,7 @@ it("flags a handed-over password and recognises the multi-company login answer",
   const me = (mustChangePassword = false) =>
     identityFromMe({
       twoFactorEnabled: false,
+      company: { name: "Shree Stone", code: "SHREE" },
       appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
       user: { id: "u", name: "User", phone: null, language: "mr", mustChangePassword },
       membership: { plantIds: [], role: "owner", hideMoney: false, historyDays: 15, permissions: {} },
@@ -327,4 +330,30 @@ it("builds the Diesel report workbook with localized headers, plain numbers and 
     expect(sheet!.rows[2]!.slice(0, 4)).toEqual([dictionaries[lang]["challan.total"], null, 520, 11_300]);
   }
   expect(reportCsv(dieselSheets(data, translator("en")))).toContain("MH12AB1234");
+});
+
+it("logs in with OTP through /v1/auth/otp/*, with the Mobile Number label in every language", async () => {
+  const seen: { path: string; body: unknown }[] = [];
+  let verifyAnswer: Record<string, unknown> = { token: "t" };
+  const api = createApiClient({
+    baseUrl: "https://crusherdesk.example",
+    cacheScope: "anonymous",
+    fetch: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      seen.push({ path, body: JSON.parse(String(init?.body)) });
+      return Response.json(path.endsWith("/send") ? { expires_in: 300, resend_in: 60 } : verifyAnswer);
+    },
+  });
+  await expect(sendLoginOtp(api, "+919822012345")).resolves.toEqual({ resendIn: 60 });
+  await expect(verifyLoginOtp(api, "+919822012345", "123456")).resolves.toBe("ok");
+  verifyAnswer = { twoFactorRedirect: true };
+  await expect(verifyLoginOtp(api, "+919822012345", "123456")).resolves.toBe("totp");
+  expect(seen[0]).toEqual({ path: "/v1/auth/otp/send", body: { phone: "+919822012345" } });
+  expect(seen[1]).toEqual({ path: "/v1/auth/otp/verify", body: { phone: "+919822012345", code: "123456" } });
+  expect(dictionaries.mr["login.mobile"]).toBe("मोबाईल नंबर");
+  expect(dictionaries.hi["login.mobile"]).toBe("मोबाइल नंबर");
+  expect(dictionaries.en["login.mobile"]).toBe("Mobile Number");
+  for (const lang of ["mr", "hi", "en"] as const)
+    for (const key of ["login.sendOtp", "login.withPassword", "login.withOtp", "login.notRegistered"])
+      expect(dictionaries[lang][key], `${lang} ${key}`).toBeTruthy();
 });

@@ -19,6 +19,8 @@ interface SessionContextValue {
   anonymousApi: ApiClient;
   signIn: (id: string, password: string) => Promise<auth.SignInResult>;
   verifyTotp: (code: string) => Promise<void>;
+  sendLoginOtp: (phoneE164: string) => Promise<{ resendIn: number }>;
+  verifyLoginOtp: (phoneE164: string, code: string) => Promise<auth.SignInResult>;
   signOut: () => Promise<void>;
   reload: () => void;
   chooseCompany: (userId: string, code: string) => void;
@@ -117,6 +119,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       anonymousApi,
       signIn: (id, password) => auth.signIn(anonymousApi, id, password),
       verifyTotp: (code) => auth.verifyTotp(anonymousApi, code),
+      sendLoginOtp: (phone) => auth.sendLoginOtp(anonymousApi, phone),
+      verifyLoginOtp: (phone, code) => auth.verifyLoginOtp(anonymousApi, phone, code),
       signOut: async () => {
         await auth.signOut(anonymousApi).catch(() => undefined);
         queries.clear();

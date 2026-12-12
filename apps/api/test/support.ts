@@ -235,6 +235,14 @@ export async function addMember(h: Harness, t: Tenant, m: MemberSpec): Promise<s
   return userId;
 }
 
+/** One company whose owner and operators hold these phones: Login with OTP sends only to members. */
+export async function registerPhones(h: Harness, name: string, plantCode: string, phones: string[]) {
+  const t = await createTenant(h, name, phones[0]!, plantCode);
+  for (const phone of phones.slice(1))
+    await addMember(h, t, { phone, role: "operator", plantIds: [t.plantId] });
+  return t;
+}
+
 export async function signIn(h: Harness, phone: string): Promise<string> {
   const res = await h.app.inject({
     method: "POST",

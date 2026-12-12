@@ -36,6 +36,8 @@ export const authSession = pgTable(
       .$onUpdate(() => new Date()),
     ipAddress: text(),
     userAgent: text(),
+    /** `otp` for a WhatsApp/MiniMoth OTP login; null for password (session.additionalFields). */
+    loginMethod: text(),
     userId: text()
       .notNull()
       .references(() => authUser.id, { onDelete: "cascade" }),

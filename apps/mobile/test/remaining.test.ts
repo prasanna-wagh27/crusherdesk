@@ -60,6 +60,7 @@ const session = (role: Me["membership"]["role"] = "operator", hideMoney = false)
   me: {
     user: { id: "driver", name: "Driver", phone: null, language: "mr", mustChangePassword: false },
     twoFactorEnabled: false,
+    company: { name: "Shree Stone", code: "SHREE" },
     appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
     plants: [
       {

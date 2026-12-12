@@ -1,6 +1,6 @@
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, BoulderBilling, can, HIDE_MONEY_FIELDS, newId, stripFields } from "@crusherdesk/shared";
-import { and, desc, eq, gte, inArray, isNull, lte, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, or, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { historyStart, type Member } from "../member.ts";
 import type { OpCtx } from "../sync/common.ts";
@@ -311,7 +311,8 @@ export async function listBoulderRates(db: Db, member: Member, q: z.infer<typeof
           eq(r.accountId, member.accountId),
           isNull(r.deletedAt),
           q.supplier ? eq(r.supplierId, q.supplier) : undefined,
-          q.plant ? eq(r.plantId, q.plant) : undefined,
+          // all-plant rates plus the member's own plants; another plant's rate card is not theirs (53)
+          or(isNull(r.plantId), inArray(r.plantId, plantScope(member, q.plant))),
         ),
       )
       .orderBy(desc(r.effectiveFrom), desc(r.id)),

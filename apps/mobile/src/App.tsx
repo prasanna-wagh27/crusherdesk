@@ -58,6 +58,7 @@ function Access() {
   const [booting, setBooting] = useState(true);
   const [challenge, setChallenge] = useState(false);
   const [companies, setCompanies] = useState<string[]>();
+  const [otp, setOtp] = useState<{ phone: string; resendAt: number }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(service ? "" : "cabin.setup");
   const inFlight = useRef(false);
@@ -122,6 +123,7 @@ function Access() {
           }
           setChallenge(false);
           setCompanies(undefined);
+          setOtp(undefined);
           setSession(current);
         }
       })
@@ -134,7 +136,7 @@ function Access() {
         setError(
           revoked(error)
             ? "cabin.deviceRevoked"
-            : error instanceof Error && error.message.startsWith("cabin.")
+            : error instanceof Error && /^(cabin|login)\./.test(error.message)
               ? error.message
               : "cabin.authFailed",
         );
@@ -189,6 +191,25 @@ function Access() {
           setChallenge(true);
         })
       }
+      otp={otp}
+      sendOtp={(id) =>
+        authenticate(async () => {
+          const sent = await service!.sendOtp(id);
+          setOtp({ phone: sent.phone, resendAt: Date.now() + sent.resendIn * 1000 });
+          return undefined;
+        })
+      }
+      verifyOtp={(code) =>
+        authenticate(async () => {
+          const result = await service!.verifyOtp(otp!.phone, code);
+          if (result.kind === "ready") return result.session;
+          setChallenge(true);
+        })
+      }
+      changeNumber={() => {
+        setOtp(undefined);
+        setError("");
+      }}
       verify={(code) => authenticate(() => service!.verify(code))}
       cancel={() => {
         setChallenge(false);

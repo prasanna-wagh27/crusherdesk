@@ -1,11 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { type Db, schema } from "@crusherdesk/db";
 import { AppError } from "@crusherdesk/shared";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import { z } from "zod";
+import type { Auth } from "../auth.ts";
+import { webHeaders } from "../member.ts";
+import { sendFetchResponse } from "../plugins/auth-routes.ts";
 import { normalizeIndianPhone, type OtpProvider } from "./whatsapp-cloud.ts";
 
 const IP_LIMIT = 10;
@@ -17,24 +20,58 @@ const safeEqual = (a: string, b: string) => {
 };
 
 /**
- * Public OTP routes. Phone verification and recovery call /v1/auth/otp/*; Meta calls the
- * webhook. Nothing here reveals whether a phone has an account.
+ * Auth user id of a phone that may sign in: an active membership in a company that is not
+ * suspended. Checked before the OTP rail is called, so unknown numbers never spend a paid OTP.
+ */
+export async function registeredAuthUser(db: Db, phone: string): Promise<string | null> {
+  const [u] = await db
+    .select({ id: schema.authUser.id })
+    .from(schema.authUser)
+    .where(eq(schema.authUser.phoneNumber, phone));
+  if (!u) return null;
+  const found = await db.execute<{ active: boolean; account_status: string }>(
+    sql`select active, account_status from member_accounts(${u.id})`,
+  );
+  return found.rows.some((r) => r.active && r.account_status !== "suspended") ? u.id : null;
+}
+
+/**
+ * Login with OTP (WhatsApp or MiniMoth rail, OTP_PROVIDER). Send refuses numbers that are not an
+ * active member (`not_registered`, 404) before the rail is called; the per-IP cap comes first so
+ * probing numbers is as slow as sending. Verify checks the code (five wrong tries lock the number)
+ * and opens the same Better Auth session as password sign-in: cookie for the web, set-auth-token
+ * for the app, TOTP still asked of owners who enrolled. Meta calls the webhook.
  */
 export async function otpRoutes(
   base: FastifyInstance,
-  opts: { otp: OtpProvider; db: Db; redis: Redis; verifyToken?: string; appSecret?: string },
+  opts: {
+    otp: OtpProvider;
+    db: Db;
+    auth: Auth;
+    redis: Redis;
+    verifyToken?: string;
+    appSecret?: string;
+  },
 ) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const phone = z.string().trim().min(10).max(20);
+  const registered = async (raw: string) => {
+    const normalized = normalizeIndianPhone(raw);
+    if (!normalized) throw new AppError("validation", { fields: ["body/phone"], keys: ["phone_invalid"] });
+    const authUserId = await registeredAuthUser(opts.db, normalized);
+    if (!authUserId) throw new AppError("not_found", { reason: "not_registered" });
+    return { normalized, authUserId };
+  };
 
   app.post("/v1/auth/otp/send", { schema: { body: z.object({ phone }).strict() } }, async (req, reply) => {
+    reply.header("cache-control", "no-store");
     // One address cannot spend the company's daily OTP quota on its own (either provider).
     const key = `otp:${opts.otp.name === "minimoth" ? "mm" : "wa"}:ip:${req.ip}`;
     const n = await opts.redis.incr(key);
     if (n === 1) await opts.redis.expire(key, 3600);
     if (n > IP_LIMIT) throw new AppError("rate_limited", { reason: "otp_ip_limit", retry_after: 3600 });
-    reply.header("cache-control", "no-store");
-    return opts.otp.send(req.body.phone);
+    const { normalized } = await registered(req.body.phone);
+    return opts.otp.send(normalized);
   });
 
   app.post(
@@ -42,14 +79,19 @@ export async function otpRoutes(
     { schema: { body: z.object({ phone, code: z.string().regex(/^\d{6}$/) }).strict() } },
     async (req, reply) => {
       reply.header("cache-control", "no-store");
-      const ok = await opts.otp.verify(req.body.phone, req.body.code);
+      const { normalized, authUserId } = await registered(req.body.phone);
+      const ok = await opts.otp.verify(normalized, req.body.code);
       if (!ok) throw new AppError("validation", { fields: ["body/code"], keys: ["otp_invalid"] });
-      const normalized = normalizeIndianPhone(req.body.phone)!;
       await opts.db
         .update(schema.authUser)
         .set({ phoneNumberVerified: true })
-        .where(eq(schema.authUser.phoneNumber, normalized));
-      return { verified: true };
+        .where(eq(schema.authUser.id, authUserId));
+      const res = await opts.auth.api.signInPhoneOtp({
+        body: { phoneNumber: normalized },
+        headers: webHeaders(req),
+        asResponse: true,
+      });
+      return sendFetchResponse(reply, res);
     },
   );
 

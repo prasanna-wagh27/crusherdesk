@@ -78,6 +78,7 @@ const draft = () => ({ ...selectVehicle(vehicle, vehicle.reg, hint, [party], [ma
 const input = () => ({ draft: draft(), plant, hideMoney: false, canOverrideCredit: false, now, rates: [] });
 const me: Me = {
   twoFactorEnabled: false,
+  company: { name: "Shree Stone", code: "SHREE" },
   appPolicy: { recommendedApkVersion: null, minSupportedApkVersion: null },
   user: { id: "user", name: "Owner", phone: null, language: "mr", mustChangePassword: false },
   membership: { role: "owner", hideMoney: false, historyDays: 15, permissions: {}, plantIds: [plant.id] },
@@ -344,6 +345,67 @@ it("logs in with an Indian phone, completes TOTP, registers the device and opens
   expect(await service.resume()).toMatchObject({ me, device });
   await service.leave(session, false);
   expect(await service.resume()).toBeNull();
+});
+
+it("logs in with OTP by default: unknown numbers get a message, the code opens the same session", async () => {
+  const { vault } = secureStore();
+  const sentTo: string[] = [];
+  const transport = vi.fn(async (request: unknown, options?: RequestInit) => {
+    const path = new URL(String(request)).pathname;
+    const headers = new Headers(options?.headers);
+    const body = options?.body ? JSON.parse(String(options.body)) : null;
+    if (path === "/v1/auth/otp/send") {
+      sentTo.push(body.phone);
+      if (body.phone === "+919800000000")
+        return Response.json({ code: "not_found", details: { reason: "not_registered" } }, { status: 404 });
+      return Response.json({ expires_in: 300, resend_in: 60 });
+    }
+    if (path === "/v1/auth/otp/verify") {
+      if (body.code !== "246810")
+        return Response.json(
+          { code: "validation", details: { fields: ["body/code"], keys: ["otp_invalid"] } },
+          { status: 400 },
+        );
+      expect(body).toEqual({ phone: "+919876543210", code: "246810" });
+      return Response.json({ token: "secret" }, { headers: { "set-auth-token": "secret" } });
+    }
+    expect(headers.get("authorization")).toBe("Bearer secret");
+    if (path.endsWith("/register")) return Response.json({ id: device.id, code: device.code, blocks: [] });
+    if (path === "/v1/me") return Response.json(me);
+    throw new Error(path);
+  });
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe: vi.fn() },
+    transport,
+  );
+  await expect(service.sendOtp("12345")).rejects.toThrow("login.mobileInvalid");
+  await expect(service.sendOtp("98000 00000")).rejects.toThrow("login.notRegistered");
+  await expect(service.sendOtp("098765 43210")).resolves.toEqual({ phone: "+919876543210", resendIn: 60 });
+  expect(sentTo).toEqual(["+919800000000", "+919876543210"]);
+  await expect(service.verifyOtp("+919876543210", "12")).rejects.toThrow("login.otpInvalid");
+  await expect(service.verifyOtp("+919876543210", "111111")).rejects.toThrow("login.otpInvalid");
+  const result = await service.verifyOtp("+919876543210", "246810");
+  expect(result.kind).toBe("ready");
+  expect(result.kind === "ready" && result.session.device).toEqual(device);
+  expect(await service.resume()).toMatchObject({ me, device });
+});
+
+it("an OTP login of an owner with an authenticator app finishes with TOTP", async () => {
+  const { vault } = secureStore();
+  const transport = vi.fn(async (request: unknown) => {
+    const path = new URL(String(request)).pathname;
+    if (path === "/v1/auth/otp/verify") return Response.json({ twoFactorRedirect: true });
+    throw new Error(path);
+  });
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe: vi.fn() },
+    transport,
+  );
+  await expect(service.verifyOtp("+919876543210", "246810")).resolves.toEqual({ kind: "totp" });
 });
 
 it("asks which company to open when the phone belongs to several, then keeps the choice on the device", async () => {

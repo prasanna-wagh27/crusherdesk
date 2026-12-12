@@ -151,6 +151,7 @@ export function ScreenShell({
   state,
   onPrinter,
   onSupport,
+  place,
   children,
 }: {
   t: T;
@@ -158,10 +159,27 @@ export function ScreenShell({
   state: EngineState;
   onPrinter: () => void;
   onSupport: () => void;
+  /** Active company and plant; `onSwitch` only when the login has 2+ plants. */
+  place?: { company: string; plant: string; onSwitch?: () => void };
   children: ReactNode;
 }) {
+  const where = place ? [place.company, place.plant].filter(Boolean).join(" · ") : "";
   return (
     <SafeAreaView style={styles.shell}>
+      {!!where &&
+        (place?.onSwitch ? (
+          <CabinButton
+            testID="cabin-plant-switch"
+            title={`${where}  ▾`}
+            label={t("cabin.choosePlant")}
+            onPress={place.onSwitch}
+            style={styles.place}
+          />
+        ) : (
+          <CabinText testID="cabin-place" strong numberOfLines={1} style={styles.placeText}>
+            {where}
+          </CabinText>
+        ))}
       <View style={styles.indicators}>
         <StatusPill
           testID="cabin-printer-status"
@@ -225,6 +243,8 @@ const styles = StyleSheet.create({
   digit: { fontSize: 24, lineHeight: 32 },
   pill: { borderRadius: 10, paddingHorizontal: 3 },
   indicators: { flexDirection: "row", height: 56, paddingHorizontal: 6, gap: 5 },
+  place: { marginHorizontal: 6, marginTop: 4, borderRadius: 10 },
+  placeText: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2 },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },
   sheet: {
     maxHeight: "92%",

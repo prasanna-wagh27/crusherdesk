@@ -22,6 +22,8 @@ export interface Member {
   twoFactor: boolean;
   /** accounts.status: `read_only` blocks new online trips and invoices (offline sync still lands). */
   accountStatus: string;
+  /** The session came from Login with OTP (auth_session.login_method = 'otp'). */
+  otpLogin?: boolean;
 }
 
 /**
@@ -140,6 +142,7 @@ export async function loadMember(
       deviceCode,
       twoFactor: (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
       accountStatus,
+      otpLogin: (session.session as { loginMethod?: string | null }).loginMethod === "otp",
     };
   });
 }
@@ -163,6 +166,10 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
       .from(schema.users)
       .where(eq(schema.users.id, userId));
     if (!user) throw new AppError("forbidden");
+    const [company] = await tx
+      .select({ name: schema.accounts.name, code: schema.accounts.companyCode })
+      .from(schema.accounts)
+      .where(eq(schema.accounts.id, accountId));
     const plants = await tx
       .select({
         id: p.id,
@@ -213,8 +220,12 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           .orderBy(asc(schema.users.name), asc(schema.users.id))
       : [];
     return {
-      user,
+      // The handed-over password must be replaced before a password login goes on; a login by
+      // OTP proved the phone and is not held up by it (the flag stays for the next password login).
+      user: { ...user, mustChangePassword: user.mustChangePassword && !member.otpLogin },
       twoFactorEnabled: member.twoFactor,
+      /** The company this session is in: shown beside the plant after sign-in. */
+      company: { name: company?.name ?? "", code: company?.code ?? "" },
       // Advisory APK policy: old apps show a non-blocking update prompt after a sync.
       appPolicy: { recommendedApkVersion: policy.recommended, minSupportedApkVersion: policy.minSupported },
       membership: { role, hideMoney, historyDays, permissions, plantIds: plants.map((plant) => plant.id) },

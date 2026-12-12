@@ -60,3 +60,22 @@ it("returns typed API failures, retry metadata, and safe generic errors", async 
   });
   await expect(client.pull()).rejects.toMatchObject({ code: "http_error", messageKey: "errors.http_error" });
 });
+
+it("maps Login with OTP refusals to the login.* message keys", async () => {
+  const { ApiError, otpErrorKey } = await import("../src/index.ts");
+  const err = (
+    code: "not_found" | "rate_limited" | "validation" | "internal",
+    details: Record<string, unknown>,
+  ) => new ApiError(400, code, "x", details, "", null);
+  expect(otpErrorKey(err("not_found", { reason: "not_registered" }))).toBe("login.notRegistered");
+  expect(otpErrorKey(err("rate_limited", { reason: "otp_cooldown", retry_after: 42 }))).toBe("login.otpWait");
+  expect(otpErrorKey(err("rate_limited", { reason: "otp_locked" }))).toBe("login.otpLocked");
+  expect(otpErrorKey(err("validation", { fields: ["body/code"], keys: ["otp_invalid"] }))).toBe(
+    "login.otpInvalid",
+  );
+  expect(otpErrorKey(err("validation", { fields: ["body/phone"] }))).toBe("login.mobileInvalid");
+  for (const reason of ["otp_ip_limit", "daily_unique_limit", "otp_not_configured", "otp_send_failed"])
+    expect(otpErrorKey(err("internal", { reason }))).toBe("login.otpBusy");
+  expect(otpErrorKey(err("internal", {}))).toBeNull();
+  expect(otpErrorKey(new Error("x"))).toBeNull();
+});
