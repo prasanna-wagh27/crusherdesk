@@ -3,7 +3,7 @@ import { AppError, newId } from "@crusherdesk/shared";
 import { hashPassword } from "better-auth/crypto";
 import { and, asc, desc, eq, gte, ilike, lt, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { WhatsAppOtp } from "../otp/whatsapp-cloud.ts";
+import type { OtpProvider } from "../otp/whatsapp-cloud.ts";
 import { newTotpSecret, otpauthUri, readablePassword, seal } from "./crypto.ts";
 import { failedLast24h, type QueueMonitor, queueCounts } from "./ops-jobs.ts";
 import {
@@ -93,7 +93,7 @@ async function backupHealth(db: Db) {
 export interface OpsDeps {
   db: Db;
   redis: { ping(): Promise<string> };
-  otp: WhatsAppOtp;
+  otp: OtpProvider;
   queues: QueueMonitor;
 }
 
@@ -140,6 +140,7 @@ export async function overview(deps: OpsDeps) {
     devices_offline_24h: num(c.devices_offline_24h),
     jobs: { failed_24h: failed24h },
     otp: {
+      provider: otp.provider,
       configured: otp.configured,
       unique_today: otp.daily.unique,
       limit: otp.daily.limit,

@@ -8,7 +8,7 @@ import { z } from "zod";
 import type { Auth } from "../auth.ts";
 import { revokeDevice } from "../devices/devices.ts";
 import type { Jobs } from "../jobs.ts";
-import type { WhatsAppOtp } from "../otp/whatsapp-cloud.ts";
+import type { OtpProvider } from "../otp/whatsapp-cloud.ts";
 import {
   Reset2faBody,
   ResetPasswordBody,
@@ -37,7 +37,7 @@ export interface SupportDeps extends SuperAdminDeps {
   db: Db;
   auth: Auth;
   jobs: Jobs;
-  otp: WhatsAppOtp;
+  otp: OtpProvider;
   /** `/srv/support` */
   support: string;
   secret: string;

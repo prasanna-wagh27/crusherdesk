@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Auth } from "../auth.ts";
-import type { WhatsAppOtp } from "../otp/whatsapp-cloud.ts";
+import type { OtpProvider } from "../otp/whatsapp-cloud.ts";
 import {
   CreateCompanyBody,
   CreateDealerBody,
@@ -43,7 +43,7 @@ import { type WorkspaceDeps, workspaceRoutes } from "./workspace-routes.ts";
  */
 export async function superAdminRoutes(
   base: FastifyInstance,
-  opts: WorkspaceDeps & { auth: Auth; db: Db; otp: WhatsAppOtp; support: string },
+  opts: WorkspaceDeps & { auth: Auth; db: Db; otp: OtpProvider; support: string },
 ) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const p = "/v1/super-admin";

@@ -209,7 +209,9 @@ function OtpQuota({ otp }: { otp: Overview["otp"] | undefined }) {
           users
         </p>
         {otp && !otp.configured && (
-          <p className="text-sm text-warning-strong">WhatsApp is not configured on the API.</p>
+          <p className="text-sm text-warning-strong">
+            {otp.provider === "minimoth" ? "MiniMoth" : "WhatsApp"} is not configured on the API.
+          </p>
         )}
         <Link to="/otp" className="text-sm font-semibold underline">
           OTP details

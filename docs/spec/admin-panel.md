@@ -64,6 +64,11 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
   - `support`: Support cases, `diag_logs`, BullMQ retries, WhatsApp OTP health, force device revoke (2FA), workspace edits with mandatory case ID/reason.
   - `billing`: Company/plan creation, renewals, `grace`/`read_only` status, dealers.
 
+### OTP provider switch (`OTP_PROVIDER=whatsapp | minimoth`, default `whatsapp`)
+- **MiniMoth** (`apps/api/src/otp/minimoth.ts`, `MINIMOTH_API_KEY` = `mm_live_...`, `MINIMOTH_BASE_URL` default `https://api.minimoth.dev`): `POST /v1/otp/send {phone}` and `POST /v1/otp/verify {phone, code}` with `X-Api-Key`. MiniMoth makes and checks the code; its session tokens are not used and CrusherDesk's own auth carries on. 200 = verified; a 4xx is a wrong or expired code (a try); 5xx and network errors raise `otp_verify_failed` without costing a try.
+- **Same guardrails on both rails:** 60 s atomic resend cooldown, 5 wrong tries then a 15 min lock, 10 sends/IP/hr, daily unique-recipient cap (`WHATSAPP_DAILY_UNIQUE_LIMIT`, default 250), error list, test-send. MiniMoth keys are `otp:mm:*` and hold no code; after a lock MiniMoth's own code expiry is what ends the old code.
+- **Console:** the OTP screen and `GET /otp/health` / `GET /overview` report `provider`. Cost estimate: ₹0.136 per delivered WhatsApp message, ₹0.35 per sent MiniMoth OTP (it has no delivery callback, so "delivered" is hidden). The Meta webhook routes stay mounted but are inert under MiniMoth.
+
 ### Meta WhatsApp Cloud API OTP Ops
 - **Config:** Dedicated Outgrid prepaid SIM (`WHATSAPP_PHONE_NUMBER_ID`, permanent System User token, approved `crusherdesk_otp` Authentication template with One-Tap Copy Code).
 - **Security:** 6-digit CSPRNG OTP stored hashed in Valkey with 5-minute TTL, single-use deletion on verify, 5-attempt lockout, and 60-second resend cooldown.

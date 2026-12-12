@@ -44,7 +44,12 @@ export interface OtpDeps {
   now?: () => Date;
 }
 
+export type OtpProviderName = "whatsapp" | "minimoth";
+
 export interface OtpHealth {
+  /** Which rail is live (OTP_PROVIDER) and what the month's estimate assumes per OTP. */
+  provider: OtpProviderName;
+  cost_per_otp_inr: number;
   configured: boolean;
   daily: { unique: number; limit: number; pct: number; alert_80_pct: boolean };
   month: { key: string; sent: number; delivered: number; failed: number; est_cost_inr: number };
@@ -120,6 +125,7 @@ export function createWhatsAppOtp(deps: OtpDeps) {
   }
 
   return {
+    name: "whatsapp" as OtpProviderName,
     configured,
 
     /**
@@ -230,6 +236,8 @@ export function createWhatsAppOtp(deps: OtpDeps) {
       const delivered = Number(m.delivered ?? 0);
       const raw = await redis.lrange(errorsKey, 0, 19);
       return {
+        provider: "whatsapp",
+        cost_per_otp_inr: OTP_COST_INR,
         configured: configured(),
         daily: {
           unique,
@@ -251,3 +259,13 @@ export function createWhatsAppOtp(deps: OtpDeps) {
 }
 
 export type WhatsAppOtp = ReturnType<typeof createWhatsAppOtp>;
+
+/** What the routes and the console need from either rail (OTP_PROVIDER). */
+export interface OtpProvider {
+  name: OtpProviderName;
+  configured(): boolean;
+  send(phone: string): Promise<{ expires_in: number; resend_in: number }>;
+  verify(phone: string, code: string): Promise<boolean>;
+  webhook(body: unknown): Promise<{ delivered: number; failed: number }>;
+  health(): Promise<OtpHealth>;
+}

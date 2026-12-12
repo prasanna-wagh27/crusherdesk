@@ -153,6 +153,8 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA32** Dealers list referred companies by status (active / trial / suspended) with their company codes — `apps/api/test/super-admin-ops.test.ts` (dealers with referred companies)
 - [x] **SA33** Audit explorer (owner only): filters by admin, action (exact or prefix), company, trace and date, pages, CSV export (formula-safe, export itself audited) — `apps/api/test/super-admin-ops.test.ts` (audit log explorer)
 - [x] **SA34** `WHATSAPP_APP_SECRET`: with the secret set, `POST /v1/webhooks/whatsapp` needs a valid `X-Hub-Signature-256` over the raw body (401 otherwise, nothing counted); unset keeps the old behaviour — `apps/api/test/super-admin-ops.test.ts` (WHATSAPP_APP_SECRET)
+- [x] **SA35** `OTP_PROVIDER=minimoth`: send posts `{phone}` to `/v1/otp/send` with `X-Api-Key`, never calls Meta; verify posts `{phone, code}` to `/v1/otp/verify` (200 = verified, 4xx = wrong or expired and counts a try); 5 wrong tries lock the number and the lock answers without calling MiniMoth; 5xx and network errors cost no try; 60 s atomic cooldown, 10/IP/hr cap, rejected send gives the cooldown back — `apps/api/test/otp-minimoth.test.ts`
+- [x] **SA36** Provider switching and console: `OTP_PROVIDER` defaults to `whatsapp` (empty = unset, unknown value refused at boot), `MINIMOTH_BASE_URL` honoured, no key = `otp_not_configured`, default rail still posts to Meta; health and overview show the active provider, ₹0.35 per OTP for MiniMoth (₹0.136 for WhatsApp), daily 200/250 cap and test-send work on both — `apps/api/test/otp-minimoth.test.ts`
 
 ## Console end-to-end tests
 

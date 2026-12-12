@@ -2,7 +2,7 @@ import type { Db } from "@crusherdesk/db";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import type { WhatsAppOtp } from "../otp/whatsapp-cloud.ts";
+import type { OtpProvider } from "../otp/whatsapp-cloud.ts";
 import {
   AuditQuery,
   CreateAdminBody,
@@ -30,7 +30,7 @@ import { adminCtx, superAdminTx } from "./tx.ts";
 
 export interface OpsRouteDeps extends SuperAdminDeps {
   db: Db;
-  otp: WhatsAppOtp;
+  otp: OtpProvider;
   queues: QueueMonitor;
 }
 

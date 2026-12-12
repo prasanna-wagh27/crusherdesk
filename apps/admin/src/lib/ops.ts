@@ -22,7 +22,14 @@ export interface Overview {
   support_cases: { open: number; by_priority: { low: number; normal: number; blocking: number } };
   devices_offline_24h: number;
   jobs: { failed_24h: number };
-  otp: { configured: boolean; unique_today: number; limit: number; pct: number; alert_80_pct: boolean };
+  otp: {
+    provider: "whatsapp" | "minimoth";
+    configured: boolean;
+    unique_today: number;
+    limit: number;
+    pct: number;
+    alert_80_pct: boolean;
+  };
   infra: {
     postgres: { ok: boolean; ms: number };
     valkey: { ok: boolean; ms: number };

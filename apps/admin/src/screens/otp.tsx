@@ -9,13 +9,15 @@ import { Page, PageHeader } from "@/components/ui/page-header.tsx";
 import { useToast } from "@/components/ui/toast.tsx";
 
 interface Health {
+  provider: "whatsapp" | "minimoth";
+  cost_per_otp_inr: number;
   configured: boolean;
   daily: { unique: number; limit: number; pct: number; alert_80_pct: boolean };
   month: { key: string; sent: number; delivered: number; failed: number; est_cost_inr: number };
   recent_errors: { at: string; code: string; title: string }[];
 }
 
-/** WhatsApp OTP rail: the 250 / 24 h unique-recipient gauge, monthly spend, errors and a test send. */
+/** OTP rail (WhatsApp or MiniMoth): the unique-recipient gauge, monthly spend, errors and a test send. */
 export function OtpScreen() {
   const qc = useQueryClient();
   const toast = useToast();
@@ -35,13 +37,28 @@ export function OtpScreen() {
   });
   const h = health.data;
   const pct = Math.min(h?.daily.pct ?? 0, 100);
+  const minimoth = h?.provider === "minimoth";
   return (
     <Page>
-      <PageHeader title="WhatsApp OTP" sub="Meta Cloud API on Outgrid's dedicated number" />
+      <PageHeader
+        title="OTP"
+        sub={
+          minimoth ? "MiniMoth generates and checks the code" : "Meta Cloud API on Outgrid's dedicated number"
+        }
+        actions={
+          h && (
+            <Badge variant={minimoth ? "info" : "success"} data-testid="otp-provider">
+              {h.provider} · ₹{h.cost_per_otp_inr} per OTP
+            </Badge>
+          )
+        }
+      />
       <ErrorLine error={health.error} />
       {h && !h.configured && (
         <p role="alert" className="rounded-xl bg-warning/10 p-3 text-sm font-semibold">
-          WhatsApp is not configured: set WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN on the API.
+          {minimoth
+            ? "MiniMoth is not configured: set MINIMOTH_API_KEY on the API."
+            : "WhatsApp is not configured: set WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_ACCESS_TOKEN on the API."}
         </p>
       )}
       <Section
@@ -75,7 +92,7 @@ export function OtpScreen() {
           {(
             [
               ["Sent", h?.month.sent],
-              ["Delivered", h?.month.delivered],
+              ...(minimoth ? [] : ([["Delivered", h?.month.delivered]] as const)),
               ["Failed", h?.month.failed],
               ["Estimated cost", h ? `₹${h.month.est_cost_inr.toFixed(2)}` : undefined],
             ] as const

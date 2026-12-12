@@ -38,6 +38,11 @@ export const ApiEnv = z.object({
   FILES_ROOT: z.string().default("/srv/files"),
   /** Outgrid support bundles (`/srv/support/{company_code}/{case_no}/`), shared with the worker. */
   SUPPORT_ROOT: z.string().default("/srv/support"),
+  /** Which OTP rail is live: Meta WhatsApp Cloud API (default) or MiniMoth. Switching needs no client change. */
+  OTP_PROVIDER: blank(z.enum(["whatsapp", "minimoth"]).default("whatsapp")),
+  /** MiniMoth API key (`mm_live_...`); unset with OTP_PROVIDER=minimoth = OTP sending is off. */
+  MINIMOTH_API_KEY: blank(z.string().min(1).optional()),
+  MINIMOTH_BASE_URL: blank(z.url().default("https://api.minimoth.dev")),
   /** Meta WhatsApp Cloud API OTP rail; unset id or token = OTP sending is off (503). */
   WHATSAPP_PHONE_NUMBER_ID: blank(z.string().optional()),
   WHATSAPP_ACCESS_TOKEN: blank(z.string().optional()),
@@ -51,7 +56,7 @@ export const ApiEnv = z.object({
   WHATSAPP_WEBHOOK_VERIFY_TOKEN: blank(z.string().min(8).optional()),
   /** Meta app secret: when set, POST /v1/webhooks/whatsapp must carry a valid X-Hub-Signature-256. */
   WHATSAPP_APP_SECRET: blank(z.string().min(8).optional()),
-  /** Meta's unverified-business tier: 250 unique recipients per 24 h. */
+  /** Meta's unverified-business tier: 250 unique recipients per 24 h. Also the daily cap on the MiniMoth rail. */
   WHATSAPP_DAILY_UNIQUE_LIMIT: blank(z.coerce.number().int().positive().default(250)),
   /** Sync pushes per second per device (docs/spec/sync-numbering.md: 2). */
   SYNC_PUSH_PER_SEC: z.coerce.number().int().positive().default(2),

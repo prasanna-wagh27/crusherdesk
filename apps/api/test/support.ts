@@ -46,7 +46,7 @@ export interface Harness {
 }
 
 export async function startHarness(
-  opts: { whatsappFetch?: typeof fetch; env?: Record<string, string> } = {},
+  opts: { whatsappFetch?: typeof fetch; minimothFetch?: typeof fetch; env?: Record<string, string> } = {},
 ): Promise<Harness> {
   const filesRoot = await mkdtemp(join(tmpdir(), "cd-files-"));
   const supportRoot = await mkdtemp(join(tmpdir(), "cd-support-"));
@@ -88,6 +88,7 @@ export async function startHarness(
     auth,
     diagDb: diagDb.db,
     whatsappFetch: opts.whatsappFetch,
+    minimothFetch: opts.minimothFetch,
     jobs: {
       enqueue: async (queue, name, data, opts) => {
         jobs.push({ queue, name, data, opts });

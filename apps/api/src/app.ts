@@ -17,8 +17,9 @@ import type { Auth } from "./auth.ts";
 import type { ApiEnv } from "./env.ts";
 import { type Jobs, noJobs } from "./jobs.ts";
 import { changeLanguage, getMe } from "./member.ts";
+import { createMiniMothOtp } from "./otp/minimoth.ts";
 import { otpRoutes } from "./otp/routes.ts";
-import { createWhatsAppOtp } from "./otp/whatsapp-cloud.ts";
+import { createWhatsAppOtp, type OtpProvider } from "./otp/whatsapp-cloud.ts";
 import { authRoutes } from "./plugins/auth-routes.ts";
 import { billingRoutes } from "./plugins/billing-routes.ts";
 import { binRoutes } from "./plugins/bin-routes.ts";
@@ -53,6 +54,7 @@ export interface AppDeps {
   diagDb?: Db | null;
   /** Meta Cloud API client for the OTP rail; tests inject a fake, production uses fetch. */
   whatsappFetch?: typeof fetch;
+  minimothFetch?: typeof fetch;
 }
 
 const DEVICE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,19 +115,30 @@ export async function buildApp(deps: AppDeps) {
 
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
   await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL, db: deps.db });
-  const otp = createWhatsAppOtp({
-    redis: deps.redis,
-    secret: deps.env.BETTER_AUTH_SECRET,
-    fetch: deps.whatsappFetch,
-    config: {
-      phoneNumberId: deps.env.WHATSAPP_PHONE_NUMBER_ID,
-      accessToken: deps.env.WHATSAPP_ACCESS_TOKEN,
-      templateName: deps.env.WHATSAPP_OTP_TEMPLATE_NAME,
-      apiVersion: deps.env.WHATSAPP_API_VERSION,
-      webhookVerifyToken: deps.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
-      dailyUniqueLimit: deps.env.WHATSAPP_DAILY_UNIQUE_LIMIT,
-    },
-  });
+  const otp: OtpProvider =
+    deps.env.OTP_PROVIDER === "minimoth"
+      ? createMiniMothOtp({
+          redis: deps.redis,
+          fetch: deps.minimothFetch,
+          config: {
+            apiKey: deps.env.MINIMOTH_API_KEY,
+            baseUrl: deps.env.MINIMOTH_BASE_URL,
+            dailyUniqueLimit: deps.env.WHATSAPP_DAILY_UNIQUE_LIMIT,
+          },
+        })
+      : createWhatsAppOtp({
+          redis: deps.redis,
+          secret: deps.env.BETTER_AUTH_SECRET,
+          fetch: deps.whatsappFetch,
+          config: {
+            phoneNumberId: deps.env.WHATSAPP_PHONE_NUMBER_ID,
+            accessToken: deps.env.WHATSAPP_ACCESS_TOKEN,
+            templateName: deps.env.WHATSAPP_OTP_TEMPLATE_NAME,
+            apiVersion: deps.env.WHATSAPP_API_VERSION,
+            webhookVerifyToken: deps.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN,
+            dailyUniqueLimit: deps.env.WHATSAPP_DAILY_UNIQUE_LIMIT,
+          },
+        });
   // The exact /v1/auth/otp/* paths win over authRoutes' /v1/auth/* wildcard.
   await app.register(otpRoutes, {
     otp,

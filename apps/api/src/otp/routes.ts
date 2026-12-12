@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import { z } from "zod";
-import { normalizeIndianPhone, type WhatsAppOtp } from "./whatsapp-cloud.ts";
+import { normalizeIndianPhone, type OtpProvider } from "./whatsapp-cloud.ts";
 
 const IP_LIMIT = 10;
 
@@ -22,14 +22,14 @@ const safeEqual = (a: string, b: string) => {
  */
 export async function otpRoutes(
   base: FastifyInstance,
-  opts: { otp: WhatsAppOtp; db: Db; redis: Redis; verifyToken?: string; appSecret?: string },
+  opts: { otp: OtpProvider; db: Db; redis: Redis; verifyToken?: string; appSecret?: string },
 ) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const phone = z.string().trim().min(10).max(20);
 
   app.post("/v1/auth/otp/send", { schema: { body: z.object({ phone }).strict() } }, async (req, reply) => {
-    // One address cannot spend the company's daily WhatsApp quota on its own.
-    const key = `otp:wa:ip:${req.ip}`;
+    // One address cannot spend the company's daily OTP quota on its own (either provider).
+    const key = `otp:${opts.otp.name === "minimoth" ? "mm" : "wa"}:ip:${req.ip}`;
     const n = await opts.redis.incr(key);
     if (n === 1) await opts.redis.expire(key, 3600);
     if (n > IP_LIMIT) throw new AppError("rate_limited", { reason: "otp_ip_limit", retry_after: 3600 });
