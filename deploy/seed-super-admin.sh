@@ -38,7 +38,22 @@ ask() { # ask VAR "prompt" [hidden]
 [ -n "$email" ] || read -rp "Super admin email: " email || true
 [ -n "$name" ] || read -rp "Super admin name: " name || true
 [ -n "$email" ] && [ -n "$name" ] || { echo "email and name are required" >&2; exit 1; }
-ask DATABASE_ADMIN_URL "Owner database URL (DATABASE_ADMIN_URL)" hidden
+ask DATABASE_ADMIN_URL "Postgres DATABASE_URL (Railway: Postgres -> Variables)" hidden
+# Railway's Postgres DATABASE_URL points at its private network, which Codespaces cannot reach.
+# Swap in the TCP proxy address (Postgres -> Settings -> Networking) instead.
+case "$(node -e 'console.log(new URL(process.env.DATABASE_ADMIN_URL).hostname)')" in
+  *.railway.internal)
+    ask RAILWAY_TCP_PROXY "Railway TCP proxy address, like xxxx.proxy.rlwy.net:12345"
+    DATABASE_ADMIN_URL="$(node -e '
+      const u = new URL(process.env.DATABASE_ADMIN_URL);
+      const [host, port] = process.env.RAILWAY_TCP_PROXY.trim().replace(/^[a-z]+:\/\//, "").split(":");
+      u.hostname = host;
+      u.port = port ?? "";
+      console.log(u.toString());
+    ')"
+    export DATABASE_ADMIN_URL
+    ;;
+esac
 ask APP_DB_PASSWORD "app_user password to set (16+ chars)" hidden
 ask BETTER_AUTH_SECRET "BETTER_AUTH_SECRET (must equal production's)" hidden
 if [ -z "${SUPER_ADMIN_SECRET:-}" ]; then
