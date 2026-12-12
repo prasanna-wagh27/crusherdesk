@@ -37,6 +37,11 @@ ask() { # ask VAR "prompt" [hidden]
 ask DATABASE_ADMIN_URL "Owner database URL (DATABASE_ADMIN_URL)" hidden
 ask APP_DB_PASSWORD "app_user password to set (16+ chars)" hidden
 ask BETTER_AUTH_SECRET "BETTER_AUTH_SECRET (must equal production's)" hidden
+if [ -z "${SUPER_ADMIN_SECRET:-}" ]; then
+  read -rsp "SUPER_ADMIN_SECRET (production's; just press Enter if production has none): " SUPER_ADMIN_SECRET || true
+  echo
+fi
+if [ -n "${SUPER_ADMIN_SECRET:-}" ]; then export SUPER_ADMIN_SECRET; else unset SUPER_ADMIN_SECRET; fi
 ask SUPER_ADMIN_INITIAL_PASSWORD "Super admin password (12+ chars)" hidden
 
 if [ "${#APP_DB_PASSWORD}" -lt 16 ]; then echo "APP_DB_PASSWORD needs 16+ characters" >&2; exit 1; fi
