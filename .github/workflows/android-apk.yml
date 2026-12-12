@@ -40,7 +40,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      - run: pnpm install --frozen-lockfile --filter "@crusherdesk/mobile..."
+      - run: pnpm install --frozen-lockfile
       - name: Check the API URL
         run: node apps/mobile/scripts/check-build-env.mjs
       - name: Typecheck and unit tests
