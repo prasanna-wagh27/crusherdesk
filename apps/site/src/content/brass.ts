@@ -16,7 +16,7 @@ const en = {
   crumb: "Brass calculator",
   home: "Home",
   hero: {
-    title: "Brass calculator",
+    title: "Brass to ton and cubic feet calculator",
     body: "Convert brass to tons, cubic feet and cubic metres. One brass is always 100 cubic feet. How many tons make a brass depends on the material, so put in the figure your plant uses.",
   },
   calc: {
@@ -95,7 +95,7 @@ const mr: BrassCopy = {
   crumb: "ब्रास कॅल्क्युलेटर",
   home: "मुख्य पान",
   hero: {
-    title: "ब्रास कॅल्क्युलेटर",
+    title: "ब्रास ते टन आणि घनफूट कॅल्क्युलेटर",
     body: "ब्रास, टन, घनफूट आणि घनमीटर एकमेकांत बदला. 1 ब्रास नेहमी 100 घनफूट असतो. एका ब्रासमध्ये किती टन बसतात ते मालावर अवलंबून असतं, म्हणून तुमच्या प्लांटचा आकडा टाका.",
   },
   calc: {

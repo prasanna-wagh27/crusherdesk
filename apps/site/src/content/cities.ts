@@ -48,7 +48,7 @@ function enCopy(c: CityInput["en"], x: Extra, src: CityInput): CityCopy {
   const copy: CityCopy = {
     htmlLang: "en-IN",
     title: `Stone crusher software in ${c.name} | CrusherDesk`,
-    description: `Trip entry, Marathi challans, customer credit and a cash book for stone crushers in ${c.descPlaces}. Works without internet. We set everything up for you.`,
+    description: `Stone crusher software for ${c.descPlaces}: trip entry, Marathi challans, customer dues and a cash book, even offline. We set it up for you.`,
     crumb: c.short,
     home: "Home",
     hero: {
@@ -153,7 +153,7 @@ function mrCopy(c: CityInput["mr"], x: Extra, src: CityInput): CityCopy {
   const copy: CityCopy = {
     htmlLang: "mr",
     title: `${c.name}मधील स्टोन क्रशरसाठी सॉफ्टवेअर | CrusherDesk`,
-    description: `${c.descPlaces} येथील स्टोन क्रशरसाठी ट्रिप नोंद, मराठी चलन, उधारी आणि रोख वही. इंटरनेटशिवाय चालतं. सगळा सेटअप आम्ही करून देतो.`,
+    description: `${c.descPlaces} येथील स्टोन क्रशरसाठी सॉफ्टवेअर: ट्रिप नोंद, मराठी चलन, उधारी आणि रोख वही, इंटरनेटशिवायही. सगळा सेटअप आम्ही करून देतो.`,
     crumb: c.short,
     home: "मुखपृष्ठ",
     hero: {

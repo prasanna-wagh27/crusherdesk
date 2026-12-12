@@ -90,6 +90,14 @@ const challanEn: FeatureCopy = {
         q: "Can I keep my existing customers, vehicles and rates?",
         a: "Yes. Send us your list in Excel and we import customers, vehicles, materials and rates before you start.",
       },
+      {
+        q: "Can I reprint a challan?",
+        a: "Yes. A reprint is stamped DUPLICATE, so it can't pass as the original.",
+      },
+      {
+        q: "What if a customer brings the signed challan back days later?",
+        a: "Look it up by challan number, mark it signed and add a photo of it. The trip keeps its original date and number.",
+      },
     ],
   },
   cta: {
@@ -170,6 +178,14 @@ const challanMr: FeatureCopy = {
       {
         q: "आमचे जुने ग्राहक, गाड्या आणि दर ठेवता येतात का?",
         a: "हो. तुमची यादी Excel मध्ये पाठवा, आम्ही सुरुवातीपूर्वी ग्राहक, गाड्या, माल आणि दर आयात करतो.",
+      },
+      {
+        q: "चलन पुन्हा छापता येतं का?",
+        a: "हो. पुन्हा छापलेल्या चलनावर DUPLICATE असा शिक्का येतो, त्यामुळे ते मूळ चलन म्हणून खपत नाही.",
+      },
+      {
+        q: "ग्राहकाने सही केलेलं चलन काही दिवसांनी परत आणलं तर?",
+        a: "चलन क्रमांकाने ते शोधा, सही झाल्याची नोंद करा आणि त्याचा फोटो जोडा. ट्रिपची मूळ तारीख आणि क्रमांक तसेच राहतात.",
       },
     ],
   },
@@ -253,6 +269,14 @@ const billingEn: FeatureCopy = {
         q: "Can my accountant work with this?",
         a: "Yes. Reports like daily sales, dues and the royalty register download as an Excel workbook your CA can open.",
       },
+      {
+        q: "Can one trip end up on two bills?",
+        a: "No. Once a trip is on a bill it's locked, so it can't be billed a second time.",
+      },
+      {
+        q: "What if the GST rate on a material changes mid-month?",
+        a: "Each trip keeps the rate it was made with, so one bill can carry lines at different rates and still add up to its trips.",
+      },
     ],
   },
   cta: {
@@ -333,6 +357,14 @@ const billingMr: FeatureCopy = {
         q: "आमच्या CA ना याचा उपयोग होतो का?",
         a: "हो. रोजची विक्री, थकबाकी आणि रॉयल्टी रजिस्टरसारखे रिपोर्ट्स Excel वर्कबुकमध्ये डाउनलोड होतात, जे तुमचे CA उघडू शकतात.",
       },
+      {
+        q: "एकच ट्रिप दोन बिलांवर येऊ शकते का?",
+        a: "नाही. ट्रिप एका बिलावर आली की ती लॉक होते, त्यामुळे तिचं दुसऱ्यांदा बिल होत नाही.",
+      },
+      {
+        q: "महिन्याच्या मध्येच मालाचा GST दर बदलला तर?",
+        a: "प्रत्येक ट्रिप ज्या दराने झाली तोच दर ठेवते, त्यामुळे एका बिलावर वेगवेगळ्या दरांच्या ओळी येऊ शकतात आणि बेरीज ट्रिपशी जुळते.",
+      },
     ],
   },
   cta: {
@@ -351,7 +383,7 @@ const tripEn: FeatureCopy = {
   crumb: "Trip entry",
   home: "Home",
   hero: {
-    title: "Trip entry at the weighbridge, in four taps",
+    title: "Weighbridge trip entry for stone crushers, in four taps",
     body: "Vehicle, customer, material, weight. Everything else fills in from that vehicle's last trip, so the truck is weighed, billed and out of the gate in under 30 seconds.",
     primary: "Book a demo on WhatsApp",
     heroAlt: "Trips list with challan numbers, vehicles, customers and totals",
@@ -414,6 +446,18 @@ const tripEn: FeatureCopy = {
         q: "Which phone do we need in the cabin?",
         a: "Any Android phone and a Bluetooth thermal printer. The owner can use the same app or a browser.",
       },
+      {
+        q: "We don't have a weighbridge. Can we still use it?",
+        a: "Yes. A plant can run in brass-only mode, where the operator enters the load in brass instead of weighing it. If a truck goes out part-loaded, the brass can be changed for that trip, and the change is flagged to the owner.",
+      },
+      {
+        q: "What if the same truck gets entered twice by mistake?",
+        a: "CrusherDesk warns the operator when the same vehicle, customer and material come up again within 20 minutes.",
+      },
+      {
+        q: "Can one truck carry two materials?",
+        a: "Yes. Both go on the same challan as two lines, with one total.",
+      },
     ],
   },
   cta: {
@@ -432,7 +476,7 @@ const tripMr: FeatureCopy = {
   crumb: "ट्रिप नोंद",
   home: "मुख्य पान",
   hero: {
-    title: "वजन काट्यावर ट्रिपची नोंद, चार टॅपमध्ये",
+    title: "स्टोन क्रशरच्या वजन काट्यावर चार टॅपमध्ये ट्रिपची नोंद",
     body: "गाडी, ग्राहक, माल, वजन. बाकी सगळं त्या गाडीच्या मागच्या ट्रिपमधून भरतं, त्यामुळे गाडीचं वजन, चलन आणि गेटबाहेर, सगळं 30 सेकंदांत.",
     primary: "WhatsApp वर डेमो बुक करा",
     heroAlt: "चलन क्रमांक, गाड्या, ग्राहक आणि रक्कम असलेली ट्रिप्सची यादी",
@@ -493,6 +537,18 @@ const tripMr: FeatureCopy = {
         q: "केबिनमध्ये कोणता फोन लागतो?",
         a: "कोणताही Android फोन आणि ब्लूटूथ थर्मल प्रिंटर. मालक तेच ॲप किंवा ब्राउझर वापरू शकतात.",
       },
+      {
+        q: "आमच्याकडे वजन काटा नाही. तरीही वापरता येईल का?",
+        a: "हो. प्लांट फक्त-ब्रास पद्धतीत चालवता येतो, जिथे ऑपरेटर वजन न करता माल ब्रासमध्ये टाकतो. ट्रक अर्धवट भरून गेला तर त्या ट्रिपचा ब्रास बदलता येतो, आणि हा बदल मालकाला दिसतो.",
+      },
+      {
+        q: "एकच ट्रक चुकून दोनदा नोंदला गेला तर?",
+        a: "तीच गाडी, तोच ग्राहक आणि तोच माल 20 मिनिटांच्या आत पुन्हा आला तर CrusherDesk ऑपरेटरला सावध करतो.",
+      },
+      {
+        q: "एका ट्रकमध्ये दोन प्रकारचा माल असेल तर?",
+        a: "चालतो. दोन्ही एकाच चलनावर दोन ओळींमध्ये येतात, आणि एकूण रक्कम एकच.",
+      },
     ],
   },
   cta: {
@@ -511,7 +567,7 @@ const ledgerEn: FeatureCopy = {
   crumb: "Customer ledger",
   home: "Home",
   hero: {
-    title: "Customer dues that keep themselves up to date",
+    title: "Stone crusher customer dues that keep themselves up to date",
     body: "Every trip and payment lands in the customer's ledger the moment it's saved, at the gate or in the office. No end-of-day copying from the challan book into the udhari register.",
     primary: "Book a demo on WhatsApp",
     heroAlt: "Customer ledger with trips, payments and running balance",
@@ -571,6 +627,18 @@ const ledgerEn: FeatureCopy = {
         q: "Can I see dues for every plant together?",
         a: "Yes. The owner's dashboard shows dues for one plant or all of them.",
       },
+      {
+        q: "Can I bring in what customers already owe?",
+        a: "Yes. Enter each customer's old dues with their due dates, or an advance they've already paid, so the age of every due is counted from the right date.",
+      },
+      {
+        q: "How do I see how old the dues are?",
+        a: "Dues are grouped by age: 0 to 30, 31 to 60, 61 to 90, 91 to 180, 181 to 365 and over 365 days. A payment clears the oldest dues first.",
+      },
+      {
+        q: "What if a customer pays more than they owe?",
+        a: "The extra is kept as an advance and is used up against their next trips on its own.",
+      },
     ],
   },
   cta: {
@@ -589,7 +657,7 @@ const ledgerMr: FeatureCopy = {
   crumb: "ग्राहक खाते",
   home: "मुख्य पान",
   hero: {
-    title: "आपोआप अपडेट होणारी ग्राहकांची उधारी",
+    title: "स्टोन क्रशरसाठी आपोआप अपडेट होणारी ग्राहकांची उधारी",
     body: "प्रत्येक ट्रिप आणि जमा रक्कम सेव्ह होताच ग्राहकाच्या खात्यात जाते, गेटवर असो वा ऑफिसमध्ये. दिवसाअखेरीस चलन वहीतून उधारी वहीत लिहायची गरज नाही.",
     primary: "WhatsApp वर डेमो बुक करा",
     heroAlt: "ट्रिप्स, जमा पैसे आणि चालू शिल्लक असलेलं ग्राहकाचं खातं",
@@ -645,6 +713,18 @@ const ledgerMr: FeatureCopy = {
         q: "सगळ्या प्लांटची उधारी एकत्र पाहता येते का?",
         a: "हो. मालकाच्या डॅशबोर्डवर एका प्लांटची किंवा सगळ्या प्लांटची उधारी दिसते.",
       },
+      {
+        q: "ग्राहकांची आधीची उधारी आणता येईल का?",
+        a: "हो. प्रत्येक ग्राहकाची जुनी उधारी तिच्या देय तारखांसह टाका, किंवा त्यांनी आधीच दिलेली आगाऊ रक्कम, म्हणजे प्रत्येक उधारी किती जुनी आहे ते बरोबर तारखेपासून मोजलं जातं.",
+      },
+      {
+        q: "उधारी किती जुनी आहे ते कसं दिसतं?",
+        a: "उधारी वयानुसार गटात दिसते: 0 ते 30, 31 ते 60, 61 ते 90, 91 ते 180, 181 ते 365 आणि 365 दिवसांपेक्षा जास्त. आलेले पैसे आधी सगळ्यात जुनी उधारी फेडतात.",
+      },
+      {
+        q: "ग्राहकाने देण्यापेक्षा जास्त पैसे दिले तर?",
+        a: "जास्तीची रक्कम आगाऊ म्हणून राहते आणि पुढच्या ट्रिपमध्ये आपोआप वापरली जाते.",
+      },
     ],
   },
   cta: {
@@ -663,7 +743,7 @@ const cashbookEn: FeatureCopy = {
   crumb: "Cash book",
   home: "Home",
   hero: {
-    title: "A cash book that matches the drawer",
+    title: "A stone crusher cash book that matches the drawer",
     body: "Gate cash, UPI, diesel, wages and handovers all land in one cash book as they happen. At the end of the day you count the drawer and close the day.",
     primary: "Book a demo on WhatsApp",
     heroAlt: "Cash book with opening balance, cash in, cash out and cash in hand",
@@ -722,6 +802,18 @@ const cashbookEn: FeatureCopy = {
         q: "Is there a report for the day?",
         a: "Yes. The cash book and a one-page day closing download as a report.",
       },
+      {
+        q: "What if nobody closes the day by midnight?",
+        a: "The day stays open. The next day starts from the worked-out balance, and the owner's dashboard shows that the day wasn't closed.",
+      },
+      {
+        q: "Can someone add an entry to a day that's already closed?",
+        a: "Not without the owner. Only the owner can reopen a closed day, with their authenticator code, and then the cash has to be counted again.",
+      },
+      {
+        q: "How do I record cash handed to the owner or put in the bank?",
+        a: "As a handover or a deposit. Cash in hand drops by that amount, so the day still closes to the drawer.",
+      },
     ],
   },
   cta: {
@@ -740,7 +832,7 @@ const cashbookMr: FeatureCopy = {
   crumb: "रोख वही",
   home: "मुख्य पान",
   hero: {
-    title: "ड्रॉवरशी जुळणारी रोख वही",
+    title: "स्टोन क्रशरसाठी ड्रॉवरशी जुळणारी रोख वही",
     body: "गेटवरची रोख, UPI, डिझेल, मजुरी आणि हस्तांतरण जसं घडतं तसं एकाच रोख वहीत जातं. दिवसाअखेरीस ड्रॉवर मोजा आणि दिवस बंद करा.",
     primary: "WhatsApp वर डेमो बुक करा",
     heroAlt: "सुरुवातीची शिल्लक, रोख जमा, रोख खर्च आणि हातातील रोख दाखवणारी रोख वही",
@@ -796,6 +888,18 @@ const cashbookMr: FeatureCopy = {
         q: "दिवसाचा रिपोर्ट मिळतो का?",
         a: "हो. रोख वही आणि एका पानाची दिवस बंदी रिपोर्ट म्हणून डाउनलोड होते.",
       },
+      {
+        q: "रात्री बारापर्यंत दिवस बंद केला नाही तर?",
+        a: "तो दिवस उघडाच राहतो. पुढचा दिवस हिशोबाने आलेल्या शिलकीपासून सुरू होतो, आणि मालकाच्या डॅशबोर्डवर दिवस बंद झाला नाही असं दिसतं.",
+      },
+      {
+        q: "बंद केलेल्या दिवसात नंतर नोंद करता येते का?",
+        a: "मालकाशिवाय नाही. बंद दिवस फक्त मालक त्यांच्या ऑथेंटिकेटर कोडने पुन्हा उघडू शकतात, आणि मग रोख पुन्हा मोजावी लागते.",
+      },
+      {
+        q: "मालकाला दिलेली किंवा बँकेत भरलेली रोख कशी नोंदवायची?",
+        a: "हँडओव्हर किंवा डिपॉझिट म्हणून. हातातली रोख तेवढ्याने कमी होते, त्यामुळे दिवस ड्रॉवरशी जुळूनच बंद होतो.",
+      },
     ],
   },
   cta: {
@@ -814,7 +918,7 @@ const royaltyEn: FeatureCopy = {
   crumb: "Royalty register",
   home: "Home",
   hero: {
-    title: "A royalty register that keeps up with the gate",
+    title: "A royalty register for stone crushers that keeps up with the gate",
     body: "Scan the DigiTP pass at the gate and CrusherDesk keeps your own register of royalty bought, passes used and the balance left.",
     primary: "Book a demo on WhatsApp",
     slipCaption: "Each plant prints from its own challan series, in Marathi or English.",
@@ -867,6 +971,14 @@ const royaltyEn: FeatureCopy = {
         q: "Can my accountant get the register?",
         a: "Yes. The royalty register downloads as a report for any period.",
       },
+      {
+        q: "What if the same pass is scanned twice?",
+        a: "The second scan is refused, and CrusherDesk shows which trip already used that pass.",
+      },
+      {
+        q: "Will it tell me when my royalty balance is running low?",
+        a: "Yes. The owner's dashboard shows an alert when the royalty you've bought, less the passes used, drops below the level set for the plant.",
+      },
     ],
   },
   cta: {
@@ -885,7 +997,7 @@ const royaltyMr: FeatureCopy = {
   crumb: "रॉयल्टी रजिस्टर",
   home: "मुख्य पान",
   hero: {
-    title: "गेटसोबत चालणारं रॉयल्टी रजिस्टर",
+    title: "स्टोन क्रशरसाठी गेटसोबत चालणारं रॉयल्टी रजिस्टर",
     body: "गेटवर DigiTP पास स्कॅन करा, CrusherDesk घेतलेली रॉयल्टी, वापरलेले पास आणि उरलेली शिल्लक यांचं तुमचं स्वतःचं रजिस्टर ठेवतं.",
     primary: "WhatsApp वर डेमो बुक करा",
     slipCaption: "प्रत्येक प्लांटची स्वतःची चलन मालिका, मराठी किंवा इंग्रजीत.",
@@ -936,6 +1048,14 @@ const royaltyMr: FeatureCopy = {
       {
         q: "आमच्या CA ना रजिस्टर मिळतं का?",
         a: "हो. रॉयल्टी रजिस्टर कोणत्याही कालावधीसाठी रिपोर्ट म्हणून डाउनलोड होतं.",
+      },
+      {
+        q: "एकच पास दोनदा स्कॅन झाला तर?",
+        a: "दुसरा स्कॅन स्वीकारला जात नाही, आणि तो पास कोणत्या ट्रिपला आधीच वापरला ते CrusherDesk दाखवतो.",
+      },
+      {
+        q: "रॉयल्टी शिल्लक कमी होत असेल तर कळेल का?",
+        a: "हो. घेतलेली रॉयल्टी वजा वापरलेले पास, ही शिल्लक प्लांटसाठी ठरवलेल्या पातळीखाली गेली की मालकाच्या डॅशबोर्डवर सूचना दिसते.",
       },
     ],
   },

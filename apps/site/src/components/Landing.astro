@@ -85,6 +85,14 @@ const jsonLd = {
       image: url("/og.jpg"),
       publisher: { "@id": org },
     },
+    {
+      "@type": "FAQPage",
+      mainEntity: t.faq.items.map((f) => ({
+        "@type": "Question",
+        name: f.q,
+        acceptedAnswer: { "@type": "Answer", text: f.a },
+      })),
+    },
   ],
 };
 ---
@@ -96,7 +104,7 @@ const jsonLd = {
     <section class="hero">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <h1>{t.hero.title.map((line) => <span>{line}</span>)}</h1>
+          <h1><span class="kicker">{t.hero.kicker}</span>{t.hero.title.map((line) => <span>{line}</span>)}</h1>
           <p class="lede">{t.hero.body}</p>
           <div class="actions" data-wa-hide>
             <a class="btn" href={wa} target="_blank" rel="noopener"><WhatsAppIcon />{t.hero.primary}</a>

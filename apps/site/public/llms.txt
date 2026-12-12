@@ -1,0 +1,50 @@
+# CrusherDesk
+
+> CrusherDesk is stone crusher software for Maharashtra, India. Operators record each truck at the weighbridge and print a Marathi or English challan from an Android phone and a Bluetooth thermal printer in under 30 seconds, even without internet. Owners see trips, brass sold, cash, UPI and customer dues on their phone or laptop, for one plant or several. The CrusherDesk team sets everything up for each crusher.
+
+Key facts:
+
+- Works without internet: trips save and challans print offline, and sync when the network is back.
+- Marathi, Hindi and English in the app. Challans print in Marathi or English on any 80 mm or 58 mm ESC/POS Bluetooth printer.
+- Plants with a weighbridge enter weight; plants without one can run in brass-only mode.
+- Customer ledger with credit limits, credit days, dues ageing and PDF statements.
+- Monthly GST and non-GST bills made from trips, with separate numbering.
+- Cash book with day closing against the counted drawer.
+- Royalty register with DigiTP QR scanning, duplicate pass checks and per-trip or bulk royalty.
+- Excel reports for the accountant: daily sales, dues ageing, material sales, vehicle freight, royalty register and expenses.
+- No prices are published. Demos are booked on WhatsApp.
+
+## Product pages
+
+- [Home](https://crusherdesk.com/): what CrusherDesk does at the gate and for the owner
+- [Challan software](https://crusherdesk.com/challan-software/): Marathi challan printing on a Bluetooth printer
+- [Billing software](https://crusherdesk.com/billing-software/): GST and non-GST monthly bills from trips
+- [Trip entry](https://crusherdesk.com/trip-entry-software/): weighbridge trip entry in four taps
+- [Customer ledger](https://crusherdesk.com/customer-ledger/): customer dues, credit limits and statements
+- [Cash book](https://crusherdesk.com/cash-book/): cash, UPI and day closing
+- [Royalty register](https://crusherdesk.com/royalty-register/): royalty passes and the register
+
+## Free tools
+
+- [Brass calculator](https://crusherdesk.com/brass-calculator/): brass to ton, cubic feet and cubic metre
+- [Challan format](https://crusherdesk.com/challan-format/): free stone crusher challan in Excel and PDF
+- [Bill format](https://crusherdesk.com/bill-format/): free GST and non-GST bill in Excel and PDF
+
+## Areas served
+
+- [Pune and Pimpri-Chinchwad](https://crusherdesk.com/pune/)
+- [Nashik](https://crusherdesk.com/nashik/)
+- [Ahilyanagar](https://crusherdesk.com/ahilyanagar/)
+- [Satara and Karad](https://crusherdesk.com/satara/)
+- [Kolhapur](https://crusherdesk.com/kolhapur/)
+- [Chhatrapati Sambhajinagar](https://crusherdesk.com/chhatrapati-sambhajinagar/)
+- [Mumbai, Thane and Navi Mumbai](https://crusherdesk.com/mumbai/)
+
+## Marathi
+
+- [मुख्य पान](https://crusherdesk.com/mr/): every page above also has a Marathi version under /mr/
+
+## Contact
+
+- Email: hello@crusherdesk.com
+- WhatsApp: +91 80109 50380

@@ -10,7 +10,7 @@ const en = {
   htmlLang: "en-IN",
   title: "Stone crusher software for trips, challans and accounts | CrusherDesk",
   description:
-    "Record every trip at the weighbridge, print Marathi or English challans on a Bluetooth printer and keep customer dues, cash and bills up to date, even without internet. Made for stone crushers in Maharashtra.",
+    "Stone crusher software for Maharashtra: record trips at the weighbridge, print Marathi challans and keep customer dues, cash and GST bills up to date, even without internet.",
   nav: {
     how: "How a trip works",
     owner: "For owners",
@@ -21,6 +21,7 @@ const en = {
   },
   switchTo: { label: "मराठी", href: "/mr/" },
   hero: {
+    kicker: "Stone crusher software for Maharashtra",
     title: ["Every truck on record.", "Every rupee accounted for."],
     body: "Your operator records the trip and prints the challan in under 30 seconds. You see trips, cash and customer dues on your phone, wherever you are. No network at the plant? It keeps working.",
     primary: "Book a demo on WhatsApp",
@@ -225,6 +226,7 @@ const mr: Copy = {
   },
   switchTo: { label: "English", href: "/" },
   hero: {
+    kicker: "महाराष्ट्रातील स्टोन क्रशरसाठी सॉफ्टवेअर",
     title: ["प्रत्येक ट्रकची नोंद.", "प्रत्येक रुपयाचा हिशोब."],
     body: "ऑपरेटर ३० सेकंदांत ट्रिपची नोंद करतो आणि चलन छापतो. ट्रिप्स, रोख आणि उधारी तुम्हाला कुठूनही फोनवर दिसते. प्लांटवर नेटवर्क नसलं तरी काम थांबत नाही.",
     primary: "WhatsApp वर डेमो बुक करा",
