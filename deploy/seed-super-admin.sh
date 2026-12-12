@@ -38,30 +38,38 @@ ask() { # ask VAR "prompt" [hidden]
 [ -n "$email" ] || read -rp "Super admin email: " email || true
 [ -n "$name" ] || read -rp "Super admin name: " name || true
 [ -n "$email" ] && [ -n "$name" ] || { echo "email and name are required" >&2; exit 1; }
-ask DATABASE_ADMIN_URL "Postgres DATABASE_URL (Railway: Postgres -> Variables)" hidden
-# Railway's Postgres DATABASE_URL points at its private network, which Codespaces cannot reach.
-# Swap in the TCP proxy address (Postgres -> Settings -> Networking) instead.
-case "$(node -e 'console.log(new URL(process.env.DATABASE_ADMIN_URL).hostname)')" in
-  *.railway.internal)
-    ask RAILWAY_TCP_PROXY "Railway TCP proxy address, like xxxx.proxy.rlwy.net:12345"
-    DATABASE_ADMIN_URL="$(node -e '
-      const u = new URL(process.env.DATABASE_ADMIN_URL);
-      const [host, port] = process.env.RAILWAY_TCP_PROXY.trim().replace(/^[a-z]+:\/\//, "").split(":");
-      u.hostname = host;
-      u.port = port ?? "";
-      console.log(u.toString());
-    ')"
-    export DATABASE_ADMIN_URL
-    ;;
-esac
-ask APP_DB_PASSWORD "app_user password to set (16+ chars)" hidden
-ask BETTER_AUTH_SECRET "BETTER_AUTH_SECRET (must equal production's)" hidden
+# Railway's Postgres service has POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB but no URL,
+# and its own host is private. Ask for those fields and the TCP proxy address, build the URL.
+if [ -z "${DATABASE_ADMIN_URL:-}" ]; then
+  echo "From Railway -> Postgres -> Variables (click each value to reveal it):"
+  ask POSTGRES_USER "POSTGRES_USER"
+  ask POSTGRES_PASSWORD "POSTGRES_PASSWORD" hidden
+  ask POSTGRES_DB "POSTGRES_DB"
+  echo "From Railway -> Postgres -> Settings -> Networking -> TCP Proxy:"
+  ask RAILWAY_TCP_PROXY "TCP proxy address, like xxxx.proxy.rlwy.net:12345"
+  DATABASE_ADMIN_URL="$(node -e '
+    const e = process.env;
+    const [host, port] = e.RAILWAY_TCP_PROXY.trim().replace(/^[a-z]+:\/\//, "").split(":");
+    const u = new URL("postgresql://x@localhost");
+    u.username = e.POSTGRES_USER.trim();
+    u.password = e.POSTGRES_PASSWORD;
+    u.hostname = host;
+    u.port = port ?? "5432";
+    u.pathname = "/" + e.POSTGRES_DB.trim();
+    console.log(u.toString());
+  ')"
+  export DATABASE_ADMIN_URL
+fi
+echo "From Railway -> app -> Variables:"
+ask APP_DB_PASSWORD "APP_DB_PASSWORD" hidden
+ask BETTER_AUTH_SECRET "BETTER_AUTH_SECRET" hidden
 if [ -z "${SUPER_ADMIN_SECRET:-}" ]; then
-  read -rsp "SUPER_ADMIN_SECRET (production's; just press Enter if production has none): " SUPER_ADMIN_SECRET || true
+  read -rsp "SUPER_ADMIN_SECRET (press Enter if app has none): " SUPER_ADMIN_SECRET || true
   echo
 fi
 if [ -n "${SUPER_ADMIN_SECRET:-}" ]; then export SUPER_ADMIN_SECRET; else unset SUPER_ADMIN_SECRET; fi
-ask SUPER_ADMIN_INITIAL_PASSWORD "Super admin password (12+ chars)" hidden
+echo "Now choose your new super admin login password:"
+ask SUPER_ADMIN_INITIAL_PASSWORD "New super admin password (12+ chars)" hidden
 
 if [ "${#APP_DB_PASSWORD}" -lt 16 ]; then echo "APP_DB_PASSWORD needs 16+ characters" >&2; exit 1; fi
 if [ "${#SUPER_ADMIN_INITIAL_PASSWORD}" -lt 12 ]; then echo "Admin password needs 12+ characters" >&2; exit 1; fi
