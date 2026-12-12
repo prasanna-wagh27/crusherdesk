@@ -13,7 +13,12 @@
         "android.permission.BLUETOOTH_CONNECT",
         "android.permission.CAMERA"
       ],
-      "allowBackup": false
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#CC4E00"
+      },
+      "versionCode": 1
     },
     "plugins": [
       "expo-sqlite",
@@ -35,6 +40,7 @@
     "userInterfaceStyle": "light",
     "experiments": {
       "tsconfigPaths": false
-    }
+    },
+    "icon": "./assets/icon.png"
   }
 }
