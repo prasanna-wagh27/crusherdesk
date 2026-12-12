@@ -18,6 +18,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
+# Check the tools before asking for any secrets.
+command -v pnpm >/dev/null || { echo "pnpm not found. Run: npm install -g pnpm@10.34.9 && pnpm install" >&2; exit 1; }
+[ -d node_modules ] || { echo "Dependencies missing. Run: pnpm install" >&2; exit 1; }
+
 email="${1:-${ADMIN_EMAIL:-}}"
 name="${2:-${ADMIN_NAME:-}}"
 role="${ADMIN_ROLE:-owner}"
