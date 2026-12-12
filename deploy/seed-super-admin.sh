@@ -14,6 +14,9 @@
 #   deploy/seed-super-admin.sh ops@outgrid.in "Outgrid Ops"
 #
 # Anything not set is asked for. The admin password is always read hidden, never from argv.
+#
+# New authenticator secret for an existing super admin (old one stops working):
+#   RESET_TOTP=1 deploy/seed-super-admin.sh ops@outgrid.in
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -36,8 +39,9 @@ ask() { # ask VAR "prompt" [hidden]
 }
 
 [ -n "$email" ] || read -rp "Super admin email: " email || true
-[ -n "$name" ] || read -rp "Super admin name: " name || true
-[ -n "$email" ] && [ -n "$name" ] || { echo "email and name are required" >&2; exit 1; }
+[ -n "$name" ] || [ -n "${RESET_TOTP:-}" ] || read -rp "Super admin name: " name || true
+[ -n "$name" ] || [ -n "${RESET_TOTP:-}" ] || { echo "name is required" >&2; exit 1; }
+[ -n "$email" ] || { echo "email is required" >&2; exit 1; }
 # Railway's Postgres service has POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB but no URL,
 # and its own host is private. Ask for those fields and the TCP proxy address, build the URL.
 if [ -z "${DATABASE_ADMIN_URL:-}" ]; then
@@ -68,11 +72,13 @@ if [ -z "${SUPER_ADMIN_SECRET:-}" ]; then
   echo
 fi
 if [ -n "${SUPER_ADMIN_SECRET:-}" ]; then export SUPER_ADMIN_SECRET; else unset SUPER_ADMIN_SECRET; fi
-echo "Now choose your new super admin login password:"
-ask SUPER_ADMIN_INITIAL_PASSWORD "New super admin password (12+ chars)" hidden
+if [ -z "${RESET_TOTP:-}" ]; then
+  echo "Now choose your new super admin login password:"
+  ask SUPER_ADMIN_INITIAL_PASSWORD "New super admin password (12+ chars)" hidden
+fi
 
 if [ "${#APP_DB_PASSWORD}" -lt 16 ]; then echo "APP_DB_PASSWORD needs 16+ characters" >&2; exit 1; fi
-if [ "${#SUPER_ADMIN_INITIAL_PASSWORD}" -lt 12 ]; then echo "Admin password needs 12+ characters" >&2; exit 1; fi
+if [ -z "${RESET_TOTP:-}" ] && [ "${#SUPER_ADMIN_INITIAL_PASSWORD}" -lt 12 ]; then echo "Admin password needs 12+ characters" >&2; exit 1; fi
 
 # The API and this seed connect as app_user: same host and database as the owner URL.
 if [ -z "${DATABASE_URL:-}" ]; then
@@ -94,4 +100,8 @@ pnpm db:migrate
 echo "==> 2/3 app_user login"
 pnpm db:roles
 echo "==> 3/3 super admin ${email}"
-pnpm --filter @crusherdesk/api admin:seed-super-admin -- --email "$email" --name "$name" --role "$role"
+if [ -n "${RESET_TOTP:-}" ]; then
+  pnpm --filter @crusherdesk/api admin:seed-super-admin -- --email "$email" --reset-totp
+else
+  pnpm --filter @crusherdesk/api admin:seed-super-admin -- --email "$email" --name "$name" --role "$role"
+fi

@@ -2,7 +2,7 @@ import { schema } from "@crusherdesk/db";
 import { businessDateIST, newId } from "@crusherdesk/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { seedSuperAdmin } from "../src/admin/seed-super-admin.ts";
+import { resetSuperAdminTotp, seedSuperAdmin } from "../src/admin/seed-super-admin.ts";
 import { placeholderEmailForPhone } from "../src/auth.ts";
 import { sealKey, totpAt, totpStep } from "../src/super-admin/crypto.ts";
 import type { SuperAdminRole } from "../src/super-admin/session.ts";
@@ -187,6 +187,43 @@ describe("super-admin auth", () => {
     });
     expect(replay.statusCode).toBe(403);
     expect(replay.json().details.reason).toBe("code_used");
+  });
+
+  it("reset-totp swaps the authenticator secret: the old code fails, the new one logs in", async () => {
+    const a = await makeAdmin("billing");
+    const r = await resetSuperAdminTotp(h.dbh.db, sealKey(SECRET), a.email.toUpperCase());
+    expect(r.id).toBe(a.id);
+    const fresh = new URL(r.otpauth).searchParams.get("secret")!;
+    expect(fresh).not.toBe(a.secret);
+
+    const start = await h.app.inject({
+      method: "POST",
+      url: "/v1/super-admin/auth/login",
+      payload: { email: a.email, password: ADMIN_PASSWORD },
+    });
+    const old = await h.app.inject({
+      method: "POST",
+      url: "/v1/super-admin/auth/verify-totp",
+      payload: { challenge: start.json().challenge, code: await code(a) },
+    });
+    expect(old.statusCode).toBe(403);
+    expect(old.json().details.reason).toBe("invalid_code");
+
+    a.secret = fresh;
+    expect(await login(a)).toMatch(/=/);
+    const log = await h.admin.db
+      .select()
+      .from(schema.superAdminAuditLog)
+      .where(
+        and(
+          eq(schema.superAdminAuditLog.superAdminId, a.id),
+          eq(schema.superAdminAuditLog.action, "super_admin.totp_reset"),
+        ),
+      );
+    expect(log).toHaveLength(1);
+    await expect(resetSuperAdminTotp(h.dbh.db, sealKey(SECRET), "nobody@outgrid.test")).rejects.toThrow(
+      /no super admin/,
+    );
   });
 });
 

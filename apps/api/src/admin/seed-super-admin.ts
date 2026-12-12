@@ -8,12 +8,15 @@
  * The password comes from the environment so it never lands in shell history. The TOTP secret is
  * printed once, as an otpauth:// URI to scan into an authenticator app; only its sealed form is
  * stored. Connects as app_user (DATABASE_URL), like the API.
+ *
+ * With --reset-totp (no password needed) it gives an existing super admin a new authenticator
+ * secret and prints the new otpauth:// URI; the old secret stops working at once.
  */
 import { parseArgs } from "node:util";
 import { createDb, type Db, schema } from "@crusherdesk/db";
 import { newId } from "@crusherdesk/shared";
 import { hashPassword } from "better-auth/crypto";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { loadEnv } from "../env.ts";
 import { newTotpSecret, otpauthUri, seal, sealKey } from "../super-admin/crypto.ts";
@@ -60,6 +63,37 @@ export async function seedSuperAdmin(
   return { created: true, id, otpauth: otpauthUri(input.email.toLowerCase(), secret) };
 }
 
+/** New authenticator secret for an existing super admin; the old one stops working at once. */
+export async function resetSuperAdminTotp(
+  db: Db,
+  totpKey: Buffer,
+  rawEmail: string,
+): Promise<{ id: string; otpauth: string }> {
+  const email = z.email().parse(rawEmail).toLowerCase();
+  const [found] = await db
+    .select({ id: schema.superAdmins.id, email: schema.superAdmins.email })
+    .from(schema.superAdmins)
+    .where(sql`lower(${schema.superAdmins.email}) = ${email}`);
+  if (!found) throw new Error(`no super admin with email ${email}`);
+  const secret = newTotpSecret();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(schema.superAdmins)
+      .set({ totpSecretEnc: seal(totpKey, secret), totpEnabled: true })
+      .where(eq(schema.superAdmins.id, found.id));
+    await tx.insert(schema.superAdminAuditLog).values({
+      id: newId(),
+      superAdminId: found.id,
+      action: "super_admin.totp_reset",
+      metadataJson: {},
+    });
+  });
+  return { id: found.id, otpauth: otpauthUri(found.email, secret) };
+}
+
+/** The base32 key an authenticator app asks for when it cannot scan the otpauth:// URI. */
+const keyOf = (otpauth: string) => new URL(otpauth).searchParams.get("secret");
+
 /**
  * Drizzle wraps the driver error: err.message is only "Failed query: ...", the real Postgres
  * error (code, message) is in err.cause. Print the whole chain, and hint on the common case.
@@ -86,7 +120,12 @@ if (import.meta.main) {
   const argv = process.argv.slice(2);
   const { values } = parseArgs({
     args: argv[0] === "--" ? argv.slice(1) : argv,
-    options: { email: { type: "string" }, name: { type: "string" }, role: { type: "string" } },
+    options: {
+      email: { type: "string" },
+      name: { type: "string" },
+      role: { type: "string" },
+      "reset-totp": { type: "boolean" },
+    },
     strict: true,
   });
   const env = loadEnv();
@@ -95,8 +134,26 @@ if (import.meta.main) {
     max: 1,
     applicationName: "crusherdesk-admin",
   });
+  const totpKey = sealKey(env.SUPER_ADMIN_SECRET ?? env.BETTER_AUTH_SECRET);
   try {
-    const r = await seedSuperAdmin(db, sealKey(env.SUPER_ADMIN_SECRET ?? env.BETTER_AUTH_SECRET), {
+    if (values["reset-totp"]) {
+      const r = await resetSuperAdminTotp(db, totpKey, values.email ?? "");
+      console.log(`new authenticator secret for super admin ${r.id}; the old one no longer works.`);
+      console.log("Add this to your authenticator app now; it is not shown again:");
+      console.log(r.otpauth);
+      console.log(`Key to type in by hand: ${keyOf(r.otpauth)}`);
+    } else {
+      await seed();
+    }
+  } catch (err) {
+    reportError(err);
+    process.exitCode = 1;
+  } finally {
+    await close();
+  }
+
+  async function seed() {
+    const r = await seedSuperAdmin(db, totpKey, {
       email: values.email ?? "",
       name: values.name ?? "",
       password: process.env.SUPER_ADMIN_INITIAL_PASSWORD ?? "",
@@ -106,13 +163,9 @@ if (import.meta.main) {
       console.log(`super admin created: ${r.id}`);
       console.log("Scan this into an authenticator app now; it is not shown again:");
       console.log(r.otpauth);
+      console.log(`Key to type in by hand: ${keyOf(r.otpauth)}`);
     } else {
       console.log(`super admin already exists: ${r.id} (unchanged)`);
     }
-  } catch (err) {
-    reportError(err);
-    process.exitCode = 1;
-  } finally {
-    await close();
   }
 }
