@@ -26,6 +26,8 @@ const en = {
     tpb: "Tons per brass for this material",
     tpbHint: "4.5 is only a starting example. Change it to your plant's figure.",
     result: "That is",
+    entered: "You entered",
+    fact: "1 brass is always 100 cubic feet, or 2.83 cubic metres.",
     units: { brass: "Brass", ton: "Tons", cft: "Cubic feet", m3: "Cubic metres" },
   },
   how: {
@@ -105,6 +107,8 @@ const mr: BrassCopy = {
     tpb: "या मालासाठी टन प्रति ब्रास",
     tpbHint: "4.5 हा फक्त सुरुवातीचा उदाहरण आकडा आहे. तुमच्या प्लांटचा आकडा टाका.",
     result: "म्हणजे",
+    entered: "तुम्ही टाकलेलं",
+    fact: "1 ब्रास म्हणजे नेहमी 100 घनफूट, म्हणजेच 2.83 घनमीटर.",
     units: { brass: "ब्रास", ton: "टन", cft: "घनफूट", m3: "घनमीटर" },
   },
   how: {

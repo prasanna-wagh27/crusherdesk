@@ -1,5 +1,7 @@
 ---
 import { Picture } from "astro:assets";
+import { statSync } from "node:fs";
+import { join } from "node:path";
 import billing from "../assets/screens/billing.webp";
 import cashbook from "../assets/screens/cashbook.webp";
 import ledger from "../assets/screens/ledger.webp";
@@ -30,6 +32,15 @@ const en = lang === "en";
 const site = Astro.site!;
 const url = (p: string) => new URL(p, site).href;
 const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
+// Free format pages show each file's real size on its download card. The build runs in apps/site.
+const fileSize = (href: string) => {
+  try {
+    return `${Math.max(1, Math.round(statSync(join(process.cwd(), "public", href)).size / 1024))} KB`;
+  } catch {
+    return "";
+  }
+};
+const isTool = Boolean(t.downloads);
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -82,17 +93,37 @@ const jsonLd = {
           </nav>
           <h1 class="city-title">{t.hero.title}</h1>
           <p class="lede">{t.hero.body}</p>
-          <div class="actions" data-wa-hide>
-            {t.downloads?.map((d) => (
-              <a class="btn" href={d.href} download>
-                {d.label}
+          {t.downloads ? (
+            <div class="downloads" data-wa-hide>
+              <ul class="dl-list">
+                {t.downloads.map((d) => (
+                  <li class="dl-card">
+                    <span class:list={["dl-type", `dl-${d.kind}`]} aria-hidden="true">{d.kind === "xlsx" ? "XLSX" : "PDF"}</span>
+                    <p class="dl-text">
+                      <strong>{d.title}</strong>
+                      <span>{d.note}</span>
+                    </p>
+                    <a class="btn dl-btn" href={d.href} download>
+                      <svg viewBox="0 0 256 256" aria-hidden="true"><path d="M224 144v64a8 8 0 0 1-8 8H40a8 8 0 0 1-8-8v-64a8 8 0 0 1 16 0v56h160v-56a8 8 0 0 1 16 0Zm-101.66 5.66a8 8 0 0 0 11.32 0l40-40a8 8 0 0 0-11.32-11.32L136 124.69V32a8 8 0 0 0-16 0v92.69L93.66 98.34a8 8 0 0 0-11.32 11.32Z" /></svg>
+                      {d.label}
+                      {fileSize(d.href) && <span class="dl-size">{fileSize(d.href)}</span>}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <a class="dl-alt" href={wa} target="_blank" rel="noopener">
+                <WhatsAppIcon />
+                {t.hero.primary}
               </a>
-            ))}
-            <a class:list={["btn", { "btn-ghost": t.downloads }]} href={wa} target="_blank" rel="noopener">
-              <WhatsAppIcon />
-              {t.hero.primary}
-            </a>
-          </div>
+            </div>
+          ) : (
+            <div class="actions" data-wa-hide>
+              <a class="btn" href={wa} target="_blank" rel="noopener">
+                <WhatsAppIcon />
+                {t.hero.primary}
+              </a>
+            </div>
+          )}
         </div>
         {heroShot ? (
           <figure class="browser hero-shot">
@@ -117,16 +148,25 @@ const jsonLd = {
     <section class="band">
       <div class="wrap">
         <h2 class="section-title">{t.points.title}</h2>
-        <dl class="pairs">
-          {
-            t.points.items.map((i) => (
+        {isTool ? (
+          <ol class="tool-cards">
+            {t.points.items.map((i) => (
+              <li>
+                <h3>{i.problem}</h3>
+                <p>{i.answer}</p>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <dl class="pairs">
+            {t.points.items.map((i) => (
               <div>
                 <dt>{i.problem}</dt>
                 <dd>{i.answer}</dd>
               </div>
-            ))
-          }
-        </dl>
+            ))}
+          </dl>
+        )}
       </div>
     </section>
 

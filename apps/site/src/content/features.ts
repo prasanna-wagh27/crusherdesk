@@ -14,8 +14,8 @@ export interface FeatureCopy {
   points: { title: string; items: { problem: string; answer: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: string; body: string; button: string; message: string };
-  // Free format pages: files in public/formats, shown as download buttons in the hero.
-  downloads?: { label: string; href: string }[];
+  // Free format pages: files in public/formats, shown as download cards in the hero.
+  downloads?: { kind: "xlsx" | "pdf"; title: string; note: string; label: string; href: string }[];
 }
 
 const challanEn: FeatureCopy = {
@@ -1081,8 +1081,20 @@ const challanFormatEn: FeatureCopy = {
     slipCaption: "The same challan as CrusherDesk prints it from a phone on an 80 mm printer.",
   },
   downloads: [
-    { label: "Download Excel", href: "/formats/crusher-challan-format-en.xlsx" },
-    { label: "Download PDF", href: "/formats/crusher-challan-format-en.pdf" },
+    {
+      kind: "xlsx",
+      title: "Excel challan",
+      note: "Works out net weight, brass and amount as you type.",
+      label: "Download Excel",
+      href: "/formats/crusher-challan-format-en.xlsx",
+    },
+    {
+      kind: "pdf",
+      title: "PDF to print",
+      note: "One A4 page. Print a pad of blank challans and fill them by hand.",
+      label: "Download PDF",
+      href: "/formats/crusher-challan-format-en.pdf",
+    },
   ],
   points: {
     title: "What's on the challan",
@@ -1154,8 +1166,20 @@ const challanFormatMr: FeatureCopy = {
     slipCaption: "हेच चलन, CrusherDesk फोनवरून 80 मिमी प्रिंटरवर छापतं तसं.",
   },
   downloads: [
-    { label: "Excel डाउनलोड करा", href: "/formats/crusher-challan-format-mr.xlsx" },
-    { label: "PDF डाउनलोड करा", href: "/formats/crusher-challan-format-mr.pdf" },
+    {
+      kind: "xlsx",
+      title: "Excel चलन",
+      note: "टाइप करताच निव्वळ वजन, ब्रास आणि रक्कम काढतो.",
+      label: "Excel डाउनलोड करा",
+      href: "/formats/crusher-challan-format-mr.xlsx",
+    },
+    {
+      kind: "pdf",
+      title: "छापण्यासाठी PDF",
+      note: "एक A4 पान. कोरी चलनं छापा आणि हाताने भरा.",
+      label: "PDF डाउनलोड करा",
+      href: "/formats/crusher-challan-format-mr.pdf",
+    },
   ],
   points: {
     title: "चलनावर काय आहे",
@@ -1219,8 +1243,20 @@ const billFormatEn: FeatureCopy = {
     heroAlt: "CrusherDesk billing and invoices list with two issued bills",
   },
   downloads: [
-    { label: "Download Excel", href: "/formats/crusher-bill-format-en.xlsx" },
-    { label: "Download PDF", href: "/formats/crusher-bill-format-en.pdf" },
+    {
+      kind: "xlsx",
+      title: "Excel bill",
+      note: "Two sheets, GST and non-GST. Adds up the challans, tax, freight and royalty.",
+      label: "Download Excel",
+      href: "/formats/crusher-bill-format-en.xlsx",
+    },
+    {
+      kind: "pdf",
+      title: "PDF to print",
+      note: "Two A4 pages, one GST tax invoice and one non-GST bill, to fill by hand.",
+      label: "Download PDF",
+      href: "/formats/crusher-bill-format-en.pdf",
+    },
   ],
   points: {
     title: "What's on the bill",
@@ -1289,8 +1325,20 @@ const billFormatMr: FeatureCopy = {
     heroAlt: "CrusherDesk मधील बिलं आणि इनव्हॉइसची यादी, दोन बिलांसह",
   },
   downloads: [
-    { label: "Excel डाउनलोड करा", href: "/formats/crusher-bill-format-mr.xlsx" },
-    { label: "PDF डाउनलोड करा", href: "/formats/crusher-bill-format-mr.pdf" },
+    {
+      kind: "xlsx",
+      title: "Excel बिल",
+      note: "GST आणि बिगर-GST अशा दोन शीट. चलनं, कर, भाडं आणि रॉयल्टीची बेरीज स्वतः करतो.",
+      label: "Excel डाउनलोड करा",
+      href: "/formats/crusher-bill-format-mr.xlsx",
+    },
+    {
+      kind: "pdf",
+      title: "छापण्यासाठी PDF",
+      note: "दोन A4 पानं, एक GST टॅक्स इनव्हॉइस आणि एक बिगर-GST बिल, हाताने भरण्यासाठी.",
+      label: "PDF डाउनलोड करा",
+      href: "/formats/crusher-bill-format-mr.pdf",
+    },
   ],
   points: {
     title: "बिलावर काय आहे",

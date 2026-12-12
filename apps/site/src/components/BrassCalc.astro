@@ -5,6 +5,7 @@ import { ROUTES } from "../content/routes.ts";
 import Base from "./Base.astro";
 import SiteFooter from "./SiteFooter.astro";
 import SiteHeader from "./SiteHeader.astro";
+import UnitSelect from "./UnitSelect.tsx";
 import WhatsAppFloat from "./WhatsAppFloat.astro";
 import WhatsAppIcon from "./WhatsAppIcon.astro";
 
@@ -71,29 +72,37 @@ const jsonLd = {
 
         <form class="calc" id="brass-calc" aria-label={t.calc.label} data-cft={BRASS_CFT} data-m3={BRASS_M3}>
           <div class="calc-inputs">
-            <label>
-              <span>{t.calc.amount}</span>
-              <input name="amount" type="number" inputmode="decimal" min="0" step="any" value="1" />
-            </label>
-            <label>
-              <span>{t.calc.unit}</span>
-              <select name="unit">
-                {units.map((u) => <option value={u}>{t.calc.units[u]}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>{t.calc.tpb}</span>
-              <input name="tpb" type="number" inputmode="decimal" min="0" step="any" value={DEFAULT_TONS_PER_BRASS} />
+            <div class="calc-field">
+              <label for="calc-amount" id="calc-amount-label">{t.calc.amount}</label>
+              <div class="calc-group">
+                <input id="calc-amount" name="amount" type="number" inputmode="decimal" min="0" step="any" value="1" />
+                <UnitSelect
+                  client:load
+                  name="unit"
+                  labelId="calc-unit-label"
+                  defaultValue="brass"
+                  options={units.map((u) => ({ value: u, label: t.calc.units[u] }))}
+                />
+              </div>
+              <span class="visually-hidden" id="calc-unit-label">{t.calc.unit}</span>
+            </div>
+            <div class="calc-field">
+              <label for="calc-tpb">{t.calc.tpb}</label>
+              <input id="calc-tpb" name="tpb" type="number" inputmode="decimal" min="0" step="any" value={DEFAULT_TONS_PER_BRASS} />
               <small>{t.calc.tpbHint}</small>
-            </label>
+            </div>
+            <p class="calc-fact">{t.calc.fact}</p>
           </div>
-          <p class="calc-result-label">{t.calc.result}</p>
-          <dl class="calc-out" aria-live="polite">
-            <div><dt>{t.calc.units.brass}</dt><dd data-out="brass">1</dd></div>
-            <div><dt>{t.calc.units.ton}</dt><dd data-out="ton">{fmt(DEFAULT_TONS_PER_BRASS)}</dd></div>
-            <div><dt>{t.calc.units.cft}</dt><dd data-out="cft">{fmt(BRASS_CFT)}</dd></div>
-            <div><dt>{t.calc.units.m3}</dt><dd data-out="m3">{fmt(BRASS_M3)}</dd></div>
-          </dl>
+          <div class="calc-results">
+            <p class="calc-result-label">{t.calc.result}</p>
+            <dl class="calc-out" aria-live="polite">
+              <div data-unit="brass" class="is-input"><dt>{t.calc.units.brass}</dt><dd data-out="brass">1</dd></div>
+              <div data-unit="ton"><dt>{t.calc.units.ton}</dt><dd data-out="ton">{fmt(DEFAULT_TONS_PER_BRASS)}</dd></div>
+              <div data-unit="cft"><dt>{t.calc.units.cft}</dt><dd data-out="cft">{fmt(BRASS_CFT)}</dd></div>
+              <div data-unit="m3"><dt>{t.calc.units.m3}</dt><dd data-out="m3">{fmt(BRASS_M3)}</dd></div>
+            </dl>
+            <p class="calc-entered"><span aria-hidden="true"></span>{t.calc.entered}</p>
+          </div>
         </form>
       </div>
     </section>
@@ -101,22 +110,23 @@ const jsonLd = {
     <section class="band">
       <div class="wrap">
         <h2 class="section-title">{t.how.title}</h2>
-        <dl class="pairs">
+        <ol class="tool-cards">
           {
             t.how.items.map((i) => (
-              <div>
-                <dt>{i.problem}</dt>
-                <dd>{i.answer}</dd>
-              </div>
+              <li>
+                <h3>{i.problem}</h3>
+                <p>{i.answer}</p>
+              </li>
             ))
           }
-        </dl>
+        </ol>
       </div>
     </section>
 
     <section class="band start">
       <div class="wrap">
         <h2 class="section-title">{t.table.title}</h2>
+        <div class="table-card">
         <table class="calc-table">
           <thead>
             <tr>{t.table.head.map((h) => <th scope="col">{h}</th>)}</tr>
@@ -133,6 +143,7 @@ const jsonLd = {
             }
           </tbody>
         </table>
+        </div>
       </div>
     </section>
 
@@ -195,6 +206,9 @@ const jsonLd = {
       out("ton", b * tpb);
       out("cft", b * cft);
       out("m3", b * m3);
+      for (const tile of form.querySelectorAll<HTMLElement>("[data-unit]")) {
+        tile.classList.toggle("is-input", tile.dataset.unit === unit);
+      }
     };
     form.addEventListener("input", update);
     form.addEventListener("submit", (e) => e.preventDefault());
