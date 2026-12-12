@@ -703,11 +703,11 @@ h3 {
   padding-block: 2.5rem;
   font-size: 0.95rem;
 }
-.foot-inner {
+.foot-top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 1rem 2rem;
+  gap: 0.75rem 2rem;
 }
 .foot .logo {
   color: var(--ink);
@@ -719,20 +719,59 @@ h3 {
 .credit a:hover {
   color: var(--orange-strong);
 }
-.foot-links {
+.foot-account {
   display: flex;
   gap: 1.4rem;
   margin-left: auto;
 }
+.foot-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr);
+  gap: 2rem;
+  margin-top: 2rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--line);
+}
+.foot-h {
+  margin-bottom: 0.9rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--ink);
+}
+.foot-cols ul {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0;
+  list-style: none;
+}
+.foot-cols .foot-areas {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 2rem;
+}
 .foot a {
   text-decoration: none;
 }
-.foot a:hover {
+.foot a:hover,
+.foot a[aria-current="page"] {
   color: var(--ink);
 }
 .fine {
-  width: 100%;
+  margin-top: 2rem;
   font-size: 0.85rem;
+}
+@media (max-width: 760px) {
+  .foot-cols {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .foot-cols nav:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 520px) {
+  .foot-account {
+    margin-left: 0;
+  }
 }
 
 /* Smaller screens */
@@ -865,9 +904,6 @@ h3 {
   }
   .phone-small {
     width: 150px;
-  }
-  .foot-links {
-    margin-left: 0;
   }
 }
 

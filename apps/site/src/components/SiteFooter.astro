@@ -10,31 +10,61 @@ interface Props {
 }
 const { lang, route } = Astro.props;
 const t = copy[lang];
+const f = t.footer;
 const en = lang === "en";
 const other = ROUTES[route][en ? "mr" : "en"];
 const cityKeys = Object.keys(cities) as CityKey[];
+// Three link groups. The current page stays in its place, marked rather than removed, so the
+// columns line up the same on every page.
+const software: [RouteKey, string][] = [
+  ["challan", f.challan],
+  ["trip", f.trip],
+  ["billing", f.billing],
+  ["ledger", f.ledger],
+  ["cashbook", f.cashbook],
+  ["royalty", f.royalty],
+];
+const tools: [RouteKey, string][] = [
+  ["challanFormat", f.challanFormat],
+  ["billFormat", f.billFormat],
+  ["brass", f.brass],
+];
+const areas: [RouteKey, string][] = cityKeys.map((k) => [k, cities[k][lang].crumb]);
+const groups = [
+  { title: f.software, links: software, cls: "" },
+  { title: f.tools, links: tools, cls: "" },
+  { title: f.areas, links: areas, cls: "foot-areas" },
+];
 ---
 
 <footer class="foot">
-  <div class="wrap foot-inner">
-    <Logo />
-    <p class="credit">{t.footer.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
-    <p class="foot-links">
-      {route !== "challan" && <a href={ROUTES.challan[lang]}>{t.footer.challan}</a>}
-      {route !== "trip" && <a href={ROUTES.trip[lang]}>{t.footer.trip}</a>}
-      {route !== "billing" && <a href={ROUTES.billing[lang]}>{t.footer.billing}</a>}
-      {route !== "ledger" && <a href={ROUTES.ledger[lang]}>{t.footer.ledger}</a>}
-      {route !== "cashbook" && <a href={ROUTES.cashbook[lang]}>{t.footer.cashbook}</a>}
-      {route !== "royalty" && <a href={ROUTES.royalty[lang]}>{t.footer.royalty}</a>}
-      {route !== "challanFormat" && <a href={ROUTES.challanFormat[lang]}>{t.footer.challanFormat}</a>}
-      {route !== "billFormat" && <a href={ROUTES.billFormat[lang]}>{t.footer.billFormat}</a>}
-      {route !== "brass" && <a href={ROUTES.brass[lang]}>{t.footer.brass}</a>}
-      <a href={APP_URL}>{t.footer.login}</a>
-      <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
-    </p>
-    <p class="foot-links">
-      {cityKeys.filter((k) => k !== route).map((k) => <a href={ROUTES[k][lang]}>{cities[k][lang].crumb}</a>)}
-    </p>
+  <div class="wrap">
+    <div class="foot-top">
+      <Logo />
+      <p class="credit">{f.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
+      <p class="foot-account">
+        <a href={APP_URL}>{f.login}</a>
+        <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
+      </p>
+    </div>
+    <div class="foot-cols">
+      {
+        groups.map((g) => (
+          <nav aria-label={g.title}>
+            <h2 class="foot-h">{g.title}</h2>
+            <ul class={g.cls || undefined}>
+              {g.links.map(([k, label]) => (
+                <li>
+                  <a href={ROUTES[k][lang]} aria-current={k === route ? "page" : undefined}>
+                    {label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        ))
+      }
+    </div>
     <p class="fine">© {new Date().getFullYear()} Outgrid Labs</p>
   </div>
 </footer>

@@ -206,6 +206,9 @@ const en = {
     royalty: "Royalty register",
     challanFormat: "Free challan format",
     billFormat: "Free bill format",
+    software: "Software",
+    tools: "Free tools",
+    areas: "Areas we serve",
   },
 };
 
@@ -406,6 +409,9 @@ const mr: Copy = {
     royalty: "रॉयल्टी रजिस्टर",
     challanFormat: "मोफत चलन नमुना",
     billFormat: "मोफत बिल नमुना",
+    software: "सॉफ्टवेअर",
+    tools: "मोफत साधनं",
+    areas: "आमची सेवा जिथे आहे",
   },
 };
 
