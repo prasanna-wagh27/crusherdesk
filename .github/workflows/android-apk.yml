@@ -40,6 +40,40 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Check the signing key
+        # Fails in seconds, before the long build. Every APK must be signed with the same key, or it
+        # will not install over the app already on the phones, so there is no throwaway fallback.
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Pasted secrets often carry a stray space or newline.
+          trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
+          for v in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS; do
+            [ -n "$(trim "${!v}")" ] || { echo "::error::Secret $v is not set (Settings > Secrets and variables > Actions)"; exit 1; }
+          done
+          ks="$RUNNER_TEMP/release.p12"
+          tr -d ' \t\r\n' <<<"$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ks" 2>/dev/null \
+            || { echo "::error::ANDROID_KEYSTORE_BASE64 is not valid base64"; exit 1; }
+          KS_PASS=$(trim "$ANDROID_KEYSTORE_PASSWORD")
+          KEY_PASS=$(trim "$ANDROID_KEY_PASSWORD"); KEY_PASS=${KEY_PASS:-$KS_PASS}
+          KEY_ALIAS=$(trim "$ANDROID_KEY_ALIAS")
+          export KS_PASS KEY_PASS KEY_ALIAS
+          # Loads the key the way apksigner does, so the file, both passwords and the alias are proven.
+          cat > "$RUNNER_TEMP/CheckKey.java" <<'JAVA'
+          public class CheckKey {
+            public static void main(String[] a) throws Exception {
+              var ks = java.security.KeyStore.getInstance(new java.io.File(a[0]), System.getenv("KS_PASS").toCharArray());
+              if (!(ks.getKey(System.getenv("KEY_ALIAS"), System.getenv("KEY_PASS").toCharArray()) instanceof java.security.PrivateKey))
+                throw new Exception("no private key named " + System.getenv("KEY_ALIAS"));
+            }
+          }
+          JAVA
+          java "$RUNNER_TEMP/CheckKey.java" "$ks" \
+            || { echo "::error::The keystore does not open with these secrets: check ANDROID_KEYSTORE_BASE64, the passwords and ANDROID_KEY_ALIAS"; exit 1; }
       - run: pnpm install --frozen-lockfile
       - name: Check the API URL
         run: node apps/mobile/scripts/check-build-env.mjs
@@ -60,24 +94,18 @@ jobs:
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
       - name: Sign the APK
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          trim() { local s="$1"; s="${s#"${s%%[![:space:]]*}"}"; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
           src=$(ls apps/mobile/android/app/build/outputs/apk/release/*.apk)
-          ks="$RUNNER_TEMP/release.jks"
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ks"
-            export KS_PASS="$ANDROID_KEYSTORE_PASSWORD" KEY_PASS="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" KEY_ALIAS="$ANDROID_KEY_ALIAS"
-          else
-            echo "::warning::No release keystore secrets set: signing with a throwaway key. Uninstall the old app before installing the next build."
-            KS_PASS=$(openssl rand -hex 16)
-            export KS_PASS KEY_PASS="$KS_PASS" KEY_ALIAS=throwaway
-            keytool -genkeypair -keystore "$ks" -storepass "$KS_PASS" -keypass "$KEY_PASS" -alias "$KEY_ALIAS" \
-              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CrusherDesk smoke test"
-          fi
+          ks="$RUNNER_TEMP/release.p12"
+          KS_PASS=$(trim "$ANDROID_KEYSTORE_PASSWORD")
+          KEY_PASS=$(trim "$ANDROID_KEY_PASSWORD"); KEY_PASS=${KEY_PASS:-$KS_PASS}
+          KEY_ALIAS=$(trim "$ANDROID_KEY_ALIAS")
+          export KS_PASS KEY_PASS
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           mkdir -p dist
           out="dist/CrusherDesk-${{ github.run_number }}-${GITHUB_SHA::7}.apk"
