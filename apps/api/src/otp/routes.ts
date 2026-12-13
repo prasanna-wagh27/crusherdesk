@@ -12,6 +12,8 @@ import { sendFetchResponse } from "../plugins/auth-routes.ts";
 import { normalizeIndianPhone, type OtpProvider } from "./whatsapp-cloud.ts";
 
 const IP_LIMIT = 10;
+/** Verify tries per address per hour: five per code, for a few people behind one office router. */
+export const VERIFY_IP_LIMIT = 30;
 
 const safeEqual = (a: string, b: string) => {
   const x = Buffer.from(a);
@@ -63,13 +65,18 @@ export async function otpRoutes(
     return { normalized, authUserId };
   };
 
+  /** Fixed one-hour window per address and route, counted before anything else is checked. */
+  const perIp = async (kind: "ip" | "vip", ip: string, limit: number) => {
+    const key = `otp:${opts.otp.name === "minimoth" ? "mm" : "wa"}:${kind}:${ip}`;
+    const n = await opts.redis.incr(key);
+    if (n === 1) await opts.redis.expire(key, 3600);
+    if (n > limit) throw new AppError("rate_limited", { reason: "otp_ip_limit", retry_after: 3600 });
+  };
+
   app.post("/v1/auth/otp/send", { schema: { body: z.object({ phone }).strict() } }, async (req, reply) => {
     reply.header("cache-control", "no-store");
     // One address cannot spend the company's daily OTP quota on its own (either provider).
-    const key = `otp:${opts.otp.name === "minimoth" ? "mm" : "wa"}:ip:${req.ip}`;
-    const n = await opts.redis.incr(key);
-    if (n === 1) await opts.redis.expire(key, 3600);
-    if (n > IP_LIMIT) throw new AppError("rate_limited", { reason: "otp_ip_limit", retry_after: 3600 });
+    await perIp("ip", req.ip, IP_LIMIT);
     const { normalized } = await registered(req.body.phone);
     return opts.otp.send(normalized);
   });
@@ -79,6 +86,8 @@ export async function otpRoutes(
     { schema: { body: z.object({ phone, code: z.string().regex(/^\d{6}$/) }).strict() } },
     async (req, reply) => {
       reply.header("cache-control", "no-store");
+      // One address cannot guess codes across many numbers (the per-number lock is in the rail).
+      await perIp("vip", req.ip, VERIFY_IP_LIMIT);
       const { normalized, authUserId } = await registered(req.body.phone);
       const ok = await opts.otp.verify(normalized, req.body.code);
       if (!ok) throw new AppError("validation", { fields: ["body/code"], keys: ["otp_invalid"] });

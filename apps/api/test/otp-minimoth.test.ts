@@ -50,7 +50,7 @@ beforeAll(async () => {
   support = await kit.makeAdmin("support");
   // Login with OTP sends only to members (not_registered otherwise).
   await registerPhones(h, "OTP MiniMoth Co", "OM", [
-    ...[1, 2, 3, 10, 20, 21, 22, 23, 24, 25, 90, 91, 92].map(
+    ...[1, 2, 3, 10, 20, 21, 22, 23, 24, 25, 26, 27, 90, 91, 92].map(
       (n) => `+9197600000${String(n).padStart(2, "0")}`,
     ),
     ...Array.from({ length: 11 }, (_, i) => num(900 + i)),
@@ -172,6 +172,37 @@ describe("verify", () => {
     expect(resend.statusCode).toBe(429);
     expect(resend.json().details.reason).toBe("otp_locked");
     expect(calls).toHaveLength(before);
+  });
+
+  it("counts each try before asking MiniMoth: a parallel burst gets five checks, then the lock", async () => {
+    verifyReply = () => Response.json({ error: "invalid_code" }, { status: 400 });
+    const burst = await Promise.all(
+      Array.from({ length: 12 }, (_, i) =>
+        h.app.inject({
+          method: "POST",
+          url: "/v1/auth/otp/verify",
+          payload: { phone: "+919760000026", code: "000000" },
+          remoteAddress: `10.7.0.${i}`,
+        }),
+      ),
+    );
+    const codes = burst.map((r) => r.statusCode);
+    expect(codes.filter((s) => s === 400)).toHaveLength(5);
+    expect(codes.filter((s) => s === 429)).toHaveLength(7);
+    expect(calls.filter((c) => c.url.endsWith("/verify"))).toHaveLength(5);
+    verifyReply = () => Response.json({ verified: true });
+    expect((await verify("+919760000026", "123456")).statusCode).toBe(429);
+  });
+
+  it("accepts the right code on the fifth try, and an outage gives its try back", async () => {
+    verifyReply = () => Response.json({ error: "invalid_code" }, { status: 400 });
+    for (let i = 0; i < 3; i++) expect((await verify("+919760000027", "000000")).statusCode).toBe(400);
+    verifyReply = () => new Response("down", { status: 503 });
+    expect((await verify("+919760000027", "123456")).statusCode).toBe(500);
+    verifyReply = () => Response.json({ error: "invalid_code" }, { status: 400 });
+    expect((await verify("+919760000027", "000000")).statusCode).toBe(400); // fourth wrong
+    verifyReply = () => Response.json({ verified: true });
+    expect((await verify("+919760000027", "123456")).statusCode).toBe(200); // fifth try
   });
 
   it("does not count a MiniMoth outage as a wrong try", async () => {
