@@ -319,9 +319,6 @@ export type BoulderDraft = {
   /** Collapsed "Transport" chip: a separate transporter and/or a typed amount (rupees). */
   transporter?: string;
   transport?: string;
-  /** Collapsed "Paid now" chip: rupees handed to the supplier at the gate. Never for own quarry. */
-  paid?: string;
-  paidMethod?: "cash" | "upi";
 };
 
 /** The vehicle's last weighed tare (kg), to pre-fill the tare field. */
@@ -379,8 +376,6 @@ export function saveBoulder(
   const tons = !weighed && (draft.tons || draft.mode === "per_ton") ? positive(draft.tons, 3) : null;
   const rate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
   const transport = !member.hideMoney && draft.transport ? positive(draft.transport, 2) : undefined;
-  const paid = draft.paid ? positive(draft.paid, 2) : 0;
-  if (paid && !draft.supplier) throw new TripIssue("cabin.incomplete"); // own quarry: nobody to pay
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
   if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
   if ((settings?.photoRequired as Record<string, boolean> | undefined)?.boulder && !proof?.attachment)
@@ -416,28 +411,6 @@ export function saveBoulder(
             tare_kg: gross === null ? undefined : (tare ?? undefined),
             rate_paise: rate,
             transport_paise: transport,
-            // One payment for the whole batch: the snapshot sits on the first row only.
-            paid_now_paise: i === 0 ? paid : 0,
-            device_at: now.toISOString(),
-          },
-        },
-        now,
-      );
-    if (paid)
-      stageOperation(
-        session.db,
-        {
-          entity: "payments",
-          action: "upsert",
-          entityId: newId(),
-          traceId,
-          payload: {
-            plant_id: plant,
-            party_id: draft.supplier,
-            direction: "out",
-            method: draft.paidMethod ?? "cash",
-            amount_paise: paid,
-            boulder_entry_id: firstId,
             device_at: now.toISOString(),
           },
         },

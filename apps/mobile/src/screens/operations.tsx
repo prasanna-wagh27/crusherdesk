@@ -775,10 +775,8 @@ export function BoulderScreen({
     tare: "",
     transporter: "",
     transport: "",
-    paid: "",
-    paidMethod: "cash",
   });
-  const [open, setOpen] = useState<"" | "weigh" | "transport" | "paid">("");
+  const [open, setOpen] = useState<"" | "weigh" | "transport">("");
   const [photo, setPhoto] = useState<string>();
   const [activeMode, setMode] = useState<"intake" | "qr">("intake");
   const boulder = plant.boulderIntake !== false && can(session.me.membership, "boulder.create", plant.id);
@@ -807,7 +805,7 @@ export function BoulderScreen({
   const net = Number(draft.gross) > Number(tare) ? Number(draft.gross) - Number(tare) : null;
   const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
   const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
-  const toggle = (what: "weigh" | "transport" | "paid") => setOpen((old) => (old === what ? "" : what));
+  const toggle = (what: "weigh" | "transport") => setOpen((old) => (old === what ? "" : what));
   if (!boulder && !digiTp) return <CabinText>{t("cabin.forbidden")}</CabinText>;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
@@ -845,10 +843,7 @@ export function BoulderScreen({
             <CabinButton
               title={t("cabin.ownQuarry")}
               selected={!draft.supplier}
-              onPress={() => {
-                update("supplier", "");
-                update("paid", "");
-              }}
+              onPress={() => update("supplier", "")}
             />
             {suppliers.map((p) => (
               <CabinButton
@@ -903,13 +898,6 @@ export function BoulderScreen({
               selected={open === "transport"}
               onPress={() => toggle("transport")}
             />
-            {!!draft.supplier && (
-              <CabinButton
-                title={t("cabin.boulder.paidNow")}
-                selected={open === "paid"}
-                onPress={() => toggle("paid")}
-              />
-            )}
           </ChipRow>
           {open === "transport" && (
             <>
@@ -936,26 +924,6 @@ export function BoulderScreen({
                   max={12}
                 />
               )}
-            </>
-          )}
-          {open === "paid" && !!draft.supplier && (
-            <>
-              <ChipRow>
-                {(["cash", "upi"] as const).map((method) => (
-                  <CabinButton
-                    key={method}
-                    title={t(`cabin.boulder.${method}`)}
-                    selected={draft.paidMethod === method}
-                    onPress={() => update("paidMethod", method)}
-                  />
-                ))}
-              </ChipRow>
-              <Field
-                label={t("cabin.boulder.paidAmount")}
-                value={draft.paid ?? ""}
-                set={(v) => update("paid", v)}
-                max={12}
-              />
             </>
           )}
           <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
@@ -985,7 +953,6 @@ export function BoulderScreen({
                 update("gross", "");
                 update("tare", "");
                 update("transport", "");
-                update("paid", "");
                 setOpen("");
                 setFeedback(t("cabin.recordSaved"));
                 engine.update();

@@ -320,8 +320,9 @@ three trained operators.
 - [x] Weighed entry: `tons_milli = net_kg`, tare pre-filled, never `tons_unknown`; weight, paid-now and amount CHECKs refuse bad rows — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
 - [x] Transport owed to the transporter or to the supplier, never both; typed → freight rates → `boulder_rates.transport_paise` — `apps/api/test/boulder-intake.test.ts`, `packages/shared/test/boulder.test.ts`
 - [x] Supplier balance = boulder amounts − paid now; cash paid now lowers Cash in Hand, UPI does not; excess is an advance — `apps/api/test/boulder-intake.test.ts`
-- [x] Bulk entry of 50 trips with ₹5,000 paid now creates one ₹5,000 payment, `paid_now_paise` on the first row only — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
-- [x] Paid now is not offered for own-quarry entries (entry, payment and REST all refuse it) — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Bulk entry of 50 trips with ₹5,000 paid now creates one ₹5,000 payment, `paid_now_paise` on the first row only — `apps/api/test/boulder-intake.test.ts` _(web and API only: the phone no longer offers paid now)_
+- [x] Paid now is not offered for own-quarry entries (entry, payment and REST all refuse it) — `apps/api/test/boulder-intake.test.ts`
+- [x] The phone's boulder intake has no paid now: supplier boulder runs on credit, so an entry (single, bulk or own quarry, Hide Money or not) never creates a payment or `paid_now_paise` from the phone — `apps/mobile/test/remaining.test.ts`
 - [x] Cancelling an entry with paid now leaves the payment as a supplier advance; Cash in Hand does not change — `apps/api/test/boulder-intake.test.ts`
 - [x] `MH 12 AB 1234` and `MH12AB1234` land on the same server-created `hired` vehicle — `apps/api/test/boulder-intake.test.ts`
 - [x] Two devices offline all day issue boulder slip numbers with no duplicates; a number outside the device's block is refused; SRV and WEB fallbacks — `apps/api/test/boulder-intake.test.ts`, `packages/sync/test/sync.test.ts`
