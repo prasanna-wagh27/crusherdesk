@@ -22,6 +22,7 @@ import {
   cabinEditItems,
   canEndTrip,
   customerPdf,
+  dieselPrefill,
   editCabinTrip,
   endTrip,
   type FuelDraft,
@@ -34,6 +35,7 @@ import {
   operationMessage,
   operationParties,
   ownerDashboard,
+  ownerSections,
   photoRequired,
   proofPhoto,
   resetOperator,
@@ -41,6 +43,7 @@ import {
   saveCash,
   saveFuel,
   savePass,
+  statementRange,
   todayFuel,
   todayTrips,
 } from "../core/operations.ts";
@@ -356,7 +359,11 @@ export function CashScreen({
   photos,
   entry,
   openDiesel,
-}: Props & { photos: boolean; entry?: "expense" | "in" | "handover"; openDiesel?: () => void }) {
+}: Props & {
+  photos: boolean;
+  entry?: "expense" | "in" | "handover";
+  openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
+}) {
   const member = session.me.membership;
   const actions = [
     ...(can(member, "expense.create", plant.id) ? ["expense" as const] : []),
@@ -414,7 +421,7 @@ export function CashScreen({
                 <CabinButton
                   testID="cabin-expense-diesel"
                   title={t("cabin.page.diesel")}
-                  onPress={openDiesel}
+                  onPress={() => openDiesel(dieselPrefill(amount, method))}
                 />
               )}
               <Field label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
@@ -485,8 +492,9 @@ export function CashScreen({
                   isDieselCategory(extra) &&
                   can(member, "fuel.create", plant.id)
                 ) {
+                  // Carry what was typed: the Diesel Log opens with the amount and method filled in.
                   setExtra("");
-                  openDiesel();
+                  openDiesel(dieselPrefill(amount, method));
                   return;
                 }
                 const id = newId();
@@ -537,11 +545,18 @@ export function CashScreen({
   );
 }
 
-export function DieselScreen({ t, session, plant, engine, photos }: Props & { photos: boolean }) {
+export function DieselScreen({
+  t,
+  session,
+  plant,
+  engine,
+  photos,
+  prefill,
+}: Props & { photos: boolean; prefill?: Pick<FuelDraft, "amount" | "payMethod"> }) {
   const member = session.me.membership;
   const [target, setTarget] = useState<"truck" | "machine">("truck");
-  const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "" });
-  const [open, setOpen] = useState<"" | "amount" | "more">("");
+  const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "", ...prefill });
+  const [open, setOpen] = useState<"" | "amount" | "more">(prefill?.amount ? "amount" : "");
   const [photo, setPhoto] = useState<string>();
   const [camera, setCamera] = useState(false);
   const { busy, feedback, run, setFeedback } = useOperation(t);
@@ -1122,15 +1137,17 @@ export function OwnerScreen({
   const [target, setTarget] = useState<Data["operators"][number]>();
   const [password, setPassword] = useState<string>();
   const { busy, feedback, run } = useOperation(t);
-  const loader = useRef(() => {});
-  loader.current = () =>
+  const loader = useRef((_plant: string) => {});
+  loader.current = (id) =>
     run(async () => {
-      const next = await ownerDashboard(session, selectedPlant, unlocked);
+      const next = await ownerDashboard(session, id, unlocked);
       setData(next);
     });
+  // Load again whenever another plant (or all plants) is chosen.
   useEffect(() => {
-    loader.current();
-  }, []);
+    loader.current(selectedPlant);
+  }, [selectedPlant]);
+  const sections = data ? ownerSections(data) : undefined;
   const metrics = data
     ? ([
         ["cabin.page.today", data.dashboard.trips],
@@ -1160,11 +1177,15 @@ export function OwnerScreen({
             title={p.name}
             selected={p.id === selectedPlant}
             disabled={busy}
-            onPress={() => setPlant(p.id)}
+            onPress={() => {
+              if (p.id === selectedPlant) return;
+              setData(undefined);
+              setPlant(p.id);
+            }}
           />
         ))}
       </ChipRow>
-      <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current()} />
+      <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current(selectedPlant)} />
       {metrics.map(([name, value]) => (
         <CabinCard key={name} className="p-3">
           <CabinText>{t(name)}</CabinText>
@@ -1173,7 +1194,7 @@ export function OwnerScreen({
       ))}
       {data && (
         <>
-          <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>
+          {sections?.overdue && <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>}
           {data.dashboard.top_overdue.map((row) => {
             const detail = [
               row.party_name,
@@ -1182,7 +1203,7 @@ export function OwnerScreen({
             ].join(" · ");
             return <CabinText key={row.party_id}>{detail}</CabinText>;
           })}
-          <CabinText strong>{t("cabin.needsAttention")}</CabinText>
+          {sections?.attention && <CabinText strong>{t("cabin.needsAttention")}</CabinText>}
           {data.dashboard.alerts.some((alert) => alert.type === "low_royalty") && (
             <CabinText>{t("cabin.lowRoyalty")}</CabinText>
           )}
@@ -1264,8 +1285,9 @@ export function CustomerShare({
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const { busy, feedback, run } = useOperation(t);
+  const { busy, feedback, setFeedback, run } = useOperation(t);
   const customers = operationParties(session.db, "customer", search);
+  const rangeError = statementRange(from, to);
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
       <CabinText strong>{t("nav.customers")}</CabinText>
@@ -1275,19 +1297,16 @@ export function CustomerShare({
           <CabinButton key={p.id} title={p.name} selected={party === p.id} onPress={() => setParty(p.id)} />
         ))}
       </ChipRow>
-      <Field label={t("web.ops.from")} value={from} set={setFrom} max={10} />
-      <Field label={t("web.ops.to")} value={to} set={setTo} max={10} />
+      <CabinText>{t("cabin.dateFrom")}</CabinText>
+      <Field label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} />
+      <CabinText>{t("cabin.dateTo")}</CabinText>
+      <Field label={t("cabin.dateTo")} value={to} set={setTo} max={10} />
+      {rangeError && <CabinText accessibilityRole="alert">{t(rangeError)}</CabinText>}
       {(["statement", "trips"] as const).map((kind) => (
         <CabinButton
           key={kind}
           title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
-          disabled={
-            !party ||
-            busy ||
-            from > to ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(to)
-          }
+          disabled={!party || busy || rangeError !== null}
           onPress={() =>
             run(async () => {
               const bytes = await customerPdf(
@@ -1299,7 +1318,9 @@ export function CustomerShare({
                 active,
                 (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
               );
-              if (active()) await shareCustomerPdf(session.device.id, kind, bytes);
+              if (!active()) return;
+              await shareCustomerPdf(session.device.id, kind, bytes);
+              if (active()) setFeedback(t("cabin.pdfShared"));
             })
           }
         />

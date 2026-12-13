@@ -451,6 +451,11 @@ export function saveBoulder(
   return count;
 }
 
+/** What a Cash expense typed as "Diesel" carries into the Diesel Log: the amount and, where it has one, the method. */
+export function dieselPrefill(amount: string, method: PayMethod): Pick<FuelDraft, "amount" | "payMethod"> {
+  return method === "cash" || method === "upi" ? { amount, payMethod: method } : { amount };
+}
+
 export type FuelDraft = {
   target: "truck" | "machine";
   /** A truck chip (vehicle id) or a typed number plate. */
@@ -692,6 +697,16 @@ export async function ownerDashboard(session: CabinSession, plant: string | "all
   };
 }
 
+/** The owner screen's headings are shown only when something is listed under them. */
+export function ownerSections(data: Pick<Awaited<ReturnType<typeof ownerDashboard>>, "dashboard" | "items">) {
+  return {
+    overdue: data.dashboard.top_overdue.length > 0,
+    attention:
+      data.items.length > 0 ||
+      data.dashboard.alerts.some((alert) => alert.type === "low_royalty" || alert.type === "low_stock"),
+  };
+}
+
 export async function resetOperator(
   session: CabinSession,
   operator: { id: string; role: string; active: boolean },
@@ -708,6 +723,19 @@ export async function resetOperator(
   return unlocked() ? result.temporary_password : undefined;
 }
 
+/** Checks a typed YYYY-MM-DD range; returns the message key to show, or null when it is fine. */
+export function statementRange(from: string, to: string) {
+  const real = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  };
+  if (!real(from) || !real(to)) return "cabin.dateInvalid";
+  if (from > to) return "cabin.dateOrder";
+  return null;
+}
+
 export async function customerPdf(
   session: CabinSession,
   customer: string,
@@ -718,8 +746,9 @@ export async function customerPdf(
   delay: (ms: number) => Promise<void>,
 ) {
   const role = session.me.membership;
-  if (!active() || role.hideMoney || !can(role, "exports") || from > to)
-    throw new TripIssue("cabin.forbidden");
+  if (!active() || role.hideMoney || !can(role, "exports")) throw new TripIssue("cabin.forbidden");
+  const badRange = statementRange(from, to);
+  if (badRange) throw new TripIssue(badRange);
   const { job_id } = await (kind === "statement"
     ? session.api.requestStatement(customer, { from, to })
     : session.api.createExport({ report: "customer_trips", party_id: customer, from, to }));

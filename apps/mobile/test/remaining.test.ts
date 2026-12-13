@@ -10,6 +10,8 @@ import { cabinEngine } from "../src/core/engine.ts";
 import {
   boulderTare,
   canEndTrip,
+  customerPdf,
+  dieselPrefill,
   editCabinTrip,
   endTrip,
   findUnsigned,
@@ -17,6 +19,8 @@ import {
   isDieselCategory,
   lookupUnsigned,
   numberKeyboard,
+  ownerDashboard,
+  ownerSections,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -741,4 +745,113 @@ it("numeric fields get the keyboard that matches what the save accepts", () => {
   expect(fuel({ litres: "45.125", amount: "4012.50" })).toEqual(expect.any(String));
   expect(() => fuel({ litres: "45", odometer: "1200.5" })).toThrow("cabin.positiveAmount"); // km are whole
   expect(() => fuel({ litres: "45.1234" })).toThrow("cabin.positiveAmount");
+});
+
+it("owner dashboard loads the chosen plant or all plants, and refuses locked, Hide Money and non-owners", async () => {
+  const owner = session("owner");
+  owner.me.membership.plantIds = [plantId, "plant-b"];
+  const dashboard = vi.fn(async ({ plant }: { plant: string }) => ({
+    trips: plant === "all" ? 3 : 1,
+    top_overdue: [],
+    alerts: [],
+  }));
+  const cashbook = vi.fn(async ({ plant }: { plant: string }) => ({
+    cash_in_hand_paise: plant === plantId ? 100 : 50,
+  }));
+  owner.api = {
+    ...owner.api,
+    dashboard,
+    cashbook,
+    attention: vi.fn(async () => ({
+      items: [
+        { plant_id: plantId, entity: "trips", entity_id: "a" },
+        { plant_id: "plant-b", entity: "trips", entity_id: "b" },
+        { plant_id: null, entity: "devices", entity_id: "c" },
+      ],
+    })),
+    members: vi.fn(async () => ({
+      members: [
+        { id: "op-a", role: "operator", active: true, plant_ids: [plantId] },
+        { id: "op-b", role: "operator", active: true, plant_ids: ["plant-b"] },
+        { id: "gone", role: "operator", active: false, plant_ids: [plantId] },
+      ],
+    })),
+  } as never;
+  const one = await ownerDashboard(owner, plantId, () => true);
+  expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: plantId }));
+  expect(one.cash.cash_in_hand_paise).toBe(100);
+  expect(one.items.map((i) => i.entity_id)).toEqual(["a", "c"]);
+  expect(one.operators.map((o) => o.id)).toEqual(["op-a"]);
+  // choosing another plant reloads with that plant's data
+  const other = await ownerDashboard(owner, "plant-b", () => true);
+  expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: "plant-b" }));
+  expect(other.items.map((i) => i.entity_id)).toEqual(["b", "c"]);
+  expect(other.operators.map((o) => o.id)).toEqual(["op-b"]);
+  const all = await ownerDashboard(owner, "all", () => true);
+  expect(all.cash.cash_in_hand_paise).toBe(150);
+  expect(all.items).toHaveLength(3);
+  expect(ownerSections(all)).toEqual({ overdue: false, attention: true });
+  // refusals: a plant outside the login, a locked PIN, Hide Money, an operator
+  await expect(ownerDashboard(owner, "plant-z", () => true)).rejects.toThrow("cabin.forbidden");
+  await expect(ownerDashboard(owner, plantId, () => false)).rejects.toThrow("cabin.forbidden");
+  await expect(ownerDashboard(session("owner", true), plantId, () => true)).rejects.toThrow(
+    "cabin.forbidden",
+  );
+  await expect(ownerDashboard(session("operator"), plantId, () => true)).rejects.toThrow("cabin.forbidden");
+  // locked while the request was out: the data is not shown
+  let open = true;
+  dashboard.mockImplementationOnce(async () => {
+    open = false;
+    return { trips: 0, top_overdue: [], alerts: [] };
+  });
+  await expect(ownerDashboard(owner, plantId, () => open)).rejects.toThrow("cabin.forbidden");
+});
+
+it("customer PDF refuses a bad date range before asking the server", async () => {
+  const owner = session("owner");
+  owner.me.membership.permissions = { exports: true } as never;
+  const requestStatement = vi.fn();
+  owner.api = { ...owner.api, requestStatement } as never;
+  const pdf = (from: string, to: string) =>
+    customerPdf(
+      owner,
+      "cust",
+      from,
+      to,
+      "statement",
+      () => true,
+      async () => undefined,
+    );
+  await expect(pdf("2026-12-06", "2026-12-05")).rejects.toThrow("cabin.dateOrder");
+  await expect(pdf("2026-02-30", "2026-03-05")).rejects.toThrow("cabin.dateInvalid");
+  await expect(pdf("", "2026-03-05")).rejects.toThrow("cabin.dateInvalid");
+  expect(requestStatement).not.toHaveBeenCalled();
+});
+
+it("a Cash expense typed as Diesel opens the Diesel Log with its amount and method, and saves there", () => {
+  const sess = session("operator");
+  const prefill = dieselPrefill("1250.50", "upi");
+  const id = saveFuel(sess, plantId, { target: "truck", reg: "MH12DP0001", litres: "12", ...prefill }, now);
+  expect(operations().find((o) => o.entity === "fuel_entries")).toMatchObject({
+    body: { amount_paise: 125_050, pay_method: "upi" },
+  });
+  expect(id).toEqual(expect.any(String));
+  // a bank or cheque expense keeps its amount and falls back to the Diesel Log's default (cash)
+  db().run("DELETE FROM outbox");
+  saveFuel(
+    sess,
+    plantId,
+    { target: "truck", reg: "MH12DP0001", litres: "12", ...dieselPrefill("90", "bank") },
+    now,
+  );
+  expect(operations().at(-1)).toMatchObject({ body: { amount_paise: 9_000, pay_method: "cash" } });
+  // nothing typed: still no amount posts
+  expect(() =>
+    saveFuel(
+      sess,
+      plantId,
+      { target: "truck", reg: "MH12DP0001", litres: "", ...dieselPrefill("", "cash") },
+      now,
+    ),
+  ).toThrow("cabin.positiveAmount");
 });

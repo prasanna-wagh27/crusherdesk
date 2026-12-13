@@ -28,6 +28,7 @@ import {
 import { supportWhen } from "../core/background.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
+import type { FuelDraft } from "../core/operations.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
 import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
@@ -87,6 +88,7 @@ export function Workspace({
   const [printOnline, setPrintOnline] = useState(false);
   const [page, setPage] = useState<Page>("trip");
   const [cashEntry, setCashEntry] = useState<"expense" | "in" | "handover">();
+  const [dieselFill, setDieselFill] = useState<Pick<FuelDraft, "amount" | "payMethod">>();
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
   const [pin, setPin] = useState<Pin | null>(null);
   const [pinLoading, setPinLoading] = useState(lockedRole);
@@ -175,6 +177,11 @@ export function Workspace({
     };
   }, [leave, lockedRole, printer, session, vault]);
 
+  // The Diesel Log reads its prefill once when it opens; a later plant switch must not bring it back.
+  useEffect(() => {
+    if (dieselFill) setDieselFill(undefined);
+  }, [dieselFill]);
+
   const plants = plantsFrom(session.me);
   const plant = plants.find((item) => item.id === plantId) ?? plants[0];
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
@@ -185,6 +192,7 @@ export function Workspace({
   function go(route: Page) {
     setPages(false);
     setCashEntry(undefined);
+    setDieselFill(undefined);
     setPage(route);
   }
 
@@ -464,7 +472,10 @@ export function Workspace({
                 engine={engine}
                 photos={state.photosAllowed}
                 entry={cashEntry}
-                openDiesel={() => go("diesel")}
+                openDiesel={(prefill) => {
+                  go("diesel");
+                  setDieselFill(prefill);
+                }}
               />
             )}
             {page === "diesel" && engine && plant && (
@@ -475,6 +486,7 @@ export function Workspace({
                 plant={plant}
                 engine={engine}
                 photos={state.photosAllowed}
+                prefill={dieselFill}
               />
             )}
             {page === "royalty" && engine && plant && (

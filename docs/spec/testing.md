@@ -80,6 +80,10 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [ ] Bottom sheets and long forms stay above the keyboard on edge-to-edge Android (SDK 54) — _no automated test; `KeyboardAvoidingView` in `CabinSheet` and `ScreenShell`, needs a phone_
 - [x] Diesel and Boulder photo buttons are off while storage pauses photos (as on Cash); an optional photo that can no longer be queued is dropped and the entry still saves with a "saved without the photo" note; a required photo still refuses, and other photo errors are never hidden — `apps/mobile/test/screens.test.ts`
 - [x] Camera permission denied for good: the sheet explains it and opens the app's Android settings instead of a dead Allow button, and re-reads the permission on return — `apps/mobile/test/screens.test.ts` _(settings round trip needs a phone)_
+- [x] Owner dashboard reloads when another plant or "all plants" is chosen (no stale plant's figures shown meanwhile); locked PIN, Hide Money, operators and plants outside the login are refused, also when the PIN locks mid-request — `apps/mobile/test/remaining.test.ts`
+- [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
+- [x] Customer statement: visible From/To labels with the YYYY-MM-DD format; a mistyped or impossible date (2026-02-30) and From after To show a message and keep the buttons off, and the server is never asked; "PDF shared." after the share sheet — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts` _(share sheet needs a phone)_
+- [x] Expense typed as "Diesel": the Diesel Log opens with the typed amount and cash/UPI method (cheque or bank keep only the amount); an empty amount still saves nothing — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts`
 
 ## Coverage gates
 
