@@ -165,6 +165,19 @@ describe("readXlsx", () => {
     expect(reason(zip({ "xl/workbook.xml": "<workbook/>" }))).toBe("no_sheet");
   });
 
+  it("refuses a numeric entity past U+10FFFF as not a workbook, and reads the largest valid one", () => {
+    const sheet = (text: string) =>
+      zip({
+        "xl/workbook.xml": "<workbook/>",
+        "xl/worksheets/sheet1.xml": wrap(
+          `<row r="1"><c r="A1" t="inlineStr"><is><t>${text}</t></is></c></row>`,
+        ),
+      });
+    for (const bad of ["&#x110000;", "&#1114112;", "&#99999999999999999999;", "&#xFFFFFFFFFFFFFFFFFF;"])
+      expect(() => readXlsx(sheet(bad)), bad).toThrow(expect.objectContaining({ reason: "not_xlsx" }));
+    expect(readXlsx(sheet("&#x10FFFF;&#65;"))).toEqual([["\u{10FFFF}A"]]);
+  });
+
   it("does not read a worksheet that decompresses past the limit", () => {
     const huge = wrap(`<row r="1"><c r="A1"><v>1</v></c></row>`) + " ".repeat(21 * 1024 * 1024);
     const bytes = zip({ "xl/workbook.xml": "<workbook/>", "xl/worksheets/sheet1.xml": huge });
