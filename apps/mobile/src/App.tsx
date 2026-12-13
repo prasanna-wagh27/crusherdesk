@@ -98,7 +98,8 @@ function Access() {
           setSession({ ...current, me: scope });
         } else await service?.leave(current, reason === "revoked");
       } catch {
-        if (reason === "scope") await service?.leave(current, false);
+        // A failed sign-out must not hide the error screen; leave() closes the session either way.
+        if (reason === "scope") await service?.leave(current, false).catch(() => undefined);
         setError("cabin.setup");
       } finally {
         setBusy(false);
