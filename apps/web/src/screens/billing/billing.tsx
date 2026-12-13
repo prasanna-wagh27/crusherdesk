@@ -58,6 +58,7 @@ export function BillingScreen() {
       ) : (
         <div className="rounded-2xl border bg-card">
           <DataTable
+            stacked
             loading={list.isPending}
             rows={list.data?.invoices ?? []}
             rowKey={(row) => row.id}

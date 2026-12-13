@@ -89,6 +89,27 @@ export function CustomersScreen() {
             loading={parties.isPending}
             rowKey={(row) => row.id}
             empty={<EmptyState title={t("web.ledger.empty")} />}
+            mobileRow={(row) => {
+              const badge = (
+                <StatusBadge tone={creditTones[row.creditState]}>
+                  {t(`web.ledger.credit.${row.creditState}`)}
+                </StatusBadge>
+              );
+              const body = (
+                <>
+                  <span className="min-w-0 font-semibold break-words">{row.name}</span>
+                  <span className="shrink-0">{badge}</span>
+                </>
+              );
+              const layout = "flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left";
+              return money ? (
+                <button type="button" className={`${layout} hover:bg-surface`} onClick={() => setOpened(row)}>
+                  {body}
+                </button>
+              ) : (
+                <div className={layout}>{body}</div>
+              );
+            }}
             columns={[
               {
                 key: "party",

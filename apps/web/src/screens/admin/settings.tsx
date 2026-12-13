@@ -268,6 +268,7 @@ export function MembersScreen() {
         actions={<Button onClick={() => setEditing("new")}>{t("web.admin.addMember")}</Button>}
       />
       <Rows
+        stacked
         rows={list.data?.members ?? []}
         loading={list.isPending}
         error={list.error}
@@ -567,6 +568,7 @@ export function DevicesScreen() {
     <Page>
       <PageHeader title={t("web.admin.devices")} />
       <Rows
+        stacked
         rows={devices.data?.devices ?? []}
         loading={devices.isPending}
         error={devices.error}

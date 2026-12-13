@@ -173,12 +173,17 @@ export function Rows<T>({
   rowKey,
   loading,
   error,
+  stacked,
+  mobileRow,
 }: {
   columns: Column<T>[];
   rows: readonly T[];
   rowKey: (row: T) => string;
   loading?: boolean;
   error?: unknown;
+  /** Phone layout made from the columns (see stackedRow), so row buttons stay on screen. */
+  stacked?: boolean;
+  mobileRow?: (row: T) => ReactNode;
 }) {
   const t = useT();
   if (error) return <QueryFailure error={error} />;
@@ -189,6 +194,8 @@ export function Rows<T>({
         rows={rows}
         rowKey={rowKey}
         loading={loading}
+        stacked={stacked}
+        mobileRow={mobileRow}
         empty={<EmptyState title={t("web.work.noRecords")} />}
       />
     </div>

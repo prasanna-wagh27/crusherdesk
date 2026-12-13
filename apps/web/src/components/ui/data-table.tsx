@@ -11,15 +11,60 @@ export interface Column<T> {
   className?: string;
 }
 
+const blank = (node: React.ReactNode) => node === null || node === undefined || node === false || node === "";
+
 /**
- * Table for desktop, compact list for phones (pass `mobileRow`; without it the table scrolls sideways).
+ * A phone layout built from the table's own columns: the first column as the title, the others as
+ * label and value lines, and the `actions` (or `action`) column last at full width so its buttons
+ * stay on screen.
+ */
+export function stackedRow<T>(
+  columns: readonly Column<T>[],
+  actionKeys: readonly string[] = ["actions", "action"],
+) {
+  return (row: T) => {
+    const [title, ...rest] = columns;
+    const actions = rest.find((c) => actionKeys.includes(c.key));
+    const lines = rest.filter((c) => c !== actions);
+    const buttons = actions?.cell(row);
+    return (
+      <div className="grid gap-1.5 px-4 py-3">
+        {title && <div className="min-w-0 font-semibold break-words">{title.cell(row)}</div>}
+        {lines.length > 0 && (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">
+            {lines.map((c) => {
+              const value = c.cell(row);
+              if (blank(value)) return null;
+              return blank(c.header) ? (
+                <dd key={c.key} className="col-span-2">
+                  {value}
+                </dd>
+              ) : (
+                <div key={c.key} className="contents">
+                  <dt className="text-muted-foreground">{c.header}</dt>
+                  <dd className={cn("min-w-0 break-words", c.align === "right" && "tnum")}>{value}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        )}
+        {!blank(buttons) && <div className="flex flex-wrap gap-2 pt-1 [&_button]:min-h-10">{buttons}</div>}
+      </div>
+    );
+  };
+}
+
+/**
+ * Table for desktop, compact list for phones (pass `mobileRow`, or `stacked` for a layout made from
+ * the columns; without either the table scrolls sideways).
  * Lives inside a Card/Panel: rows run edge to edge, with the demo's pale header and hairline dividers.
  */
 export function DataTable<T>({
   columns,
   rows,
   rowKey,
-  mobileRow,
+  mobileRow: custom,
+  stacked,
   loading,
   empty,
 }: {
@@ -27,9 +72,11 @@ export function DataTable<T>({
   rows: readonly T[];
   rowKey: (row: T) => string;
   mobileRow?: (row: T) => React.ReactNode;
+  stacked?: boolean;
   loading?: boolean;
   empty?: React.ReactNode;
 }) {
+  const mobileRow = custom ?? (stacked ? stackedRow(columns) : undefined);
   if (loading) {
     return (
       <div className="divide-y" aria-busy="true">

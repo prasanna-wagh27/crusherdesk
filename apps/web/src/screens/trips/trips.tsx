@@ -164,6 +164,29 @@ export function TripsScreen() {
             loading={list.isPending}
             rowKey={(row) => row.id}
             empty={<EmptyState title={t("web.trips.empty")} />}
+            mobileRow={(row) => (
+              <button
+                type="button"
+                className="flex w-full items-start justify-between gap-3 px-4 py-3 text-left hover:bg-surface"
+                onClick={() => open(row)}
+              >
+                <span className="grid min-w-0 gap-0.5">
+                  <span className="font-semibold">{row.challanNo ?? t("web.trips.pendingNumber")}</span>
+                  <span className="truncate text-sm">{row.partyName}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {row.vehicleReg} · {f.date(row.businessDate)}
+                  </span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  {!identity.hideMoney && (
+                    <span className="font-semibold">
+                      <Money paise={row.totalPaise} />
+                    </span>
+                  )}
+                  <StatusBadge tone={tone[row.status]}>{t(`web.trips.status.${row.status}`)}</StatusBadge>
+                </span>
+              </button>
+            )}
             columns={[
               {
                 key: "no",

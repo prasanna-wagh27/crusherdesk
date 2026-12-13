@@ -251,6 +251,7 @@ export function MastersScreen() {
         )}
       </div>
       <Rows
+        stacked
         rows={result.data?.rows ?? []}
         error={result.error}
         loading={result.isPending}

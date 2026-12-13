@@ -104,6 +104,7 @@ export function DieselScreen() {
             sub={total.partial ? t("web.diesel.partialTotal", { count: rows.length }) : undefined}
           />
           <Rows
+            stacked
             rows={rows}
             rowKey={(r) => r.id}
             loading={list.isPending}
