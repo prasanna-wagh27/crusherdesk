@@ -118,6 +118,7 @@ export function Workspace({
   const [receiptId, setReceiptId] = useState<string>();
   const [job, setJob] = useState(false);
   const [failedPrint, setFailedPrint] = useState(false);
+  const [checkPaper, setCheckPaper] = useState(false);
   const sending = useRef(false);
   const { capture, document } = useSlipCapture();
   const { height } = useWindowDimensions();
@@ -240,6 +241,7 @@ export function Workspace({
     sending.current = true;
     setJob(true);
     setFailedPrint(false);
+    setCheckPaper(false);
     void printReceipt({
       db,
       id: receipt.id,
@@ -250,6 +252,9 @@ export function Workspace({
       profile: printerProfile(pref.current.profile),
       active: () => engine.active,
       result: (ok, traceId) => engine.printResult(ok, traceId, receipt.id),
+      partial: () => {
+        if (engine.active) setCheckPaper(true);
+      },
     })
       .then((ok) => {
         if (engine.active) setFailedPrint(!ok);
@@ -268,6 +273,7 @@ export function Workspace({
     sending.current = true;
     setJob(true);
     setFailedPrint(false);
+    setCheckPaper(false);
     void printBoulderSlip({
       db,
       id,
@@ -277,6 +283,9 @@ export function Workspace({
       capture,
       profile: printerProfile(pref.current.profile),
       active: () => engine.active,
+      partial: () => {
+        if (engine.active) setCheckPaper(true);
+      },
     })
       .then((ok) => {
         if (engine.active) setFailedPrint(!ok);
@@ -613,7 +622,9 @@ export function Workspace({
               job
                 ? "cabin.printing"
                 : failedPrint
-                  ? "cabin.printFailed"
+                  ? checkPaper
+                    ? "cabin.printCheckPaper"
+                    : "cabin.printFailed"
                   : current.status === "printed"
                     ? "cabin.printed"
                     : "cabin.notPrinted",
