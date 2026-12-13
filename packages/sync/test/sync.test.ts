@@ -370,7 +370,7 @@ it("top ups at 70% and preserves allocation across repeated block delivery", asy
   );
 });
 
-it("requests an initial block for a newly synced series without a local block", async () => {
+it("requests an initial block for every synced dispatch series, current combination or not", async () => {
   db().replace("plant_settings", { plantId: "p", gstEnabled: true, royaltyMode: "per_trip" });
   db().replace("challan_series", {
     id: "series-gst",
@@ -379,14 +379,24 @@ it("requests an initial block for a newly synced series without a local block", 
     gst: true,
     royalty: true,
   });
+  // A series from before royalty was switched on: kept ready in case it is switched off again.
   db().replace("challan_series", { id: "old", plantId: "p", prefix: "P1N-", gst: false, royalty: false });
+  db().replace("challan_series", {
+    id: "gone",
+    plantId: "p",
+    prefix: "P1NR",
+    gst: false,
+    royalty: true,
+    deletedAt: "2026-12-01T00:00:00Z",
+  });
   db().setState("cursor", "20");
-  const topUp = vi.fn(async () => ({
+  const prefixes: Record<string, string> = { "series-gst": "P1GR", old: "P1N-" };
+  const topUp = vi.fn(async (series: string) => ({
     block: {
-      id: "block",
-      series_id: "series-gst",
+      id: `block-${series}`,
+      series_id: series,
       plant_id: "p",
-      prefix: "P1GR",
+      prefix: prefixes[series]!,
       start_no: 1,
       end_no: 10,
       next_no: 1,
@@ -394,9 +404,15 @@ it("requests an initial block for a newly synced series without a local block", 
   }));
   await topUpNumberBlocks(db(), { topUp });
   await topUpNumberBlocks(db(), { topUp });
-  expect(topUp).toHaveBeenCalledExactlyOnceWith("series-gst", undefined);
+  expect(topUp.mock.calls).toEqual([
+    ["old", undefined],
+    ["series-gst", undefined],
+  ]);
   const trip = stageNewTrip(db(), { entityId: "t", seriesId: "series-gst", deviceCode: "001" });
   expect(trip.challanNo).toBe("P1GR-001-000001");
+  expect(stageNewTrip(db(), { entityId: "t2", seriesId: "old", deviceCode: "001" }).challanNo).toBe(
+    "P1N--001-000001",
+  );
 });
 
 it("keeps one active loop and enforces client-side spacing across batches", async () => {
@@ -818,4 +834,58 @@ it("a payment linked to a trip and a boulder entry with no photo is never held",
   const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
   await expect(pushBatch(db(), { push })).resolves.toBe(1);
   expect(push.mock.calls[0]?.[0].map((op) => op.entity_id)).toEqual(["gate"]);
+});
+
+it("adopts a block the server issued with a settings change, in the same pull, for offline numbering", async () => {
+  applyPullPage(
+    db(),
+    page(12, {
+      plant_settings: [row("p", 2, 10, { plantId: "p", gstEnabled: false, royaltyMode: "per_trip" })],
+      challan_series: [row("royalty", 1, 11, { plantId: "p", prefix: "P1NR", gst: false, royalty: true })],
+      device_number_blocks: [
+        row("issued", 1, 12, { seriesId: "royalty", startNo: 2001, endNo: 3000, nextNo: 2001 }),
+      ],
+    }),
+  );
+  // The network is gone before any top-up: the trip is still numbered.
+  const topUp = vi.fn(async () => {
+    throw new TypeError("Network request failed");
+  });
+  await expect(topUpNumberBlocks(db(), { topUp })).resolves.toBeUndefined();
+  expect(topUp).not.toHaveBeenCalled();
+  expect(stageNewTrip(db(), { entityId: "t", seriesId: "royalty", deviceCode: "001" }, now).challanNo).toBe(
+    "P1NR-001-002001",
+  );
+});
+
+it("never re-adopts a held block, an exhausted block or a block whose series has not arrived", () => {
+  storeNumberBlocks(db(), [
+    { id: "held", series_id: "s", plant_id: "p", prefix: "P1N-", start_no: 1, end_no: 10, next_no: 1 },
+  ]);
+  for (let i = 0; i < 4; i++) stageNewTrip(db(), { entityId: `t${i}`, seriesId: "s", deviceCode: "001" });
+  applyPullPage(
+    db(),
+    page(5, {
+      challan_series: [row("s", 1, 1, { plantId: "p", prefix: "P1N-" })],
+      device_number_blocks: [
+        // the server has not seen the offline numbers yet: the local position must win
+        row("held", 1, 2, { seriesId: "s", startNo: 1, endNo: 10, nextNo: 1 }),
+        row("spent", 1, 3, {
+          seriesId: "s",
+          startNo: 11,
+          endNo: 20,
+          nextNo: 21,
+          exhaustedAt: "2026-12-04T00:00:00Z",
+        }),
+        row("unknown-series", 1, 4, { seriesId: "later", startNo: 1, endNo: 10, nextNo: 1 }),
+        row("broken", 1, 5, { seriesId: "s", startNo: 30, endNo: 20, nextNo: 30 }),
+      ],
+    }),
+  );
+  expect(db().all("SELECT id, next_no FROM local_number_blocks ORDER BY id")).toEqual([
+    { id: "held", next_no: 5 },
+  ]);
+  expect(stageNewTrip(db(), { entityId: "next", seriesId: "s", deviceCode: "001" }).challanNo).toBe(
+    "P1N--001-000005",
+  );
 });

@@ -7,7 +7,7 @@ import {
   newId,
   nextDeviceCode,
 } from "@crusherdesk/shared";
-import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import type { Member } from "../member.ts";
 import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
 
@@ -76,6 +76,73 @@ export async function issueBlock(
   };
 }
 
+/** Series a plant numbers dispatch challans in: its royalty mode, GST and non-GST when GST is on. */
+export function dispatchCombos(settings: { gstEnabled: boolean; royaltyMode: string }) {
+  const royalty = settings.royaltyMode !== "off";
+  return (settings.gstEnabled ? [true, false] : [false]).map((gst) => ({ gst, royalty }));
+}
+
+/** Handsets seen within the mobile session length (30 days sliding) still hold a live session. */
+const ACTIVE_HANDSET_MS = 30 * 86_400_000;
+
+/**
+ * After a GST or royalty change: ensure the plant's series and give every active handset that creates
+ * trips there a first block in each series it lacks one for. The block rides the same pull as the new
+ * settings, so a phone that goes offline right after it never saves a trip without a challan number.
+ */
+export async function issueSeriesBlocks(
+  tx: Tx,
+  accountId: string,
+  plant: { id: string; code: string },
+  settings: { gstEnabled: boolean; royaltyMode: string },
+  userId: string,
+) {
+  const series: { id: string; prefix: string; plantId: string }[] = [];
+  for (const { gst, royalty } of dispatchCombos(settings))
+    series.push({ ...(await ensureSeries(tx, accountId, plant, gst, royalty, userId)), plantId: plant.id });
+  const d = schema.devices;
+  const m = schema.memberships;
+  const handsets = await tx
+    .select({ id: d.id, role: m.role, plantIds: m.plantIds, permissions: m.permissions })
+    .from(d)
+    .innerJoin(m, and(eq(m.accountId, d.accountId), eq(m.userId, d.userId)))
+    .where(
+      and(
+        eq(d.accountId, accountId),
+        isNotNull(d.code),
+        isNull(d.revokedAt),
+        isNull(d.deletedAt),
+        gte(d.lastSeenAt, new Date(Date.now() - ACTIVE_HANDSET_MS)),
+        eq(m.active, true),
+        isNull(m.deletedAt),
+      ),
+    )
+    .orderBy(d.code);
+  const b = schema.deviceNumberBlocks;
+  const issued: BlockOut[] = [];
+  for (const handset of handsets) {
+    const subject = { role: handset.role, permissions: handset.permissions as Record<string, unknown> };
+    if (!handset.plantIds.includes(plant.id) || !can(subject, "trip.create", plant.id)) continue;
+    for (const s of series) {
+      const [open] = await tx
+        .select({ id: b.id })
+        .from(b)
+        .where(
+          and(
+            eq(b.accountId, accountId),
+            eq(b.seriesId, s.id),
+            eq(b.deviceId, handset.id),
+            isNull(b.exhaustedAt),
+            isNull(b.deletedAt),
+          ),
+        )
+        .limit(1);
+      if (!open) issued.push(await issueBlock(tx, accountId, s, handset.id, userId));
+    }
+  }
+  return issued;
+}
+
 /**
  * POST /v1/devices/register. Web gets a row only. Mobile/desktop get a new 3-char code
  * (never reused: a reinstall is a new device, scenario 28) and, for trip creators, a first
@@ -135,8 +202,8 @@ export async function registerDevice(
         .orderBy(schema.plants.code);
       for (const p of plants) {
         if (dispatchPlants.includes(p.id))
-          for (const gst of p.gst ? [true, false] : [false]) {
-            const s = await ensureSeries(tx, accountId, p, gst, p.royaltyMode !== "off", userId);
+          for (const { gst, royalty } of dispatchCombos({ gstEnabled: p.gst, royaltyMode: p.royaltyMode })) {
+            const s = await ensureSeries(tx, accountId, p, gst, royalty, userId);
             blocks.push(await issueBlock(tx, accountId, { ...s, plantId: p.id }, id, userId));
           }
         // Boulder inward slips are numbered from their own series, only where the plant prints them.

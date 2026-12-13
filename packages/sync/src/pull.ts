@@ -1,6 +1,7 @@
 import type { PullPage } from "@crusherdesk/api-client";
 import { type ClientRow, type Entity, entityId, isEntity, type LocalDatabase } from "@crusherdesk/local-db";
 import { addDays, businessDateIST } from "@crusherdesk/shared";
+import { storeNumberBlocks } from "./numbering.ts";
 import type { SyncTransport } from "./outbox.ts";
 import { ownerEntities } from "./references.ts";
 
@@ -87,6 +88,41 @@ function field(row: ClientRow, camel: string, snake: string) {
   return row[camel] ?? row[snake];
 }
 
+/**
+ * A block the server issued to this device that the device never stored (handed out with a plant
+ * settings change, or a top-up whose reply was lost) has no locally used numbers: keep it for offline
+ * use. A block the device already holds is never replaced, so a used number is never handed out again.
+ */
+function adoptBlock(db: LocalDatabase, id: string, incoming: ClientRow) {
+  const seriesId = field(incoming, "seriesId", "series_id");
+  const [start, end, next] = [
+    field(incoming, "startNo", "start_no"),
+    field(incoming, "endNo", "end_no"),
+    field(incoming, "nextNo", "next_no"),
+  ];
+  if (typeof seriesId !== "string" || ![start, end, next].every(Number.isSafeInteger)) return;
+  const series = db.one<{ prefix: string | null }>(
+    "SELECT prefix FROM challan_series WHERE id = ?",
+    seriesId,
+  );
+  if (!series?.prefix) return; // a top-up asks for its own block once the series arrives
+  try {
+    storeNumberBlocks(db, [
+      {
+        id,
+        series_id: seriesId,
+        plant_id: "",
+        prefix: series.prefix,
+        start_no: start as number,
+        end_no: end as number,
+        next_no: next as number,
+      },
+    ]);
+  } catch {
+    // A malformed block is ignored; the device falls back to a top-up or a server (SRV) number.
+  }
+}
+
 function applyRow(db: LocalDatabase, entity: Entity, id: string, incoming: ClientRow) {
   const seq = Number(field(incoming, "serverSeq", "server_seq"));
   const current = db.row(entity, id);
@@ -107,6 +143,7 @@ function applyRow(db: LocalDatabase, entity: Entity, id: string, incoming: Clien
     const next = field(incoming, "nextNo", "next_no");
     const exhausted =
       field(incoming, "exhaustedAt", "exhausted_at") ?? field(incoming, "deletedAt", "deleted_at");
+    if (!exhausted) adoptBlock(db, id, incoming);
     if (exhausted) db.run("UPDATE local_number_blocks SET next_no = end_no + 1 WHERE id = ?", id);
     else if (typeof next === "number")
       db.run("UPDATE local_number_blocks SET next_no = MAX(next_no, ?) WHERE id = ?", next, id);

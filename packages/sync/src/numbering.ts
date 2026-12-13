@@ -141,13 +141,14 @@ export async function topUpNumberBlocks(
 ) {
   const blocks = db.all<Block>("SELECT * FROM local_number_blocks ORDER BY series_id, start_no");
   const bySeries = new Map<string, Block[]>();
+  // Every dispatch series, not only the plant's current GST/royalty combination: a settings change
+  // reaches the phone through /me before it can ask for numbers, and may be undone while offline.
   const eligible = db.all<{ id: string }>(`SELECT s.id FROM challan_series s
     LEFT JOIN plant_settings p ON p.plant_id = s.plant_id
     WHERE s.deleted_at IS NULL AND
       (CASE WHEN s.kind = 'boulder_in'
         THEN p.boulder_slip_print = 1 AND EXISTS (SELECT 1 FROM local_number_blocks b WHERE b.series_id = s.id)
-        ELSE (p.plant_id IS NULL OR
-          ((s.gst = 0 OR p.gst_enabled = 1) AND s.royalty = (p.royalty_mode <> 'off'))) END)
+        ELSE 1 END)
     ORDER BY s.id`);
   for (const { id } of eligible) bySeries.set(id, []);
   const replicated = db.state("cursor") !== undefined;

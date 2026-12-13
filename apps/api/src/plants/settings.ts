@@ -2,8 +2,9 @@ import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
 import { AppError, can, Language, newId, RoleCode, UnitCode } from "@crusherdesk/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { issueSeriesBlocks } from "../devices/devices.ts";
 import type { Member } from "../member.ts";
-import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
+import { ensureBoulderSeries } from "../trips/trip-core.ts";
 
 import { supplierFields } from "./supplier.ts";
 
@@ -148,8 +149,8 @@ export async function putSettings(
         .select({ id: schema.plants.id, code: schema.plants.code })
         .from(schema.plants)
         .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
-      for (const gst of after!.gstEnabled ? [false, true] : [false])
-        await ensureSeries(tx, member.accountId, plant!, gst, royalty, member.userId);
+      // Handsets get their blocks with the settings, not from a later top-up they may not reach.
+      await issueSeriesBlocks(tx, member.accountId, plant!, after!, member.userId);
     }
     if (after!.boulderSlipPrint && !before.boulderSlipPrint) {
       // The numbered inward slip needs its series (kind boulder_in); devices pull it and ask for blocks.
