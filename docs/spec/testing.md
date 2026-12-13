@@ -385,3 +385,4 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 ## Mobile sync review fixes
 
 - [x] **MS1** Ops held behind an unsent photo never hang sync: the push loop stops when nothing is pushable and still pulls and tops up; photos upload before the push loop and a finished upload starts another run; a failed upload (network or 5xx) backs off while sync stays online; a mix of held and free ops pushes the free ones first — `packages/sync/test/sync.test.ts`, `apps/mobile/test/engine-sync.test.ts`
+- [x] **MS2** A boulder payment (`boulder_entry_id`) stays in the outbox behind its entry's unsent photo, like a gate payment behind its trip, so the server never answers `not_found` and drops it; unlinked or photo-free payments are not held — `packages/sync/test/sync.test.ts`

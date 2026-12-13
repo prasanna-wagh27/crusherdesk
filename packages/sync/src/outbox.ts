@@ -110,7 +110,9 @@ export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "pus
         JOIN photo_queue photos ON photos.id = proof.value
         WHERE pending.state = 'pending' AND pending.sequence <= o.sequence
           AND ((pending.entity = o.entity AND pending.entity_id = o.entity_id)
-            OR (pending.entity = 'trips' AND pending.entity_id = json_extract(o.payload, '$.trip_id')))
+            OR (pending.entity = 'trips' AND pending.entity_id = json_extract(o.payload, '$.trip_id'))
+            OR (pending.entity = 'boulder_entries'
+              AND pending.entity_id = json_extract(o.payload, '$.boulder_entry_id')))
       ) ORDER BY o.sequence LIMIT ?`,
     PUSH_LIMIT,
   );

@@ -755,3 +755,67 @@ it("a failed push still rejects the run, so the caller can mark sync unhealthy a
   expect(pull).not.toHaveBeenCalled();
   expect(pendingCount(db())).toBe(2);
 });
+
+it("a boulder payment waits behind its entry's photo instead of reaching the server first", async () => {
+  holdPhoto("boulder-photo", "b1", "boulder");
+  const stageBoulder = (id: string, proof?: string) =>
+    stageNewBoulder(
+      db(),
+      {
+        entityId: id,
+        payload: { plant_id: "p", billing: "per_trip", proof_ids: proof ? [proof] : undefined },
+      },
+      now,
+    );
+  const stagePaid = (id: string, entry: string) =>
+    stageOperation(db(), {
+      entity: "payments",
+      entityId: id,
+      action: "upsert",
+      payload: { direction: "out", amount_paise: 50_000, boulder_entry_id: entry },
+    });
+  stageBoulder("b1", "boulder-photo");
+  stageBoulder("b1-batch"); // same bulk batch, its own row: not held
+  stagePaid("pay-held", "b1");
+  stageBoulder("b2");
+  stagePaid("pay-free", "b2");
+  // The server answers not_found for a payment whose entry it has not seen; that would drop the op.
+  const seen = new Set<string>();
+  const push = vi.fn(async (ops: SyncOperation[]) => ({
+    results: ops.map((op): SyncResult => {
+      if (op.entity === "boulder_entries") seen.add(op.entity_id);
+      const entry = op.payload?.boulder_entry_id as string | undefined;
+      return entry && !seen.has(entry)
+        ? { op_id: op.op_id, status: "rejected", code: "not_found" }
+        : { op_id: op.op_id, status: "applied", version: 1 };
+    }),
+  }));
+  await expect(pushBatch(db(), { push })).resolves.toBe(3);
+  expect(push.mock.calls[0]?.[0].map((op) => op.entity_id)).toEqual(["b1-batch", "b2", "pay-free"]);
+  await expect(push.mock.results[0]?.value).resolves.toMatchObject({
+    results: [{ status: "applied" }, { status: "applied" }, { status: "applied" }],
+  });
+  expect(pendingCount(db())).toBe(2);
+  await expect(pushBatch(db(), { push })).resolves.toBe(0); // photo still queued
+  db().run("DELETE FROM photo_queue WHERE id = 'boulder-photo'");
+  await expect(pushBatch(db(), { push })).resolves.toBe(2);
+  expect(push.mock.calls[1]?.[0].map((op) => op.entity_id)).toEqual(["b1", "pay-held"]);
+  expect(db().all("SELECT state FROM outbox WHERE entity = 'payments'")).toEqual([
+    { state: "sent" },
+    { state: "sent" },
+  ]);
+});
+
+it("a payment linked to a trip and a boulder entry with no photo is never held", async () => {
+  holdPhoto("other-photo", "unrelated-trip");
+  queue("unrelated-trip", { proof_ids: ["other-photo"] });
+  stageOperation(db(), {
+    entity: "payments",
+    entityId: "gate",
+    action: "upsert",
+    payload: { trip_id: "t-free", boulder_entry_id: "b-free" },
+  });
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  await expect(pushBatch(db(), { push })).resolves.toBe(1);
+  expect(push.mock.calls[0]?.[0].map((op) => op.entity_id)).toEqual(["gate"]);
+});
