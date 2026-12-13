@@ -1,0 +1,130 @@
+import { convertQty, type UnitCode } from "@crusherdesk/shared";
+import { expect, it } from "vitest";
+import {
+  type Material,
+  measured,
+  netInUnit,
+  type Plant,
+  prepareTrip,
+  selectVehicle,
+} from "../src/core/trip.ts";
+
+const now = new Date("2026-12-05T06:20:00Z");
+const base: Plant = {
+  id: "plant",
+  code: "P1",
+  name: "Crusher",
+  address: null,
+  mode: "weighbridge",
+  state: "MH",
+  gst: false,
+  royaltyMode: "off",
+  billRoyalty: false,
+  printAmounts: true,
+  copies: 1,
+  language: "en",
+  paper: "58mm",
+};
+// 4.5 t per brass; sold by the brass at ₹1,200, and a second material sold by the ton at ₹500.
+const stone: Material = {
+  id: "stone",
+  name: "Stone",
+  unit: "brass",
+  factor: 4500,
+  rate: 120000,
+  gst: 0,
+  royalty: null,
+};
+const dust: Material = {
+  id: "dust",
+  name: "Dust",
+  unit: "ton",
+  factor: 4000,
+  rate: 50000,
+  gst: 0,
+  royalty: null,
+};
+const party = { id: "buyer", name: "Buyer", gst: 0, state: "MH", credit: "ok" as const };
+const trip = (plant: Plant, draft: Partial<ReturnType<typeof selectVehicle>>) =>
+  prepareTrip({
+    draft: {
+      ...selectVehicle(null, "MH12AB4567", undefined, [party], [stone]),
+      party,
+      material: stone,
+      ...draft,
+    },
+    plant,
+    hideMoney: false,
+    canOverrideCredit: false,
+    rates: [],
+    now,
+  });
+
+it.each([
+  ["brass", 2000],
+  ["ton", 9000],
+  ["cft", 200_000],
+] as const)("the weighbridge net of 9,000 kg reads in the plant's unit (%s)", (unit, expected) => {
+  const plant = { ...base, defaultUnit: unit as UnitCode };
+  const reading = measured(
+    { ...selectVehicle(null, "X", undefined, [], []), material: stone, gross: "18000", tare: "9000" },
+    "weighbridge",
+  );
+  expect(reading.net).toBe(9000);
+  expect(netInUnit(reading.net, plant, stone)).toBe(expected);
+  // the same number, read back, is the brass that is billed
+  expect(convertQty(expected, unit, "brass", stone.factor)).toBe(reading.brass);
+});
+
+it("the readout has no value without a net weight or a material", () => {
+  expect(netInUnit(null, { defaultUnit: "ton" }, stone)).toBeNull();
+  expect(netInUnit(9000, { defaultUnit: "ton" }, null)).toBeNull();
+  expect(netInUnit(9000, {}, stone)).toBe(2000); // no default unit: brass
+});
+
+it.each([
+  // [plant unit, typed, line unit sent, stone brass billed, total paise]
+  ["brass", "2", "brass", 2000, 2 * 120000],
+  ["ton", "9", "ton", 2000, 2 * 120000],
+  ["cft", "200", "cft", 2000, 2 * 120000],
+] as const)(
+  "an extra material line is typed in the plant's unit (%s) and billed in the material's",
+  (unit, typed, sent, billed, total) => {
+    const plant = { ...base, mode: "brass_only" as const, defaultUnit: unit as UnitCode };
+    // main line: 1 unit of dust in the plant's unit; extra line: stone
+    const main = { material: dust, brass: "1" };
+    const prepared = trip(plant, { ...main, extras: [{ material: stone, quantity: typed }] });
+    const items = prepared.payload.items as { material_id: string; qty_milli: number; unit: string }[];
+    expect(items[1]).toMatchObject({ material_id: "stone", qty_milli: Number(typed) * 1000, unit: sent });
+    expect(prepared.slip.items[1]).toMatchObject({ qtyMilli: billed, unit: "brass", totalPaise: total });
+    const dustTons = convertQty(1000, unit, "ton", dust.factor);
+    expect(prepared.slip.items[0]).toMatchObject({ qtyMilli: dustTons, unit: "ton" });
+    expect(prepared.slip.totalPaise).toBe(total + (dustTons * 50000) / 1000);
+  },
+);
+
+it("a weighbridge plant's extra line uses the default unit while the main line stays in tons", () => {
+  const plant = { ...base, defaultUnit: "ton" as const };
+  const prepared = trip(plant, {
+    gross: "18000",
+    tare: "9000",
+    extras: [{ material: stone, quantity: "4.5" }],
+  });
+  const items = prepared.payload.items as { qty_milli: number; unit: string }[];
+  expect(items).toMatchObject([
+    { qty_milli: 9000, unit: "ton" },
+    { qty_milli: 4500, unit: "ton" },
+  ]);
+  expect(prepared.slip.items.map((item) => item.qtyMilli)).toEqual([2000, 1000]);
+  expect(prepared.slip.totalPaise).toBe(3 * 120000);
+});
+
+it("an extra line that converts to nothing, or is blank, is refused", () => {
+  const plant = { ...base, mode: "brass_only" as const, defaultUnit: "cft" as const };
+  expect(() => trip(plant, { brass: "100", extras: [{ material: stone, quantity: "0.001" }] })).toThrow(
+    "cabin.invalidWeight",
+  );
+  expect(() => trip(plant, { brass: "100", extras: [{ material: stone, quantity: "" }] })).toThrow(
+    "cabin.invalidWeight",
+  );
+});

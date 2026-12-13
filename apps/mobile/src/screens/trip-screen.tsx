@@ -26,6 +26,7 @@ import {
   emptyDraft,
   type Material,
   measured,
+  netInUnit,
   type Plant,
   type Receipt,
   selectParty,
@@ -84,6 +85,8 @@ export function TripScreen({
   const [busy, setBusy] = useState(false);
   const [replaceNext, setReplaceNext] = useState(true);
   const reading = measured(draft, plant.mode);
+  const unit = plant.defaultUnit ?? "brass";
+  const net = netInUnit(reading.net, plant, draft.material);
   const brass = plant.mode === "brass_only";
   const money = !hideMoney;
   const enough = Boolean(draft.reg && draft.party && draft.material && (brass ? reading.brass : reading.net));
@@ -213,7 +216,7 @@ export function TripScreen({
       </View>
       <View style={styles.row}>
         <CabinCard style={styles.readout}>
-          <CabinText strong>{t(brass ? `units.${plant.defaultUnit ?? "brass"}` : "cabin.gross")}</CabinText>
+          <CabinText strong>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
           <CabinText strong numberOfLines={1} style={styles.inputNumber}>
             {(brass ? draft.brass : draft.gross) || "—"}
           </CabinText>
@@ -221,7 +224,7 @@ export function TripScreen({
         {brass ? (
           <CabinButton
             title={t("cabin.change")}
-            hint={t("units.brass")}
+            hint={t(`units.${unit}`)}
             style={styles.summary}
             onPress={() => {
               update("brass", "");
@@ -241,8 +244,8 @@ export function TripScreen({
           <CabinText strong numberOfLines={1}>
             {brass
               ? t("cabin.ton")
-              : reading.brass !== null
-                ? `${formatQuantity(reading.brass)} ${t(`units.${plant.defaultUnit ?? "brass"}`)}`
+              : net !== null
+                ? `${formatQuantity(net)} ${t(`units.${unit}`)}`
                 : t("cabin.net")}
           </CabinText>
           <CabinText
@@ -254,9 +257,7 @@ export function TripScreen({
             style={styles.net}
           >
             {brass && reading.brass && draft.material
-              ? formatQuantity(
-                  convertQty(reading.brass, plant.defaultUnit ?? "brass", "ton", draft.material.factor),
-                )
+              ? formatQuantity(convertQty(reading.brass, unit, "ton", draft.material.factor))
               : (reading.net ?? "—")}
           </CabinText>
         </CabinCard>
@@ -505,6 +506,7 @@ export function TripScreen({
       {sheet === "extras" && (
         <Extras
           t={t}
+          unit={unit}
           existing={draft.extras}
           materials={data.materials}
           onClose={() => setSheet(undefined)}
@@ -626,12 +628,14 @@ function NumberSheet({
 
 function Extras({
   t,
+  unit,
   materials,
   existing,
   onClose,
   onSave,
 }: {
   t: T;
+  unit: NonNullable<Plant["defaultUnit"]>;
   materials: Material[];
   existing: Draft["extras"];
   onClose: () => void;
@@ -641,14 +645,14 @@ function Extras({
   const [choice, setChoice] = useState<Material>();
   const [qty, setQty] = useState("");
   const [query, setQuery] = useState("");
-  const quantityLabel = `${choice?.name ?? ""} · ${qty || "—"} ${t("units.brass")}`;
+  const quantityLabel = `${choice?.name ?? ""} · ${qty || "—"} ${t(`units.${unit}`)}`;
   return (
     <CabinSheet title={t("cabin.chip.moreMaterial")} t={t} onClose={onClose}>
       {items.map((item, index) => (
         <CabinButton
           // biome-ignore lint/suspicious/noArrayIndexKey: no child state, and extras are edited by position.
           key={index}
-          title={`${item.material.name} · ${item.quantity} ${t("units.brass")}`}
+          title={`${item.material.name} · ${item.quantity} ${t(`units.${unit}`)}`}
           hint={t("trip.removeMaterial")}
           onPress={() => setItems((old) => old.filter((_, i) => i !== index))}
         />

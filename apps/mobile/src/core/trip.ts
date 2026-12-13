@@ -171,6 +171,11 @@ export function measured(draft: Draft, mode: Plant["mode"]) {
   };
 }
 
+/** The weighbridge net (kg = ton milli) in the plant's default unit, for the cabin readout. */
+export function netInUnit(net: number | null, plant: Pick<Plant, "defaultUnit">, material: Material | null) {
+  return net && material ? convertQty(net, "ton", plant.defaultUnit ?? "brass", material.factor) : null;
+}
+
 export class TripIssue extends Error {
   constructor(readonly key: string) {
     super(key);
@@ -218,14 +223,12 @@ export function prepareTrip(input: {
   const businessDate = businessDateIST(now);
   const gst = plant.gst && party.gst === 1;
   const royalty = plant.royaltyMode !== "off";
-  const mainUnit = plant.mode === "weighbridge" ? "ton" : (plant.defaultUnit ?? "brass");
+  const unit = plant.defaultUnit ?? "brass";
+  const mainUnit = plant.mode === "weighbridge" ? "ton" : unit;
   const lines = [
     { material, raw: mainQuantity, unit: mainUnit as UnitCode },
-    ...draft.extras.map((line) => ({
-      material: line.material,
-      raw: decimal(line.quantity, 3),
-      unit: "brass" as const,
-    })),
+    // Extra lines are typed in the plant's default unit, like the main quantity of a brass-only plant.
+    ...draft.extras.map((line) => ({ material: line.material, raw: decimal(line.quantity, 3), unit })),
   ];
   const details = lines.map((line) => {
     if (!line.raw) throw new TripIssue("cabin.invalidWeight");
