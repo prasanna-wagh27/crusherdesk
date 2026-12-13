@@ -8,6 +8,8 @@ const REASONS: Record<string, string> = {
   photo_required: "cabin.photoRequired",
   photo_unreadable: "web.error.photoUnreadable",
   photo_too_large: "web.error.photoTooLarge",
+  gst_range: "web.error.gstRange",
+  yield_range: "web.error.yieldRange",
 };
 
 /** Server error → a sentence in the person's language. Never shows raw codes or business values. */

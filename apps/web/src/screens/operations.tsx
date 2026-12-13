@@ -183,7 +183,35 @@ export function scaled(value: string, decimals: 0 | 1 | 2 | 3): number | undefin
   return Number.isSafeInteger(integer) ? integer : undefined;
 }
 
-export const invalidInput = () => new ApiError(422, "validation", "errors.validation", {}, "", null);
+/** Exact inverse of `scaled`: 1800 with 2 decimals → "18", 250 → "2.5", 5 → "0.05". */
+export function unscaled(value: number, decimals: 0 | 1 | 2 | 3): string {
+  if (!Number.isSafeInteger(value)) return "";
+  const digits = String(Math.abs(value)).padStart(decimals + 1, "0");
+  const whole = digits.slice(0, digits.length - decimals);
+  const fraction = digits.slice(digits.length - decimals).replace(/0+$/, "");
+  return `${value < 0 ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
+}
+
+/**
+ * A typed amount (a percent, brass) as an exact integer in its stored unit, within [min, max] of that
+ * unit: "18" % → 1800 basis points, "2.5" brass → 2500 milli-brass. Spaces and a trailing % are ignored.
+ */
+export function scaledIn(
+  text: string,
+  decimals: 0 | 1 | 2 | 3,
+  min: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number | undefined {
+  const result = scaled(text.replace(/\s|%$/g, ""), decimals);
+  return result !== undefined && result >= min && result <= max ? result : undefined;
+}
+
+/**
+ * A form refused before it reaches the server. `fields` are the form names to highlight and `keys`
+ * the reasons that have a sentence of their own (see errors.ts), in the server's validation shape.
+ */
+export const invalidInput = (fields: readonly string[] = [], keys: readonly string[] = []) =>
+  new ApiError(422, "validation", "errors.validation", { fields: [...fields], keys: [...keys] }, "", null);
 
 export function savePdf(bytes: ArrayBuffer, name: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));

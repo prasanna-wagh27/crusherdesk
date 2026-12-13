@@ -20,7 +20,7 @@ import { errorText } from "@/lib/errors.ts";
 import { useFormat, useT } from "@/lib/i18n.tsx";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady, useSession } from "@/lib/session.tsx";
-import { invalidInput, PlantField, Select, scaled } from "../operations.tsx";
+import { invalidInput, PlantField, Select, scaled, scaledIn, unscaled } from "../operations.tsx";
 import { RecordDrawer, Rows, TextField, value } from "../records.tsx";
 import { OwnerTotp } from "./owner-totp.tsx";
 
@@ -77,6 +77,13 @@ function PlantSettings({ settings }: { settings: Settings }) {
   const cache = useQueryClient();
   const toast = useToast();
   const [patch, setPatch] = useState<Patch>({});
+  // GST is typed as a percent and the royalty alert in brass; the patch holds basis points / milli-brass.
+  const [gst, setGst] = useState<string>();
+  const [royalty, setRoyalty] = useState<string>();
+  const badNumbers = [
+    gst !== undefined && scaledIn(gst, 2, 0, 2800) === undefined && "gst",
+    royalty?.trim() && scaledIn(royalty, 3, 0) === undefined && "royalty",
+  ].filter((name): name is string => Boolean(name));
   const save = useMutation({
     mutationFn: () => api.putPlantSettings(settings.plant_id, patch),
     onSuccess: async (row) => {
@@ -84,6 +91,8 @@ function PlantSettings({ settings }: { settings: Settings }) {
       cache.setQueryData(apiQueryKey(api, ["settings", row.plant_id]), row);
       toast.show(t("web.work.saved"));
       setPatch({});
+      setGst(undefined);
+      setRoyalty(undefined);
     },
   });
   const select = <K extends keyof Patch>(name: K, ids: string[], label: (id: string) => string) => (
@@ -99,7 +108,7 @@ function PlantSettings({ settings }: { settings: Settings }) {
       className="grid max-w-2xl gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        if (Object.keys(patch).length && !save.isPending) save.mutate();
+        if (!badNumbers.length && Object.keys(patch).length && !save.isPending) save.mutate();
       }}
     >
       <fieldset className="grid gap-3 sm:grid-cols-2" disabled={save.isPending}>
@@ -170,28 +179,33 @@ function PlantSettings({ settings }: { settings: Settings }) {
         <TextField
           name="gst"
           label={t("web.settings.default_gst_bp")}
-          type="number"
-          min={0}
-          max={2800}
-          value={patch.default_gst_bp ?? settings.default_gst_bp}
-          onChange={(e) => setPatch((old) => ({ ...old, default_gst_bp: e.target.valueAsNumber }))}
+          inputMode="decimal"
+          value={gst ?? unscaled(settings.default_gst_bp, 2)}
+          error={badNumbers.includes("gst") ? t("web.error.gstRange") : undefined}
+          onChange={(e) => {
+            setGst(e.target.value);
+            const bp = scaledIn(e.target.value, 2, 0, 2800);
+            setPatch(({ default_gst_bp: _, ...old }) =>
+              bp === undefined ? old : { ...old, default_gst_bp: bp },
+            );
+          }}
         />
         <TextField
           name="royalty"
           label={t("web.settings.low_royalty_alert_milli")}
-          type="number"
-          min={0}
+          inputMode="decimal"
           value={
-            patch.low_royalty_alert_milli === undefined
-              ? (settings.low_royalty_alert_milli ?? "")
-              : (patch.low_royalty_alert_milli ?? "")
+            royalty ??
+            (settings.low_royalty_alert_milli === null ? "" : unscaled(settings.low_royalty_alert_milli, 3))
           }
-          onChange={(e) =>
-            setPatch((old) => ({
-              ...old,
-              low_royalty_alert_milli: e.target.value === "" ? null : e.target.valueAsNumber,
-            }))
-          }
+          error={badNumbers.includes("royalty") ? t("web.error.brassAmount") : undefined}
+          onChange={(e) => {
+            setRoyalty(e.target.value);
+            const milli = e.target.value.trim() ? scaledIn(e.target.value, 3, 0) : null;
+            setPatch(({ low_royalty_alert_milli: _, ...old }) =>
+              milli === undefined ? old : { ...old, low_royalty_alert_milli: milli },
+            );
+          }}
         />
       </fieldset>
       <fieldset className="grid gap-2" disabled={save.isPending}>
@@ -220,7 +234,7 @@ function PlantSettings({ settings }: { settings: Settings }) {
       <Button
         type="submit"
         className="justify-self-start"
-        disabled={save.isPending || !Object.keys(patch).length}
+        disabled={save.isPending || !Object.keys(patch).length || badNumbers.length > 0}
       >
         {t("web.work.save")}
       </Button>

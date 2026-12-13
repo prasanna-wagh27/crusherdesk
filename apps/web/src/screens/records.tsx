@@ -142,15 +142,18 @@ export function RecordDrawer({
 export function TextField({
   name,
   label,
+  error,
   ...props
 }: {
   name: string;
   label: ReactNode;
+  /** Shown under the field, which is then marked invalid. */
+  error?: ReactNode;
 } & Omit<React.ComponentProps<typeof Input>, "name" | "id">) {
   const id = useId();
   return (
-    <Field label={label} htmlFor={id}>
-      <Input id={id} name={name} {...props} />
+    <Field label={label} htmlFor={id} error={error}>
+      <Input id={id} name={name} aria-invalid={error ? true : undefined} {...props} />
     </Field>
   );
 }
