@@ -381,3 +381,8 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [ ] **D20** Clock order → Devices at +4 and −2 minutes produce a correctly ordered timeline.ndjson _(Phase 1.5 (bundle CLI))_
 - [ ] **D21** Bundle → For a seeded rejected trip the bundle has trace, reject code and error keys, audit_log metadata and a failing integrity check, with no values _(Phase 1.5 (bundle CLI))_
 - [ ] **D22** Access → support_reader cannot update or delete; app_user cannot select from diag_logs; every bundle build writes support_access_log _(partial: all three role checks in `apps/api/test/diag.test.ts` and `packages/db/test/db.test.ts`; `support_access_log` belongs to the bundle CLI, Phase 1.5)_
+
+## Second test pass fixes (13 Dec 2026)
+
+- [x] **T4** Console Issue asks first: the confirm names the bill type and total, says the invoice number is used for good and that a cancel works only the same day — `apps/admin/test/access.test.ts` (issue invoice confirm)
+- [x] **T32** Console confirms Read only and Grace (Suspend keeps its code step-up) and Mark live; the one-time credentials drawer warns before closing uncopied; each screen is role-checked like its API (no-access page), unknown paths show not-found; the header nav wraps below 1000px — `apps/admin/test/access.test.ts`, `apps/admin/test/routes.test.tsx`, `apps/admin/e2e/console.spec.ts` (E2)
