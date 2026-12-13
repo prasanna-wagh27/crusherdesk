@@ -2,7 +2,7 @@ import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
 import { addDays, businessDateIST, safeSum } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Button,
   DataTable,
@@ -132,6 +132,22 @@ export function BillingScreen() {
   );
 }
 
+/**
+ * Trips ticked after a preview. A trip already shown keeps the person's choice; a new one is ticked,
+ * up to the first 500 of its group (the most one invoice takes).
+ */
+export function tickedTrips(
+  groups: readonly { trips: readonly { id: string }[] }[],
+  previouslyShown: readonly string[],
+  ticked: readonly string[],
+): string[] {
+  const seen = new Set(previouslyShown);
+  const kept = new Set(ticked);
+  return groups.flatMap((g) =>
+    g.trips.filter((trip, i) => (seen.has(trip.id) ? kept.has(trip.id) : i < 500)).map((trip) => trip.id),
+  );
+}
+
 function BillPreview({
   onClose,
   onIssued,
@@ -153,10 +169,15 @@ function BillPreview({
   const [to, setTo] = useState(today);
   const [issued, setIssued] = useState(today);
   const [included, setIncluded] = useState<string[]>([]);
+  // Trips of the last preview, so a re-run (stale preview) keeps what the person unticked.
+  const shown = useRef<string[]>([]);
   const preview = useMutation({
     mutationFn: (input: Parameters<ApiClient["previewInvoice"]>[0]) => api.previewInvoice(input),
-    onSuccess: (response) =>
-      setIncluded(response.groups.flatMap((g) => g.trips.slice(0, 500).map((trip) => trip.id))),
+    onSuccess: (response) => {
+      const previous = shown.current;
+      shown.current = response.groups.flatMap((g) => g.trips.map((trip) => trip.id));
+      setIncluded((ticked) => tickedTrips(response.groups, previous, ticked));
+    },
   });
   const issue = useMutation({
     mutationFn: (input: Parameters<ApiClient["issueInvoice"]>[0]) => api.issueInvoice(input),
@@ -179,6 +200,7 @@ function BillPreview({
   const reset = () => {
     preview.reset();
     issue.reset();
+    shown.current = [];
     setIncluded([]);
   };
   function create(group: Preview["groups"][number]) {
