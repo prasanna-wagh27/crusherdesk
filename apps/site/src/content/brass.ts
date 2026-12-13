@@ -12,7 +12,7 @@ const en = {
   htmlLang: "en-IN",
   title: "Brass to ton, cubic feet and cubic metre calculator | CrusherDesk",
   description:
-    "Convert brass to tons, cubic feet and cubic metres for crusher material like aggregate, grit and sand. 1 brass is 100 cubic feet. Set your own tons per brass for each material.",
+    "Convert brass to tons, cubic feet and cubic metres for aggregate, grit and sand. 1 brass is 100 cubic feet; set your own tons per brass for each material.",
   crumb: "Brass calculator",
   home: "Home",
   hero: {

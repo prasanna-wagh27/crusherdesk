@@ -6,7 +6,7 @@ const en = {
   htmlLang: "en-IN",
   title: "Stone crusher software in Pune and Pimpri-Chinchwad | CrusherDesk",
   description:
-    "Stone crusher software for Pune, Pimpri-Chinchwad, Chakan, Talegaon and Wagholi: trip entry, Marathi challans, customer dues and a cash book, even offline. We set it up for you.",
+    "Stone crusher software for Pune, Pimpri-Chinchwad, Chakan, Talegaon and Wagholi: trip entry, Marathi challans, dues and a cash book, even offline.",
   crumb: "Pune and Pimpri-Chinchwad",
   home: "Home",
   hero: {

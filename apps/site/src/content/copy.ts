@@ -12,7 +12,7 @@ const en = {
   htmlLang: "en-IN",
   title: "Stone crusher software for trips, challans and accounts | CrusherDesk",
   description:
-    "Stone crusher software for Maharashtra: record trips at the weighbridge, print Marathi challans and keep customer dues, cash and GST bills up to date, even without internet.",
+    "Stone crusher software for Maharashtra: record trips at the weighbridge, print Marathi challans, and keep dues, cash and GST bills up to date, even offline.",
   nav: {
     how: "How a trip works",
     owner: "For owners",
