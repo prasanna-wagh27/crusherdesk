@@ -1417,6 +1417,7 @@
   "cabin.pinWrong": "PIN is incorrect.",
   "cabin.print": "Print",
   "cabin.printFailed": "The trip is saved. Reconnect the printer and try again.",
+  "cabin.printCheckPaper": "The printer stopped partway. Check the paper: printing again will be marked DUPLICATE.",
   "cabin.printed": "Printed",
   "cabin.printing": "Printing…",
   "cabin.reportQueued": "Report saved. It will send when the internet is back.",

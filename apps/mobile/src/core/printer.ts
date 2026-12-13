@@ -77,6 +77,8 @@ export function printerController(
       capture: SlipCapture,
       profile: PrinterProfile,
       active: () => boolean,
+      /** Called after each chunk the printer accepted: a failed job may still have printed paper. */
+      wrote?: () => void,
     ) {
       if (printing || !active()) return false;
       printing = true;
@@ -95,6 +97,7 @@ export function printerController(
             async (chunk) => {
               if (!active() || address() !== selected) throw new Error("Printer connection changed");
               await port.write(selected, chunk);
+              wrote?.();
             },
             delay,
             profile,
@@ -120,6 +123,8 @@ export async function printReceipt(input: {
   capture: SlipCapture;
   active: () => boolean;
   result?: (ok: boolean, traceId: string) => void;
+  /** The job failed after paper may have come out: ask the operator to check the printer. */
+  partial?: () => void;
 }) {
   const receipt = receiptOf(input.db, input.id);
   if (!receipt?.slip.challanNo || !input.active()) return false;
@@ -137,10 +142,15 @@ export async function printReceipt(input: {
     },
     input.profile,
   );
-  const ok = await input.printer.send(layouts, input.capture, input.profile, input.active);
+  let wrote = false;
+  const ok = await input.printer.send(layouts, input.capture, input.profile, input.active, () => {
+    wrote = true;
+  });
   if (input.active()) {
-    if (ok) recordPrint(input.db, receipt, traceId);
+    // Part of the slip may be on paper: count it, so the next print is stamped DUPLICATE.
+    if (ok || wrote) recordPrint(input.db, receipt, traceId);
     input.result?.(ok, traceId);
+    if (!ok && wrote) input.partial?.();
   }
   return ok;
 }
@@ -161,6 +171,7 @@ export async function printBoulderSlip(input: {
   printer: ReturnType<typeof printerController>;
   capture: SlipCapture;
   active: () => boolean;
+  partial?: () => void;
 }) {
   const row = readLocalRow(input.db, "boulder_entries", input.id);
   if (!row?.entryNo || !input.active()) return false;
@@ -199,7 +210,13 @@ export async function printBoulderSlip(input: {
     },
     input.profile,
   );
-  const ok = await input.printer.send([layout], input.capture, input.profile, input.active);
-  if (ok && input.active()) input.db.setState(printedKey(input.id), String(Math.min(99, printed + 1)));
+  let wrote = false;
+  const ok = await input.printer.send([layout], input.capture, input.profile, input.active, () => {
+    wrote = true;
+  });
+  if ((ok || wrote) && input.active()) {
+    input.db.setState(printedKey(input.id), String(Math.min(99, printed + 1)));
+    if (!ok) input.partial?.();
+  }
   return ok;
 }
