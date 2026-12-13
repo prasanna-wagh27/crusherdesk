@@ -1273,11 +1273,12 @@ const billFormatEn: FeatureCopy = {
       {
         problem: "Tax worked out",
         answer:
-          "Type the CGST and SGST rate, or IGST for a customer in another state, and the tax and total fill in.",
+          "Type the CGST and SGST rate, or IGST for a customer in another state, and the tax and total fill in. GST is worked out on the goods plus billed freight.",
       },
       {
         problem: "Freight and royalty",
-        answer: "Separate lines for freight and royalty, added to the bill total.",
+        answer:
+          "Separate lines for freight and royalty. Billed freight is added before GST, because it is part of the taxable value; royalty is added after tax.",
       },
       {
         problem: "The details a tax invoice asks for",
@@ -1353,9 +1354,14 @@ const billFormatMr: FeatureCopy = {
       },
       {
         problem: "कर आपोआप",
-        answer: "CGST आणि SGST दर टाका, किंवा दुसऱ्या राज्यातील ग्राहकासाठी IGST, आणि कर व एकूण रक्कम भरते.",
+        answer:
+          "CGST आणि SGST दर टाका, किंवा दुसऱ्या राज्यातील ग्राहकासाठी IGST, आणि कर व एकूण रक्कम भरते. GST मालाची किंमत आणि बिलातील भाडं मिळून काढला जातो.",
       },
-      { problem: "भाडं आणि रॉयल्टी", answer: "भाडं आणि रॉयल्टीसाठी वेगळ्या ओळी, बिलाच्या एकूण रकमेत जोडलेल्या." },
+      {
+        problem: "भाडं आणि रॉयल्टी",
+        answer:
+          "भाडं आणि रॉयल्टीसाठी वेगळ्या ओळी. बिलातील भाडं करपात्र रकमेचा भाग असल्याने GST आधी जोडलं जातं; रॉयल्टी करानंतर जोडली जाते.",
+      },
       {
         problem: "टॅक्स इनव्हॉइसला लागणारी माहिती",
         answer:
