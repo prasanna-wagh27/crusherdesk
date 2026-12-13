@@ -149,19 +149,19 @@ h3 {
   flex: none;
   text-decoration: none;
 }
-.top nav {
+.top-nav {
   display: flex;
   gap: 1.6rem;
   margin-right: auto;
 }
-.top nav a,
+.top-nav a,
 .quiet,
 .lang {
   color: var(--body);
   text-decoration: none;
   font-weight: 500;
 }
-.top nav a:hover,
+.top-nav a:hover,
 .quiet:hover,
 .lang:hover {
   color: var(--orange-strong);
@@ -171,6 +171,85 @@ h3 {
   align-items: center;
   gap: 1.2rem;
   min-width: 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Phone and tablet menu: a native disclosure, shown below 1080px where the nav is hidden. */
+.menu {
+  display: none;
+  position: relative;
+}
+.menu summary {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--radius);
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+}
+.menu summary::-webkit-details-marker {
+  display: none;
+}
+.menu summary:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: 2px;
+}
+.menu svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.menu .menu-close,
+.menu[open] .menu-open {
+  display: none;
+}
+.menu[open] .menu-close {
+  display: block;
+}
+.menu-panel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.6rem);
+  display: grid;
+  width: max-content;
+  min-width: 220px;
+  max-width: calc(100vw - 2.5rem);
+  padding: 0.4rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.12);
+}
+.menu-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border-radius: 8px;
+  color: var(--body);
+  font-weight: 500;
+  text-decoration: none;
+}
+.menu-panel a:hover {
+  background: var(--surface);
+  color: var(--orange-strong);
+}
+.menu-panel .menu-small,
+.menu-panel .menu-tiny {
+  display: none;
 }
 
 .logo {
@@ -732,7 +811,8 @@ h3 {
 }
 .foot-account {
   display: flex;
-  gap: 1.4rem;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.4rem;
   margin-left: auto;
 }
 .foot-cols {
@@ -787,8 +867,11 @@ h3 {
 
 /* Smaller screens */
 @media (max-width: 1080px) {
-  .top nav {
+  .top-nav {
     display: none;
+  }
+  .menu {
+    display: block;
   }
   .top-actions {
     margin-left: auto;
@@ -833,8 +916,13 @@ h3 {
   :root {
     font-size: 16px;
   }
-  .quiet {
+  /* Log in and the language switch move into the menu. */
+  .top-actions .quiet,
+  .top-actions .lang {
     display: none;
+  }
+  .menu-panel .menu-small {
+    display: flex;
   }
   .top-inner {
     gap: 0.75rem;
@@ -918,9 +1006,14 @@ h3 {
   }
 }
 
-@media (max-width: 359px) {
+/* Under 420px the header keeps the logo and the menu; the WhatsApp button moves into the menu
+   (and the floating WhatsApp button stays on screen). */
+@media (max-width: 420px) {
   .top-actions .btn {
     display: none;
+  }
+  .menu-panel .menu-tiny {
+    display: flex;
   }
 }
 
