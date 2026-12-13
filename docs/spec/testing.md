@@ -78,6 +78,8 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 
 - [x] Typed numbers open the numeric keyboard: digits only where the save takes whole numbers (bulk trips, gross/tare kg, odometer km), a decimal point for litres, hours, tons, brass and rupees; a decimal where a whole number is needed is refused — `apps/mobile/test/remaining.test.ts` _(keyboard look on a phone)_
 - [ ] Bottom sheets and long forms stay above the keyboard on edge-to-edge Android (SDK 54) — _no automated test; `KeyboardAvoidingView` in `CabinSheet` and `ScreenShell`, needs a phone_
+- [x] Diesel and Boulder photo buttons are off while storage pauses photos (as on Cash); an optional photo that can no longer be queued is dropped and the entry still saves with a "saved without the photo" note; a required photo still refuses, and other photo errors are never hidden — `apps/mobile/test/screens.test.ts`
+- [x] Camera permission denied for good: the sheet explains it and opens the app's Android settings instead of a dead Allow button, and re-reads the permission on return — `apps/mobile/test/screens.test.ts` _(settings round trip needs a phone)_
 
 ## Coverage gates
 

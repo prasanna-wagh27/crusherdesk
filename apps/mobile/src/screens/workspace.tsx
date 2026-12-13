@@ -468,7 +468,14 @@ export function Workspace({
               />
             )}
             {page === "diesel" && engine && plant && (
-              <DieselScreen key={plant.id} t={t} session={session} plant={plant} engine={engine} />
+              <DieselScreen
+                key={plant.id}
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                photos={state.photosAllowed}
+              />
             )}
             {page === "royalty" && engine && plant && (
               <BoulderScreen
@@ -477,6 +484,7 @@ export function Workspace({
                 session={session}
                 plant={plant}
                 engine={engine}
+                photos={state.photosAllowed}
                 printSlip={makeBoulderPrint}
               />
             )}

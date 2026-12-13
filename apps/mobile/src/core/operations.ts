@@ -197,6 +197,33 @@ export function lookupUnsigned(api: Pick<ApiClient, "lookupTrip">, value: string
   return api.lookupTrip(challan, { traceId: newId() });
 }
 
+type ProofKind = "expense" | "payment" | "fuel" | "boulder";
+
+/** Whether the plant's settings require a proof photo for this kind of entry. */
+export function photoRequired(session: CabinSession, plant: string, kind: ProofKind) {
+  const settings = session.me.plants.find((p) => p.id === plant)?.settings;
+  return !!(settings?.photoRequired as Record<string, boolean> | undefined)?.[kind];
+}
+
+/**
+ * Queues an entry's optional proof photo. When storage has paused photos and the plant does not require
+ * one, the entry is saved without it (`dropped`) instead of failing and losing what was typed.
+ */
+export async function proofPhoto(
+  photo: string | undefined,
+  required: boolean,
+  prepare: (photo: string) => Promise<string>,
+): Promise<{ attachment?: string; dropped: boolean }> {
+  if (!photo) return { dropped: false };
+  try {
+    return { attachment: await prepare(photo), dropped: false };
+  } catch (error) {
+    if (!required && error instanceof TripIssue && error.key === "cabin.photosPaused")
+      return { dropped: true };
+    throw error;
+  }
+}
+
 /** The Android keyboard for a typed number: digits only for whole numbers, with a point otherwise. */
 export const numberKeyboard = (scale: 0 | 1 | 2 | 3): "number-pad" | "decimal-pad" =>
   scale === 0 ? "number-pad" : "decimal-pad";

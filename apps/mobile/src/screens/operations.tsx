@@ -34,6 +34,8 @@ import {
   operationMessage,
   operationParties,
   ownerDashboard,
+  photoRequired,
+  proofPhoto,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -488,19 +490,17 @@ export function CashScreen({
                   return;
                 }
                 const id = newId();
-                const attachment =
-                  kind !== "handover" && photo
-                    ? await engine.preparePhoto(
-                        photo,
-                        {
-                          owner_type: kind === "expense" ? "expense" : "payment",
-                          owner_id: id,
-                          plant_id: plant.id,
-                          kind: "proof",
-                        },
-                        newId(),
-                      )
-                    : undefined;
+                const owner = kind === "expense" ? "expense" : "payment";
+                const { attachment, dropped } = await proofPhoto(
+                  kind !== "handover" ? photo : undefined,
+                  photoRequired(session, plant.id, owner),
+                  (image) =>
+                    engine.preparePhoto(
+                      image,
+                      { owner_type: owner, owner_id: id, plant_id: plant.id, kind: "proof" },
+                      newId(),
+                    ),
+                );
                 saveCash(
                   session,
                   plant.id,
@@ -517,7 +517,7 @@ export function CashScreen({
                 setPhoto(undefined);
                 engine.update();
                 void engine.tick();
-                setFeedback(t("cabin.recordSaved"));
+                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
               })
             }
           />
@@ -537,7 +537,7 @@ export function CashScreen({
   );
 }
 
-export function DieselScreen({ t, session, plant, engine }: Props) {
+export function DieselScreen({ t, session, plant, engine, photos }: Props & { photos: boolean }) {
   const member = session.me.membership;
   const [target, setTarget] = useState<"truck" | "machine">("truck");
   const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "" });
@@ -697,7 +697,11 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
           />
         </>
       )}
-      <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
+      <CabinButton
+        title={t(photo ? "trip.retake" : "trip.addPhoto")}
+        disabled={!photos || busy}
+        onPress={() => setCamera(true)}
+      />
       <CabinButton
         testID="cabin-diesel-save"
         tone="primary"
@@ -706,13 +710,16 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         onPress={() =>
           run(async () => {
             const id = newId();
-            const attachment = photo
-              ? await engine.preparePhoto(
-                  photo,
+            const { attachment, dropped } = await proofPhoto(
+              photo,
+              photoRequired(session, plant.id, "fuel"),
+              (image) =>
+                engine.preparePhoto(
+                  image,
                   { owner_type: "fuel", owner_id: id, plant_id: plant.id, kind: "proof" },
                   newId(),
-                )
-              : undefined;
+                ),
+            );
             saveFuel(session, plant.id, draft, new Date(), { id, attachment });
             setDraft((old) => ({
               ...old,
@@ -729,7 +736,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
             }));
             setPhoto(undefined);
             setOpen("");
-            setFeedback(t("cabin.recordSaved"));
+            setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
             engine.update();
             void engine.tick();
           })
@@ -769,8 +776,9 @@ export function BoulderScreen({
   session,
   plant,
   engine,
+  photos,
   printSlip,
-}: Props & { printSlip?: (id: string) => void }) {
+}: Props & { photos: boolean; printSlip?: (id: string) => void }) {
   const [lastSaved, setLastSaved] = useState<string>();
   const [draft, setDraft] = useState<BoulderDraft>({
     reg: "",
@@ -955,7 +963,11 @@ export function BoulderScreen({
               )}
             </>
           )}
-          <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
+          <CabinButton
+            title={t(photo ? "trip.retake" : "trip.addPhoto")}
+            disabled={!photos || busy}
+            onPress={() => setCamera(true)}
+          />
           {!!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
             <CabinButton title={t("cabin.print")} onPress={() => printSlip(lastSaved)} />
           )}
@@ -966,13 +978,16 @@ export function BoulderScreen({
             onPress={() =>
               run(async () => {
                 const id = newId();
-                const attachment = photo
-                  ? await engine.preparePhoto(
-                      photo,
+                const { attachment, dropped } = await proofPhoto(
+                  photo,
+                  photoRequired(session, plant.id, "boulder"),
+                  (image) =>
+                    engine.preparePhoto(
+                      image,
                       { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
                       newId(),
-                    )
-                  : undefined;
+                    ),
+                );
                 saveBoulder(session, plant.id, { ...draft, tare }, new Date(), { id, attachment });
                 setLastSaved(draft.mode === "bulk" ? undefined : id);
                 setPhoto(undefined);
@@ -983,7 +998,7 @@ export function BoulderScreen({
                 update("tare", "");
                 update("transport", "");
                 setOpen("");
-                setFeedback(t("cabin.recordSaved"));
+                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
                 engine.update();
                 void engine.tick();
               })
