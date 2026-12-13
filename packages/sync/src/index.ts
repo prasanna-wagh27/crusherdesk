@@ -35,7 +35,8 @@ export function createSyncLoop(
       const gap = PUSH_GAP_MS - (now() - lastPush);
       if (gap > 0) await wait(gap);
       lastPush = now();
-      await pushBatch(db, api);
+      // Zero sent: every pending op waits for a photo. Pull and top up anyway; a later run pushes them.
+      if ((await pushBatch(db, api)) === 0) break;
     }
     await pullAll(db, api);
     pruneHistory(db, options.historyDays(), new Date(now()));

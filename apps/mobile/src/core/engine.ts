@@ -81,6 +81,7 @@ export function cabinEngine(input: {
   let storageFailed = false;
   let initializing = db.state("cursor") === undefined;
   let syncing: Promise<void> | undefined;
+  let rerun = false;
   let background: Promise<void> | undefined;
   let nextDiag = 0;
   const fileJobs = new Set<Promise<unknown>>();
@@ -198,13 +199,24 @@ export function cabinEngine(input: {
     return job;
   }
 
+  const queuedPhotos = () =>
+    db.one<{ count: number }>("SELECT count(*) AS count FROM photo_queue")?.count ?? 0;
+
+  /** Sync again once the current run ends, e.g. when an uploaded photo frees the ops held behind it. */
+  function again() {
+    if (syncing) rerun = true;
+    else void tick();
+  }
+
   function auxiliary() {
     if (!background && active && connected) {
       background = (async () => {
         await drainFileCleanup(db, (id, path) => files.remove(id, path));
+        const queued = queuedPhotos();
         const errors = await uploadPhotos(db, api, files, now());
         const lost = errors.find(({ error }) => revoked(error) || sessionExpired(error));
         if (lost) throw lost.error;
+        if (queuedPhotos() < queued && pendingCount(db) > 0) again();
         await syncMedia(db, api, now());
         await sendCases(db, api, now());
         if (now() >= nextDiag) {
@@ -235,6 +247,8 @@ export function cabinEngine(input: {
           db.setState("cabin.identity", encoded);
           input.onIdentity(me);
         }
+        // Photos first: ops that carry a photo stay in the outbox until it has uploaded.
+        auxiliary();
         await loop();
         cleanupReceipts(db);
         initializing = false;
@@ -245,6 +259,10 @@ export function cabinEngine(input: {
         .finally(() => {
           syncing = undefined;
           update();
+          if (rerun) {
+            rerun = false;
+            void tick();
+          }
         });
     }
     return syncing;

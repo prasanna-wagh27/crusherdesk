@@ -662,3 +662,96 @@ it("diesel entries wait for their photo (proof_ids), later edits of the same ent
   ]);
   expect(readLocalRow(db(), "fuel_entries", "f1")).toMatchObject({ litresMilli: 41_000 });
 });
+
+const holdPhoto = (id: string, owner: string, ownerType = "trip") =>
+  db().run(
+    "INSERT INTO photo_queue (id, owner_type, owner_id, plant_id, kind, local_path, bytes, next_attempt_at, trace_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    id,
+    ownerType,
+    owner,
+    "p",
+    "proof",
+    `/private/${id}.jpg`,
+    128,
+    0,
+    "trace",
+  );
+
+it("the loop ends and still pulls when every pending op waits for a photo", async () => {
+  holdPhoto("held-photo", "held");
+  queue("held", { proof_ids: ["held-photo"] });
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  const pull = vi
+    .fn()
+    .mockResolvedValueOnce(page(5, { trips: [row("other", 1, 5)] }))
+    .mockResolvedValue(page(5));
+  const topUp = vi.fn();
+  const wait = vi.fn(async () => {});
+  const sync = createSyncLoop(db(), { push, pull, topUp }, { wait, historyDays: () => null });
+  await expect(sync()).resolves.toBeUndefined();
+  expect(push).not.toHaveBeenCalled();
+  expect(pull).toHaveBeenCalledOnce();
+  expect(db().row("trips", "other")).toBeDefined();
+  expect(pendingCount(db())).toBe(1);
+  // A second run (e.g. the next interval) still returns instead of spinning.
+  await expect(sync()).resolves.toBeUndefined();
+  expect(push).not.toHaveBeenCalled();
+  expect(pull).toHaveBeenCalledTimes(2);
+  expect(wait.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+it("a held op pushes on the next run once its photo has uploaded; free ops go first", async () => {
+  holdPhoto("held-photo", "held");
+  queue("free-before");
+  queue("held", { proof_ids: ["held-photo"] });
+  stageOperation(db(), {
+    entity: "payments",
+    entityId: "gate",
+    action: "upsert",
+    payload: { trip_id: "held" },
+  });
+  queue("free-after");
+  const push = vi.fn(async (ops: SyncOperation[]) => accepted(ops));
+  let stamp = 0;
+  const sync = createSyncLoop(
+    db(),
+    { push, pull: async () => page(0), topUp: vi.fn() },
+    {
+      wait: async (ms) => {
+        stamp += ms;
+      },
+      now: () => stamp,
+      historyDays: () => null,
+    },
+  );
+  await sync();
+  expect(push.mock.calls.map(([ops]) => ops.map((op) => op.entity_id))).toEqual([
+    ["free-before", "free-after"],
+  ]);
+  expect(pendingCount(db())).toBe(2);
+  db().run("DELETE FROM photo_queue WHERE id = 'held-photo'"); // uploaded
+  await sync();
+  expect(push.mock.calls[1]?.[0].map((op) => op.entity_id)).toEqual(["held", "gate"]);
+  expect(pendingCount(db())).toBe(0);
+});
+
+it("a failed push still rejects the run, so the caller can mark sync unhealthy and retry", async () => {
+  holdPhoto("held-photo", "held");
+  queue("held", { proof_ids: ["held-photo"] });
+  queue("free");
+  const pull = vi.fn(async () => page(0));
+  const sync = createSyncLoop(
+    db(),
+    {
+      push: async () => {
+        throw new TypeError("Network request failed");
+      },
+      pull,
+      topUp: vi.fn(),
+    },
+    { wait: async () => {}, historyDays: () => null },
+  );
+  await expect(sync()).rejects.toThrow("Network request failed");
+  expect(pull).not.toHaveBeenCalled();
+  expect(pendingCount(db())).toBe(2);
+});
