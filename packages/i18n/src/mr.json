@@ -1714,5 +1714,6 @@
   "web.error.required": "हे भरणे आवश्यक आहे.",
   "web.error.plantsRequired": "किमान एक प्लांट निवडा.",
   "web.login.mobileOrEmail": "मोबाईल नंबर किंवा ईमेल",
-  "web.login.passwordSubtitle": "मोबाईल नंबर किंवा ईमेल आणि पासवर्डने साइन इन करा."
+  "web.login.passwordSubtitle": "मोबाईल नंबर किंवा ईमेल आणि पासवर्डने साइन इन करा.",
+  "web.billing.includeTrip": "चलन {challan} बिलात घ्या"
 }

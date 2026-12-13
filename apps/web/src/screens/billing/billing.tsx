@@ -149,6 +149,32 @@ export function tickedTrips(
   );
 }
 
+/** A trip's tick in the bill preview: the whole 44px cell is the tap target, not just the box. */
+export function TripTick({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="-my-2 -ml-2 flex size-11 cursor-pointer items-center justify-center rounded-lg hover:bg-surface">
+      <input
+        type="checkbox"
+        className="size-5 cursor-pointer accent-primary"
+        checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+    </label>
+  );
+}
+
 function BillPreview({
   onClose,
   onIssued,
@@ -333,16 +359,13 @@ function BillPreview({
                       key: "select",
                       header: t("web.ops.select"),
                       cell: (r) => (
-                        <input
-                          type="checkbox"
+                        <TripTick
+                          label={t("web.billing.includeTrip", { challan: r.challan_no ?? "—" })}
                           checked={included.includes(r.id)}
-                          aria-label={r.challan_no ?? r.id}
                           disabled={busy}
-                          onChange={(e) => {
-                            setIncluded((ids) =>
-                              e.target.checked ? [...ids, r.id] : ids.filter((id) => id !== r.id),
-                            );
-                          }}
+                          onChange={(checked) =>
+                            setIncluded((ids) => (checked ? [...ids, r.id] : ids.filter((id) => id !== r.id)))
+                          }
                         />
                       ),
                     },

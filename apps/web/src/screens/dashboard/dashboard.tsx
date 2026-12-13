@@ -141,7 +141,7 @@ export function DashboardScreen() {
               value={date}
               max={today}
               onChange={(e) => setDate(e.target.value)}
-              className="tnum h-11 rounded-xl border border-input bg-card px-3 text-[15px] font-semibold outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
+              className="tnum h-11 rounded-xl border border-input bg-card px-3 text-base font-semibold outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/30"
             />
             {date !== today && (
               <Button variant="outline" onClick={() => setDate(today)}>

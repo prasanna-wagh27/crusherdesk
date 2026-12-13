@@ -1714,5 +1714,6 @@
   "web.error.required": "This is required.",
   "web.error.plantsRequired": "Choose at least one plant.",
   "web.login.mobileOrEmail": "Mobile number or email",
-  "web.login.passwordSubtitle": "Sign in with your mobile number or email and your password."
+  "web.login.passwordSubtitle": "Sign in with your mobile number or email and your password.",
+  "web.billing.includeTrip": "Include challan {challan} in the bill"
 }
