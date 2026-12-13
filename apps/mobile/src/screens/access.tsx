@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BigNumericPad, CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
+import { pinSetupStep } from "../core/pin.ts";
 
 /** +919822012345 → +91 98220 12345 */
 const showPhone = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
@@ -291,16 +292,20 @@ export function PinScreen({
   submit: (pin: string) => void;
 }) {
   const [entry, setEntry] = useState("");
+  // Setup asks twice: the first entry is kept here and nothing is saved until the second matches.
+  const [first, setFirst] = useState<string | null>(null);
+  const [mismatch, setMismatch] = useState("");
+  const shown = mismatch || error;
   return (
     <SafeAreaView style={styles.background}>
       <View style={styles.pin}>
         <CabinText strong accessibilityRole="header" style={styles.title}>
-          {t(setup ? "cabin.pinSet" : "cabin.pinUnlock")}
+          {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
         </CabinText>
         <CabinText accessibilityLabel={t("cabin.pinLength")} style={styles.bullets}>
           {"●".repeat(entry.length) || "—"}
         </CabinText>
-        {!!error && <CabinText accessibilityRole="alert">{error}</CabinText>}
+        {!!shown && <CabinText accessibilityRole="alert">{shown}</CabinText>}
         <BigNumericPad
           t={t}
           decimal={false}
@@ -314,8 +319,12 @@ export function PinScreen({
           tone="primary"
           disabled={entry.length < 4 || busy}
           onPress={() => {
-            submit(entry);
             setEntry("");
+            if (!setup) return submit(entry);
+            const step = pinSetupStep(first, entry);
+            setFirst(step.first);
+            setMismatch(step.error ? t(step.error) : "");
+            if (step.pin) submit(step.pin);
           }}
         />
       </View>

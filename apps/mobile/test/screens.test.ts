@@ -8,6 +8,7 @@ import {
   proofPhoto,
   statementRange,
 } from "../src/core/operations.ts";
+import { checkPin, createPin, PIN_LIMIT, pinSetupStep } from "../src/core/pin.ts";
 import type { CabinSession } from "../src/core/session.ts";
 import { TripIssue } from "../src/core/trip.ts";
 
@@ -187,5 +188,59 @@ describe("sign-out confirmation", () => {
     expect(prompt).toEqual({ key: "cabin.signOutPending", vars: { count: 4 } });
     expect(translate("mr", prompt.key, prompt.vars)).toContain("4 नोंदी");
     expect(translate("en", prompt.key, prompt.vars)).toMatch(/^4 entries are not uploaded/);
+  });
+});
+
+describe("PIN setup asks twice", () => {
+  // Drives the PinScreen's confirm button the way the screen does and saves only a returned PIN.
+  async function setUp(entries: string[]) {
+    const saved: string[] = [];
+    const errors: (string | undefined)[] = [];
+    let first: string | null = null;
+    for (const entry of entries) {
+      const step = pinSetupStep(first, entry);
+      first = step.first;
+      errors.push(step.error);
+      if (step.pin)
+        saved.push(JSON.stringify(await createPin(step.pin, "salt", async (p, s) => `${s}:${p}`)));
+    }
+    return { saved, errors, first };
+  }
+
+  it("saves the PIN only after the same digits are entered twice", async () => {
+    expect(pinSetupStep(null, "1234")).toEqual({ first: "1234" });
+    expect(pinSetupStep("1234", "1234")).toEqual({ first: null, pin: "1234" });
+    const run = await setUp(["482915", "482915"]);
+    expect(run.saved).toEqual([JSON.stringify({ salt: "salt", digest: "salt:482915", failures: 0 })]);
+    expect(run.errors).toEqual([undefined, undefined]);
+  });
+
+  it("saves nothing on a mismatch and starts over with a clear message", async () => {
+    expect(pinSetupStep("1234", "4321")).toEqual({ first: null, error: "cabin.pinMismatch" });
+    expect(pinSetupStep("1234", "12345")).toEqual({ first: null, error: "cabin.pinMismatch" });
+    const run = await setUp(["1234", "1243", "5678", "5678"]);
+    expect(run.errors).toEqual([undefined, "cabin.pinMismatch", undefined, undefined]);
+    expect(run.saved).toHaveLength(1);
+    expect(run.saved[0]).toContain("salt:5678");
+    expect(translate("mr", "cabin.pinMismatch")).toBe("दोन्ही पिन जुळत नाहीत. पिन पुन्हा ठेवा.");
+  });
+
+  it("keeps the 4-digit minimum and digits only, at either step, without losing the first entry", () => {
+    expect(pinSetupStep(null, "123")).toEqual({ first: null, error: "cabin.pinLength" });
+    expect(pinSetupStep(null, "1234567")).toEqual({ first: null, error: "cabin.pinLength" });
+    expect(pinSetupStep(null, "12a4")).toEqual({ first: null, error: "cabin.pinLength" });
+    expect(pinSetupStep(null, "")).toEqual({ first: null, error: "cabin.pinLength" });
+    expect(pinSetupStep("1234", "12")).toEqual({ first: "1234", error: "cabin.pinLength" });
+  });
+
+  it("leaves the 5-try lockout of an existing PIN unchanged", async () => {
+    let record = await createPin("1234", "salt", async (p, s) => `${s}:${p}`);
+    for (let n = 1; n <= PIN_LIMIT; n++)
+      record = (await checkPin("9999", record, async (p, s) => `${s}:${p}`)).record;
+    expect(record.failures).toBe(PIN_LIMIT);
+    await expect(checkPin("1234", record, async (p, s) => `${s}:${p}`)).resolves.toMatchObject({
+      unlocked: false,
+      signInAgain: true,
+    });
   });
 });

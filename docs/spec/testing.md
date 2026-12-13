@@ -88,6 +88,7 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Sync pill says "Uploading (N)" when online with pending work, "Waiting for internet (N)" only when offline, "All saved" when online and empty, in mr/hi/en — `apps/mobile/test/screens.test.ts`
 - [x] Every role can sign out from Settings, behind a confirmation that warns with the count while entries are not uploaded — `apps/mobile/test/screens.test.ts`
 - [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
+- [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the 4-digit minimum and 5-try lockout are unchanged — `apps/mobile/test/screens.test.ts`
 
 ## Coverage gates
 
