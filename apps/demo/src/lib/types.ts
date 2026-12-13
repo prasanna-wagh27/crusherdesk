@@ -195,10 +195,6 @@ export interface Settings {
   gstRate: number;
   challanFormat: "thermal" | "a4";
   printLanguage: Lang;
-  whatsappAddon: boolean;
-  whatsappAutoSend: boolean;
-  whatsappDailySummary: boolean;
-  whatsappDueReminders: boolean;
   defaultUnit: Unit;
   permissions: Record<string, Record<string, boolean>>;
   openingCash: Record<PlantId, number>;

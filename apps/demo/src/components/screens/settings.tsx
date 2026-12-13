@@ -9,7 +9,6 @@ import {
   PrinterIcon,
   SealCheckIcon,
   UsersThreeIcon,
-  WhatsappLogoIcon,
 } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -38,7 +37,6 @@ const SECTIONS: { id: string; label: string; icon: Icon }[] = [
   { id: "royalty", label: "Royalty", icon: SealCheckIcon },
   { id: "gst", label: "GST", icon: PercentIcon },
   { id: "challan", label: "Challan printing", icon: PrinterIcon },
-  { id: "whatsapp", label: "WhatsApp", icon: WhatsappLogoIcon },
   { id: "users", label: "Users & permissions", icon: UsersThreeIcon },
 ];
 
@@ -209,7 +207,6 @@ function SettingsPage() {
     return () => io.disconnect();
   }, []);
 
-  const wa = settings.whatsappAddon;
   const perms = settings.permissions;
   const [permRole, setPermRole] = useState<(typeof ROLES)[number]>("operator");
   const togglePerm = (role: string, key: string) => {
@@ -455,40 +452,6 @@ function SettingsPage() {
                 ]}
               />
             </div>
-          </Section>
-
-          <Section
-            id="whatsapp"
-            title={t("WhatsApp")}
-            desc={t("Messages are sent from the plant's business number")}
-          >
-            <SwitchRow
-              title={t("WhatsApp add-on")}
-              desc={wa ? t("Active · ₹299 a month") : t("Off. Challans can still be shared by hand.")}
-              checked={wa}
-              onChange={(v) => save({ whatsappAddon: v })}
-            />
-            <SwitchRow
-              title={t("Send challan to customer")}
-              desc={t("As soon as the challan is saved")}
-              checked={settings.whatsappAutoSend}
-              onChange={(v) => save({ whatsappAutoSend: v })}
-              disabled={!wa}
-            />
-            <SwitchRow
-              title={t("Day summary to owner")}
-              desc={t("Trips, sales and cash at 8 pm")}
-              checked={settings.whatsappDailySummary}
-              onChange={(v) => save({ whatsappDailySummary: v })}
-              disabled={!wa}
-            />
-            <SwitchRow
-              title={t("Payment reminders")}
-              desc={t("To customers past their credit days, every Monday")}
-              checked={settings.whatsappDueReminders}
-              onChange={(v) => save({ whatsappDueReminders: v })}
-              disabled={!wa}
-            />
           </Section>
 
           <Section

@@ -5,15 +5,12 @@ import {
   PlusIcon,
   PrinterIcon,
   SquaresFourIcon,
-  WhatsappLogoIcon,
 } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
 import { toast } from "sonner";
 import { DemoPill } from "@/components/layout/demo-pill";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import { tripPaid } from "@/lib/calc";
 import { formatDate, formatINR, formatNum, formatTime } from "@/lib/format";
 import { useT } from "@/lib/i18n";
@@ -28,12 +25,8 @@ export function ChallanScreen() {
   const params = useSearchParams();
   const id = params.get("id");
   const trip = useApp((s) => s.trips.find((x) => x.id === id));
-  const settings = useApp((s) => s.settings);
-  const updateSettings = useApp((s) => s.updateSettings);
   const markPrinted = useApp((s) => s.markPrinted);
   const { customer } = useLookups();
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
 
   if (!trip) {
     return (
@@ -52,15 +45,6 @@ export function ChallanScreen() {
     markPrinted(trip.id);
     setTimeout(() => window.print(), 300);
   };
-  const whatsapp = () => {
-    setSending(true);
-    setTimeout(() => {
-      setSending(false);
-      setSent(true);
-      toast.success(t("challan.whatsappSent", { name: c?.name ?? "" }));
-    }, 1100);
-  };
-
   return (
     <>
       <header className="no-print sticky top-0 z-30 flex h-16 items-center gap-2 bg-card px-2 pt-[env(safe-area-inset-top)] shadow-[0_2px_10px_rgba(0,0,0,0.06)] md:hidden">
@@ -93,36 +77,6 @@ export function ChallanScreen() {
             <PrinterIcon weight="bold" className="size-5" />
             {t("challan.print")}
           </Button>
-          {settings.whatsappAddon && (
-            <>
-              <Button
-                size="xl"
-                variant="outline"
-                onClick={whatsapp}
-                disabled={sending}
-                className={cn(sent && "border-success text-success")}
-              >
-                {sent ? (
-                  <CheckCircleIcon weight="fill" className="size-5" />
-                ) : (
-                  <WhatsappLogoIcon weight="fill" className="size-5 text-[#25d366]" />
-                )}
-                {sending ? t("challan.whatsappSending") : sent ? t("challan.sentOk") : t("challan.whatsapp")}
-              </Button>
-              <label className="flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[15px]">
-                <span>
-                  {t("challan.whatsappAuto")}
-                  <span className="ml-2 text-xs font-medium text-muted-foreground">
-                    {t("challan.whatsappAddon")}
-                  </span>
-                </span>
-                <Switch
-                  checked={settings.whatsappAutoSend}
-                  onCheckedChange={(v) => updateSettings({ whatsappAutoSend: v })}
-                />
-              </label>
-            </>
-          )}
           <div className="mt-3 grid grid-cols-2 gap-3 border-t pt-5">
             <Button asChild variant="outline" size="lg">
               <Link href="/trips/new/">
