@@ -7,6 +7,7 @@ import {
   otpErrorKey,
   type RequestOptions,
 } from "@crusherdesk/api-client";
+import type { Language } from "@crusherdesk/i18n";
 import { type LocalDatabase, syncedTables } from "@crusherdesk/local-db";
 import { ACTIONS, can, isAssignableDeviceCode } from "@crusherdesk/shared";
 import { retireFile, storeNumberBlocks } from "@crusherdesk/sync";
@@ -332,6 +333,57 @@ export function sessionService(
         session.close();
       }
       if (erase) await finishWipe();
+    },
+  };
+}
+
+const LOGIN_LANGUAGE_KEY = "cabin.loginLanguage";
+const loginLanguages: readonly string[] = ["mr", "hi", "en"] satisfies Language[];
+
+/**
+ * The language of the sign-in screens, picked on the phone before anyone signs in. It is kept in secure
+ * storage under its own key, so signing out (which removes the login, PIN and device keys) keeps it.
+ * `current()` is null until a choice is read or made; callers fall back to the operator language.
+ */
+export function loginLanguageStore(storage: Pick<Vault, "get" | "set">) {
+  let value: Language | null = null;
+  let chosen = false;
+  const listeners = new Set<() => void>();
+  const notify = () => {
+    for (const listener of listeners) listener();
+  };
+  const ready = storage.get(LOGIN_LANGUAGE_KEY).then(
+    (saved) => {
+      // A choice made while the saved one was still loading wins over it.
+      if (chosen || !saved || !loginLanguages.includes(saved)) return;
+      value = saved as Language;
+      notify();
+    },
+    () => undefined,
+  );
+  return {
+    ready,
+    current: () => value,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    /** Switches at once; resolves false when it could not be stored (it then lasts until the app closes). */
+    async choose(next: Language) {
+      if (!loginLanguages.includes(next)) return false;
+      chosen = true;
+      if (value !== next) {
+        value = next;
+        notify();
+      }
+      try {
+        await storage.set(LOGIN_LANGUAGE_KEY, next);
+        return true;
+      } catch {
+        return false;
+      }
     },
   };
 }

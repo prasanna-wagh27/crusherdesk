@@ -9,7 +9,7 @@ import {
   statementRange,
 } from "../src/core/operations.ts";
 import { checkPin, createPin, PIN_LIMIT, pinSetupStep } from "../src/core/pin.ts";
-import type { CabinSession } from "../src/core/session.ts";
+import { type CabinSession, loginLanguageStore } from "../src/core/session.ts";
 import { TripIssue } from "../src/core/trip.ts";
 
 const withSettings = (settings: Record<string, unknown> | null) =>
@@ -242,5 +242,102 @@ describe("PIN setup asks twice", () => {
       unlocked: false,
       signInAgain: true,
     });
+  });
+});
+
+describe("login language", () => {
+  const storage = (saved: string | null | Error) => {
+    const kept = new Map<string, string>();
+    if (typeof saved === "string") kept.set("cabin.loginLanguage", saved);
+    return {
+      kept,
+      get: vi.fn(async (key: string) => {
+        if (saved instanceof Error) throw saved;
+        return kept.get(key) ?? null;
+      }),
+      set: vi.fn(async (key: string, value: string) => {
+        kept.set(key, value);
+      }),
+    };
+  };
+
+  it("starts with no choice (the app falls back to Marathi) and reads a saved one", async () => {
+    const fresh = loginLanguageStore(storage(null));
+    await fresh.ready;
+    expect(fresh.current()).toBeNull();
+    const saved = loginLanguageStore(storage("hi"));
+    const seen = vi.fn();
+    saved.subscribe(seen);
+    await saved.ready;
+    expect(saved.current()).toBe("hi");
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches at once, tells the screen and keeps the choice", async () => {
+    const box = storage(null);
+    const store = loginLanguageStore(box);
+    const seen = vi.fn();
+    const stop = store.subscribe(seen);
+    await expect(store.choose("en")).resolves.toBe(true);
+    expect(store.current()).toBe("en");
+    expect(box.kept.get("cabin.loginLanguage")).toBe("en");
+    expect(seen).toHaveBeenCalledTimes(1);
+    await store.choose("en"); // same language: no extra re-render
+    expect(seen).toHaveBeenCalledTimes(1);
+    stop();
+    await store.choose("mr");
+    expect(seen).toHaveBeenCalledTimes(1);
+    // a new start of the app reads it back
+    const next = loginLanguageStore(box);
+    await next.ready;
+    expect(next.current()).toBe("mr");
+  });
+
+  it("ignores a damaged or unknown saved value", async () => {
+    for (const bad of ["", "fr", "MR", '{"lang":"mr"}']) {
+      const store = loginLanguageStore(storage(bad));
+      await store.ready;
+      expect(store.current(), bad).toBeNull();
+    }
+  });
+
+  it("keeps working when secure storage fails to read or write", async () => {
+    const unreadable = loginLanguageStore(storage(new Error("keystore")));
+    await expect(unreadable.ready).resolves.toBeUndefined();
+    expect(unreadable.current()).toBeNull();
+    const box = storage(null);
+    box.set.mockRejectedValueOnce(new Error("keystore"));
+    const unwritable = loginLanguageStore(box);
+    await expect(unwritable.choose("hi")).resolves.toBe(false);
+    expect(unwritable.current()).toBe("hi"); // still used until the app closes
+  });
+
+  it("does not let a slow read overwrite a choice made meanwhile", async () => {
+    let release: (value: string) => void = () => undefined;
+    const slow = {
+      get: vi.fn(() => new Promise<string | null>((resolve) => (release = resolve))),
+      set: vi.fn(async () => undefined),
+    };
+    const store = loginLanguageStore(slow);
+    await store.choose("en");
+    release("hi");
+    await store.ready;
+    expect(store.current()).toBe("en");
+  });
+
+  it("refuses a language the app does not have", async () => {
+    const box = storage(null);
+    const store = loginLanguageStore(box);
+    await expect(store.choose("fr" as never)).resolves.toBe(false);
+    expect(store.current()).toBeNull();
+    expect(box.set).not.toHaveBeenCalled();
+  });
+
+  it("names the three choices in their own script", () => {
+    expect((["mr", "hi", "en"] as const).map((id) => translate(id, `lang.${id}`))).toEqual([
+      "मराठी",
+      "हिंदी",
+      "English",
+    ]);
   });
 });
