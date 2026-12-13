@@ -5,13 +5,13 @@
   "rows": [
     {
       "type": "text",
-      "text": "Shree Vighnaharta Stone Crusher",
+      "text": "श्री विघ्नहर्ता स्टोन क्रशर",
       "bold": true,
       "align": "center"
     },
     {
       "type": "text",
-      "text": "Chakan",
+      "text": "चाकण",
       "bold": false,
       "align": "center"
     },
@@ -39,7 +39,7 @@
     {
       "type": "pair",
       "label": "तारीख",
-      "value": "11 डिसें, 2026, 2:06 PM",
+      "value": "11 डिसें, 2026, दुपारी 2:06",
       "bold": false
     },
     {
@@ -51,7 +51,7 @@
     {
       "type": "pair",
       "label": "ग्राहक",
-      "value": "Jadhav Ready Mix",
+      "value": "जाधव रेडी मिक्स",
       "bold": true
     },
     {
