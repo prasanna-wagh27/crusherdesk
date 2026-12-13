@@ -12,7 +12,7 @@ import {
   type PayMethod,
 } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Button,
@@ -120,6 +120,13 @@ export function CustomersScreen() {
   );
 }
 
+/** `?entry=payment` from the dashboard shortcut: whether to open the payment form, and the URL without it. */
+export function paymentShortcut(params: URLSearchParams) {
+  const rest = new URLSearchParams(params);
+  rest.delete("entry");
+  return { open: params.get("entry") === "payment", rest };
+}
+
 function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void }) {
   const t = useT();
   const f = useFormat();
@@ -129,12 +136,17 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [payment, setPayment] = useState<PayDirection | undefined>(() =>
-    params.get("entry") === "payment" && plants.some((p) => allowed(identity, "payment.in.create", p.id))
+    paymentShortcut(params).open && plants.some((p) => allowed(identity, "payment.in.create", p.id))
       ? "in"
       : undefined,
   );
+  // The dashboard's "Payment received" shortcut applies to this one customer, not to every one after it.
+  useEffect(() => {
+    const shortcut = paymentShortcut(params);
+    if (shortcut.open) setParams(shortcut.rest, { replace: true });
+  }, [params, setParams]);
   const [statement, setStatement] = useState(false);
   const [showTrips, setShowTrips] = useState(false);
   const [shareTrips, setShareTrips] = useState(false);
