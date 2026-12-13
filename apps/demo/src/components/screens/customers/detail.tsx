@@ -105,9 +105,7 @@ export function CustomerDetailScreen() {
             </h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-base text-body">
               <span>{t(TYPE_LABEL[c.type])}</span>·<span>{c.city}</span>·
-              <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="tnum hover:text-foreground">
-                {c.phone}
-              </a>
+              <span className="tnum">{c.phone}</span>
               {c.gstin && (
                 <>
                   ·{" "}
@@ -119,11 +117,10 @@ export function CustomerDetailScreen() {
             </p>
           </div>
           <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-            <Button asChild variant="outline" className="">
-              <a href={`tel:${c.phone.replace(/\s/g, "")}`}>
-                <PhoneIcon className="size-5" />
-                {t("Call")}
-              </a>
+            {/* The demo never dials: its numbers are fictional. */}
+            <Button variant="outline" className="" onClick={() => toast(t("common.notInDemo"))}>
+              <PhoneIcon className="size-5" />
+              {t("Call")}
             </Button>
             <Button variant="outline" className="" onClick={shareStatement} disabled={sending}>
               <WhatsappLogoIcon weight="fill" className="size-5 text-[#25d366]" />

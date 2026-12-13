@@ -1,4 +1,5 @@
 import { computeTotals, DAY_MS, lineAmount, startOfDay } from "./calc";
+import { demoGstin, demoPhone } from "./fictional";
 import { fyLabel } from "./format";
 import type {
   Customer,
@@ -39,8 +40,8 @@ function mulberry32(seed: number) {
 export const COMPANY = {
   name: "Shree Samarth Stone Crusher",
   address: "Gat No. 214, Kharabwadi, Tal. Khed, Dist. Pune – 410501",
-  phone: "+91 98220 41562",
-  gstin: "27ABCFS4821K1Z6",
+  phone: demoPhone(10),
+  gstin: demoGstin("ABCFS4821K"),
   owner: "Rajendra Pawar",
 };
 
@@ -300,16 +301,20 @@ export function generateSeed(nowInput: Date = new Date()): SeedData {
         r.rate = Math.round(r.rate / m.tonsPerBrass / 5) * 5;
       }
     }
+    rnd(); // the old random phone's draw, so the rest of the seeded data stays the same
     return {
       id,
       name,
       type,
-      phone: `+91 9${Math.floor(between(100000000, 899999999))}`.replace(/(\+91 \d{5})(\d{5})/, "$1 $2"),
+      phone: demoPhone(101 + i),
       city,
+      // PAN: series, holder type (C company for builders and RMC, F firm for contractors), name initial.
       gstin:
         type === "cash"
           ? undefined
-          : `27${["AAB", "AAC", "ABF", "AAF"][i % 4]}${name[0]}${1200 + i * 37}${"PQRS"[i % 4]}1Z${i % 9}`,
+          : demoGstin(
+              `${["AAB", "AAC", "ABF", "AAF"][i % 4]}${type === "contractor" ? "F" : "C"}${name[0]}${1200 + i * 37}${"PQRS"[i % 4]}`,
+            ),
       creditLimit: limit,
       creditDays: days,
       openingBalance: opening,

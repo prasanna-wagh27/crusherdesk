@@ -280,8 +280,9 @@ export const useApp = create<AppState>()(
     }),
     {
       name: STORE_KEY,
-      version: 2,
-      // v1 had no weighbridge or stock data: start a fresh demo
+      version: 3,
+      // v1 had no weighbridge or stock data, v2 had real-looking phone numbers and invalid
+      // GSTINs: start a fresh demo
       migrate: () => ({}) as AppState,
       storage: createJSONStorage(() => localStorage),
       skipHydration: true,
