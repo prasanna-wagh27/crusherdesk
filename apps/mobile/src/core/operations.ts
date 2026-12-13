@@ -197,6 +197,37 @@ export function lookupUnsigned(api: Pick<ApiClient, "lookupTrip">, value: string
   return api.lookupTrip(challan, { traceId: newId() });
 }
 
+type ProofKind = "expense" | "payment" | "fuel" | "boulder";
+
+/** Whether the plant's settings require a proof photo for this kind of entry. */
+export function photoRequired(session: CabinSession, plant: string, kind: ProofKind) {
+  const settings = session.me.plants.find((p) => p.id === plant)?.settings;
+  return !!(settings?.photoRequired as Record<string, boolean> | undefined)?.[kind];
+}
+
+/**
+ * Queues an entry's optional proof photo. When storage has paused photos and the plant does not require
+ * one, the entry is saved without it (`dropped`) instead of failing and losing what was typed.
+ */
+export async function proofPhoto(
+  photo: string | undefined,
+  required: boolean,
+  prepare: (photo: string) => Promise<string>,
+): Promise<{ attachment?: string; dropped: boolean }> {
+  if (!photo) return { dropped: false };
+  try {
+    return { attachment: await prepare(photo), dropped: false };
+  } catch (error) {
+    if (!required && error instanceof TripIssue && error.key === "cabin.photosPaused")
+      return { dropped: true };
+    throw error;
+  }
+}
+
+/** The Android keyboard for a typed number: digits only for whole numbers, with a point otherwise. */
+export const numberKeyboard = (scale: 0 | 1 | 2 | 3): "number-pad" | "decimal-pad" =>
+  scale === 0 ? "number-pad" : "decimal-pad";
+
 function positive(value: string, scale: 0 | 2 | 3) {
   const n = decimal(value, scale);
   if (!n || n < 1) throw new TripIssue("cabin.positiveAmount");
@@ -319,9 +350,6 @@ export type BoulderDraft = {
   /** Collapsed "Transport" chip: a separate transporter and/or a typed amount (rupees). */
   transporter?: string;
   transport?: string;
-  /** Collapsed "Paid now" chip: rupees handed to the supplier at the gate. Never for own quarry. */
-  paid?: string;
-  paidMethod?: "cash" | "upi";
 };
 
 /** The vehicle's last weighed tare (kg), to pre-fill the tare field. */
@@ -379,8 +407,6 @@ export function saveBoulder(
   const tons = !weighed && (draft.tons || draft.mode === "per_ton") ? positive(draft.tons, 3) : null;
   const rate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
   const transport = !member.hideMoney && draft.transport ? positive(draft.transport, 2) : undefined;
-  const paid = draft.paid ? positive(draft.paid, 2) : 0;
-  if (paid && !draft.supplier) throw new TripIssue("cabin.incomplete"); // own quarry: nobody to pay
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
   if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
   if ((settings?.photoRequired as Record<string, boolean> | undefined)?.boulder && !proof?.attachment)
@@ -416,28 +442,6 @@ export function saveBoulder(
             tare_kg: gross === null ? undefined : (tare ?? undefined),
             rate_paise: rate,
             transport_paise: transport,
-            // One payment for the whole batch: the snapshot sits on the first row only.
-            paid_now_paise: i === 0 ? paid : 0,
-            device_at: now.toISOString(),
-          },
-        },
-        now,
-      );
-    if (paid)
-      stageOperation(
-        session.db,
-        {
-          entity: "payments",
-          action: "upsert",
-          entityId: newId(),
-          traceId,
-          payload: {
-            plant_id: plant,
-            party_id: draft.supplier,
-            direction: "out",
-            method: draft.paidMethod ?? "cash",
-            amount_paise: paid,
-            boulder_entry_id: firstId,
             device_at: now.toISOString(),
           },
         },
@@ -445,6 +449,11 @@ export function saveBoulder(
       );
   });
   return count;
+}
+
+/** What a Cash expense typed as "Diesel" carries into the Diesel Log: the amount and, where it has one, the method. */
+export function dieselPrefill(amount: string, method: PayMethod): Pick<FuelDraft, "amount" | "payMethod"> {
+  return method === "cash" || method === "upi" ? { amount, payMethod: method } : { amount };
 }
 
 export type FuelDraft = {
@@ -688,6 +697,16 @@ export async function ownerDashboard(session: CabinSession, plant: string | "all
   };
 }
 
+/** The owner screen's headings are shown only when something is listed under them. */
+export function ownerSections(data: Pick<Awaited<ReturnType<typeof ownerDashboard>>, "dashboard" | "items">) {
+  return {
+    overdue: data.dashboard.top_overdue.length > 0,
+    attention:
+      data.items.length > 0 ||
+      data.dashboard.alerts.some((alert) => alert.type === "low_royalty" || alert.type === "low_stock"),
+  };
+}
+
 export async function resetOperator(
   session: CabinSession,
   operator: { id: string; role: string; active: boolean },
@@ -704,6 +723,19 @@ export async function resetOperator(
   return unlocked() ? result.temporary_password : undefined;
 }
 
+/** Checks a typed YYYY-MM-DD range; returns the message key to show, or null when it is fine. */
+export function statementRange(from: string, to: string) {
+  const real = (value: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y, m, d] = value.split("-").map(Number) as [number, number, number];
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+  };
+  if (!real(from) || !real(to)) return "cabin.dateInvalid";
+  if (from > to) return "cabin.dateOrder";
+  return null;
+}
+
 export async function customerPdf(
   session: CabinSession,
   customer: string,
@@ -714,8 +746,9 @@ export async function customerPdf(
   delay: (ms: number) => Promise<void>,
 ) {
   const role = session.me.membership;
-  if (!active() || role.hideMoney || !can(role, "exports") || from > to)
-    throw new TripIssue("cabin.forbidden");
+  if (!active() || role.hideMoney || !can(role, "exports")) throw new TripIssue("cabin.forbidden");
+  const badRange = statementRange(from, to);
+  if (badRange) throw new TripIssue(badRange);
   const { job_id } = await (kind === "statement"
     ? session.api.requestStatement(customer, { from, to })
     : session.api.createExport({ report: "customer_trips", party_id: customer, from, to }));

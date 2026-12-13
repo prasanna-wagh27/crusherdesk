@@ -10,12 +10,17 @@ import { cabinEngine } from "../src/core/engine.ts";
 import {
   boulderTare,
   canEndTrip,
+  customerPdf,
+  dieselPrefill,
   editCabinTrip,
   endTrip,
   findUnsigned,
   fuelMachinery,
   isDieselCategory,
   lookupUnsigned,
+  numberKeyboard,
+  ownerDashboard,
+  ownerSections,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -397,15 +402,13 @@ it("keeps DigiTP OCR fields for confirmation and permits a typed ZRTP without a 
   expect(operations()).toHaveLength(1);
 });
 
-it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry never pays, numbered slips", () => {
+it("boulder: weighed entry, transport, bulk batch on credit, never a payment from the phone, numbered slips", () => {
   const sess = session("operator");
   const sent = () => operations().filter((o) => o.entity === "boulder_entries" || o.entity === "payments");
-  const firstEntryId = () =>
-    db().one<{ entity_id: string }>(
-      "SELECT entity_id FROM outbox WHERE entity = 'boulder_entries' ORDER BY sequence LIMIT 1",
-    )!.entity_id;
   db().replace("vehicles", { id: "v-tare", regNo: "MH12TT0002", tareKg: 12_000 });
   expect(boulderTare(db(), "mh 12 tt 0002")).toBe(12_000);
+  expect(boulderTare(db(), "  ")).toBeNull();
+  expect(boulderTare(db(), "MH12XX0000")).toBeNull();
   saveBoulder(
     sess,
     plantId,
@@ -417,48 +420,56 @@ it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry 
       tons: "",
       rate: "850",
       gross: "31250",
-      paid: "100",
-      paidMethod: "upi",
       transporter: "tr",
       transport: "500",
     },
     now,
   );
-  const [entry, payment] = sent();
+  const [entry, ...rest] = sent();
+  expect(rest).toEqual([]); // the industry runs on credit: no payment is created on the phone
   expect(entry!.body).toMatchObject({
     gross_kg: 31_250,
     tare_kg: 12_000, // pre-filled from the vehicle
     rate_paise: 85_000,
     transport_paise: 50_000,
     transporter_id: "tr",
-    paid_now_paise: 10_000,
     billing: "per_ton",
   });
+  expect(entry!.body).not.toHaveProperty("paid_now_paise");
   expect(entry!.body).not.toHaveProperty("tons_milli", expect.any(Number));
-  expect(payment).toMatchObject({
-    entity: "payments",
-    body: {
-      direction: "out",
-      method: "upi",
-      amount_paise: 10_000,
-      party_id: "sup",
-      boulder_entry_id: firstEntryId(),
-    },
-  });
-  // bulk of 4 with ₹5,000: one payment, the snapshot on the first row only
+  // a stale draft that still carries a paid-now amount (older build state) posts nothing extra
   db().run("DELETE FROM outbox");
   saveBoulder(
     sess,
     plantId,
-    { reg: "MH12AB1", supplier: "sup", mode: "bulk", trips: "4", tons: "", rate: "4000", paid: "5000" },
+    {
+      reg: "MH12AB1",
+      supplier: "sup",
+      mode: "bulk",
+      trips: "4",
+      tons: "",
+      rate: "4000",
+      paid: "5000",
+      paidMethod: "upi",
+    } as never,
     now,
   );
   const bulk = sent();
-  expect(bulk.filter((o) => o.entity === "payments")).toHaveLength(1);
+  expect(bulk.filter((o) => o.entity === "payments")).toHaveLength(0);
   const rows = bulk.filter((o) => o.entity === "boulder_entries");
-  expect(rows.map((o) => o.body.paid_now_paise)).toEqual([500_000, 0, 0, 0]);
-  expect(bulk.at(-1)!.body.boulder_entry_id).toBe(firstEntryId());
-  // refused: paid now for own quarry, weights in bulk, gross not above tare, no tare known
+  expect(rows).toHaveLength(4);
+  expect(new Set(rows.map((o) => o.body.batch_id)).size).toBe(1);
+  expect(rows.every((o) => !("paid_now_paise" in o.body))).toBe(true);
+  // own quarry with a stale amount still saves, with no payment
+  db().run("DELETE FROM outbox");
+  saveBoulder(
+    sess,
+    plantId,
+    { reg: "MH12OQ1", supplier: "", mode: "per_trip", trips: "", tons: "", rate: "", paid: "10" } as never,
+    now,
+  );
+  expect(sent().map((o) => o.entity)).toEqual(["boulder_entries"]);
+  // refused: weights in bulk, gross not above tare, no tare known, bad numbers, too many trips, no plate
   const bad = (draft: object) =>
     expect(() =>
       saveBoulder(
@@ -468,11 +479,16 @@ it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry 
         now,
       ),
     );
-  bad({ paid: "10" }).toThrow("cabin.incomplete");
   bad({ supplier: "sup", mode: "bulk", trips: "2", gross: "5000", tare: "100" }).toThrow("cabin.incomplete");
   bad({ gross: "5000", tare: "5000" }).toThrow("cabin.incomplete");
   bad({ gross: "5000" }).toThrow("cabin.incomplete");
-  // Hide Money devices send quantity and paid-now only
+  bad({ tons: "" }).toThrow("cabin.positiveAmount");
+  bad({ tons: "abc" }).toThrow("cabin.positiveAmount");
+  bad({ tons: "-2" }).toThrow("cabin.positiveAmount");
+  bad({ mode: "bulk", trips: "201", tons: "" }).toThrow("cabin.batchLimit");
+  bad({ mode: "bulk", trips: "0", tons: "" }).toThrow("cabin.positiveAmount");
+  bad({ reg: "" }).toThrow("cabin.incomplete");
+  // Hide Money devices send quantity only
   db().run("DELETE FROM outbox");
   saveBoulder(
     session("operator", true),
@@ -485,15 +501,14 @@ it("boulder: weighed entry, transport, one payment for a bulk batch, own quarry 
       tons: "",
       rate: "9",
       transport: "9",
-      paid: "70",
     },
     now,
   );
-  const [hm, hmPay] = sent();
+  const [hm, ...hmRest] = sent();
+  expect(hmRest).toEqual([]);
   expect(hm!.body).not.toHaveProperty("rate_paise");
   expect(hm!.body).not.toHaveProperty("transport_paise");
-  expect(hm!.body).toMatchObject({ paid_now_paise: 7_000 });
-  expect(hmPay!.body).toMatchObject({ amount_paise: 7_000 });
+  expect(hm!.body).not.toHaveProperty("paid_now_paise");
   // numbered slips only while the plant prints them: the device's boulder_in block is used
   db().run("DELETE FROM outbox");
   db().replace("plant_settings", { plantId, boulderSlipPrint: true });
@@ -706,4 +721,140 @@ it("expense 'Diesel' routes to the Diesel Log: no new plain diesel expense, othe
     businessDate: "2026-12-05",
   });
   expect(db().row("expenses", "old")).toMatchObject({ category: "diesel", amountPaise: 123_400 });
+});
+
+it("numeric fields get the keyboard that matches what the save accepts", () => {
+  const sess = session("operator");
+  // whole numbers (trips, kg, km) get digits only; litres, tons, hours, rupees, brass get a point
+  expect(numberKeyboard(0)).toBe("number-pad");
+  expect([1, 2, 3].map((scale) => numberKeyboard(scale as 1 | 2 | 3))).toEqual([
+    "decimal-pad",
+    "decimal-pad",
+    "decimal-pad",
+  ]);
+  db().replace("vehicles", { id: "v-kb", regNo: "MH12KB0001", tareKg: 10_000 });
+  const boulder = (draft: object) =>
+    saveBoulder(
+      sess,
+      plantId,
+      { reg: "MH12KB0001", supplier: "", mode: "per_ton", trips: "", tons: "", rate: "", ...draft } as never,
+      now,
+    );
+  expect(boulder({ tons: "12.345", rate: "850.50" })).toBe(1);
+  expect(() => boulder({ gross: "31250.5" })).toThrow("cabin.positiveAmount"); // kg are whole: number-pad
+  expect(() => boulder({ mode: "bulk", trips: "2.5" })).toThrow("cabin.positiveAmount");
+  const fuel = (draft: object) =>
+    saveFuel(sess, plantId, { target: "truck", reg: "MH12KB0001", litres: "", ...draft } as never, now);
+  expect(fuel({ litres: "45.125", amount: "4012.50" })).toEqual(expect.any(String));
+  expect(() => fuel({ litres: "45", odometer: "1200.5" })).toThrow("cabin.positiveAmount"); // km are whole
+  expect(() => fuel({ litres: "45.1234" })).toThrow("cabin.positiveAmount");
+});
+
+it("owner dashboard loads the chosen plant or all plants, and refuses locked, Hide Money and non-owners", async () => {
+  const owner = session("owner");
+  owner.me.membership.plantIds = [plantId, "plant-b"];
+  const dashboard = vi.fn(async ({ plant }: { plant: string }) => ({
+    trips: plant === "all" ? 3 : 1,
+    top_overdue: [],
+    alerts: [],
+  }));
+  const cashbook = vi.fn(async ({ plant }: { plant: string }) => ({
+    cash_in_hand_paise: plant === plantId ? 100 : 50,
+  }));
+  owner.api = {
+    ...owner.api,
+    dashboard,
+    cashbook,
+    attention: vi.fn(async () => ({
+      items: [
+        { plant_id: plantId, entity: "trips", entity_id: "a" },
+        { plant_id: "plant-b", entity: "trips", entity_id: "b" },
+        { plant_id: null, entity: "devices", entity_id: "c" },
+      ],
+    })),
+    members: vi.fn(async () => ({
+      members: [
+        { id: "op-a", role: "operator", active: true, plant_ids: [plantId] },
+        { id: "op-b", role: "operator", active: true, plant_ids: ["plant-b"] },
+        { id: "gone", role: "operator", active: false, plant_ids: [plantId] },
+      ],
+    })),
+  } as never;
+  const one = await ownerDashboard(owner, plantId, () => true);
+  expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: plantId }));
+  expect(one.cash.cash_in_hand_paise).toBe(100);
+  expect(one.items.map((i) => i.entity_id)).toEqual(["a", "c"]);
+  expect(one.operators.map((o) => o.id)).toEqual(["op-a"]);
+  // choosing another plant reloads with that plant's data
+  const other = await ownerDashboard(owner, "plant-b", () => true);
+  expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: "plant-b" }));
+  expect(other.items.map((i) => i.entity_id)).toEqual(["b", "c"]);
+  expect(other.operators.map((o) => o.id)).toEqual(["op-b"]);
+  const all = await ownerDashboard(owner, "all", () => true);
+  expect(all.cash.cash_in_hand_paise).toBe(150);
+  expect(all.items).toHaveLength(3);
+  expect(ownerSections(all)).toEqual({ overdue: false, attention: true });
+  // refusals: a plant outside the login, a locked PIN, Hide Money, an operator
+  await expect(ownerDashboard(owner, "plant-z", () => true)).rejects.toThrow("cabin.forbidden");
+  await expect(ownerDashboard(owner, plantId, () => false)).rejects.toThrow("cabin.forbidden");
+  await expect(ownerDashboard(session("owner", true), plantId, () => true)).rejects.toThrow(
+    "cabin.forbidden",
+  );
+  await expect(ownerDashboard(session("operator"), plantId, () => true)).rejects.toThrow("cabin.forbidden");
+  // locked while the request was out: the data is not shown
+  let open = true;
+  dashboard.mockImplementationOnce(async () => {
+    open = false;
+    return { trips: 0, top_overdue: [], alerts: [] };
+  });
+  await expect(ownerDashboard(owner, plantId, () => open)).rejects.toThrow("cabin.forbidden");
+});
+
+it("customer PDF refuses a bad date range before asking the server", async () => {
+  const owner = session("owner");
+  owner.me.membership.permissions = { exports: true } as never;
+  const requestStatement = vi.fn();
+  owner.api = { ...owner.api, requestStatement } as never;
+  const pdf = (from: string, to: string) =>
+    customerPdf(
+      owner,
+      "cust",
+      from,
+      to,
+      "statement",
+      () => true,
+      async () => undefined,
+    );
+  await expect(pdf("2026-12-06", "2026-12-05")).rejects.toThrow("cabin.dateOrder");
+  await expect(pdf("2026-02-30", "2026-03-05")).rejects.toThrow("cabin.dateInvalid");
+  await expect(pdf("", "2026-03-05")).rejects.toThrow("cabin.dateInvalid");
+  expect(requestStatement).not.toHaveBeenCalled();
+});
+
+it("a Cash expense typed as Diesel opens the Diesel Log with its amount and method, and saves there", () => {
+  const sess = session("operator");
+  const prefill = dieselPrefill("1250.50", "upi");
+  const id = saveFuel(sess, plantId, { target: "truck", reg: "MH12DP0001", litres: "12", ...prefill }, now);
+  expect(operations().find((o) => o.entity === "fuel_entries")).toMatchObject({
+    body: { amount_paise: 125_050, pay_method: "upi" },
+  });
+  expect(id).toEqual(expect.any(String));
+  // a bank or cheque expense keeps its amount and falls back to the Diesel Log's default (cash)
+  db().run("DELETE FROM outbox");
+  saveFuel(
+    sess,
+    plantId,
+    { target: "truck", reg: "MH12DP0001", litres: "12", ...dieselPrefill("90", "bank") },
+    now,
+  );
+  expect(operations().at(-1)).toMatchObject({ body: { amount_paise: 9_000, pay_method: "cash" } });
+  // nothing typed: still no amount posts
+  expect(() =>
+    saveFuel(
+      sess,
+      plantId,
+      { target: "truck", reg: "MH12DP0001", litres: "", ...dieselPrefill("", "cash") },
+      now,
+    ),
+  ).toThrow("cabin.positiveAmount");
 });

@@ -1,0 +1,31 @@
+/** Small screen decisions, kept apart from React Native so they can be tested in Node. */
+
+/**
+ * What the camera sheet shows. Android stops showing the permission prompt once the user denies it for
+ * good (`canAskAgain` false): asking again does nothing, so only the app's settings page can turn it on.
+ */
+export function cameraStep(
+  permission: { granted: boolean; canAskAgain: boolean } | null | undefined,
+): "loading" | "camera" | "ask" | "settings" {
+  if (!permission) return "loading";
+  if (permission.granted) return "camera";
+  return permission.canAskAgain ? "ask" : "settings";
+}
+
+/** Android back: every page but Trip goes back to Trip; on Trip the system default (leave the app) applies. */
+export function backTarget(page: string): "trip" | null {
+  return page === "trip" ? null : "trip";
+}
+
+/** The sync pill: all saved, uploading while online with work pending, or waiting for the internet. */
+export function syncPill(state: { online: boolean; pending: number }) {
+  if (state.online && state.pending === 0) return { key: "cabin.synced", tone: "success" } as const;
+  return { key: state.online ? "cabin.uploading" : "cabin.waiting", tone: "warning" } as const;
+}
+
+/** What the sign-out confirmation says: a warning while entries have not been uploaded. */
+export function signOutPrompt(pending: number): { key: string; vars: Record<string, number> } {
+  return pending > 0
+    ? { key: "cabin.signOutPending", vars: { count: pending } }
+    : { key: "cabin.signOutConfirm", vars: {} };
+}

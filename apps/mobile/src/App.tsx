@@ -16,7 +16,7 @@ import {
   revoked,
   sessionService,
 } from "./core/session.ts";
-import { ChangePasswordScreen, CompanyScreen, LoginScreen } from "./screens/access.tsx";
+import { ChangePasswordScreen, CompanyScreen, LoginScreen, loginLanguage } from "./screens/access.tsx";
 import { Workspace } from "./screens/workspace.tsx";
 
 const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -31,7 +31,8 @@ const origin = (() => {
   }
 })();
 const service = origin ? sessionService(origin, vault, databases, nativeFetch) : null;
-const loginText = translator(operatorLanguage);
+const loginText = (key: string, vars?: Record<string, string | number>) =>
+  translator(loginLanguage.current() ?? operatorLanguage)(key, vars);
 
 export function App() {
   const [fontsReady, fontError] = useFonts({

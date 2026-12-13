@@ -2,7 +2,7 @@ import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, TextInput } from "react-native";
+import { type KeyboardTypeOptions, ScrollView, TextInput } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import {
@@ -22,6 +22,7 @@ import {
   cabinEditItems,
   canEndTrip,
   customerPdf,
+  dieselPrefill,
   editCabinTrip,
   endTrip,
   type FuelDraft,
@@ -30,14 +31,19 @@ import {
   fuelVehicles,
   isDieselCategory,
   type lookupUnsigned,
+  numberKeyboard,
   operationMessage,
   operationParties,
   ownerDashboard,
+  ownerSections,
+  photoRequired,
+  proofPhoto,
   resetOperator,
   saveBoulder,
   saveCash,
   saveFuel,
   savePass,
+  statementRange,
   todayFuel,
   todayTrips,
 } from "../core/operations.ts";
@@ -58,6 +64,7 @@ function Field({
   set,
   max = 200,
   caps = false,
+  keyboard,
   testID,
 }: {
   label: string;
@@ -65,6 +72,7 @@ function Field({
   set: (value: string) => void;
   max?: number;
   caps?: boolean;
+  keyboard?: KeyboardTypeOptions;
   testID?: string;
 }) {
   return (
@@ -77,6 +85,7 @@ function Field({
       placeholder={label}
       placeholderTextColor={palette.secondary}
       maxLength={max}
+      keyboardType={keyboard}
       autoCapitalize={caps ? "characters" : "sentences"}
     />
   );
@@ -196,6 +205,7 @@ export function TodayScreen({
               label={`${line.name} · ${t(`units.${line.unit}`)}`}
               value={quantities[line.id] ?? String(line.quantity / 1000)}
               set={(value) => setQuantities((current) => ({ ...current, [line.id]: value }))}
+              keyboard={numberKeyboard(3)}
             />
           ))}
           {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
@@ -349,7 +359,11 @@ export function CashScreen({
   photos,
   entry,
   openDiesel,
-}: Props & { photos: boolean; entry?: "expense" | "in" | "handover"; openDiesel?: () => void }) {
+}: Props & {
+  photos: boolean;
+  entry?: "expense" | "in" | "handover";
+  openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
+}) {
   const member = session.me.membership;
   const actions = [
     ...(can(member, "expense.create", plant.id) ? ["expense" as const] : []),
@@ -407,7 +421,7 @@ export function CashScreen({
                 <CabinButton
                   testID="cabin-expense-diesel"
                   title={t("cabin.page.diesel")}
-                  onPress={openDiesel}
+                  onPress={() => openDiesel(dieselPrefill(amount, method))}
                 />
               )}
               <Field label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
@@ -478,24 +492,23 @@ export function CashScreen({
                   isDieselCategory(extra) &&
                   can(member, "fuel.create", plant.id)
                 ) {
+                  // Carry what was typed: the Diesel Log opens with the amount and method filled in.
                   setExtra("");
-                  openDiesel();
+                  openDiesel(dieselPrefill(amount, method));
                   return;
                 }
                 const id = newId();
-                const attachment =
-                  kind !== "handover" && photo
-                    ? await engine.preparePhoto(
-                        photo,
-                        {
-                          owner_type: kind === "expense" ? "expense" : "payment",
-                          owner_id: id,
-                          plant_id: plant.id,
-                          kind: "proof",
-                        },
-                        newId(),
-                      )
-                    : undefined;
+                const owner = kind === "expense" ? "expense" : "payment";
+                const { attachment, dropped } = await proofPhoto(
+                  kind !== "handover" ? photo : undefined,
+                  photoRequired(session, plant.id, owner),
+                  (image) =>
+                    engine.preparePhoto(
+                      image,
+                      { owner_type: owner, owner_id: id, plant_id: plant.id, kind: "proof" },
+                      newId(),
+                    ),
+                );
                 saveCash(
                   session,
                   plant.id,
@@ -512,7 +525,7 @@ export function CashScreen({
                 setPhoto(undefined);
                 engine.update();
                 void engine.tick();
-                setFeedback(t("cabin.recordSaved"));
+                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
               })
             }
           />
@@ -532,11 +545,18 @@ export function CashScreen({
   );
 }
 
-export function DieselScreen({ t, session, plant, engine }: Props) {
+export function DieselScreen({
+  t,
+  session,
+  plant,
+  engine,
+  photos,
+  prefill,
+}: Props & { photos: boolean; prefill?: Pick<FuelDraft, "amount" | "payMethod"> }) {
   const member = session.me.membership;
   const [target, setTarget] = useState<"truck" | "machine">("truck");
-  const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "" });
-  const [open, setOpen] = useState<"" | "amount" | "more">("");
+  const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "", ...prefill });
+  const [open, setOpen] = useState<"" | "amount" | "more">(prefill?.amount ? "amount" : "");
   const [photo, setPhoto] = useState<string>();
   const [camera, setCamera] = useState(false);
   const { busy, feedback, run, setFeedback } = useOperation(t);
@@ -616,6 +636,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         value={draft.litres}
         set={(v) => update("litres", v)}
         max={10}
+        keyboard={numberKeyboard(3)}
       />
       <Field
         testID="cabin-diesel-meter"
@@ -623,6 +644,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         value={(target === "truck" ? draft.odometer : draft.hours) ?? ""}
         set={(v) => update(target === "truck" ? "odometer" : "hours", v)}
         max={10}
+        keyboard={numberKeyboard(target === "truck" ? 0 : 1)}
       />
       <ChipRow>
         <CabinButton
@@ -650,6 +672,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
             value={draft.amount ?? ""}
             set={(v) => update("amount", v)}
             max={12}
+            keyboard={numberKeyboard(2)}
           />
           <ChipRow>
             {(["cash", "upi", "credit"] as const).map((method) => (
@@ -689,7 +712,11 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
           />
         </>
       )}
-      <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
+      <CabinButton
+        title={t(photo ? "trip.retake" : "trip.addPhoto")}
+        disabled={!photos || busy}
+        onPress={() => setCamera(true)}
+      />
       <CabinButton
         testID="cabin-diesel-save"
         tone="primary"
@@ -698,13 +725,16 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         onPress={() =>
           run(async () => {
             const id = newId();
-            const attachment = photo
-              ? await engine.preparePhoto(
-                  photo,
+            const { attachment, dropped } = await proofPhoto(
+              photo,
+              photoRequired(session, plant.id, "fuel"),
+              (image) =>
+                engine.preparePhoto(
+                  image,
                   { owner_type: "fuel", owner_id: id, plant_id: plant.id, kind: "proof" },
                   newId(),
-                )
-              : undefined;
+                ),
+            );
             saveFuel(session, plant.id, draft, new Date(), { id, attachment });
             setDraft((old) => ({
               ...old,
@@ -721,7 +751,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
             }));
             setPhoto(undefined);
             setOpen("");
-            setFeedback(t("cabin.recordSaved"));
+            setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
             engine.update();
             void engine.tick();
           })
@@ -761,8 +791,9 @@ export function BoulderScreen({
   session,
   plant,
   engine,
+  photos,
   printSlip,
-}: Props & { printSlip?: (id: string) => void }) {
+}: Props & { photos: boolean; printSlip?: (id: string) => void }) {
   const [lastSaved, setLastSaved] = useState<string>();
   const [draft, setDraft] = useState<BoulderDraft>({
     reg: "",
@@ -775,10 +806,8 @@ export function BoulderScreen({
     tare: "",
     transporter: "",
     transport: "",
-    paid: "",
-    paidMethod: "cash",
   });
-  const [open, setOpen] = useState<"" | "weigh" | "transport" | "paid">("");
+  const [open, setOpen] = useState<"" | "weigh" | "transport">("");
   const [photo, setPhoto] = useState<string>();
   const [activeMode, setMode] = useState<"intake" | "qr">("intake");
   const boulder = plant.boulderIntake !== false && can(session.me.membership, "boulder.create", plant.id);
@@ -807,7 +836,7 @@ export function BoulderScreen({
   const net = Number(draft.gross) > Number(tare) ? Number(draft.gross) - Number(tare) : null;
   const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
   const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
-  const toggle = (what: "weigh" | "transport" | "paid") => setOpen((old) => (old === what ? "" : what));
+  const toggle = (what: "weigh" | "transport") => setOpen((old) => (old === what ? "" : what));
   if (!boulder && !digiTp) return <CabinText>{t("cabin.forbidden")}</CabinText>;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
@@ -845,10 +874,7 @@ export function BoulderScreen({
             <CabinButton
               title={t("cabin.ownQuarry")}
               selected={!draft.supplier}
-              onPress={() => {
-                update("supplier", "");
-                update("paid", "");
-              }}
+              onPress={() => update("supplier", "")}
             />
             {suppliers.map((p) => (
               <CabinButton
@@ -865,10 +891,17 @@ export function BoulderScreen({
               value={draft.trips}
               set={(v) => update("trips", v)}
               max={3}
+              keyboard={numberKeyboard(0)}
             />
           )}
           {open !== "weigh" && (
-            <Field label={t("cabin.ton")} value={draft.tons} set={(v) => update("tons", v)} max={10} />
+            <Field
+              label={t("cabin.ton")}
+              value={draft.tons}
+              set={(v) => update("tons", v)}
+              max={10}
+              keyboard={numberKeyboard(3)}
+            />
           )}
           {open === "weigh" && draft.mode !== "bulk" && (
             <>
@@ -877,13 +910,26 @@ export function BoulderScreen({
                 value={draft.gross ?? ""}
                 set={(v) => update("gross", v)}
                 max={7}
+                keyboard={numberKeyboard(0)}
               />
-              <Field label={t("cabin.boulder.tare")} value={tare} set={(v) => update("tare", v)} max={7} />
+              <Field
+                label={t("cabin.boulder.tare")}
+                value={tare}
+                set={(v) => update("tare", v)}
+                max={7}
+                keyboard={numberKeyboard(0)}
+              />
               {netLabel !== "" && <CabinText>{netLabel}</CabinText>}
             </>
           )}
           {!hideMoney && (
-            <Field label={t("cabin.rate")} value={draft.rate} set={(v) => update("rate", v)} max={12} />
+            <Field
+              label={t("cabin.rate")}
+              value={draft.rate}
+              set={(v) => update("rate", v)}
+              max={12}
+              keyboard={numberKeyboard(2)}
+            />
           )}
           {hideMoney && <CabinText>{t("cabin.boulder.priceLater")}</CabinText>}
           <ChipRow>
@@ -903,13 +949,6 @@ export function BoulderScreen({
               selected={open === "transport"}
               onPress={() => toggle("transport")}
             />
-            {!!draft.supplier && (
-              <CabinButton
-                title={t("cabin.boulder.paidNow")}
-                selected={open === "paid"}
-                onPress={() => toggle("paid")}
-              />
-            )}
           </ChipRow>
           {open === "transport" && (
             <>
@@ -934,31 +973,16 @@ export function BoulderScreen({
                   value={draft.transport ?? ""}
                   set={(v) => update("transport", v)}
                   max={12}
+                  keyboard={numberKeyboard(2)}
                 />
               )}
             </>
           )}
-          {open === "paid" && !!draft.supplier && (
-            <>
-              <ChipRow>
-                {(["cash", "upi"] as const).map((method) => (
-                  <CabinButton
-                    key={method}
-                    title={t(`cabin.boulder.${method}`)}
-                    selected={draft.paidMethod === method}
-                    onPress={() => update("paidMethod", method)}
-                  />
-                ))}
-              </ChipRow>
-              <Field
-                label={t("cabin.boulder.paidAmount")}
-                value={draft.paid ?? ""}
-                set={(v) => update("paid", v)}
-                max={12}
-              />
-            </>
-          )}
-          <CabinButton title={t(photo ? "trip.retake" : "trip.addPhoto")} onPress={() => setCamera(true)} />
+          <CabinButton
+            title={t(photo ? "trip.retake" : "trip.addPhoto")}
+            disabled={!photos || busy}
+            onPress={() => setCamera(true)}
+          />
           {!!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
             <CabinButton title={t("cabin.print")} onPress={() => printSlip(lastSaved)} />
           )}
@@ -969,13 +993,16 @@ export function BoulderScreen({
             onPress={() =>
               run(async () => {
                 const id = newId();
-                const attachment = photo
-                  ? await engine.preparePhoto(
-                      photo,
+                const { attachment, dropped } = await proofPhoto(
+                  photo,
+                  photoRequired(session, plant.id, "boulder"),
+                  (image) =>
+                    engine.preparePhoto(
+                      image,
                       { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
                       newId(),
-                    )
-                  : undefined;
+                    ),
+                );
                 saveBoulder(session, plant.id, { ...draft, tare }, new Date(), { id, attachment });
                 setLastSaved(draft.mode === "bulk" ? undefined : id);
                 setPhoto(undefined);
@@ -985,9 +1012,8 @@ export function BoulderScreen({
                 update("gross", "");
                 update("tare", "");
                 update("transport", "");
-                update("paid", "");
                 setOpen("");
-                setFeedback(t("cabin.recordSaved"));
+                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
                 engine.update();
                 void engine.tick();
               })
@@ -1026,7 +1052,13 @@ export function BoulderScreen({
             ))}
           </ChipRow>
           <Field label={t("cabin.passNumber")} value={pass} set={setPass} max={40} />
-          <Field label={t("units.brass")} value={brass} set={setBrass} max={10} />
+          <Field
+            label={t("units.brass")}
+            value={brass}
+            set={setBrass}
+            max={10}
+            keyboard={numberKeyboard(3)}
+          />
           <CabinButton
             tone="primary"
             title={t("cabin.save")}
@@ -1105,15 +1137,17 @@ export function OwnerScreen({
   const [target, setTarget] = useState<Data["operators"][number]>();
   const [password, setPassword] = useState<string>();
   const { busy, feedback, run } = useOperation(t);
-  const loader = useRef(() => {});
-  loader.current = () =>
+  const loader = useRef((_plant: string) => {});
+  loader.current = (id) =>
     run(async () => {
-      const next = await ownerDashboard(session, selectedPlant, unlocked);
+      const next = await ownerDashboard(session, id, unlocked);
       setData(next);
     });
+  // Load again whenever another plant (or all plants) is chosen.
   useEffect(() => {
-    loader.current();
-  }, []);
+    loader.current(selectedPlant);
+  }, [selectedPlant]);
+  const sections = data ? ownerSections(data) : undefined;
   const metrics = data
     ? ([
         ["cabin.page.today", data.dashboard.trips],
@@ -1143,11 +1177,15 @@ export function OwnerScreen({
             title={p.name}
             selected={p.id === selectedPlant}
             disabled={busy}
-            onPress={() => setPlant(p.id)}
+            onPress={() => {
+              if (p.id === selectedPlant) return;
+              setData(undefined);
+              setPlant(p.id);
+            }}
           />
         ))}
       </ChipRow>
-      <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current()} />
+      <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current(selectedPlant)} />
       {metrics.map(([name, value]) => (
         <CabinCard key={name} className="p-3">
           <CabinText>{t(name)}</CabinText>
@@ -1156,7 +1194,7 @@ export function OwnerScreen({
       ))}
       {data && (
         <>
-          <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>
+          {sections?.overdue && <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>}
           {data.dashboard.top_overdue.map((row) => {
             const detail = [
               row.party_name,
@@ -1165,7 +1203,7 @@ export function OwnerScreen({
             ].join(" · ");
             return <CabinText key={row.party_id}>{detail}</CabinText>;
           })}
-          <CabinText strong>{t("cabin.needsAttention")}</CabinText>
+          {sections?.attention && <CabinText strong>{t("cabin.needsAttention")}</CabinText>}
           {data.dashboard.alerts.some((alert) => alert.type === "low_royalty") && (
             <CabinText>{t("cabin.lowRoyalty")}</CabinText>
           )}
@@ -1247,8 +1285,9 @@ export function CustomerShare({
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const { busy, feedback, run } = useOperation(t);
+  const { busy, feedback, setFeedback, run } = useOperation(t);
   const customers = operationParties(session.db, "customer", search);
+  const rangeError = statementRange(from, to);
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
       <CabinText strong>{t("nav.customers")}</CabinText>
@@ -1258,19 +1297,16 @@ export function CustomerShare({
           <CabinButton key={p.id} title={p.name} selected={party === p.id} onPress={() => setParty(p.id)} />
         ))}
       </ChipRow>
-      <Field label={t("web.ops.from")} value={from} set={setFrom} max={10} />
-      <Field label={t("web.ops.to")} value={to} set={setTo} max={10} />
+      <CabinText>{t("cabin.dateFrom")}</CabinText>
+      <Field label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} />
+      <CabinText>{t("cabin.dateTo")}</CabinText>
+      <Field label={t("cabin.dateTo")} value={to} set={setTo} max={10} />
+      {rangeError && <CabinText accessibilityRole="alert">{t(rangeError)}</CabinText>}
       {(["statement", "trips"] as const).map((kind) => (
         <CabinButton
           key={kind}
           title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
-          disabled={
-            !party ||
-            busy ||
-            from > to ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(from) ||
-            !/^\d{4}-\d{2}-\d{2}$/.test(to)
-          }
+          disabled={!party || busy || rangeError !== null}
           onPress={() =>
             run(async () => {
               const bytes = await customerPdf(
@@ -1282,7 +1318,9 @@ export function CustomerShare({
                 active,
                 (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
               );
-              if (active()) await shareCustomerPdf(session.device.id, kind, bytes);
+              if (!active()) return;
+              await shareCustomerPdf(session.device.id, kind, bytes);
+              if (active()) setFeedback(t("cabin.pdfShared"));
             })
           }
         />

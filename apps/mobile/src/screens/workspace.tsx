@@ -2,7 +2,7 @@ import { formatISTTime, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { can, newId } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
-import { AppState, Modal, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
+import { AppState, BackHandler, Modal, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
@@ -26,8 +26,10 @@ import {
   type T,
 } from "../components/cabin.tsx";
 import { supportWhen } from "../core/background.ts";
+import { backTarget, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
+import type { FuelDraft } from "../core/operations.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
 import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
@@ -87,6 +89,7 @@ export function Workspace({
   const [printOnline, setPrintOnline] = useState(false);
   const [page, setPage] = useState<Page>("trip");
   const [cashEntry, setCashEntry] = useState<"expense" | "in" | "handover">();
+  const [dieselFill, setDieselFill] = useState<Pick<FuelDraft, "amount" | "payMethod">>();
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
   const [pin, setPin] = useState<Pin | null>(null);
   const [pinLoading, setPinLoading] = useState(lockedRole);
@@ -109,6 +112,7 @@ export function Workspace({
     printerController(printerPort, () => pref.current.address, setPrintOnline),
   );
   const [pages, setPages] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [pickPlant, setPickPlant] = useState(false);
   const [slips, setSlips] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
@@ -175,16 +179,37 @@ export function Workspace({
     };
   }, [leave, lockedRole, printer, session, vault]);
 
+  // Android back: any page but Trip returns to Trip instead of closing the app. Sheets and the PIN
+  // screen are Modals and handle back themselves (onRequestClose).
+  const back = useRef<() => boolean>(() => false);
+  back.current = () => {
+    const target = backTarget(page);
+    if (!target || locked || closing) return false;
+    go(target);
+    return true;
+  };
+  useEffect(() => {
+    const listener = BackHandler.addEventListener("hardwareBackPress", () => back.current());
+    return () => listener.remove();
+  }, []);
+
+  // The Diesel Log reads its prefill once when it opens; a later plant switch must not bring it back.
+  useEffect(() => {
+    if (dieselFill) setDieselFill(undefined);
+  }, [dieselFill]);
+
   const plants = plantsFrom(session.me);
   const plant = plants.find((item) => item.id === plantId) ?? plants[0];
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const receiptLabel = current ? `${current.slip.vehicleReg} · ${current.slip.partyName}` : "";
   const hideMoney = session.me.membership.hideMoney;
+  const signOutWarning = signOutPrompt(state.pending);
   const openPages = () => setPages(true);
 
   function go(route: Page) {
     setPages(false);
     setCashEntry(undefined);
+    setDieselFill(undefined);
     setPage(route);
   }
 
@@ -429,13 +454,7 @@ export function Workspace({
                   db.setState("cabin.plant", id);
                   setPlantId(id);
                 }}
-                signOut={
-                  lockedRole && engine
-                    ? () => {
-                        void engine.stop().then(() => leave(session, "logout"));
-                      }
-                    : undefined
-                }
+                signOut={engine ? () => setSigningOut(true) : undefined}
               />
             )}
             {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
@@ -464,11 +483,22 @@ export function Workspace({
                 engine={engine}
                 photos={state.photosAllowed}
                 entry={cashEntry}
-                openDiesel={() => go("diesel")}
+                openDiesel={(prefill) => {
+                  go("diesel");
+                  setDieselFill(prefill);
+                }}
               />
             )}
             {page === "diesel" && engine && plant && (
-              <DieselScreen key={plant.id} t={t} session={session} plant={plant} engine={engine} />
+              <DieselScreen
+                key={plant.id}
+                t={t}
+                session={session}
+                plant={plant}
+                engine={engine}
+                photos={state.photosAllowed}
+                prefill={dieselFill}
+              />
             )}
             {page === "royalty" && engine && plant && (
               <BoulderScreen
@@ -477,6 +507,7 @@ export function Workspace({
                 session={session}
                 plant={plant}
                 engine={engine}
+                photos={state.photosAllowed}
                 printSlip={makeBoulderPrint}
               />
             )}
@@ -536,6 +567,21 @@ export function Workspace({
               }}
             />
           ))}
+        </CabinSheet>
+      )}
+      {signingOut && !locked && engine && (
+        <CabinSheet t={t} title={t("cabin.signOut")} onClose={() => setSigningOut(false)}>
+          <CabinText accessibilityRole="alert">{t(signOutWarning.key, signOutWarning.vars)}</CabinText>
+          <CabinButton
+            tone="danger"
+            testID="cabin-sign-out-confirm"
+            title={t("cabin.signOut")}
+            onPress={() => {
+              setSigningOut(false);
+              void engine.stop().then(() => leave(session, "logout"));
+            }}
+          />
+          <CabinButton title={t("common.cancel")} onPress={() => setSigningOut(false)} />
         </CabinSheet>
       )}
       {pages && !locked && (

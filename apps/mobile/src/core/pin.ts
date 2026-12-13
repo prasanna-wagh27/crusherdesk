@@ -25,3 +25,16 @@ export async function checkPin(pin: string, record: Pin, hash: PinHash) {
   const failures = unlocked ? 0 : Math.min(PIN_LIMIT, record.failures + 1);
   return { unlocked, signInAgain: failures >= PIN_LIMIT, record: { ...record, failures } };
 }
+
+/**
+ * PIN setup asks for the PIN twice. `first` is the first entry (null before it); the result is the next
+ * `first`, an error key to show, and the PIN to save once both entries match. A mismatch starts over.
+ */
+export function pinSetupStep(
+  first: string | null,
+  entry: string,
+): { first: string | null; pin?: string; error?: "cabin.pinLength" | "cabin.pinMismatch" } {
+  if (!/^\d{4,6}$/.test(entry)) return { first, error: "cabin.pinLength" };
+  if (first === null) return { first: entry };
+  return entry === first ? { first: null, pin: entry } : { first: null, error: "cabin.pinMismatch" };
+}

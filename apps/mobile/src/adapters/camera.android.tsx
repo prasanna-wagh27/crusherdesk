@@ -1,8 +1,9 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
-import { Modal } from "react-native";
+import { AppState, Linking, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CabinButton, CabinText, type T } from "../components/cabin.tsx";
+import { cameraStep } from "../core/cabin-ui.ts";
 import { preservePhoto } from "./platform.android.ts";
 
 export function CabinCamera({
@@ -21,15 +22,23 @@ export function CabinCamera({
   const camera = useRef<CameraView>(null);
   const used = useRef(false);
   const open = useRef(true);
-  const [permission, request] = useCameraPermissions();
+  const [permission, request, refresh] = useCameraPermissions();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState(false);
+  const step = cameraStep(permission);
   useEffect(() => {
     open.current = true;
     return () => {
       open.current = false;
     };
   }, []);
+  // Coming back from the app's settings page: read the permission again so the camera opens.
+  useEffect(() => {
+    const listener = AppState.addEventListener("change", (status) => {
+      if (status === "active") void refresh().catch(() => undefined);
+    });
+    return () => listener.remove();
+  }, [refresh]);
   const dismiss = () => {
     open.current = false;
     close();
@@ -42,7 +51,7 @@ export function CabinCamera({
   return (
     <Modal visible onRequestClose={dismiss}>
       <SafeAreaView className="flex-1 gap-2 bg-background p-2">
-        {permission?.granted ? (
+        {step === "camera" ? (
           <CameraView
             ref={camera}
             style={{ flex: 1 }}
@@ -60,16 +69,29 @@ export function CabinCamera({
                 : undefined
             }
           />
+        ) : step === "settings" ? (
+          <>
+            <CabinText accessibilityRole="alert">{t("cabin.cameraBlocked")}</CabinText>
+            <CabinButton
+              title={t("cabin.openSettings")}
+              tone="primary"
+              onPress={() => {
+                void Linking.openSettings().catch(() => setError(true));
+              }}
+            />
+          </>
         ) : (
-          <CabinButton
-            title={t("cabin.allowCamera")}
-            onPress={() => {
-              void request().catch(() => setError(true));
-            }}
-          />
+          step === "ask" && (
+            <CabinButton
+              title={t("cabin.allowCamera")}
+              onPress={() => {
+                void request().catch(() => setError(true));
+              }}
+            />
+          )
         )}
         {error && <CabinText>{t("cabin.cameraPermission")}</CabinText>}
-        {permission?.granted && mode === "photo" && (
+        {step === "camera" && mode === "photo" && (
           <CabinButton
             title={t("trip.addPhoto")}
             tone="primary"

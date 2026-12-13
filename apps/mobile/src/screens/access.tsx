@@ -1,7 +1,25 @@
-import { useEffect, useState } from "react";
+import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { BigNumericPad, CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
+import { vault } from "../adapters/platform.android.ts";
+import {
+  BigNumericPad,
+  CabinButton,
+  CabinCard,
+  CabinText,
+  ChipRow,
+  palette,
+  type T,
+} from "../components/cabin.tsx";
+import { pinSetupStep } from "../core/pin.ts";
+import { loginLanguageStore } from "../core/session.ts";
+
+/** मराठी / हिंदी / English for the sign-in screens, kept on the phone. App.tsx's `loginText` reads it. */
+export const loginLanguage = loginLanguageStore(vault);
+/** Re-renders a sign-in screen when the language is loaded or changed; returns the language in use. */
+const useLoginLanguage = () =>
+  useSyncExternalStore(loginLanguage.subscribe, loginLanguage.current) ?? operatorLanguage;
 
 /** +919822012345 → +91 98220 12345 */
 const showPhone = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
@@ -36,6 +54,7 @@ export function LoginScreen({
   verify: (code: string) => void;
   cancel: () => void;
 }) {
+  const language = useLoginLanguage();
   const [mode, setMode] = useState<"otp" | "password">("otp");
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -64,6 +83,18 @@ export function LoginScreen({
       <KeyboardAvoidingView style={styles.flex} behavior="height">
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
           <CabinCard style={styles.form}>
+            <ChipRow>
+              {(["mr", "hi", "en"] as const).map((id) => (
+                <CabinButton
+                  key={id}
+                  testID={`cabin-login-lang-${id}`}
+                  title={translator(id)(`lang.${id}`)}
+                  label={`${t("lang.label")}: ${translator(id)(`lang.${id}`)}`}
+                  selected={language === id}
+                  onPress={() => void loginLanguage.choose(id)}
+                />
+              ))}
+            </ChipRow>
             <CabinText strong accessibilityRole="header" style={styles.title}>
               {t("app.name")}
             </CabinText>
@@ -188,6 +219,7 @@ export function CompanyScreen({
   choose: (code: string) => void;
   cancel: () => void;
 }) {
+  useLoginLanguage();
   return (
     <SafeAreaView style={styles.background}>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -228,6 +260,7 @@ export function ChangePasswordScreen({
   submit: (current: string, next: string) => void;
   signOut: () => void;
 }) {
+  useLoginLanguage();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [again, setAgain] = useState("");
@@ -291,16 +324,20 @@ export function PinScreen({
   submit: (pin: string) => void;
 }) {
   const [entry, setEntry] = useState("");
+  // Setup asks twice: the first entry is kept here and nothing is saved until the second matches.
+  const [first, setFirst] = useState<string | null>(null);
+  const [mismatch, setMismatch] = useState("");
+  const shown = mismatch || error;
   return (
     <SafeAreaView style={styles.background}>
       <View style={styles.pin}>
         <CabinText strong accessibilityRole="header" style={styles.title}>
-          {t(setup ? "cabin.pinSet" : "cabin.pinUnlock")}
+          {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
         </CabinText>
         <CabinText accessibilityLabel={t("cabin.pinLength")} style={styles.bullets}>
           {"●".repeat(entry.length) || "—"}
         </CabinText>
-        {!!error && <CabinText accessibilityRole="alert">{error}</CabinText>}
+        {!!shown && <CabinText accessibilityRole="alert">{shown}</CabinText>}
         <BigNumericPad
           t={t}
           decimal={false}
@@ -314,8 +351,12 @@ export function PinScreen({
           tone="primary"
           disabled={entry.length < 4 || busy}
           onPress={() => {
-            submit(entry);
             setEntry("");
+            if (!setup) return submit(entry);
+            const step = pinSetupStep(first, entry);
+            setFirst(step.first);
+            setMismatch(step.error ? t(step.error) : "");
+            if (step.pin) submit(step.pin);
           }}
         />
       </View>

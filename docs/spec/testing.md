@@ -72,6 +72,25 @@ Checklist (tick when the named test exists and passes):
 - `apps/api/test/core-compliance.test.ts` checks server-side photo enforcement, stock warnings on REST and sync, and per-user language. `apps/api/test/pdf.test.ts` renders the scoped customer trip list using Chromium and checks Hide Money access.
 - `apps/web/test/report-files.test.ts` checks spreadsheet rows, totals and CSV formula escaping. `apps/web/e2e/operations.spec.ts` checks that a draft survives reload and clears after saving. The day-reopen and purge browser tests use separate enrolled owners to isolate one-use authenticator codes and test data. Android camera capture, the native share sheet and device reconnect still need a physical-device pass.
 
+## Android cabin UI fixes
+
+Pure decisions behind the cabin screens are unit tested; the screens themselves are covered by typecheck and need a pass on a real Android phone (noted in italics).
+
+- [x] Typed numbers open the numeric keyboard: digits only where the save takes whole numbers (bulk trips, gross/tare kg, odometer km), a decimal point for litres, hours, tons, brass and rupees; a decimal where a whole number is needed is refused — `apps/mobile/test/remaining.test.ts` _(keyboard look on a phone)_
+- [ ] Bottom sheets and long forms stay above the keyboard on edge-to-edge Android (SDK 54) — _no automated test; `KeyboardAvoidingView` in `CabinSheet` and `ScreenShell`, needs a phone_
+- [x] Diesel and Boulder photo buttons are off while storage pauses photos (as on Cash); an optional photo that can no longer be queued is dropped and the entry still saves with a "saved without the photo" note; a required photo still refuses, and other photo errors are never hidden — `apps/mobile/test/screens.test.ts`
+- [x] Camera permission denied for good: the sheet explains it and opens the app's Android settings instead of a dead Allow button, and re-reads the permission on return — `apps/mobile/test/screens.test.ts` _(settings round trip needs a phone)_
+- [x] Owner dashboard reloads when another plant or "all plants" is chosen (no stale plant's figures shown meanwhile); locked PIN, Hide Money, operators and plants outside the login are refused, also when the PIN locks mid-request — `apps/mobile/test/remaining.test.ts`
+- [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
+- [x] Customer statement: visible From/To labels with the YYYY-MM-DD format; a mistyped or impossible date (2026-02-30) and From after To show a message and keep the buttons off, and the server is never asked; "PDF shared." after the share sheet — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts` _(share sheet needs a phone)_
+- [x] Expense typed as "Diesel": the Diesel Log opens with the typed amount and cash/UPI method (cheque or bank keep only the amount); an empty amount still saves nothing — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Android back: every page but Trip returns to Trip instead of closing the app; Trip keeps the default; sheets and the PIN screen handle back as Modals — `apps/mobile/test/screens.test.ts` _(hardware back needs a phone)_
+- [x] Sync pill says "Uploading (N)" when online with pending work, "Waiting for internet (N)" only when offline, "All saved" when online and empty, in mr/hi/en — `apps/mobile/test/screens.test.ts`
+- [x] Every role can sign out from Settings, behind a confirmation that warns with the count while entries are not uploaded — `apps/mobile/test/screens.test.ts`
+- [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
+- [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the 4-digit minimum and 5-try lockout are unchanged — `apps/mobile/test/screens.test.ts`
+- [x] Login screen offers मराठी / हिंदी / English before sign-in; the choice switches the sign-in screens at once and is kept in secure storage across restarts and sign-outs; an unknown or unreadable saved value falls back to Marathi, a failed write still switches for this run, and a slow read never overrides a fresh choice — `apps/mobile/test/screens.test.ts`
+
 ## Coverage gates
 
 `pnpm test:coverage` runs every package's tests (`vitest.config.mts`, one project per app/package, one merged v8 report in `coverage/`) and fails below:
@@ -320,8 +339,9 @@ three trained operators.
 - [x] Weighed entry: `tons_milli = net_kg`, tare pre-filled, never `tons_unknown`; weight, paid-now and amount CHECKs refuse bad rows — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
 - [x] Transport owed to the transporter or to the supplier, never both; typed → freight rates → `boulder_rates.transport_paise` — `apps/api/test/boulder-intake.test.ts`, `packages/shared/test/boulder.test.ts`
 - [x] Supplier balance = boulder amounts − paid now; cash paid now lowers Cash in Hand, UPI does not; excess is an advance — `apps/api/test/boulder-intake.test.ts`
-- [x] Bulk entry of 50 trips with ₹5,000 paid now creates one ₹5,000 payment, `paid_now_paise` on the first row only — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
-- [x] Paid now is not offered for own-quarry entries (entry, payment and REST all refuse it) — `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Bulk entry of 50 trips with ₹5,000 paid now creates one ₹5,000 payment, `paid_now_paise` on the first row only — `apps/api/test/boulder-intake.test.ts` _(web and API only: the phone no longer offers paid now)_
+- [x] Paid now is not offered for own-quarry entries (entry, payment and REST all refuse it) — `apps/api/test/boulder-intake.test.ts`
+- [x] The phone's boulder intake has no paid now: supplier boulder runs on credit, so an entry (single, bulk or own quarry, Hide Money or not) never creates a payment or `paid_now_paise` from the phone — `apps/mobile/test/remaining.test.ts`
 - [x] Cancelling an entry with paid now leaves the payment as a supplier advance; Cash in Hand does not change — `apps/api/test/boulder-intake.test.ts`
 - [x] `MH 12 AB 1234` and `MH12AB1234` land on the same server-created `hired` vehicle — `apps/api/test/boulder-intake.test.ts`
 - [x] Two devices offline all day issue boulder slip numbers with no duplicates; a number outside the device's block is refused; SRV and WEB fallbacks — `apps/api/test/boulder-intake.test.ts`, `packages/sync/test/sync.test.ts`
