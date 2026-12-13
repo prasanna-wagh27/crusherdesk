@@ -386,3 +386,4 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 
 - [x] **T4** Console Issue asks first: the confirm names the bill type and total, says the invoice number is used for good and that a cancel works only the same day — `apps/admin/test/access.test.ts` (issue invoice confirm)
 - [x] **T32** Console confirms Read only and Grace (Suspend keeps its code step-up) and Mark live; the one-time credentials drawer warns before closing uncopied; each screen is role-checked like its API (no-access page), unknown paths show not-found; the header nav wraps below 1000px — `apps/admin/test/access.test.ts`, `apps/admin/test/routes.test.tsx`, `apps/admin/e2e/console.spec.ts` (E2)
+- [x] **T40** Demo-only strings (demo controls, demo PIN hints, sample scan labels) are gone from the shared `packages/i18n` catalogs that ship in the web and Android bundles; `apps/demo/locales` keeps its own copy — `packages/i18n/test/i18n.test.ts` (no demo-only strings)

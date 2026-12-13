@@ -51,3 +51,13 @@ it("preserves demo catalog keys and formatting placeholders in all three locales
       );
   }
 });
+
+it("ships no demo-only strings in the shared catalogs (apps/demo keeps its own)", () => {
+  for (const language of ["en", "mr", "hi"] as const) {
+    const keys = Object.keys(dictionaries[language]);
+    expect(keys.filter((k) => k.startsWith("demo.")), language).toEqual([]);
+    for (const k of ["trips.pinHint", "trips.pinWrong", "common.notInDemo", "scan.sample", "scan.demoMismatch"]) expect(keys).not.toContain(k);
+    const text = Object.values(dictionaries[language]).join("\n");
+    expect(text).not.toMatch(/\bdemo\b|डेमो/i);
+  }
+});
