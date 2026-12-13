@@ -440,5 +440,11 @@
       "wrong": "Wrong customer",
       "other": "Other"
     }
+  },
+  "bin": {
+    "sub": "Deleted trips stay here. The owner can put one back.",
+    "empty": "No deleted trips.",
+    "when": "Trip of {date} · deleted {at}",
+    "restore": "Restore"
   }
 }
