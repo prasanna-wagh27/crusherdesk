@@ -23,6 +23,12 @@ it("keeps the demo wording and localizes cabins in the three languages", () => {
   expect(translate("hi", "toString")).toBe("toString");
 });
 
+it("names the gate amount without implying cash, since both Cash and UPI are offered", () => {
+  expect(translate("mr", "cabin.number.gate")).toBe("रक्कम जमा");
+  expect(translate("hi", "cabin.number.gate")).toBe("रकम जमा");
+  expect(translate("mr", "cabin.number.gate")).not.toContain("रोख");
+});
+
 it("formats exact paise and Indian quantities", () => {
   expect(formatPaise(10_000_000)).toBe("₹1,00,000");
   expect(formatPaise(-5)).toBe("-₹0.05");

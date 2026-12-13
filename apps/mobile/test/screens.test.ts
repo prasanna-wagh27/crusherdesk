@@ -1,5 +1,6 @@
+import { translate } from "@crusherdesk/i18n";
 import { describe, expect, it, vi } from "vitest";
-import { cameraStep } from "../src/core/cabin-ui.ts";
+import { backTarget, cameraStep, signOutPrompt, syncPill } from "../src/core/cabin-ui.ts";
 import {
   dieselPrefill,
   ownerSections,
@@ -136,5 +137,55 @@ describe("expense typed as Diesel", () => {
   });
   it("passes an empty amount through, so nothing is invented", () => {
     expect(dieselPrefill("", "cash")).toEqual({ amount: "", payMethod: "cash" });
+  });
+});
+
+describe("Android back button", () => {
+  it("returns to Trip from every other page", () => {
+    for (const page of [
+      "today",
+      "sign",
+      "cash",
+      "diesel",
+      "royalty",
+      "owner",
+      "settings",
+      "support",
+      "customers",
+    ])
+      expect(backTarget(page), page).toBe("trip");
+  });
+  it("leaves Trip to Android's default (close the app)", () => {
+    expect(backTarget("trip")).toBeNull();
+  });
+});
+
+describe("sync pill", () => {
+  it("says all saved only when online with nothing pending", () => {
+    expect(syncPill({ online: true, pending: 0 })).toEqual({ key: "cabin.synced", tone: "success" });
+  });
+  it("says uploading, not waiting for internet, when online with work pending", () => {
+    expect(syncPill({ online: true, pending: 3 })).toEqual({ key: "cabin.uploading", tone: "warning" });
+  });
+  it("waits for the internet when offline, with or without pending work", () => {
+    expect(syncPill({ online: false, pending: 3 })).toEqual({ key: "cabin.waiting", tone: "warning" });
+    expect(syncPill({ online: false, pending: 0 })).toEqual({ key: "cabin.waiting", tone: "warning" });
+  });
+  it("reads well in all three languages", () => {
+    expect(translate("en", "cabin.uploading", { count: 2 })).toBe("Uploading (2)");
+    expect(translate("mr", "cabin.uploading", { count: 2 })).toBe("अपलोड होत आहे (2)");
+    expect(translate("hi", "cabin.uploading", { count: 2 })).toBe("अपलोड हो रहा है (2)");
+  });
+});
+
+describe("sign-out confirmation", () => {
+  it("asks plainly when everything is uploaded", () => {
+    expect(signOutPrompt(0)).toEqual({ key: "cabin.signOutConfirm", vars: {} });
+  });
+  it("warns with the count while entries are not uploaded", () => {
+    const prompt = signOutPrompt(4);
+    expect(prompt).toEqual({ key: "cabin.signOutPending", vars: { count: 4 } });
+    expect(translate("mr", prompt.key, prompt.vars)).toContain("4 नोंदी");
+    expect(translate("en", prompt.key, prompt.vars)).toMatch(/^4 entries are not uploaded/);
   });
 });

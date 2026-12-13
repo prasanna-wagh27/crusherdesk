@@ -9,6 +9,7 @@ import {
   type ViewProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
 
@@ -172,6 +173,7 @@ export function ScreenShell({
   children: ReactNode;
 }) {
   const where = place ? [place.company, place.plant].filter(Boolean).join(" · ") : "";
+  const sync = syncPill(state);
   return (
     <SafeAreaView style={styles.shell}>
       {!!where &&
@@ -197,12 +199,8 @@ export function ScreenShell({
         />
         <StatusPill
           testID="cabin-sync-status"
-          title={
-            state.online && state.pending === 0
-              ? t("cabin.synced")
-              : t("cabin.waiting", { count: state.pending })
-          }
-          tone={state.online && state.pending === 0 ? "success" : "warning"}
+          title={t(sync.key, { count: state.pending })}
+          tone={sync.tone}
           onPress={onSupport}
         />
       </View>

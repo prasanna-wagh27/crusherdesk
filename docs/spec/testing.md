@@ -84,6 +84,10 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
 - [x] Customer statement: visible From/To labels with the YYYY-MM-DD format; a mistyped or impossible date (2026-02-30) and From after To show a message and keep the buttons off, and the server is never asked; "PDF shared." after the share sheet — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts` _(share sheet needs a phone)_
 - [x] Expense typed as "Diesel": the Diesel Log opens with the typed amount and cash/UPI method (cheque or bank keep only the amount); an empty amount still saves nothing — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] Android back: every page but Trip returns to Trip instead of closing the app; Trip keeps the default; sheets and the PIN screen handle back as Modals — `apps/mobile/test/screens.test.ts` _(hardware back needs a phone)_
+- [x] Sync pill says "Uploading (N)" when online with pending work, "Waiting for internet (N)" only when offline, "All saved" when online and empty, in mr/hi/en — `apps/mobile/test/screens.test.ts`
+- [x] Every role can sign out from Settings, behind a confirmation that warns with the count while entries are not uploaded — `apps/mobile/test/screens.test.ts`
+- [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
 
 ## Coverage gates
 
