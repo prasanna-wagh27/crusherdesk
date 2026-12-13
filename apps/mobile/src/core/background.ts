@@ -109,45 +109,73 @@ export function queueCase(db: LocalDatabase, body: SupportCase) {
   db.run("INSERT OR IGNORE INTO cabin_cases (id, data) VALUES (?, ?)", body.id, JSON.stringify(body));
 }
 
+/** Errors that sending the same case again cannot fix: the case is dropped. */
+const UNSENDABLE = ["validation", "forbidden", "duplicate_key"];
+
 export async function sendCases(
   db: LocalDatabase,
   api: Pick<ApiClient, "openSupportCase" | "diagnostics">,
   now: number,
 ) {
-  for (const row of db.all<{ id: string; data: string }>(
-    "SELECT id, data FROM cabin_cases ORDER BY rowid LIMIT 5",
+  for (const row of db.all<{ id: string; data: string; attempts: number }>(
+    "SELECT id, data, attempts FROM cabin_cases WHERE next_attempt <= ? ORDER BY rowid LIMIT 5",
+    now,
   )) {
-    const body = JSON.parse(row.data) as SupportCase;
-    const options = { traceId: body.id };
-    const receipt = await api.openSupportCase(body, options);
-    const cutoff = Math.min(now, Date.parse(body.happened_at ?? "") || now) - 86_400_000;
-    const limit = 5 * 1024 * 1024;
-    const maxBatch = 250 * 1024;
-    const events = db.all<{ device_seq: number; body: string; bytes: number }>(
-      "SELECT device_seq, body, bytes FROM diag_events WHERE captured_at >= ? ORDER BY device_seq",
-      cutoff,
-    );
-    let batch: string[] = [];
-    let size = 0;
-    let total = 0;
-    const flush = async () => {
-      if (!batch.length) return;
-      const wire = Uint8Array.from(gzipSync(strToU8(`${batch.join("\n")}\n`))).buffer;
-      await api.diagnostics(wire, row.id, options);
-      batch = [];
-      size = 0;
-    };
-    for (const event of events) {
-      if (event.bytes > maxBatch || total + event.bytes > limit) break;
-      if (batch.length === 500 || size + event.bytes > maxBatch) await flush();
-      batch.push(JSON.stringify({ ...JSON.parse(event.body), device_seq: event.device_seq }));
-      size += event.bytes;
-      total += event.bytes;
+    try {
+      await sendCase(db, api, row, now);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.code === "device_revoked")) throw error;
+      if (error instanceof ApiError && UNSENDABLE.includes(error.code)) {
+        db.run("DELETE FROM cabin_cases WHERE id = ?", row.id);
+        continue;
+      }
+      // Offline or a server fault: keep the case and try it again later, without failing the sync.
+      const delay = Math.min(60 * 60_000, 60_000 * 2 ** Math.min(row.attempts, 6));
+      db.run(
+        "UPDATE cabin_cases SET attempts = attempts + 1, next_attempt = ? WHERE id = ?",
+        now + Math.max(delay, error instanceof ApiError ? (error.retryAfterMs ?? 0) : 0),
+        row.id,
+      );
     }
-    await flush();
-    db.transaction(() => {
-      db.setState(`cabin.case:${row.id}`, receipt.case_no);
-      db.run("DELETE FROM cabin_cases WHERE id = ?", row.id);
-    });
   }
+}
+
+async function sendCase(
+  db: LocalDatabase,
+  api: Pick<ApiClient, "openSupportCase" | "diagnostics">,
+  row: { id: string; data: string },
+  now: number,
+) {
+  const body = JSON.parse(row.data) as SupportCase;
+  const options = { traceId: body.id };
+  const receipt = await api.openSupportCase(body, options);
+  const cutoff = Math.min(now, Date.parse(body.happened_at ?? "") || now) - 86_400_000;
+  const limit = 5 * 1024 * 1024;
+  const maxBatch = 250 * 1024;
+  const events = db.all<{ device_seq: number; body: string; bytes: number }>(
+    "SELECT device_seq, body, bytes FROM diag_events WHERE captured_at >= ? ORDER BY device_seq",
+    cutoff,
+  );
+  let batch: string[] = [];
+  let size = 0;
+  let total = 0;
+  const flush = async () => {
+    if (!batch.length) return;
+    const wire = Uint8Array.from(gzipSync(strToU8(`${batch.join("\n")}\n`))).buffer;
+    await api.diagnostics(wire, row.id, options);
+    batch = [];
+    size = 0;
+  };
+  for (const event of events) {
+    if (event.bytes > maxBatch || total + event.bytes > limit) break;
+    if (batch.length === 500 || size + event.bytes > maxBatch) await flush();
+    batch.push(JSON.stringify({ ...JSON.parse(event.body), device_seq: event.device_seq }));
+    size += event.bytes;
+    total += event.bytes;
+  }
+  await flush();
+  db.transaction(() => {
+    db.setState(`cabin.case:${row.id}`, receipt.case_no);
+    db.run("DELETE FROM cabin_cases WHERE id = ?", row.id);
+  });
 }

@@ -7,6 +7,11 @@ export function installCabinTables(db: LocalDatabase) {
     "CREATE TABLE IF NOT EXISTS cabin_receipts (id TEXT PRIMARY KEY, plant_id TEXT NOT NULL, saved_at TEXT NOT NULL, data TEXT NOT NULL)",
   );
   db.run("CREATE TABLE IF NOT EXISTS cabin_cases (id TEXT PRIMARY KEY, data TEXT NOT NULL)");
+  const caseColumns = db.all<{ name: string }>("PRAGMA table_info(cabin_cases)").map((column) => column.name);
+  if (!caseColumns.includes("attempts"))
+    db.run("ALTER TABLE cabin_cases ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0");
+  if (!caseColumns.includes("next_attempt"))
+    db.run("ALTER TABLE cabin_cases ADD COLUMN next_attempt INTEGER NOT NULL DEFAULT 0");
   db.run(`CREATE TABLE IF NOT EXISTS cabin_media (
     id TEXT PRIMARY KEY, trip_id TEXT NOT NULL, kind TEXT NOT NULL, attachment TEXT,
     state TEXT NOT NULL, trace_id TEXT NOT NULL, result_id TEXT, next_attempt INTEGER NOT NULL DEFAULT 0)`);

@@ -39,7 +39,7 @@ function fakeApi(overrides: Partial<Record<keyof ApiClient, Mock>> = {}) {
     putFile: vi.fn(async () => undefined),
     confirmUpload: vi.fn(async () => ({})),
     openSupportCase: vi.fn(async () => ({ case_no: "CD-1" })),
-    diagnostics: vi.fn(async () => ({})),
+    diagnostics: vi.fn(async () => ({ last_seq: 1 })),
     requestOcr: vi.fn(),
     ocrStatus: vi.fn(),
     signTrip: vi.fn(),
@@ -175,6 +175,68 @@ it("a session that expires during the photo upload still exits instead of loopin
     engine.network(true);
     await vi.waitFor(() => expect(onExit).toHaveBeenCalledWith("expired"));
     expect(engine.active).toBe(false);
+  } finally {
+    await engine.stop();
+  }
+});
+
+it("a support case the server fails on keeps the status online and diagnostics still upload", async () => {
+  const { api } = fakeApi({
+    openSupportCase: vi.fn(async () => {
+      throw new ApiError(500, "internal", "boom", {}, "", null);
+    }),
+  });
+  db().run(
+    "INSERT INTO diag_events (device_seq, body, bytes, captured_at) VALUES (1, ?, 30, ?)",
+    JSON.stringify({ lvl: "info", evt: "action.tap", data: { action: "trip.save" } }),
+    now - 1000,
+  );
+  const { engine, states } = engineWith(api);
+  try {
+    engine.network(true);
+    engine.report({ id: "019afa9d-1000-7000-8000-0000000000c1", category: "print" });
+    await vi.waitFor(() => expect(api.diagnostics).toHaveBeenCalled());
+    // the periodic diagnostics batch went, not a case upload
+    expect(api.diagnostics.mock.calls[0]?.[1]).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(db().one("SELECT attempts FROM cabin_cases")).toMatchObject({ attempts: 1 }),
+    );
+    await engine.tick();
+    await vi.waitFor(() => expect(states.at(-1)).toMatchObject({ online: true }));
+    expect(states.slice(1).every((state) => state.online)).toBe(true);
+  } finally {
+    await engine.stop();
+  }
+});
+
+it("a support case refused with 401 signs the operator out", async () => {
+  const { api } = fakeApi({
+    openSupportCase: vi.fn(async () => {
+      throw new ApiError(401, "unauthorized", "expired", {}, "", null);
+    }),
+  });
+  const onExit = vi.fn(async () => {});
+  const session = {
+    db: db(),
+    api: api as unknown as ApiClient,
+    close: vi.fn(),
+    me,
+    device: { id: "phone", userId: "driver", code: "001", origin: "https://cabin.example" },
+    vault: {},
+  } as unknown as CabinSession;
+  const engine = cabinEngine({
+    session,
+    files,
+    now: () => now,
+    onChange: vi.fn(),
+    onIdentity: vi.fn(),
+    onExit,
+  });
+  try {
+    engine.network(true);
+    engine.report({ id: "019afa9d-1000-7000-8000-0000000000c2", category: "print" });
+    await vi.waitFor(() => expect(onExit).toHaveBeenCalledWith("expired"));
+    expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(1);
   } finally {
     await engine.stop();
   }

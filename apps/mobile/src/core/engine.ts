@@ -217,12 +217,26 @@ export function cabinEngine(input: {
         const lost = errors.find(({ error }) => revoked(error) || sessionExpired(error));
         if (lost) throw lost.error;
         if (queuedPhotos() < queued && pendingCount(db) > 0) again();
-        await syncMedia(db, api, now());
-        await sendCases(db, api, now());
-        if (now() >= nextDiag) {
-          nextDiag = now() + DIAGNOSTICS_INTERVAL_MS;
-          await uploadDiagnostics(db, api, now());
+        // Each queue runs on its own: one failing must not keep the others (diagnostics) from running.
+        let failure: unknown;
+        const steps = [
+          () => syncMedia(db, api, now()),
+          () => sendCases(db, api, now()),
+          async () => {
+            if (now() < nextDiag) return;
+            nextDiag = now() + DIAGNOSTICS_INTERVAL_MS;
+            await uploadDiagnostics(db, api, now());
+          },
+        ];
+        for (const step of steps) {
+          try {
+            await step();
+          } catch (error) {
+            if (revoked(error) || sessionExpired(error)) throw error;
+            failure ??= error;
+          }
         }
+        if (failure) throw failure;
       })()
         .catch(fault)
         .finally(() => {

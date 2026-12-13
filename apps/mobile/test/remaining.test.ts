@@ -212,10 +212,13 @@ it("retries an offline समस्या कळवा case and uploads only eli
   queueCase(db(), { id, category: "print", happened_at: happened });
   const diagnostics = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({});
   const api = { openSupportCase: vi.fn().mockResolvedValue({ case_no: "CD-0123" }), diagnostics };
-  await expect(sendCases(db(), api, now.getTime())).rejects.toThrow("offline");
+  // Offline: the case stays queued with a backoff instead of failing the whole background sync.
+  await expect(sendCases(db(), api, now.getTime())).resolves.toBeUndefined();
   expect(db().state(`cabin.case:${id}`)).toBeUndefined();
-  expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(1);
-  await sendCases(db(), api, now.getTime());
+  expect(db().all("SELECT attempts FROM cabin_cases")).toEqual([{ attempts: 1 }]);
+  await sendCases(db(), api, now.getTime() + 59_000);
+  expect(api.openSupportCase).toHaveBeenCalledTimes(1);
+  await sendCases(db(), api, now.getTime() + 60_000);
   expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(0);
   expect(db().state(`cabin.case:${id}`)).toBe("CD-0123");
   const [bytes, target, options] = diagnostics.mock.calls[1]!;
