@@ -264,6 +264,8 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
           eq(t.partyId, p.party_id),
           inArray(t.plantId, p.plant_ids),
           isNull(t.deletedAt),
+          // as in daily sales: a cancelled or rejected load was never sold to the customer
+          notInArray(t.status, ["cancelled", "rejected"]),
           gte(t.businessDate, p.from),
           lte(t.businessDate, p.to),
         ),

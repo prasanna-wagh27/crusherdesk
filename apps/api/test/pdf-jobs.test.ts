@@ -57,10 +57,10 @@ beforeAll(async () => {
 });
 afterAll(() => h.close());
 
-async function trip(): Promise<Json> {
+async function trip(vehicle = "MH12AB1234"): Promise<Json> {
   const res = await call(h, owner, "POST", "/v1/trips", {
     plant_id: T.plantId,
-    vehicle_reg: "MH12AB1234",
+    vehicle_reg: vehicle,
     party_id: party,
     items: [{ material_id: stone, qty_milli: 3000 }],
     pay_mode: "credit",
@@ -145,5 +145,45 @@ describe("invoice PDF while the invoice changes", () => {
     expect(fake.html).toHaveLength(3);
     expect((await invoiceRow(inv.id)).pdfAttachmentId).toBeNull();
     expect(await livePdfs(inv.id)).toEqual([]);
+  });
+});
+
+/** Runs the pdf job the API queued last, with a fake renderer; returns the HTML it was given. */
+async function renderQueued(name: string): Promise<string> {
+  const job = h.jobs.filter((j) => j.queue === "pdf" && j.name === name).at(-1)!;
+  expect(job).toBeDefined();
+  const fake = fakeRenderer();
+  await runPdf(
+    h.dbh.db,
+    { filesRoot: h.filesRoot, renderer: fake.renderer },
+    name as never,
+    job.data as never,
+  );
+  return fake.html[0]!;
+}
+
+describe("customer trip-list PDF", () => {
+  it("lists the customer's live trips and leaves out cancelled and rejected ones", async () => {
+    await trip("MH12KT0001");
+    const cancelled = await trip("MH12KT0002");
+    const rejected = await trip("MH12KT0003");
+    expect(
+      (await call(h, owner, "POST", `/v1/trips/${cancelled.id}/cancel`, { reason: "typo" })).statusCode,
+    ).toBe(200);
+    expect(
+      (await call(h, owner, "POST", `/v1/trips/${rejected.id}/reject`, { reason: "returned" })).statusCode,
+    ).toBe(200);
+    const queued = await call(h, owner, "POST", "/v1/exports", {
+      report: "customer_trips",
+      party_id: party,
+      plant: T.plantId,
+      from: today,
+      to: today,
+    });
+    expect(queued.statusCode, queued.body).toBe(202);
+    const html = await renderQueued("customer_trips");
+    expect(html).toContain("MH12KT0001");
+    expect(html).not.toContain("MH12KT0002");
+    expect(html).not.toContain("MH12KT0003");
   });
 });
