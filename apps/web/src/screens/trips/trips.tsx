@@ -22,8 +22,9 @@ import { useFormat, useT } from "@/lib/i18n.tsx";
 import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
-import { invalidInput, QueryFailure, Select, scaled } from "../operations.tsx";
-import { RecordDrawer, TextField, upsert, useSaveRecords, value } from "../records.tsx";
+import { QueryFailure, Select } from "../operations.tsx";
+import { RecordDrawer, TextField, upsert, useSaveRecords } from "../records.tsx";
+import { tripEditOps } from "./trip-edit.ts";
 import { TripEntry } from "./trip-entry.tsx";
 import { useTripPrint } from "./trip-slip.tsx";
 
@@ -654,32 +655,17 @@ function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void;
       onClose={onClose}
       error={error ?? save.error}
       busy={save.isPending}
+      action={save.retrying ? t("web.ops.retry") : undefined}
       onSave={(form) => {
-        const items = trip.items.map((item) => ({
-          id: item.id,
-          qty_milli: scaled(value(form, item.id), 3),
-          rate_paise: identity.hideMoney ? undefined : scaled(value(form, `rate-${item.id}`), 2),
-        }));
-        const gross = scaled(value(form, "gross"), 0);
-        const tare = scaled(value(form, "tare"), 0);
-        const discount = identity.hideMoney ? undefined : scaled(value(form, "discount"), 2);
-        if (
-          items.some((item) => !item.qty_milli || (!identity.hideMoney && item.rate_paise === undefined)) ||
-          (trip.grossKg !== null && (!gross || !tare || tare > gross)) ||
-          (!identity.hideMoney && discount === undefined)
-        ) {
-          setError(invalidInput());
+        let ops: ReturnType<typeof tripEditOps>;
+        try {
+          ops = tripEditOps(trip, form, identity.hideMoney, save.retrying);
+        } catch (invalid) {
+          setError(invalid);
           return;
         }
         setError(undefined);
-        save.mutate([
-          upsert(
-            "trips",
-            { web_edit: { items, gross_kg: gross, tare_kg: tare, discount_paise: discount } },
-            trip.id,
-            trip.version,
-          ),
-        ]);
+        save.mutate(ops);
       }}
     >
       <fieldset className="grid gap-3" disabled={save.isPending || save.retrying}>
