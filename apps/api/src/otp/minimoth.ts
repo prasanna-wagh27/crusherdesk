@@ -11,6 +11,7 @@ import {
   OTP_TTL_SECONDS,
   type OtpHealth,
   type OtpProvider,
+  otpDay,
   takeTry,
 } from "./whatsapp-cloud.ts";
 
@@ -39,7 +40,7 @@ export interface MiniMothDeps {
   now?: () => Date;
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = otpDay;
 const month = (d: Date) => d.toISOString().slice(0, 7);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 

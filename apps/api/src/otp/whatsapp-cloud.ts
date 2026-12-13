@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { AppError } from "@crusherdesk/shared";
+import { AppError, businessDateIST } from "@crusherdesk/shared";
 import type { Redis } from "ioredis";
 
 // Direct Meta WhatsApp Cloud API OTP rail (docs/spec/admin-panel.md §5). The code is six CSPRNG
@@ -56,7 +56,9 @@ export interface OtpHealth {
   recent_errors: { at: string; code: string; title: string }[];
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The daily cap rolls over at IST midnight, the business day, not at 05:30 IST (UTC midnight). */
+export const otpDay = (d: Date) => businessDateIST(d);
+const day = otpDay;
 const month = (d: Date) => d.toISOString().slice(0, 7);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 

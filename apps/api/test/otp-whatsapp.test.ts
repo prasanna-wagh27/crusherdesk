@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWhatsAppOtp } from "../src/otp/whatsapp-cloud.ts";
 import { type Admin, adminKit } from "./admin-support.ts";
 import { type Harness, type Json, registerPhones, startHarness } from "./support.ts";
 
@@ -220,6 +221,35 @@ describe("daily quota and monthly cost", () => {
     hh = await health();
     expect(hh.daily.unique).toBe(250);
     expect(hh.month.sent).toBe(4);
+  });
+
+  it("rolls the daily recipient count over at IST midnight, not at 05:30 IST", async () => {
+    let at = new Date("2026-12-13T18:29:00Z"); // 23:59 IST, 13 Dec
+    const otp = createWhatsAppOtp({
+      redis: h.redis,
+      secret: "test-secret-test-secret-test-secret-0003",
+      fetch: fake as unknown as typeof fetch,
+      now: () => at,
+      config: {
+        phoneNumberId: "1",
+        accessToken: "t",
+        templateName: "crusherdesk_otp",
+        apiVersion: "v21.0",
+        dailyUniqueLimit: 250,
+      },
+    });
+    await otp.send("+919810000001");
+    expect((await otp.health()).daily.unique).toBe(1);
+    expect(await h.redis.exists("otp:wa:unique:2026-12-13")).toBe(1);
+    at = new Date("2026-12-13T18:30:00Z"); // 00:00 IST, 14 Dec: a new business day
+    expect((await otp.health()).daily.unique).toBe(0);
+    await h.redis.del(...(await h.redis.keys("otp:wa:cool:*")));
+    await otp.send("+919810000001");
+    at = new Date("2026-12-13T23:59:00Z"); // 05:29 IST, 14 Dec: same day (UTC still says the 13th)
+    expect((await otp.health()).daily.unique).toBe(1);
+    expect(await h.redis.exists("otp:wa:unique:2026-12-14")).toBe(1);
+    at = new Date("2026-12-14T00:01:00Z"); // 05:31 IST: no reset at UTC midnight
+    expect((await otp.health()).daily.unique).toBe(1);
   });
 
   it("estimates the month's cost from delivered messages at ₹0.136 each", async () => {
