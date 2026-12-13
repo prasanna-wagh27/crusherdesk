@@ -1702,5 +1702,15 @@
   "web.error.yieldRange": "Enter yield as a percent above 0 and up to 100, e.g. 65.",
   "web.error.brassAmount": "Enter brass as a number with up to 3 decimals, e.g. 2.5.",
   "web.ops.loadMore": "Load more",
-  "web.diesel.partialTotal": "Total of the first {count} entries only. Load more to see all."
+  "web.diesel.partialTotal": "Total of the first {count} entries only. Load more to see all.",
+  "web.error.checkField": "Check this value.",
+  "web.error.validationGeneral": "Some details are missing or not valid. Check the form and try again.",
+  "web.error.tareExceedsGross": "Empty weight must be less than the loaded weight.",
+  "web.error.passwordShort": "Password must be at least 8 characters.",
+  "web.error.operatorPin": "Use a 6-digit PIN or a password of at least 8 characters.",
+  "web.error.phoneInvalid": "Enter a 10-digit mobile number.",
+  "web.error.amountRequired": "Enter an amount above 0, with up to 2 decimals.",
+  "web.error.reasonRequired": "Write a reason.",
+  "web.error.required": "This is required.",
+  "web.error.plantsRequired": "Choose at least one plant."
 }

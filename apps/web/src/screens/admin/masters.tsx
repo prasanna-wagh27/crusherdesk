@@ -536,6 +536,7 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
               return (
                 <Select
                   key={spec.name}
+                  name={spec.name}
                   label={label}
                   value={String(id ?? "")}
                   options={opts}
@@ -602,6 +603,7 @@ function Reference({
     <MasterPicker
       entity={entity}
       label={label}
+      name={spec.name}
       filters={filter}
       selected={id ? (picked?.id === id ? picked : matched ? option(matched) : { id, label: "—" }) : null}
       option={option}

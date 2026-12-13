@@ -19,9 +19,20 @@ type Freight = NonNullable<TripCreate["freight"]>;
 
 export const blankLine: DraftLine = { material: null, quantity: "", rate: "" };
 
-function requiredAmount(value: string, decimals: 0 | 1 | 2 | 3, minimum: number) {
+/** Field names the entry form gives its inputs, so a refusal highlights the right one. */
+export const draftField = {
+  gross: "gross_kg",
+  tare: "tare_kg",
+  discount: "discount",
+  gate: "gate_amount",
+  material: (line: number) => `material-${line}`,
+  qty: (line: number) => `qty-${line}`,
+  rate: (line: number) => `rate-${line}`,
+};
+
+function requiredAmount(value: string, decimals: 0 | 1 | 2 | 3, minimum: number, field: string) {
   const amount = scaled(value, decimals);
-  if (amount === undefined || amount < minimum) throw invalidInput();
+  if (amount === undefined || amount < minimum) throw invalidInput([field]);
   return amount;
 }
 
@@ -43,17 +54,18 @@ export function buildDraft(input: {
   hideMoney: boolean;
 }) {
   const { plant, settings, vehicle, party, siteId, hideMoney, freight, lines } = input;
-  if (!vehicle.id && !vehicle.registration.trim()) throw invalidInput();
+  if (!vehicle.id && !vehicle.registration.trim()) throw invalidInput(["vehicle"]);
   const multiple = lines.length > 1;
   const weighed = plant.mode === "weighbridge" && (!multiple || Boolean(input.gross || input.tare));
-  const gross = weighed ? requiredAmount(input.gross, 0, 1) : undefined;
-  const tare = weighed ? requiredAmount(input.tare, 0, 1) : undefined;
+  const gross = weighed ? requiredAmount(input.gross, 0, 1, draftField.gross) : undefined;
+  const tare = weighed ? requiredAmount(input.tare, 0, 1, draftField.tare) : undefined;
   const net = gross !== undefined && tare !== undefined ? netKg(gross, tare) : undefined;
-  const discount = !hideMoney && input.discount ? requiredAmount(input.discount, 2, 0) : 0;
-  const gateAmount = input.gateAmount ? requiredAmount(input.gateAmount, 2, 1) : 0;
+  const discount =
+    !hideMoney && input.discount ? requiredAmount(input.discount, 2, 0, draftField.discount) : 0;
+  const gateAmount = input.gateAmount ? requiredAmount(input.gateAmount, 2, 1, draftField.gate) : 0;
   const quantities = lines.map(({ material, quantity, rate }, index) => {
-    if (!material) throw invalidInput();
-    const manualQty = quantity ? requiredAmount(quantity, 3, 1) : undefined;
+    if (!material) throw invalidInput([draftField.material(index)]);
+    const manualQty = quantity ? requiredAmount(quantity, 3, 1, draftField.qty(index)) : undefined;
     const unit = settings.defaultUnit ?? (plant.mode === "brass_only" ? "brass" : material.sellUnit);
     const qty =
       manualQty === undefined
@@ -65,8 +77,8 @@ export function buildDraft(input: {
               ? convertQty(vehicle.capacity, "brass", material.sellUnit, material.tonsPerBrassMilli)
               : undefined
         : convertQty(manualQty, unit, material.sellUnit, material.tonsPerBrassMilli);
-    if (qty === undefined || qty <= 0) throw invalidInput();
-    const manualRate = !hideMoney && rate ? requiredAmount(rate, 2, 0) : undefined;
+    if (qty === undefined || qty <= 0) throw invalidInput([draftField.qty(index)]);
+    const manualRate = !hideMoney && rate ? requiredAmount(rate, 2, 0, draftField.rate(index)) : undefined;
     return { material, qty, unit, manualQty, manualRate, rate: input.rates[index] };
   });
   const body: TripCreate = {
@@ -92,11 +104,11 @@ export function buildDraft(input: {
   const price = hideMoney
     ? null
     : priceTrip({
-        items: quantities.map(({ material, qty, manualRate, rate }) => {
+        items: quantities.map(({ material, qty, manualRate, rate }, index) => {
           if (rate === undefined) throw invalidInput();
           const ratePaise = manualRate ?? rate?.ratePaise ?? material.defaultRatePaise;
           if (ratePaise === undefined || (manualRate === undefined && !rate && ratePaise === 0))
-            throw invalidInput();
+            throw invalidInput([draftField.rate(index)]);
           return {
             qtyMilli: qty,
             unit: material.sellUnit,

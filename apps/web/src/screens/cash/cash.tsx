@@ -383,11 +383,14 @@ function CashRecord({
           return;
         }
         const paise = scaled(value(form, "amount"), 2);
-        if (
-          !save.retrying &&
-          (!paise || !method || (handover && !recipients.some((r) => r.id === recipient)))
-        ) {
-          setError(invalidInput());
+        const problems: Record<string, string> = {
+          ...(!paise && { amount: "amount_required" }),
+          ...(!method && { method: "required" }),
+          ...(handover && !recipients.some((r) => r.id === recipient) && { recipient: "required" }),
+          ...(expense && !value(form, "category") && { category: "required" }),
+        };
+        if (!save.retrying && Object.keys(problems).length) {
+          setError(invalidInput(problems));
           return;
         }
         setError(undefined);
@@ -419,6 +422,7 @@ function CashRecord({
         {expense && <TextField name="category" label={t("web.cash.category")} required maxLength={60} />}
         <Select
           label={t(expense ? "web.ops.method" : "web.cash.transfer")}
+          name="method"
           value={method}
           options={choices.map((id) => ({
             id,
@@ -429,6 +433,7 @@ function CashRecord({
         {handover && (
           <Select
             label={t("web.cash.recipient")}
+            name="recipient"
             value={recipient}
             options={recipients.map(({ id, name }) => ({ id, label: name }))}
             onChange={setRecipient}

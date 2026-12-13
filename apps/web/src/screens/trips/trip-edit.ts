@@ -22,12 +22,18 @@ export function tripEditOps(
   const gross = scaled(value(form, "gross"), 0);
   const tare = scaled(value(form, "tare"), 0);
   const discount = hideMoney ? undefined : scaled(value(form, "discount"), 2);
-  if (
-    items.some((item) => !item.qty_milli || (!hideMoney && item.rate_paise === undefined)) ||
-    (trip.grossKg !== null && (!gross || !tare || tare > gross)) ||
-    (!hideMoney && discount === undefined)
-  )
-    throw invalidInput();
+  const weighed = trip.grossKg !== null;
+  const tareOver = weighed && Boolean(gross && tare && tare > gross);
+  const bad = [
+    ...items.flatMap((item) => [
+      !item.qty_milli && item.id,
+      !hideMoney && item.rate_paise === undefined && `rate-${item.id}`,
+    ]),
+    weighed && !gross && "gross",
+    weighed && (!tare || tareOver) && "tare",
+    !hideMoney && discount === undefined && "discount",
+  ].filter((name): name is string => Boolean(name));
+  if (bad.length) throw invalidInput(bad, tareOver && bad.length === 1 ? ["tare_exceeds_gross"] : []);
   return [
     upsert(
       "trips",

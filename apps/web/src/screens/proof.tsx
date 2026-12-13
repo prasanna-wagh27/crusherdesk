@@ -17,7 +17,7 @@ export function ProofInput({
   const t = useT();
   const id = useId();
   return (
-    <Field label={label ?? t("trip.addPhoto")} htmlFor={id}>
+    <Field label={label ?? t("trip.addPhoto")} htmlFor={id} name={name}>
       <Input
         id={id}
         name={name}

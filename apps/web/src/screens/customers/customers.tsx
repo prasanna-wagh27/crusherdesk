@@ -19,6 +19,7 @@ import {
   DataTable,
   EmptyState,
   Field,
+  FieldErrors,
   FormDrawer,
   Input,
   KpiCard,
@@ -416,8 +417,9 @@ function PaymentDrawer({
   const paise = scaled(amount, 2);
   const save = useMutation({
     mutationFn: async () => {
-      if (!paise || !plantId || (identity.settings[plantId]?.photoRequired?.payment && !proof))
-        throw invalidInput();
+      if (!paise || !plantId) throw invalidInput(paise ? [] : ["amount"], paise ? [] : ["amount_required"]);
+      if (identity.settings[plantId]?.photoRequired?.payment && !proof)
+        throw invalidInput(["proof"], ["photo_required"]);
       attempt.current ??= {
         op_id: newId(),
         entity_id: newId(),
@@ -477,30 +479,37 @@ function PaymentDrawer({
           if (!save.isPending) save.mutate();
         }}
       >
-        <fieldset disabled={save.isPending || lockedToRetry} className="grid gap-3">
-          <ProofInput
-            onChange={setProof}
-            required={identity.settings[plantId]?.photoRequired?.payment && !lockedToRetry}
-          />
-          <PlantField plants={plants} value={plantId} onChange={setPlant} />
-          <Field label={t("common.amount")} htmlFor="ledger-pay-amount">
-            <NumberInput id="ledger-pay-amount" value={amount} onChange={setAmount} decimal prefix="₹" />
-          </Field>
-          <Select
-            label={t("web.ops.method")}
-            value={method}
-            onChange={(id) => setMethod(id as PayMethod)}
-            options={PAY_METHODS.map((id) => ({ id, label: t(`payment.${id}`) }))}
-          />
-          <Field label={t("web.ledger.reference")} htmlFor="ledger-pay-reference">
-            <Input
-              id="ledger-pay-reference"
-              value={reference}
-              maxLength={60}
-              onChange={(e) => setReference(e.target.value)}
+        <FieldErrors error={save.error}>
+          <fieldset disabled={save.isPending || lockedToRetry} className="grid gap-3">
+            <ProofInput
+              onChange={setProof}
+              required={identity.settings[plantId]?.photoRequired?.payment && !lockedToRetry}
             />
-          </Field>
-        </fieldset>
+            <PlantField plants={plants} value={plantId} onChange={setPlant} />
+            <Field
+              label={t("common.amount")}
+              htmlFor="ledger-pay-amount"
+              name="amount"
+              error={amount && !paise ? t("web.error.amountRequired") : undefined}
+            >
+              <NumberInput id="ledger-pay-amount" value={amount} onChange={setAmount} decimal prefix="₹" />
+            </Field>
+            <Select
+              label={t("web.ops.method")}
+              value={method}
+              onChange={(id) => setMethod(id as PayMethod)}
+              options={PAY_METHODS.map((id) => ({ id, label: t(`payment.${id}`) }))}
+            />
+            <Field label={t("web.ledger.reference")} htmlFor="ledger-pay-reference">
+              <Input
+                id="ledger-pay-reference"
+                value={reference}
+                maxLength={60}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </Field>
+          </fieldset>
+        </FieldErrors>
         {save.isError && <p role="alert">{errorText(t, save.error)}</p>}
         {save.isError && lockedToRetry && (
           <Button variant="outline" onClick={onClose}>

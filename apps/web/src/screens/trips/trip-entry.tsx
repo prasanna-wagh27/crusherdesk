@@ -7,6 +7,7 @@ import {
   AddChip,
   Button,
   Field,
+  FieldErrors,
   FormDrawer,
   Input,
   KpiCard,
@@ -28,7 +29,14 @@ import {
 } from "../operations.tsx";
 import { ProofInput, uploadProof } from "../proof.tsx";
 import { tripDraft } from "./drafts.ts";
-import { blankLine, buildDraft, type DraftLine, type DraftRate, type Material } from "./trip-draft.ts";
+import {
+  blankLine,
+  buildDraft,
+  type DraftLine,
+  type DraftRate,
+  draftField,
+  type Material,
+} from "./trip-draft.ts";
 
 type Vehicle = { id?: string; registration: string; capacity?: number | null };
 type Chip = "freight" | "discount" | "other" | "gate" | "pass";
@@ -36,12 +44,15 @@ type Freight = NonNullable<TripCreate["freight"]>;
 
 function Amount({
   label,
+  name,
   value,
   onChange,
   currency = false,
   integer = false,
 }: {
   label: string;
+  /** Matched against the fields a validation error names (see draftField). */
+  name?: string;
   value: string;
   onChange: (v: string) => void;
   currency?: boolean;
@@ -49,7 +60,7 @@ function Amount({
 }) {
   const id = useId();
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} name={name}>
       <NumberInput
         id={id}
         className="h-14"
@@ -285,7 +296,7 @@ function TripEntryForm({
         (config.photoRequired?.trip && !proof) ||
         (draft.gate_payment && config.photoRequired?.payment && !gateProof)
       )
-        throw invalidInput();
+        throw invalidInput(["proof"], ["photo_required"]);
       if (proof) await uploadProof(api, proof, "trip", ids.trip, plant.id, ids.tripPhoto);
       if (gateProof && draft.gate_payment)
         await uploadProof(api, gateProof, "payment", ids.payment, plant.id, ids.paymentPhoto);
@@ -364,13 +375,13 @@ function TripEntryForm({
     try {
       if (money && (!customer || rateResults.some((r) => r.data === undefined)))
         throw rateResults.find((r) => r.isError)?.error ?? partyDetails.error ?? invalidInput();
-      if (
-        freight &&
-        (amount === undefined ||
-          (freight.basis === "per_ton_km" && !distance) ||
-          (freight.payee === "transporter" && !transporter))
-      )
-        throw invalidInput();
+      if (freight) {
+        const bad = [
+          amount === undefined && "freight_amount",
+          freight.basis === "per_ton_km" && !distance && "freight_km",
+        ].filter((name): name is string => Boolean(name));
+        if (bad.length || (freight.payee === "transporter" && !transporter)) throw invalidInput(bad);
+      }
       draft = buildDraft({
         plant,
         settings: config,
@@ -428,322 +439,349 @@ function TripEntryForm({
         </Button>
       }
     >
-      <form
-        id="web-trip-entry"
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (draft && !save.isPending)
-            save.mutate({ ...draft.body, device_at: dateTime, credit_override: override });
-        }}
-      >
-        <PlantField plants={plants} value={plant.id} onChange={setPlantId} />
-        <MasterPicker
-          entity="vehicles"
-          label={t("web.trips.vehicle")}
-          selected={
-            vehicle
-              ? {
-                  id: vehicle.id ?? vehicle.registration,
-                  label: vehicle.registration,
-                }
-              : null
-          }
-          option={(r) => ({ id: String(r.id), label: String(r.regNo) })}
-          onSelect={chooseVehicleRow}
-        />
-        {!vehicle && (
-          <div className="grid gap-2">
-            {recentVehicles.length > 0 && (
-              <fieldset className="flex flex-wrap gap-2">
-                <legend className="sr-only">{t("web.trips.recent")}</legend>
-                {recentVehicles.map((row) => (
+      <FieldErrors error={save.error ?? (showValidation ? formError : undefined)}>
+        <form
+          id="web-trip-entry"
+          className="grid gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (draft && !save.isPending)
+              save.mutate({ ...draft.body, device_at: dateTime, credit_override: override });
+          }}
+        >
+          <PlantField plants={plants} value={plant.id} onChange={setPlantId} />
+          <MasterPicker
+            entity="vehicles"
+            label={t("web.trips.vehicle")}
+            selected={
+              vehicle
+                ? {
+                    id: vehicle.id ?? vehicle.registration,
+                    label: vehicle.registration,
+                  }
+                : null
+            }
+            option={(r) => ({ id: String(r.id), label: String(r.regNo) })}
+            onSelect={chooseVehicleRow}
+          />
+          {!vehicle && (
+            <div className="grid gap-2">
+              {recentVehicles.length > 0 && (
+                <fieldset className="flex flex-wrap gap-2">
+                  <legend className="sr-only">{t("web.trips.recent")}</legend>
+                  {recentVehicles.map((row) => (
+                    <Button
+                      type="button"
+                      size="xl"
+                      variant="secondary"
+                      key={row.id}
+                      onClick={() => {
+                        void pickVehicle(row.vehicleReg, row.vehicleId ?? undefined);
+                      }}
+                    >
+                      {row.vehicleReg}
+                    </Button>
+                  ))}
+                </fieldset>
+              )}
+              <Field label={t("web.trips.newPlate")} htmlFor="new-web-plate">
+                <div className="flex gap-2">
+                  <Input
+                    id="new-web-plate"
+                    value={plate}
+                    maxLength={20}
+                    onChange={(e) => setPlate(e.target.value)}
+                  />
                   <Button
                     type="button"
                     size="xl"
-                    variant="secondary"
-                    key={row.id}
+                    variant="outline"
+                    disabled={!normalizeReg(plate)}
                     onClick={() => {
-                      void pickVehicle(row.vehicleReg, row.vehicleId ?? undefined);
+                      void pickVehicle(normalizeReg(plate));
                     }}
                   >
-                    {row.vehicleReg}
+                    {t("web.trips.usePlate")}
                   </Button>
-                ))}
-              </fieldset>
-            )}
-            <Field label={t("web.trips.newPlate")} htmlFor="new-web-plate">
-              <div className="flex gap-2">
-                <Input
-                  id="new-web-plate"
-                  value={plate}
-                  maxLength={20}
-                  onChange={(e) => setPlate(e.target.value)}
-                />
-                <Button
-                  type="button"
-                  size="xl"
-                  variant="outline"
-                  disabled={!normalizeReg(plate)}
-                  onClick={() => {
-                    void pickVehicle(normalizeReg(plate));
-                  }}
-                >
-                  {t("web.trips.usePlate")}
-                </Button>
-              </div>
-            </Field>
-          </div>
-        )}
-        {Boolean(vehicleError) && <p role="alert">{errorText(t, vehicleError)}</p>}
-        {vehicle && (
-          <>
-            <MasterPicker
-              entity="parties"
-              label={t("web.trips.customer")}
-              selected={party ?? null}
-              option={namedChoice}
-              filters={{ type: "customer", active: "true" }}
-              onSelect={(r) => {
-                setParty(r ? namedChoice(r) : null);
-                setSite(null);
-                setOverride(false);
-              }}
-            />
-            {party && (
-              <>
-                <MasterPicker
-                  key={party.id}
-                  entity="party_sites"
-                  label={t("web.trips.site")}
-                  selected={site ?? null}
-                  option={namedChoice}
-                  filters={{ party_id: party.id, active: "true" }}
-                  onSelect={(r) => setSite(r ? namedChoice(r) : null)}
-                />
-                {lines.map((line, i) => (
-                  <div key={line.id} className="grid gap-3 border-t pt-3">
-                    <MasterPicker
-                      entity="materials"
-                      label={t("web.trips.material")}
-                      selected={line.material}
-                      filters={{ plant: plant.id, active: "true" }}
-                      option={(r) => ({
-                        id: String(r.id),
-                        label: String(lang === "en" ? (r.nameEn ?? r.nameMr) : r.nameMr),
-                      })}
-                      onSelect={(r) =>
-                        changeLine(i, {
-                          material: r
-                            ? {
-                                ...(r as unknown as Material),
-                                id: String(r.id),
-                                label: String(lang === "en" ? (r.nameEn ?? r.nameMr) : r.nameMr),
-                              }
-                            : null,
-                          rate: "",
-                        })
-                      }
-                    />
-                    {line.material && (plant.mode === "brass_only" || activeLines) && (
-                      <Amount
-                        label={t(
-                          `units.${config.defaultUnit ?? (plant.mode === "brass_only" ? "brass" : line.material.sellUnit)}`,
-                        )}
-                        value={line.quantity}
-                        onChange={(quantity) => changeLine(i, { quantity })}
-                      />
-                    )}
-                    {money && line.material && (
-                      <details
-                        open={(rateResults[i]?.data === null && !line.material.defaultRatePaise) || undefined}
-                      >
-                        <summary className="min-h-10 cursor-pointer font-semibold">
-                          {t("web.trips.rate")}
-                        </summary>
-                        <Amount
-                          currency
-                          label={t("web.trips.rate")}
-                          value={line.rate}
-                          onChange={(rate) => changeLine(i, { rate })}
-                        />
-                        {(rateResults[i]?.data?.ratePaise ?? line.material.defaultRatePaise ?? 0) > 0 && (
-                          <p className="text-sm text-muted-foreground">
-                            {f.paise(rateResults[i]?.data?.ratePaise ?? line.material.defaultRatePaise!)}
-                          </p>
-                        )}
-                      </details>
-                    )}
-                    {i > 0 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => setLines((all) => all.filter((_, n) => i !== n))}
-                      >
-                        {t("web.trips.removeMaterial")}
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {lines[0]?.material && plant.mode === "weighbridge" && (
-                  <div className="grid grid-cols-2 gap-2">
-                    <Amount integer label={t("web.trips.gross")} value={gross} onChange={setGross} />
-                    <Amount integer label={t("web.trips.tare")} value={tare} onChange={setTare} />
-                  </div>
-                )}
-                {lines[0]?.material &&
-                  plant.mode === "brass_only" &&
-                  vehicle.capacity &&
-                  !activeLines &&
-                  !lines[0].quantity && <p>{t("web.trips.capacity", { qty: f.qty(vehicle.capacity) })}</p>}
-                {lines[0]?.material && (
-                  <>
-                    <div className="flex flex-wrap gap-2">
-                      {availableChips.map((chip) => (
-                        <AddChip
-                          key={chip}
-                          open={chip === "other" ? activeLines : selected(chip)}
-                          disabled={chip === "other" && lines.length >= 10}
-                          onClick={() => {
-                            if (chip === "other") setLines((all) => [...all, { ...blankLine, id: newId() }]);
-                            else
-                              setChips((all) =>
-                                all.includes(chip) ? all.filter((c) => c !== chip) : [...all, chip],
-                              );
-                          }}
-                        >
-                          {t(`web.trips.chip.${chip}`)}
-                        </AddChip>
-                      ))}
-                    </div>
-                    {selected("discount") && (
-                      <Amount
-                        currency
-                        label={t("challan.discount")}
-                        value={discount}
-                        onChange={setDiscount}
-                      />
-                    )}
-                    {selected("freight") && (
-                      <>
-                        <Select
-                          label={t("web.trips.freightBasis")}
-                          value={freightBasis}
-                          onChange={(v) => setFreightBasis(v as Freight["basis"])}
-                          options={["fixed", "per_unit", "per_ton_km"].map((id) => ({
-                            id,
-                            label: t(`web.trips.freight.${id}`),
-                          }))}
-                        />
-                        {freightBasis === "per_ton_km" && (
-                          <Amount label={t("web.trips.distance")} value={freightKm} onChange={setFreightKm} />
-                        )}
-                        {freightBasis === "per_unit" && (
-                          <Select
-                            label={t("web.trips.freightUnit")}
-                            value={freightUnit}
-                            onChange={(unit) => setFreightUnit(unit as UnitCode)}
-                            options={["brass", "ton", "cft"].map((id) => ({ id, label: t(`units.${id}`) }))}
-                          />
-                        )}
-                        <Amount
-                          currency
-                          label={t(freightBasis === "fixed" ? "challan.freight" : "web.trips.rate")}
-                          value={freightAmount}
-                          onChange={setFreightAmount}
-                        />
-                        <label className="flex min-h-12 items-center gap-2">
-                          <input
-                            type="checkbox"
-                            checked={freightBilled}
-                            onChange={(e) => setFreightBilled(e.target.checked)}
-                          />
-                          {t("web.trips.billFreight")}
-                        </label>
-                        <Select
-                          label={t("web.reports.payee")}
-                          value={freightPayee}
-                          options={(["own", "customer", "transporter"] as const).map((id) => ({
-                            id,
-                            label: t(`web.reports.payee.${id}`),
-                          }))}
-                          onChange={(value) => setFreightPayee(value as typeof freightPayee)}
-                        />
-                        {freightPayee === "transporter" && (
-                          <MasterPicker
-                            entity="parties"
-                            label={t("web.trips.transporter")}
-                            selected={transporter}
-                            option={namedChoice}
-                            filters={{ type: "transporter", active: "true" }}
-                            onSelect={(row) => setTransporter(row ? namedChoice(row) : null)}
-                          />
-                        )}
-                      </>
-                    )}
-                    {selected("gate") && (
-                      <div className="grid grid-cols-2 gap-2">
-                        <Select
-                          label={t("web.ops.method")}
-                          value={gateMethod}
-                          onChange={(v) => setGateMethod(v as "cash" | "upi")}
-                          options={["cash", "upi"].map((id) => ({ id, label: t(`payment.${id}`) }))}
-                        />
-                        <Amount
-                          currency
-                          label={t("challan.paid")}
-                          value={gateAmount}
-                          onChange={setGateAmount}
-                        />
-                      </div>
-                    )}
-                    {selected("pass") && (
+                </div>
+              </Field>
+            </div>
+          )}
+          {Boolean(vehicleError) && <p role="alert">{errorText(t, vehicleError)}</p>}
+          {vehicle && (
+            <>
+              <MasterPicker
+                entity="parties"
+                label={t("web.trips.customer")}
+                selected={party ?? null}
+                option={namedChoice}
+                filters={{ type: "customer", active: "true" }}
+                onSelect={(r) => {
+                  setParty(r ? namedChoice(r) : null);
+                  setSite(null);
+                  setOverride(false);
+                }}
+              />
+              {party && (
+                <>
+                  <MasterPicker
+                    key={party.id}
+                    entity="party_sites"
+                    label={t("web.trips.site")}
+                    selected={site ?? null}
+                    option={namedChoice}
+                    filters={{ party_id: party.id, active: "true" }}
+                    onSelect={(r) => setSite(r ? namedChoice(r) : null)}
+                  />
+                  {lines.map((line, i) => (
+                    <div key={line.id} className="grid gap-3 border-t pt-3">
                       <MasterPicker
-                        entity="royalty_passes"
-                        label={t("challan.pass")}
-                        selected={pass}
-                        option={(r) => ({ id: String(r.id), label: String(r.passNo) })}
-                        filters={{ plant: plant.id }}
-                        onSelect={(r) => setPass(r ? { id: String(r.id), label: String(r.passNo) } : null)}
+                        entity="materials"
+                        label={t("web.trips.material")}
+                        selected={line.material}
+                        filters={{ plant: plant.id, active: "true" }}
+                        option={(r) => ({
+                          id: String(r.id),
+                          label: String(lang === "en" ? (r.nameEn ?? r.nameMr) : r.nameMr),
+                        })}
+                        onSelect={(r) =>
+                          changeLine(i, {
+                            material: r
+                              ? {
+                                  ...(r as unknown as Material),
+                                  id: String(r.id),
+                                  label: String(lang === "en" ? (r.nameEn ?? r.nameMr) : r.nameMr),
+                                }
+                              : null,
+                            rate: "",
+                          })
+                        }
                       />
-                    )}
-                  </>
-                )}
-              </>
-            )}
-          </>
-        )}
-        <ProofInput onChange={setProof} required={config.photoRequired?.trip && !proof} />
-        {draft?.body.gate_payment && (
-          <ProofInput
-            name="gate-proof"
-            label={t("web.trips.gateProof")}
-            onChange={setGateProof}
-            required={config.photoRequired?.payment && !gateProof}
-          />
-        )}
-        {proof && <p>{proof.name}</p>}
-        {gateProof && <p>{gateProof.name}</p>}
-        {draftError && <p role="alert">{t("web.trips.draftUnavailable")}</p>}
-        {draft?.price && <KpiCard label={t("challan.total")} value={f.paise(draft.price.totalPaise)} />}
-        {showValidation && (
-          <p role="status" className="text-sm text-muted-foreground">
-            {t("web.trips.checkFields")}
-          </p>
-        )}
-        {save.isError && <p role="alert">{errorText(t, save.error)}</p>}
-        {creditBlocked && allowed(identity, "credit.override", plant.id) && (
-          <label className="flex min-h-12 items-center gap-2">
-            <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
-            {t("web.trips.creditOverride")}
-          </label>
-        )}
-        {customer?.creditState === "warn" || customer?.creditState === "block" ? (
-          <StatusBadge tone={customer.creditState === "warn" ? "warning" : "danger"}>
-            {t(`web.ledger.credit.${customer.creditState}`)}
-          </StatusBadge>
-        ) : null}
-      </form>
+                      {line.material && (plant.mode === "brass_only" || activeLines) && (
+                        <Amount
+                          label={t(
+                            `units.${config.defaultUnit ?? (plant.mode === "brass_only" ? "brass" : line.material.sellUnit)}`,
+                          )}
+                          name={draftField.qty(i)}
+                          value={line.quantity}
+                          onChange={(quantity) => changeLine(i, { quantity })}
+                        />
+                      )}
+                      {money && line.material && (
+                        <details
+                          open={
+                            (rateResults[i]?.data === null && !line.material.defaultRatePaise) || undefined
+                          }
+                        >
+                          <summary className="min-h-10 cursor-pointer font-semibold">
+                            {t("web.trips.rate")}
+                          </summary>
+                          <Amount
+                            currency
+                            label={t("web.trips.rate")}
+                            name={draftField.rate(i)}
+                            value={line.rate}
+                            onChange={(rate) => changeLine(i, { rate })}
+                          />
+                          {(rateResults[i]?.data?.ratePaise ?? line.material.defaultRatePaise ?? 0) > 0 && (
+                            <p className="text-sm text-muted-foreground">
+                              {f.paise(rateResults[i]?.data?.ratePaise ?? line.material.defaultRatePaise!)}
+                            </p>
+                          )}
+                        </details>
+                      )}
+                      {i > 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => setLines((all) => all.filter((_, n) => i !== n))}
+                        >
+                          {t("web.trips.removeMaterial")}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  {lines[0]?.material && plant.mode === "weighbridge" && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Amount
+                        integer
+                        label={t("web.trips.gross")}
+                        name={draftField.gross}
+                        value={gross}
+                        onChange={setGross}
+                      />
+                      <Amount
+                        integer
+                        label={t("web.trips.tare")}
+                        name={draftField.tare}
+                        value={tare}
+                        onChange={setTare}
+                      />
+                    </div>
+                  )}
+                  {lines[0]?.material &&
+                    plant.mode === "brass_only" &&
+                    vehicle.capacity &&
+                    !activeLines &&
+                    !lines[0].quantity && <p>{t("web.trips.capacity", { qty: f.qty(vehicle.capacity) })}</p>}
+                  {lines[0]?.material && (
+                    <>
+                      <div className="flex flex-wrap gap-2">
+                        {availableChips.map((chip) => (
+                          <AddChip
+                            key={chip}
+                            open={chip === "other" ? activeLines : selected(chip)}
+                            disabled={chip === "other" && lines.length >= 10}
+                            onClick={() => {
+                              if (chip === "other")
+                                setLines((all) => [...all, { ...blankLine, id: newId() }]);
+                              else
+                                setChips((all) =>
+                                  all.includes(chip) ? all.filter((c) => c !== chip) : [...all, chip],
+                                );
+                            }}
+                          >
+                            {t(`web.trips.chip.${chip}`)}
+                          </AddChip>
+                        ))}
+                      </div>
+                      {selected("discount") && (
+                        <Amount
+                          currency
+                          label={t("challan.discount")}
+                          name={draftField.discount}
+                          value={discount}
+                          onChange={setDiscount}
+                        />
+                      )}
+                      {selected("freight") && (
+                        <>
+                          <Select
+                            label={t("web.trips.freightBasis")}
+                            value={freightBasis}
+                            onChange={(v) => setFreightBasis(v as Freight["basis"])}
+                            options={["fixed", "per_unit", "per_ton_km"].map((id) => ({
+                              id,
+                              label: t(`web.trips.freight.${id}`),
+                            }))}
+                          />
+                          {freightBasis === "per_ton_km" && (
+                            <Amount
+                              label={t("web.trips.distance")}
+                              name="freight_km"
+                              value={freightKm}
+                              onChange={setFreightKm}
+                            />
+                          )}
+                          {freightBasis === "per_unit" && (
+                            <Select
+                              label={t("web.trips.freightUnit")}
+                              value={freightUnit}
+                              onChange={(unit) => setFreightUnit(unit as UnitCode)}
+                              options={["brass", "ton", "cft"].map((id) => ({ id, label: t(`units.${id}`) }))}
+                            />
+                          )}
+                          <Amount
+                            currency
+                            label={t(freightBasis === "fixed" ? "challan.freight" : "web.trips.rate")}
+                            name="freight_amount"
+                            value={freightAmount}
+                            onChange={setFreightAmount}
+                          />
+                          <label className="flex min-h-12 items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={freightBilled}
+                              onChange={(e) => setFreightBilled(e.target.checked)}
+                            />
+                            {t("web.trips.billFreight")}
+                          </label>
+                          <Select
+                            label={t("web.reports.payee")}
+                            value={freightPayee}
+                            options={(["own", "customer", "transporter"] as const).map((id) => ({
+                              id,
+                              label: t(`web.reports.payee.${id}`),
+                            }))}
+                            onChange={(value) => setFreightPayee(value as typeof freightPayee)}
+                          />
+                          {freightPayee === "transporter" && (
+                            <MasterPicker
+                              entity="parties"
+                              label={t("web.trips.transporter")}
+                              selected={transporter}
+                              option={namedChoice}
+                              filters={{ type: "transporter", active: "true" }}
+                              onSelect={(row) => setTransporter(row ? namedChoice(row) : null)}
+                            />
+                          )}
+                        </>
+                      )}
+                      {selected("gate") && (
+                        <div className="grid grid-cols-2 gap-2">
+                          <Select
+                            label={t("web.ops.method")}
+                            value={gateMethod}
+                            onChange={(v) => setGateMethod(v as "cash" | "upi")}
+                            options={["cash", "upi"].map((id) => ({ id, label: t(`payment.${id}`) }))}
+                          />
+                          <Amount
+                            currency
+                            label={t("challan.paid")}
+                            name={draftField.gate}
+                            value={gateAmount}
+                            onChange={setGateAmount}
+                          />
+                        </div>
+                      )}
+                      {selected("pass") && (
+                        <MasterPicker
+                          entity="royalty_passes"
+                          label={t("challan.pass")}
+                          selected={pass}
+                          option={(r) => ({ id: String(r.id), label: String(r.passNo) })}
+                          filters={{ plant: plant.id }}
+                          onSelect={(r) => setPass(r ? { id: String(r.id), label: String(r.passNo) } : null)}
+                        />
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+            </>
+          )}
+          <ProofInput onChange={setProof} required={config.photoRequired?.trip && !proof} />
+          {draft?.body.gate_payment && (
+            <ProofInput
+              name="gate-proof"
+              label={t("web.trips.gateProof")}
+              onChange={setGateProof}
+              required={config.photoRequired?.payment && !gateProof}
+            />
+          )}
+          {proof && <p>{proof.name}</p>}
+          {gateProof && <p>{gateProof.name}</p>}
+          {draftError && <p role="alert">{t("web.trips.draftUnavailable")}</p>}
+          {draft?.price && <KpiCard label={t("challan.total")} value={f.paise(draft.price.totalPaise)} />}
+          {showValidation && (
+            <p role="status" className="text-sm text-muted-foreground">
+              {t("web.trips.checkFields")}
+            </p>
+          )}
+          {save.isError && <p role="alert">{errorText(t, save.error)}</p>}
+          {creditBlocked && allowed(identity, "credit.override", plant.id) && (
+            <label className="flex min-h-12 items-center gap-2">
+              <input type="checkbox" checked={override} onChange={(e) => setOverride(e.target.checked)} />
+              {t("web.trips.creditOverride")}
+            </label>
+          )}
+          {customer?.creditState === "warn" || customer?.creditState === "block" ? (
+            <StatusBadge tone={customer.creditState === "warn" ? "warning" : "danger"}>
+              {t(`web.ledger.credit.${customer.creditState}`)}
+            </StatusBadge>
+          ) : null}
+        </form>
+      </FieldErrors>
     </FormDrawer>
   );
 }

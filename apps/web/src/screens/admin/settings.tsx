@@ -243,6 +243,12 @@ function PlantSettings({ settings }: { settings: Settings }) {
 }
 
 type Member = Awaited<ReturnType<ApiClient["members"]>>["members"][number];
+
+/** A new member's password: 8+ characters, or for an operator a 6-digit PIN. */
+export function memberPasswordProblem(password: string, role: string): { password: string } | undefined {
+  if (password.length >= 8 || (role === "operator" && /^\d{6}$/.test(password))) return undefined;
+  return { password: role === "operator" ? "operator_pin" : "password_short" };
+}
 type MemberPatch = Parameters<ApiClient["updateMember"]>[1];
 type Role = NonNullable<MemberPatch["role"]>;
 
@@ -367,8 +373,16 @@ function MemberEditor({
         const name = value(form, "name");
         const historyValue = value(form, "history");
         const days = historyValue ? scaled(historyValue, 0) : null;
-        if (!name || !plants.length || days === undefined) {
-          setError(invalidInput());
+        const phone = member ? undefined : toPhoneE164(value(form, "phone"));
+        const password = member ? "" : value(form, "password");
+        const problems: Record<string, string> = {
+          ...(!name && { name: "required" }),
+          ...(days === undefined && { history: "" }),
+          ...(!member && !phone && { phone: "phone_invalid" }),
+          ...(!member && memberPasswordProblem(password, role)),
+        };
+        if (Object.keys(problems).length || !plants.length) {
+          setError(invalidInput(problems, plants.length ? [] : ["plants_required"]));
           return;
         }
         setError(undefined);
@@ -380,12 +394,7 @@ function MemberEditor({
             }
           : {};
         if (!member) {
-          const phone = toPhoneE164(value(form, "phone"));
-          const password = value(form, "password");
-          if (!phone || (password.length < 8 && !(role === "operator" && /^\d{6}$/.test(password)))) {
-            setError(invalidInput());
-            return;
-          }
+          if (!phone) return;
           const draft = {
             name,
             phone,

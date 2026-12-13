@@ -1,4 +1,6 @@
+import { translator } from "@crusherdesk/i18n";
 import { describe, expect, it } from "vitest";
+import { fieldErrors } from "../src/lib/errors.ts";
 import { scaled } from "../src/screens/operations.tsx";
 import { buildDraft } from "../src/screens/trips/trip-draft.ts";
 
@@ -97,5 +99,30 @@ describe("dispatch pricing and payload", () => {
     expect(() => buildDraft({ ...values, rates: [undefined] })).toThrow();
     expect(scaled("1.001", 2)).toBeUndefined();
     expect(scaled("90071992547409.91", 2)).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it("names the field to highlight when a weight, discount, quantity or rate is refused", () => {
+    const fields = (values: Parameters<typeof buildDraft>[0]) => {
+      try {
+        buildDraft(values);
+      } catch (error) {
+        return [...fieldErrors(translator("en"), error)];
+      }
+      return [];
+    };
+    expect(fields({ ...draft(), gross: "" })).toEqual([["gross_kg", "Check this value."]]);
+    expect(fields({ ...draft(), tare: "12.5" })).toEqual([["tare_kg", "Check this value."]]);
+    expect(fields({ ...draft(), gross: "2500" })).toEqual([
+      ["tare_kg", "Empty weight must be less than the loaded weight."],
+    ]);
+    expect(fields({ ...draft(), discount: "1.001" })).toEqual([["discount", "Check this value."]]);
+    expect(fields({ ...draft(), gateAmount: "0" })).toEqual([["gate_amount", "Check this value."]]);
+    const line = draft();
+    line.lines[0]!.rate = "abc";
+    expect(fields(line)).toEqual([["rate-0", "Check this value."]]);
+    const material = draft();
+    material.lines[0]!.material = null;
+    expect(fields(material)).toEqual([["material-0", "Check this value."]]);
+    expect(fields(draft())).toEqual([]);
   });
 });

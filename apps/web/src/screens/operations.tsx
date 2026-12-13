@@ -13,6 +13,7 @@ import {
   EmptyState,
   Field,
   Input,
+  useFieldError,
 } from "@/components/ui/index.ts";
 import { errorText } from "@/lib/errors.ts";
 import { useT } from "@/lib/i18n.tsx";
@@ -25,23 +26,33 @@ export type Choice = { id: string; label: string };
 
 export function Select({
   label,
+  name,
   value,
   options,
   onChange,
   placeholder,
 }: {
   label: string;
+  /** Matched against the fields a validation error names. */
+  name?: string;
   value: string;
   options: readonly Choice[];
   onChange: (id: string) => void;
   placeholder?: string;
 }) {
   const id = useId();
+  const invalid = Boolean(useFieldError(name));
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} name={name}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button id={id} variant="outline" size="lg" className="w-full justify-between">
+          <Button
+            id={id}
+            variant="outline"
+            size="lg"
+            className="w-full justify-between"
+            aria-invalid={invalid || undefined}
+          >
             {options.find((option) => option.id === value)?.label ?? placeholder}
             <CaretDownIcon aria-hidden="true" />
           </Button>
@@ -85,6 +96,7 @@ export function PlantField({
 export function MasterPicker({
   entity,
   label,
+  name,
   selected,
   filters,
   option,
@@ -92,6 +104,8 @@ export function MasterPicker({
 }: {
   entity: Master;
   label: string;
+  /** Matched against the fields a validation error names. */
+  name?: string;
   selected: Choice | null;
   filters?: Filter;
   option: (row: Record<string, unknown>) => Choice;
@@ -110,7 +124,7 @@ export function MasterPicker({
   });
   if (selected)
     return (
-      <Field label={label} htmlFor={id}>
+      <Field label={label} htmlFor={id} name={name}>
         <Button
           id={id}
           type="button"
@@ -126,7 +140,7 @@ export function MasterPicker({
       </Field>
     );
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} name={name}>
       <Input
         id={id}
         className="h-14"
@@ -248,11 +262,26 @@ export function scaledIn(
 }
 
 /**
- * A form refused before it reaches the server. `fields` are the form names to highlight and `keys`
- * the reasons that have a sentence of their own (see errors.ts), in the server's validation shape.
+ * A form refused before it reaches the server, in the server's validation shape. `fields` are the
+ * form names to highlight, either a list or a map of field → its own reason; `keys` are reasons with
+ * a sentence of their own (see errors.ts).
  */
-export const invalidInput = (fields: readonly string[] = [], keys: readonly string[] = []) =>
-  new ApiError(422, "validation", "errors.validation", { fields: [...fields], keys: [...keys] }, "", null);
+export function invalidInput(
+  fields: readonly string[] | Readonly<Record<string, string>> = [],
+  keys: readonly string[] = [],
+) {
+  const perField = Array.isArray(fields) ? {} : (fields as Readonly<Record<string, string>>);
+  const names = Array.isArray(fields) ? [...fields] : Object.keys(fields);
+  const reasons = [...new Set([...keys, ...Object.values(perField).filter(Boolean)])];
+  return new ApiError(
+    422,
+    "validation",
+    "errors.validation",
+    { fields: names, keys: reasons, fieldKeys: { ...perField } },
+    "",
+    null,
+  );
+}
 
 export function savePdf(bytes: ArrayBuffer, name: string) {
   const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));

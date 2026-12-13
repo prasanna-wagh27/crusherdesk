@@ -47,7 +47,7 @@ it("shows stored values back exactly, and round-trips", () => {
 
 it("explains a GST or yield out of range in every language and names the field", () => {
   const error = invalidInput(["gst_bp"], ["gst_range"]);
-  expect(error.details).toEqual({ fields: ["gst_bp"], keys: ["gst_range"] });
+  expect(error.details).toMatchObject({ fields: ["gst_bp"], keys: ["gst_range"] });
   expect(errorText(translator("en"), error)).toContain("0 to 28");
   expect(errorText(translator("mr"), error)).toContain("28");
   expect(errorText(translator("hi"), invalidInput(["yield_bp"], ["yield_range"]))).toContain("100");

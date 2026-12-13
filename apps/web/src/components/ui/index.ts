@@ -23,6 +23,7 @@ export {
   DropdownMenuTrigger,
 } from "./dropdown-menu.tsx";
 export { EmptyState } from "./empty-state.tsx";
+export { FieldErrors, useFieldError } from "./field-errors.tsx";
 export { FormDrawer } from "./form-drawer.tsx";
 export { Input } from "./input.tsx";
 export { KpiCard } from "./kpi-card.tsx";

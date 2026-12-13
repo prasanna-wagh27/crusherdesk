@@ -1702,5 +1702,15 @@
   "web.error.yieldRange": "उत्पादन प्रमाण 0 पेक्षा जास्त आणि 100 पर्यंत टक्केवारीत लिहा, उदा. 65.",
   "web.error.brassAmount": "ब्रास जास्तीत जास्त 3 दशांशांसह आकड्यात लिहा, उदा. 2.5.",
   "web.ops.loadMore": "आणखी दाखवा",
-  "web.diesel.partialTotal": "फक्त पहिल्या {count} नोंदींची बेरीज. सर्व पाहण्यासाठी आणखी दाखवा."
+  "web.diesel.partialTotal": "फक्त पहिल्या {count} नोंदींची बेरीज. सर्व पाहण्यासाठी आणखी दाखवा.",
+  "web.error.checkField": "ही माहिती तपासा.",
+  "web.error.validationGeneral": "काही माहिती राहिली आहे किंवा चुकीची आहे. फॉर्म तपासून पुन्हा प्रयत्न करा.",
+  "web.error.tareExceedsGross": "रिकामे वजन भरलेल्या वजनापेक्षा कमी असायला हवे.",
+  "web.error.passwordShort": "पासवर्ड किमान 8 अक्षरांचा असावा.",
+  "web.error.operatorPin": "6 अंकी PIN किंवा किमान 8 अक्षरांचा पासवर्ड वापरा.",
+  "web.error.phoneInvalid": "10 अंकी मोबाईल नंबर लिहा.",
+  "web.error.amountRequired": "0 पेक्षा जास्त रक्कम लिहा, जास्तीत जास्त 2 दशांश.",
+  "web.error.reasonRequired": "कारण लिहा.",
+  "web.error.required": "हे भरणे आवश्यक आहे.",
+  "web.error.plantsRequired": "किमान एक प्लांट निवडा."
 }

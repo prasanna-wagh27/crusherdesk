@@ -1,6 +1,7 @@
 import { MagnifyingGlassIcon, PlusIcon } from "@phosphor-icons/react";
 import type * as React from "react";
 import { cn } from "@/lib/utils.ts";
+import { InvalidContext, useFieldError } from "./field-errors.tsx";
 import { Input } from "./input.tsx";
 
 export function Segmented<T extends string>({
@@ -122,21 +123,26 @@ export function Field({
   label,
   htmlFor,
   hint,
-  error,
+  error: shown,
+  name,
   children,
 }: {
   label: React.ReactNode;
   htmlFor?: string;
   hint?: React.ReactNode;
   error?: React.ReactNode;
+  /** Form name of the input: the field shows the error a surrounding FieldErrors has for it. */
+  name?: string;
   children: React.ReactNode;
 }) {
+  const named = useFieldError(name);
+  const error = shown || named;
   return (
     <div>
       <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-body">
         {label}
       </label>
-      {children}
+      <InvalidContext.Provider value={Boolean(error)}>{children}</InvalidContext.Provider>
       {error ? (
         <p role="alert" className="mt-1.5 text-sm font-medium text-danger-strong">
           {error}
