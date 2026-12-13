@@ -1712,5 +1712,7 @@
   "web.error.amountRequired": "Enter an amount above 0, with up to 2 decimals.",
   "web.error.reasonRequired": "Write a reason.",
   "web.error.required": "This is required.",
-  "web.error.plantsRequired": "Choose at least one plant."
+  "web.error.plantsRequired": "Choose at least one plant.",
+  "web.login.mobileOrEmail": "Mobile number or email",
+  "web.login.passwordSubtitle": "Sign in with your mobile number or email and your password."
 }

@@ -139,10 +139,10 @@ export function LoginScreen() {
             <div>
               <h1 className="text-2xl font-bold tracking-[-0.02em]">{t("web.login.title")}</h1>
               <p className="mt-1 text-[15px] text-muted-foreground">
-                {t(mode === "otp" ? "login.otpSubtitle" : "login.passwordSubtitle")}
+                {t(mode === "otp" ? "login.otpSubtitle" : "web.login.passwordSubtitle")}
               </p>
             </div>
-            <Field label={t("login.mobile")} htmlFor="login-id">
+            <Field label={t(mode === "otp" ? "login.mobile" : "web.login.mobileOrEmail")} htmlFor="login-id">
               <Input
                 id="login-id"
                 value={id}

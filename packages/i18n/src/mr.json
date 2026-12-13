@@ -1712,5 +1712,7 @@
   "web.error.amountRequired": "0 पेक्षा जास्त रक्कम लिहा, जास्तीत जास्त 2 दशांश.",
   "web.error.reasonRequired": "कारण लिहा.",
   "web.error.required": "हे भरणे आवश्यक आहे.",
-  "web.error.plantsRequired": "किमान एक प्लांट निवडा."
+  "web.error.plantsRequired": "किमान एक प्लांट निवडा.",
+  "web.login.mobileOrEmail": "मोबाईल नंबर किंवा ईमेल",
+  "web.login.passwordSubtitle": "मोबाईल नंबर किंवा ईमेल आणि पासवर्डने साइन इन करा."
 }
