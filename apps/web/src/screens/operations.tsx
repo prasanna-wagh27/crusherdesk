@@ -1,7 +1,7 @@
-import { type ApiClient, ApiError } from "@crusherdesk/api-client";
-import { apiQuery } from "@crusherdesk/api-client/query";
+import { type ApiClient, ApiError, type RequestOptions } from "@crusherdesk/api-client";
+import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
 import { CaretDownIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import {
   Button,
@@ -157,6 +157,47 @@ export const namedChoice = (row: Record<string, unknown>): Choice => ({
   id: String(row.id),
   label: String(row.name),
 });
+
+/** Offset of the page after `loaded` full pages, or undefined when the server said there is no more. */
+export const nextOffset = (last: { has_more: boolean }, loaded: number, limit: number) =>
+  last.has_more ? loaded * limit : undefined;
+
+/** A list read page by page ("Load more"); pages stay in one cache entry so totals cover all loaded rows. */
+export function usePagedList<P extends { has_more: boolean }>(
+  key: readonly unknown[],
+  limit: number,
+  page: (api: ApiClient, offset: number, options: RequestOptions) => Promise<P>,
+  enabled = true,
+) {
+  const { api } = useReady();
+  return useInfiniteQuery({
+    queryKey: apiQueryKey(api, key),
+    queryFn: ({ pageParam, signal }) => page(api, pageParam, { signal }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => nextOffset(last, pages.length, limit),
+    enabled,
+  });
+}
+
+export function LoadMore({
+  list,
+}: {
+  list: { hasNextPage: boolean; isFetchingNextPage: boolean; fetchNextPage: () => unknown };
+}) {
+  const t = useT();
+  if (!list.hasNextPage) return null;
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className="w-full sm:w-auto sm:justify-self-start"
+      disabled={list.isFetchingNextPage}
+      onClick={() => list.fetchNextPage()}
+    >
+      {t(list.isFetchingNextPage ? "web.working" : "web.ops.loadMore")}
+    </Button>
+  );
+}
 
 export function QueryFailure({ error, retry }: { error: unknown; retry?: () => void }) {
   const t = useT();

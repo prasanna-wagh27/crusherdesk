@@ -1700,5 +1700,7 @@
   "web.error.photoTooLarge": "This photo is too large even after shrinking. Choose a smaller photo.",
   "web.error.gstRange": "Enter GST as a percent from 0 to 28, e.g. 5 or 18.",
   "web.error.yieldRange": "Enter yield as a percent above 0 and up to 100, e.g. 65.",
-  "web.error.brassAmount": "Enter brass as a number with up to 3 decimals, e.g. 2.5."
+  "web.error.brassAmount": "Enter brass as a number with up to 3 decimals, e.g. 2.5.",
+  "web.ops.loadMore": "Load more",
+  "web.diesel.partialTotal": "Total of the first {count} entries only. Load more to see all."
 }

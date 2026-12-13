@@ -10,11 +10,13 @@ import { useReady } from "@/lib/session.tsx";
 import {
   type Choice,
   invalidInput,
+  LoadMore,
   MasterPicker,
   namedChoice,
   PlantField,
   Select,
   scaled,
+  usePagedList,
 } from "../operations.tsx";
 import { ProofInput, uploadProof } from "../proof.tsx";
 import { Period, RecordDrawer, Rows, TextField, value } from "../records.tsx";
@@ -25,6 +27,19 @@ type Target = "truck" | "machine";
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 const rupees = (paise: unknown) => (typeof paise === "number" && paise > 0 ? String(paise / 100) : "");
 const PAY = ["cash", "upi", "credit"] as const;
+const PAGE = 100;
+
+/**
+ * Litres for the KPI: the loaded rows (cancelled left out) when they are the whole list, else the
+ * server's total for the dates; without one the sum is marked partial rather than shown as the total.
+ */
+export function dieselTotal(rows: readonly Record<string, unknown>[], more: boolean, serverLitres?: number) {
+  if (more && serverLitres !== undefined) return { litres: serverLitres, partial: false };
+  const litres = rows
+    .filter((r) => r.status !== "cancelled")
+    .reduce((n, r) => n + (num(r.litresMilli) ?? 0), 0);
+  return { litres, partial: more };
+}
 
 /** Keys of everything a diesel entry changes: the log itself, the cash book, the pump's ledger, dashboard, alerts. */
 function useRefresh() {
@@ -52,20 +67,24 @@ export function DieselScreen() {
   const plant = choice === "all" ? undefined : choice;
   const addPlants = plants.filter((p) => allowed(identity, "fuel.create", p.id));
   const validRange = from !== "" && to !== "" && from <= to;
-  const list = useQuery({
-    ...apiQuery(api, ["diesel", "entries", plant, from, to], (a, o) =>
-      a.fuelEntries({ plant, from, to, limit: 100 }, o),
-    ),
-    enabled: validRange,
+  const list = usePagedList(
+    ["diesel", "entries", plant, from, to],
+    PAGE,
+    (a, offset, o) => a.fuelEntries({ plant, from, to, limit: PAGE, offset }, o),
+    validRange,
+  );
+  const more = Boolean(list.hasNextPage);
+  // Past one page, the exact total comes from the Diesel Report (money viewers); otherwise it is marked partial.
+  const report = useQuery({
+    ...apiQuery(api, ["diesel", "total", plant, from, to], (a, o) => a.fuelReport({ plant, from, to }, o)),
+    enabled: validRange && more && !identity.hideMoney,
   });
   const machines = useQuery(
     apiQuery(api, ["diesel", "machinery", plant], (a, o) => a.machinery({ plant }, o)),
   );
   const machineName = (id: unknown) => machines.data?.machinery.find((m) => m.id === id)?.name ?? "—";
-  const rows = (list.data?.entries ?? []) as Row[];
-  const litres = rows
-    .filter((r) => r.status !== "cancelled")
-    .reduce((n, r) => n + (num(r.litresMilli) ?? 0), 0);
+  const rows = (list.data?.pages.flatMap((p) => p.entries) ?? []) as Row[];
+  const total = dieselTotal(rows, more, report.data?.totals.litres_milli);
   return (
     <Page>
       <PageHeader
@@ -79,7 +98,11 @@ export function DieselScreen() {
         <EmptyState title={t("web.ops.dateRange")} />
       ) : (
         <>
-          <KpiCard label={t("web.diesel.litres")} value={`${f.qty(litres)} L`} />
+          <KpiCard
+            label={t("web.diesel.litres")}
+            value={`${f.qty(total.litres)} L`}
+            sub={total.partial ? t("web.diesel.partialTotal", { count: rows.length }) : undefined}
+          />
           <Rows
             rows={rows}
             rowKey={(r) => r.id}
@@ -148,6 +171,7 @@ export function DieselScreen() {
               },
             ]}
           />
+          <LoadMore list={list} />
         </>
       )}
       {adding && <AddDrawer plants={addPlants} onClose={() => setAdding(false)} />}
