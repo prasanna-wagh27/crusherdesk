@@ -2,7 +2,6 @@ import { type ApiClient, ApiError, type SyncOperation } from "@crusherdesk/api-c
 import { useId } from "react";
 import { Field, Input } from "@/components/ui/index.ts";
 import { useT } from "@/lib/i18n.tsx";
-import { invalidInput } from "./operations.tsx";
 
 export function ProofInput({
   name = "proof",
@@ -23,7 +22,7 @@ export function ProofInput({
         id={id}
         name={name}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/*"
         required={required}
         onChange={onChange ? (event) => onChange(event.target.files?.[0]) : undefined}
       />
@@ -36,21 +35,90 @@ export function pickedPhoto(form: FormData) {
   return file instanceof File && file.size ? file : undefined;
 }
 
+export const PROOF_MAX_BYTES = 2 * 1024 * 1024;
+type UploadType = "image/jpeg" | "image/png" | "image/webp";
+const UPLOAD_TYPES = new Set<string>(["image/jpeg", "image/png", "image/webp"]);
+const isUploadType = (type: string): type is UploadType => UPLOAD_TYPES.has(type);
+/** Long side (px) of each try, largest first; a phone photo is read fine at 1600 px. */
+const SIDES = [2560, 2048, 1600, 1280, 1024];
+const QUALITIES = [0.85, 0.72, 0.6];
+
+export const photoError = (reason: "photo_unreadable" | "photo_too_large") =>
+  new ApiError(422, "validation", "errors.validation", { keys: [reason], fields: ["proof"] }, "", null);
+
+type Decoded = { width: number; height: number; close?: () => void };
+/** Browser image decode and JPEG encode, injectable so the size logic is testable without a DOM. */
+export interface PhotoCodec<I extends Decoded = Decoded> {
+  decode: (file: Blob) => Promise<I>;
+  encode: (image: I, width: number, height: number, quality: number) => Promise<Blob | null>;
+}
+
+const browserCodec: PhotoCodec<ImageBitmap> = {
+  decode: (file) => createImageBitmap(file, { imageOrientation: "from-image" }),
+  encode: (image, width, height, quality) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) return Promise.resolve(null);
+    context.fillStyle = "#fff"; // JPEG has no transparency
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0, width, height);
+    return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  },
+};
+
+/**
+ * Returns a photo the server accepts (JPEG/PNG/WebP, at most 2 MB). A camera photo of 3-6 MB, or a
+ * format the server does not take (HEIC), is redrawn as a JPEG with a shorter long side and lower
+ * quality until it fits. A file the browser cannot read gets its own message instead of a generic one.
+ */
+export async function fitPhoto<I extends Decoded>(
+  file: File,
+  codec: PhotoCodec<I> = browserCodec as unknown as PhotoCodec<I>,
+  max = PROOF_MAX_BYTES,
+): Promise<File> {
+  if (!file.size) throw photoError("photo_unreadable");
+  if (UPLOAD_TYPES.has(file.type) && file.size <= max) return file;
+  let image: I;
+  try {
+    image = await codec.decode(file);
+  } catch {
+    throw photoError("photo_unreadable");
+  }
+  try {
+    const long = Math.max(image.width, image.height);
+    if (!long) throw photoError("photo_unreadable");
+    const sides = new Set([Math.min(long, SIDES[0] ?? long), ...SIDES.filter((side) => side < long)]);
+    for (const side of sides) {
+      const scale = side / long;
+      const width = Math.max(1, Math.round(image.width * scale));
+      const height = Math.max(1, Math.round(image.height * scale));
+      for (const quality of QUALITIES) {
+        const blob = await codec.encode(image, width, height, quality);
+        if (blob?.size && blob.size <= max)
+          return new File([blob], `${file.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`, {
+            type: "image/jpeg",
+          });
+      }
+    }
+  } finally {
+    image.close?.();
+  }
+  throw photoError("photo_too_large");
+}
+
 export async function uploadProof(
   api: ApiClient,
-  file: File,
+  picked: File,
   owner: "trip" | "boulder" | "fuel" | "expense" | "payment",
   record: string,
   plant: string,
   attachment: string,
 ) {
+  const file = await fitPhoto(picked);
   const { type } = file;
-  if (
-    (type !== "image/jpeg" && type !== "image/png" && type !== "image/webp") ||
-    !file.size ||
-    file.size > 2 * 1024 * 1024
-  )
-    throw invalidInput();
+  if (!isUploadType(type) || !file.size || file.size > PROOF_MAX_BYTES) throw photoError("photo_too_large");
   try {
     const upload = await api.upload({
       id: attachment,
@@ -68,7 +136,8 @@ export async function uploadProof(
   await api.confirmUpload(attachment);
 }
 
-export async function uploadRecordProof(api: ApiClient, operations: SyncOperation[], file: File) {
+export async function uploadRecordProof(api: ApiClient, operations: SyncOperation[], picked: File) {
+  const file = await fitPhoto(picked);
   for (const op of operations) {
     const owner =
       op.entity === "expenses"

@@ -1695,5 +1695,7 @@
   "cabin.diesel.today": "Diesel today",
   "cabin.fuelTarget": "Choose a truck or a machine that fits the readings.",
   "cabin.fuelPump": "Choose the pump for diesel on credit.",
-  "cabin.useDieselLog": "Diesel is recorded in the Diesel screen."
+  "cabin.useDieselLog": "Diesel is recorded in the Diesel screen.",
+  "web.error.photoUnreadable": "This photo format can't be opened in this browser. Choose a JPEG or PNG photo, or take the photo with the camera here.",
+  "web.error.photoTooLarge": "This photo is too large even after shrinking. Choose a smaller photo."
 }
