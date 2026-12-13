@@ -72,6 +72,13 @@ Checklist (tick when the named test exists and passes):
 - `apps/api/test/core-compliance.test.ts` checks server-side photo enforcement, stock warnings on REST and sync, and per-user language. `apps/api/test/pdf.test.ts` renders the scoped customer trip list using Chromium and checks Hide Money access.
 - `apps/web/test/report-files.test.ts` checks spreadsheet rows, totals and CSV formula escaping. `apps/web/e2e/operations.spec.ts` checks that a draft survives reload and clears after saving. The day-reopen and purge browser tests use separate enrolled owners to isolate one-use authenticator codes and test data. Android camera capture, the native share sheet and device reconnect still need a physical-device pass.
 
+## Android cabin UI fixes
+
+Pure decisions behind the cabin screens are unit tested; the screens themselves are covered by typecheck and need a pass on a real Android phone (noted in italics).
+
+- [x] Typed numbers open the numeric keyboard: digits only where the save takes whole numbers (bulk trips, gross/tare kg, odometer km), a decimal point for litres, hours, tons, brass and rupees; a decimal where a whole number is needed is refused — `apps/mobile/test/remaining.test.ts` _(keyboard look on a phone)_
+- [ ] Bottom sheets and long forms stay above the keyboard on edge-to-edge Android (SDK 54) — _no automated test; `KeyboardAvoidingView` in `CabinSheet` and `ScreenShell`, needs a phone_
+
 ## Coverage gates
 
 `pnpm test:coverage` runs every package's tests (`vitest.config.mts`, one project per app/package, one merged v8 report in `coverage/`) and fails below:

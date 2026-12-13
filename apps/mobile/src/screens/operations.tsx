@@ -2,7 +2,7 @@ import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, TextInput } from "react-native";
+import { type KeyboardTypeOptions, ScrollView, TextInput } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import {
@@ -30,6 +30,7 @@ import {
   fuelVehicles,
   isDieselCategory,
   type lookupUnsigned,
+  numberKeyboard,
   operationMessage,
   operationParties,
   ownerDashboard,
@@ -58,6 +59,7 @@ function Field({
   set,
   max = 200,
   caps = false,
+  keyboard,
   testID,
 }: {
   label: string;
@@ -65,6 +67,7 @@ function Field({
   set: (value: string) => void;
   max?: number;
   caps?: boolean;
+  keyboard?: KeyboardTypeOptions;
   testID?: string;
 }) {
   return (
@@ -77,6 +80,7 @@ function Field({
       placeholder={label}
       placeholderTextColor={palette.secondary}
       maxLength={max}
+      keyboardType={keyboard}
       autoCapitalize={caps ? "characters" : "sentences"}
     />
   );
@@ -196,6 +200,7 @@ export function TodayScreen({
               label={`${line.name} · ${t(`units.${line.unit}`)}`}
               value={quantities[line.id] ?? String(line.quantity / 1000)}
               set={(value) => setQuantities((current) => ({ ...current, [line.id]: value }))}
+              keyboard={numberKeyboard(3)}
             />
           ))}
           {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
@@ -616,6 +621,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         value={draft.litres}
         set={(v) => update("litres", v)}
         max={10}
+        keyboard={numberKeyboard(3)}
       />
       <Field
         testID="cabin-diesel-meter"
@@ -623,6 +629,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
         value={(target === "truck" ? draft.odometer : draft.hours) ?? ""}
         set={(v) => update(target === "truck" ? "odometer" : "hours", v)}
         max={10}
+        keyboard={numberKeyboard(target === "truck" ? 0 : 1)}
       />
       <ChipRow>
         <CabinButton
@@ -650,6 +657,7 @@ export function DieselScreen({ t, session, plant, engine }: Props) {
             value={draft.amount ?? ""}
             set={(v) => update("amount", v)}
             max={12}
+            keyboard={numberKeyboard(2)}
           />
           <ChipRow>
             {(["cash", "upi", "credit"] as const).map((method) => (
@@ -860,10 +868,17 @@ export function BoulderScreen({
               value={draft.trips}
               set={(v) => update("trips", v)}
               max={3}
+              keyboard={numberKeyboard(0)}
             />
           )}
           {open !== "weigh" && (
-            <Field label={t("cabin.ton")} value={draft.tons} set={(v) => update("tons", v)} max={10} />
+            <Field
+              label={t("cabin.ton")}
+              value={draft.tons}
+              set={(v) => update("tons", v)}
+              max={10}
+              keyboard={numberKeyboard(3)}
+            />
           )}
           {open === "weigh" && draft.mode !== "bulk" && (
             <>
@@ -872,13 +887,26 @@ export function BoulderScreen({
                 value={draft.gross ?? ""}
                 set={(v) => update("gross", v)}
                 max={7}
+                keyboard={numberKeyboard(0)}
               />
-              <Field label={t("cabin.boulder.tare")} value={tare} set={(v) => update("tare", v)} max={7} />
+              <Field
+                label={t("cabin.boulder.tare")}
+                value={tare}
+                set={(v) => update("tare", v)}
+                max={7}
+                keyboard={numberKeyboard(0)}
+              />
               {netLabel !== "" && <CabinText>{netLabel}</CabinText>}
             </>
           )}
           {!hideMoney && (
-            <Field label={t("cabin.rate")} value={draft.rate} set={(v) => update("rate", v)} max={12} />
+            <Field
+              label={t("cabin.rate")}
+              value={draft.rate}
+              set={(v) => update("rate", v)}
+              max={12}
+              keyboard={numberKeyboard(2)}
+            />
           )}
           {hideMoney && <CabinText>{t("cabin.boulder.priceLater")}</CabinText>}
           <ChipRow>
@@ -922,6 +950,7 @@ export function BoulderScreen({
                   value={draft.transport ?? ""}
                   set={(v) => update("transport", v)}
                   max={12}
+                  keyboard={numberKeyboard(2)}
                 />
               )}
             </>
@@ -993,7 +1022,13 @@ export function BoulderScreen({
             ))}
           </ChipRow>
           <Field label={t("cabin.passNumber")} value={pass} set={setPass} max={40} />
-          <Field label={t("units.brass")} value={brass} set={setBrass} max={10} />
+          <Field
+            label={t("units.brass")}
+            value={brass}
+            set={setBrass}
+            max={10}
+            keyboard={numberKeyboard(3)}
+          />
           <CabinButton
             tone="primary"
             title={t("cabin.save")}

@@ -1,5 +1,13 @@
 import type { ReactNode } from "react";
-import { Modal, ScrollView, StyleSheet, type TextProps, View, type ViewProps } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  type TextProps,
+  View,
+  type ViewProps,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
@@ -198,7 +206,10 @@ export function ScreenShell({
           onPress={onSupport}
         />
       </View>
-      {children}
+      {/* SDK 54 is edge-to-edge: the window no longer shrinks for the keyboard, so long forms move up here. */}
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        {children}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -217,23 +228,26 @@ export function CabinSheet({
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaView style={styles.overlay}>
-        <View style={styles.sheet} accessibilityViewIsModal>
-          <View style={styles.sheetHead}>
-            <CabinText strong accessibilityRole="header" style={styles.heading}>
-              {title}
-            </CabinText>
-            <CabinButton title="×" label={t("common.close")} onPress={onClose} style={styles.close} />
+        <KeyboardAvoidingView behavior="padding" style={styles.lift}>
+          <View style={styles.sheet} accessibilityViewIsModal>
+            <View style={styles.sheetHead}>
+              <CabinText strong accessibilityRole="header" style={styles.heading}>
+                {title}
+              </CabinText>
+              <CabinButton title="×" label={t("common.close")} onPress={onClose} style={styles.close} />
+            </View>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
+              {children}
+            </ScrollView>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
-            {children}
-          </ScrollView>
-        </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
 }
 const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: palette.background },
+  flex: { flex: 1 },
   text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
   bold: { fontFamily: "CabinNotoBold" },
   chipRow: { flexGrow: 0, flexShrink: 0, minHeight: 56 },
@@ -246,6 +260,7 @@ const styles = StyleSheet.create({
   place: { marginHorizontal: 6, marginTop: 4, borderRadius: 10 },
   placeText: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2 },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },
+  lift: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     maxHeight: "92%",
     backgroundColor: palette.card,

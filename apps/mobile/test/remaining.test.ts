@@ -16,6 +16,7 @@ import {
   fuelMachinery,
   isDieselCategory,
   lookupUnsigned,
+  numberKeyboard,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -713,4 +714,31 @@ it("expense 'Diesel' routes to the Diesel Log: no new plain diesel expense, othe
     businessDate: "2026-12-05",
   });
   expect(db().row("expenses", "old")).toMatchObject({ category: "diesel", amountPaise: 123_400 });
+});
+
+it("numeric fields get the keyboard that matches what the save accepts", () => {
+  const sess = session("operator");
+  // whole numbers (trips, kg, km) get digits only; litres, tons, hours, rupees, brass get a point
+  expect(numberKeyboard(0)).toBe("number-pad");
+  expect([1, 2, 3].map((scale) => numberKeyboard(scale as 1 | 2 | 3))).toEqual([
+    "decimal-pad",
+    "decimal-pad",
+    "decimal-pad",
+  ]);
+  db().replace("vehicles", { id: "v-kb", regNo: "MH12KB0001", tareKg: 10_000 });
+  const boulder = (draft: object) =>
+    saveBoulder(
+      sess,
+      plantId,
+      { reg: "MH12KB0001", supplier: "", mode: "per_ton", trips: "", tons: "", rate: "", ...draft } as never,
+      now,
+    );
+  expect(boulder({ tons: "12.345", rate: "850.50" })).toBe(1);
+  expect(() => boulder({ gross: "31250.5" })).toThrow("cabin.positiveAmount"); // kg are whole: number-pad
+  expect(() => boulder({ mode: "bulk", trips: "2.5" })).toThrow("cabin.positiveAmount");
+  const fuel = (draft: object) =>
+    saveFuel(sess, plantId, { target: "truck", reg: "MH12KB0001", litres: "", ...draft } as never, now);
+  expect(fuel({ litres: "45.125", amount: "4012.50" })).toEqual(expect.any(String));
+  expect(() => fuel({ litres: "45", odometer: "1200.5" })).toThrow("cabin.positiveAmount"); // km are whole
+  expect(() => fuel({ litres: "45.1234" })).toThrow("cabin.positiveAmount");
 });

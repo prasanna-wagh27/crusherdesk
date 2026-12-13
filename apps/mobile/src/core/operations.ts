@@ -197,6 +197,10 @@ export function lookupUnsigned(api: Pick<ApiClient, "lookupTrip">, value: string
   return api.lookupTrip(challan, { traceId: newId() });
 }
 
+/** The Android keyboard for a typed number: digits only for whole numbers, with a point otherwise. */
+export const numberKeyboard = (scale: 0 | 1 | 2 | 3): "number-pad" | "decimal-pad" =>
+  scale === 0 ? "number-pad" : "decimal-pad";
+
 function positive(value: string, scale: 0 | 2 | 3) {
   const n = decimal(value, scale);
   if (!n || n < 1) throw new TripIssue("cabin.positiveAmount");
