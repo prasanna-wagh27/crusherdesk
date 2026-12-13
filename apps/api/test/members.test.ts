@@ -465,6 +465,51 @@ describe("operator password reset (UX rule 5)", () => {
   });
 });
 
+describe("one login in two companies (rows from before the one-phone rule)", () => {
+  it("neither resets the shared password nor renames the person from one company", async () => {
+    const shared = "+919800002401";
+    const userId = await addMember(h, T, { phone: shared, role: "operator", plantIds: [T.plantId] });
+    const otherId = newId();
+    await as(h, B, (tx) =>
+      tx.insert(schema.memberships).values({
+        id: otherId,
+        accountId: B.accountId,
+        userId,
+        role: "accountant",
+        plantIds: [B.plantId],
+      }),
+    );
+    const reset = await call(h, owner, "POST", `/v1/members/${userId}/reset-password`);
+    expect(reset.statusCode, reset.body).toBe(403);
+    expect(reset.json().details.reason).toBe("member_of_another_company");
+    const signin = (password: string) =>
+      h.app.inject({
+        method: "POST",
+        url: "/v1/auth/sign-in/phone-number",
+        payload: { phoneNumber: shared, password },
+      });
+    expect((await signin(PASSWORD)).statusCode).toBe(200); // password untouched
+
+    const url = `/v1/members/${userId}`;
+    const rename = await call(h, owner, "PUT", url, { name: "Taken Over" });
+    expect(rename.statusCode).toBe(403);
+    expect(rename.json().details.reason).toBe("member_of_another_company");
+    // The web form always sends the name: an unchanged name still saves the other fields.
+    const same = await call(h, owner, "PUT", url, { name: "operator", hide_money: true });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(same.json()).toMatchObject({ name: "operator", hide_money: true });
+
+    // Once removed from the other company, this company may reset and rename again.
+    await as(h, B, (tx) =>
+      tx.update(schema.memberships).set({ active: false }).where(eq(schema.memberships.id, otherId)),
+    );
+    expect((await call(h, owner, "PUT", url, { name: "Renamed Here" })).statusCode).toBe(200);
+    const ok = await call(h, owner, "POST", `/v1/members/${userId}/reset-password`);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect((await signin(ok.json().temporary_password)).statusCode).toBe(200);
+  });
+});
+
 describe("POST /v1/trips/:id/mark-printed", () => {
   const web = async (c: Client = owner, over: Json = {}): Promise<Json> => {
     const res = await call(h, c, "POST", "/v1/trips", {

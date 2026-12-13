@@ -7,10 +7,13 @@ import { placeholderEmailForPhone } from "../src/auth.ts";
 import { sealKey, totpAt, totpStep } from "../src/super-admin/crypto.ts";
 import type { SuperAdminRole } from "../src/super-admin/session.ts";
 import { superAdminTx } from "../src/super-admin/tx.ts";
+import { createLogin } from "../src/members/members.ts";
 import {
+  addMember,
   call,
   client,
   createTenant,
+  PASSWORD,
   type Harness,
   type Json,
   op,
@@ -457,7 +460,7 @@ describe("onboarding steps 2–3", () => {
     expect(me2.json().user.mustChangePassword).toBe(false);
   });
 
-  it("a phone in two companies keeps one login and picks the company with x-company-code", async () => {
+  it("refuses a phone that already belongs to another company (one phone = one company)", async () => {
     const T = await createTenant(h, "First Co", phone(), "F1");
     const c = await company(admins.onboarding, { company_code: "SECND" });
     await sa(admins.onboarding, "POST", `/accounts/${c.id}/plants`, plantBody());
@@ -466,22 +469,62 @@ describe("onboarding steps 2–3", () => {
       phone: T.ownerPhone,
       role: "owner",
     });
-    expect(res.statusCode, res.body).toBe(201);
-    expect(res.json()).toMatchObject({ credentials: null, member: { existing_login: true } });
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json()).toMatchObject({ code: "duplicate_key", details: { fields: ["body/phone"] } });
+    const rows = await h.admin.db
+      .select({ id: schema.memberships.id })
+      .from(schema.memberships)
+      .where(eq(schema.memberships.accountId, c.id));
+    expect(rows).toEqual([]);
 
-    const token = await signIn(h, T.ownerPhone); // the original password still works
-    const headers = { authorization: `Bearer ${token}` };
-    const ambiguous = await h.app.inject({ method: "GET", url: "/v1/me", headers });
-    expect(ambiguous.statusCode).toBe(403);
-    expect(ambiguous.json().details).toMatchObject({ reason: "company_code_required" });
-    expect(ambiguous.json().details.company_codes).toContain("SECND");
-    const picked = await h.app.inject({
+    // A removed membership still ties the phone to that company (it can be switched back on).
+    const removed = phone();
+    await addMember(h, T, { phone: removed, role: "operator", plantIds: [T.plantId], active: false });
+    const again = await sa(admins.onboarding, "POST", `/accounts/${c.id}/members`, {
+      name: "Removed Person",
+      phone: removed,
+      role: "owner",
+    });
+    expect(again.statusCode, again.body).toBe(409);
+
+    // The original login and company are untouched and need no company code.
+    const token = await signIn(h, T.ownerPhone);
+    const me = await h.app.inject({
       method: "GET",
       url: "/v1/me",
-      headers: { ...headers, "x-company-code": "secnd" },
+      headers: { authorization: `Bearer ${token}` },
     });
-    expect(picked.statusCode).toBe(200);
-    expect(picked.json().membership.role).toBe("owner");
+    expect(me.statusCode, me.body).toBe(200);
+    expect(me.json().company.name).toBe("First Co");
+  });
+
+  it("gives a login left without any company to the new member, keeping its password", async () => {
+    const c = await company(admins.onboarding, { company_code: "ORPHN" });
+    await sa(admins.onboarding, "POST", `/accounts/${c.id}/plants`, plantBody());
+    const orphan = phone();
+    await createLogin(h.auth, { name: "Orphan", phone: orphan, password: PASSWORD });
+    const res = await sa(admins.onboarding, "POST", `/accounts/${c.id}/members`, {
+      name: "Orphan",
+      phone: orphan,
+      role: "owner",
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ credentials: null, member: { existing_login: true } });
+    const token = await signIn(h, orphan);
+    const me = await h.app.inject({
+      method: "GET",
+      url: "/v1/me",
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(me.statusCode, me.body).toBe(200);
+    expect(me.json().membership.role).toBe("owner");
+    // A second onboarding of the same phone into the same company is a duplicate as before.
+    const dup = await sa(admins.onboarding, "POST", `/accounts/${c.id}/members`, {
+      name: "Orphan",
+      phone: orphan,
+      role: "accountant",
+    });
+    expect(dup.statusCode).toBe(409);
   });
 });
 
