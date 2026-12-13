@@ -58,6 +58,10 @@ const CUSTOMERS = [
   "Bhosale Housing",
 ] as const;
 
+/** A customer who has not paid all month, on short credit terms, so the dashboard has a real overdue line. */
+const SLOW_PAYER = "Om Sai Concrete";
+const SLOW_PAYER_CREDIT_DAYS = 12;
+
 const VEHICLES = [
   ["MH14HG4521", 9_800],
   ["MH12QW7730", 11_200],
@@ -189,7 +193,7 @@ async function main() {
           type: "customer",
           name,
           phone: `+9198${String(22_000_000 + i * 731_457).padStart(8, "0")}`,
-          creditDays: i % 3 === 0 ? 15 : 30,
+          creditDays: name === SLOW_PAYER ? SLOW_PAYER_CREDIT_DAYS : i % 3 === 0 ? 15 : 30,
           creditLimitPaise: (i % 2 === 0 ? 5 : 3) * 100_000_00,
           creditPolicy: "warn",
         });
@@ -237,18 +241,23 @@ async function main() {
     const device = await api("/v1/devices/register", token, { platform: "web" });
     const h = { "x-device-id": device.id };
     const weighted = materials.flatMap((m) => Array(m.weight).fill(m.id) as string[]);
+    const slowPayer = customers[CUSTOMERS.indexOf(SLOW_PAYER)]!;
     const dated: { id: string; daysAgo: number; party: string }[] = [];
     const due = new Map<string, number>(); // credit sales not yet collected, per customer
     for (let daysAgo = DAYS; daysAgo >= 0; daysAgo--) {
       const count = daysAgo === 0 ? 26 : 14 + Math.floor(rnd() * 14);
       for (let k = 0; k < count; k++) {
         const v = pick(vehicles);
-        const party = customers[Math.min(customers.length - 1, Math.floor(rnd() ** 1.6 * customers.length))]!;
+        const drawn = customers[Math.min(customers.length - 1, Math.floor(rnd() ** 1.6 * customers.length))]!;
+        // The month's first truck is the slow payer's, and they buy only on credit, so their oldest due is a month old.
+        const first = daysAgo === DAYS && k === 0;
+        const party = first ? slowPayer : drawn;
         // A multiple of 9 kg converts to whole milli-brass (4.5 t per brass), so the gate
         // payment below equals the trip total exactly.
         const netKg = 9 * (1_200 + Math.round(rnd() * 1_600));
         const material = pick(weighted);
-        const mode = rnd() < 0.62 ? "credit" : rnd() < 0.55 ? "cash" : "upi";
+        const drawnMode = rnd() < 0.62 ? "credit" : rnd() < 0.55 ? "cash" : "upi";
+        const mode = party === slowPayer ? "credit" : drawnMode;
         const totalPaise =
           (((netKg * 2) / 9) * MATERIALS[materials.findIndex((m) => m.id === material)]!.rate) / 10;
         const res = await api(
@@ -301,7 +310,7 @@ async function main() {
       // Collections: on most days a few customers pay part of what they owe, the way the owner
       // records it from the customer screen (a payments op on /v1/sync/push).
       for (const [party, owed] of due) {
-        if (daysAgo === 0 || owed < 50_000_00 || rnd() > 0.3) continue;
+        if (daysAgo === 0 || party === slowPayer || owed < 50_000_00 || rnd() > 0.3) continue;
         const amount = Math.floor((owed * (0.5 + rnd() * 0.4)) / 1_000_00) * 1_000_00;
         const id = newId();
         const deviceAt = new Date().toISOString();
@@ -449,7 +458,11 @@ async function main() {
     }
 
     // 8. Screens.
-    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    // --lang sets the browser's own locale, so native date inputs show dd/mm/yyyy as in India.
+    const browser = await chromium.launch({
+      executablePath: process.env.CHROMIUM_PATH,
+      args: ["--lang=en-IN"],
+    });
     async function session(lang: "en" | "mr", viewport: { width: number; height: number }) {
       const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "en-IN" });
       const page = await context.newPage();
