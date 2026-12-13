@@ -65,7 +65,9 @@ export async function buildApp(deps: AppDeps) {
     // Fastify's own request lines include raw URLs; we log route patterns instead.
     logController: new LogController({ disableRequestLogging: true }),
     genReqId: () => newId(),
-    trustProxy: deps.env.NODE_ENV === "production", // Caddy behind Cloudflare (Tech Doc §3)
+    // A hop count, not `true`: only the entries our own proxies wrote are believed (per-IP limits).
+    // As a function, because Fastify fails closed on a bare number.
+    trustProxy: (_address: string, hop: number) => hop < deps.env.TRUST_PROXY,
     bodyLimit: 1024 * 1024, // JSON bodies; file uploads get their own route and limit
   }).withTypeProvider<ZodTypeProvider>();
 
