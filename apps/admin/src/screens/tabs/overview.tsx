@@ -1,4 +1,5 @@
-import { CodeDialog, ErrorLine, Section } from "@admin/components/common.tsx";
+import { ActionDialog, CodeDialog, ErrorLine, Section } from "@admin/components/common.tsx";
+import { statusChangeWarning } from "@admin/lib/access.ts";
 import { type Account, type CompanyDetail, type Dealer, type Role, sa } from "@admin/lib/api.ts";
 import { STAGES, STATUS, selectClass } from "@admin/lib/labels.ts";
 import { can } from "@admin/lib/session.tsx";
@@ -94,6 +95,7 @@ function SubscriptionEditor({
   };
   const [f, setF] = useState(initial);
   const [stepUp, setStepUp] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState(false);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF((x) => ({ ...x, [k]: e.target.value }));
 
@@ -122,10 +124,12 @@ function SubscriptionEditor({
   });
   const changed = Object.keys(patch()).length > 0;
   const suspending = f.status === "suspended" && account.status !== "suspended";
+  const statusWarning = statusChangeWarning(account.status, f.status);
 
   function submit(e: FormEvent) {
     e.preventDefault();
     if (suspending) setStepUp(true);
+    else if (statusWarning) setConfirmStatus(true);
     else save.mutate(undefined);
   }
 
@@ -149,6 +153,12 @@ function SubscriptionEditor({
                 {STATUS[s].label}
               </option>
             ))}
+            {/* Closing an account is not a console status change (the API refuses it); show it as-is. */}
+            {account.status === "closed" && (
+              <option value="closed" disabled>
+                {STATUS.closed.label}
+              </option>
+            )}
           </select>
         </Field>
         <Field label="Plan" htmlFor="s-plan">
@@ -264,6 +274,15 @@ function SubscriptionEditor({
         confirmLabel="Suspend"
         onConfirm={(code) => save.mutateAsync(code)}
       />
+      <ActionDialog
+        open={confirmStatus}
+        onOpenChange={setConfirmStatus}
+        title={`Change ${account.name} to ${STATUS[f.status].label}?`}
+        description={statusWarning ?? ""}
+        confirmLabel={`Set ${STATUS[f.status].label}`}
+        destructive={f.status === "read_only"}
+        onConfirm={() => save.mutateAsync(undefined)}
+      />
     </Section>
   );
 }
@@ -365,6 +384,7 @@ function GoLive({ data, role }: { data: CompanyDetail; role: Role | undefined })
       qc.invalidateQueries({ queryKey: ["accounts"] });
     },
   });
+  const [confirmLive, setConfirmLive] = useState(false);
   const owner = data.members.find((m) => m.role === "owner");
   const live = account.onboarding_stage === "live";
   const copy = async (lang: "mr" | "en") => {
@@ -397,7 +417,10 @@ function GoLive({ data, role }: { data: CompanyDetail; role: Role | undefined })
         <ErrorLine error={mark.error} />
         <div className="flex flex-wrap items-center gap-2">
           {can(role, "onboarding") && (
-            <Button disabled={live || !ready.data?.ready || mark.isPending} onClick={() => mark.mutate()}>
+            <Button
+              disabled={live || !ready.data?.ready || mark.isPending}
+              onClick={() => setConfirmLive(true)}
+            >
               {live ? "Live" : "Mark live"}
             </Button>
           )}
@@ -412,6 +435,14 @@ function GoLive({ data, role }: { data: CompanyDetail; role: Role | undefined })
           The packet has the company code, web link and login mobile; the password was shown once in Step 3.
         </p>
       </div>
+      <ActionDialog
+        open={confirmLive}
+        onOpenChange={setConfirmLive}
+        title={`Mark ${account.name} as live?`}
+        description="Onboarding ends and this cannot be undone from the console: the onboarding role can no longer add plants or logins for this company. Send the welcome packet after this."
+        confirmLabel="Mark live"
+        onConfirm={() => mark.mutateAsync()}
+      />
     </Section>
   );
 }

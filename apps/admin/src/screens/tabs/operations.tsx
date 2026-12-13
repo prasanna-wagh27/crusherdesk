@@ -1,4 +1,5 @@
-import { ErrorLine, rupees, Section, today } from "@admin/components/common.tsx";
+import { ActionDialog, ErrorLine, rupees, Section, today } from "@admin/components/common.tsx";
+import { issueConfirmCopy } from "@admin/lib/access.ts";
 import { type CompanyDetail, sa, saDownload } from "@admin/lib/api.ts";
 import { selectClass } from "@admin/lib/labels.ts";
 import { BoulderSection } from "@admin/screens/tabs/boulder.tsx";
@@ -261,6 +262,7 @@ function Invoices({
   const toast = useToast();
   const [partyId, setPartyId] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [toIssue, setToIssue] = useState<Preview["groups"][number] | null>(null);
   const list = useQuery({
     queryKey: ["ws-invoices", accountId, plantId],
     queryFn: () => sa<{ invoices: InvoiceRow[] }>("GET", `${ws(accountId)}/invoices?plant=${plantId}`),
@@ -344,7 +346,7 @@ function Invoices({
               {g.kind === "tax_invoice" ? "GST tax invoice" : "Non-GST bill"} · {g.trips.length} trip(s) ·{" "}
               <span className="tnum font-semibold">{rupees(g.total_paise)}</span>
             </span>
-            <Button size="sm" disabled={issue.isPending} onClick={() => issue.mutate(g)}>
+            <Button size="sm" disabled={issue.isPending} onClick={() => setToIssue(g)}>
               Issue
             </Button>
           </div>
@@ -382,6 +384,14 @@ function Invoices({
           <li className="px-5 py-3 text-sm text-muted-foreground">No invoices yet.</li>
         )}
       </ul>
+      {toIssue && (
+        <ActionDialog
+          open
+          onOpenChange={(open) => !open && setToIssue(null)}
+          {...issueConfirmCopy(toIssue.kind, toIssue.trips.length, rupees(toIssue.total_paise))}
+          onConfirm={() => issue.mutateAsync(toIssue)}
+        />
+      )}
     </Section>
   );
 }

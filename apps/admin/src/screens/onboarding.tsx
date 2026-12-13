@@ -565,6 +565,8 @@ export function CredentialsDrawer({
 }) {
   const toast = useToast();
   const [copied, setCopied] = useState(false);
+  /** Closing before copying loses the password for good, so the first try only warns. */
+  const [warn, setWarn] = useState(false);
   if (!handover) return null;
   const { credentials: c } = handover;
   const web =
@@ -582,10 +584,14 @@ export function CredentialsDrawer({
     <FormDrawer
       open
       onOpenChange={(open) => {
-        if (!open) {
-          setCopied(false);
-          onClose();
+        if (open) return;
+        if (!copied && !warn) {
+          setWarn(true);
+          return;
         }
+        setCopied(false);
+        setWarn(false);
+        onClose();
       }}
       title="Copy credentials"
       description="Shown only once. Send on WhatsApp now; it cannot be displayed again."
@@ -604,6 +610,23 @@ export function CredentialsDrawer({
       }
     >
       <pre className="tnum rounded-xl bg-surface p-4 text-[15px] whitespace-pre-wrap">{text}</pre>
+      {warn && !copied && (
+        <div role="alert" className="mt-3 grid gap-2 rounded-xl border border-danger p-4 text-sm">
+          <p className="font-semibold text-danger-strong">
+            The password has not been copied. Once this closes it cannot be shown again; you would have to
+            reset it.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setWarn(false);
+              onClose();
+            }}
+          >
+            Close without copying
+          </Button>
+        </div>
+      )}
     </FormDrawer>
   );
 }
