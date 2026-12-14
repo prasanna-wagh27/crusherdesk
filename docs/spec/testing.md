@@ -381,3 +381,7 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [ ] **D20** Clock order → Devices at +4 and −2 minutes produce a correctly ordered timeline.ndjson _(Phase 1.5 (bundle CLI))_
 - [ ] **D21** Bundle → For a seeded rejected trip the bundle has trace, reject code and error keys, audit_log metadata and a failing integrity check, with no values _(Phase 1.5 (bundle CLI))_
 - [ ] **D22** Access → support_reader cannot update or delete; app_user cannot select from diag_logs; every bundle build writes support_access_log _(partial: all three role checks in `apps/api/test/diag.test.ts` and `packages/db/test/db.test.ts`; `support_access_log` belongs to the bundle CLI, Phase 1.5)_
+
+### Android Hermes startup
+
+`apps/mobile/test/startup.test.ts` checks entry registration with a UTF-8-only decoder, the real fast-png import, early crypto setup, Latin-1 aliases and byte offsets, UTF-8 and fatal errors, and preservation of a full native decoder.
