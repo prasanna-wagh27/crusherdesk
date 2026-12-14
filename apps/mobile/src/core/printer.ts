@@ -11,6 +11,7 @@ import {
 } from "@crusherdesk/print";
 import { newId } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
+import { mobileTranslator } from "./labels.ts";
 import { type Plant, receiptOf, recordPrint } from "./trip.ts";
 
 export interface PairedPrinter {
@@ -136,6 +137,7 @@ export async function printReceipt(input: {
       hide_money: input.hideMoney,
     },
     input.profile,
+    mobileTranslator(input.plant.language),
   );
   const ok = await input.printer.send(layouts, input.capture, input.profile, input.active);
   if (input.active()) {
@@ -198,6 +200,7 @@ export async function printBoulderSlip(input: {
       hide_money: input.hideMoney,
     },
     input.profile,
+    mobileTranslator(input.plant.language),
   );
   const ok = await input.printer.send([layout], input.capture, input.profile, input.active);
   if (ok && input.active()) input.db.setState(printedKey(input.id), String(Math.min(99, printed + 1)));

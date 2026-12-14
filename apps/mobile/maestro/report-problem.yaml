@@ -6,7 +6,7 @@ onFlowComplete:
 - runFlow: login.yaml
 - setAirplaneMode: enabled
 - extendedWaitUntil:
-    visible: "इंटरनेटची वाट पाहत आहे.*"
+    visible: "इंटरनेट बंद आहे|.*पाठवायच.*"
     timeout: 15000
 - tapOn:
     id: cabin-sync-status

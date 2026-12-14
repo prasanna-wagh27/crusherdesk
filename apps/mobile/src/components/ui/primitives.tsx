@@ -42,5 +42,5 @@ export function Card({ className, ...props }: ComponentProps<typeof View>) {
 }
 
 export function Text({ className, ...props }: ComponentProps<typeof NativeText>) {
-  return <NativeText className={cn("text-base text-foreground", className)} {...props} />;
+  return <NativeText className={cn("text-foreground", className)} {...props} />;
 }

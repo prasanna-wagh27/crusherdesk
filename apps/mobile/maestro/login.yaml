@@ -22,5 +22,5 @@ name: Marathi operator login
       - tapOn:
           id: cabin-sign-in
 - extendedWaitUntil:
-    visible: "सर्व सेव्ह झाले"
+    visible: "सर्व नोंदी पाठवल्या"
     timeout: 60000

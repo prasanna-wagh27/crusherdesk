@@ -1,5 +1,5 @@
 import type { Me } from "@crusherdesk/api-client";
-import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { operatorLanguage } from "@crusherdesk/i18n";
 import { drainFileCleanup } from "@crusherdesk/sync";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -7,6 +7,7 @@ import { Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.android.ts";
 import { CabinText } from "./components/cabin.tsx";
+import { mobileTranslator } from "./core/labels.ts";
 import {
   type CabinSession,
   CompanyRequired,
@@ -31,7 +32,7 @@ const origin = (() => {
   }
 })();
 const service = origin ? sessionService(origin, vault, databases, nativeFetch) : null;
-const loginText = translator(operatorLanguage);
+const loginText = mobileTranslator(operatorLanguage);
 
 export function App() {
   const [fontsReady, fontError] = useFonts({

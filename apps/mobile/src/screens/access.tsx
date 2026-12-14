@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { BigNumericPad, CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
 
@@ -85,8 +85,8 @@ export function LoginScreen({
                   value={sent ? showPhone(otp.phone) : id}
                   onChangeText={setId}
                   editable={!sent}
-                  accessibilityLabel={t("cabin.loginId")}
-                  placeholder={t("cabin.loginId")}
+                  accessibilityLabel={t(mode === "otp" ? "cabin.loginId" : "cabin.passwordId")}
+                  placeholder={t(mode === "otp" ? "cabin.loginId" : "cabin.passwordId")}
                   placeholderTextColor={palette.secondary}
                   keyboardType={mode === "otp" ? "phone-pad" : "default"}
                   autoComplete={mode === "otp" ? "tel" : "username"}
@@ -120,7 +120,7 @@ export function LoginScreen({
                       textContentType="oneTimeCode"
                       autoComplete="sms-otp"
                       maxLength={6}
-                      style={[styles.input, styles.otp]}
+                      style={[styles.input, !!otpCode && styles.otp]}
                     />
                   </>
                 )}
@@ -293,7 +293,7 @@ export function PinScreen({
   const [entry, setEntry] = useState("");
   return (
     <SafeAreaView style={styles.background}>
-      <View style={styles.pin}>
+      <ScrollView contentContainerStyle={styles.pin} keyboardShouldPersistTaps="handled">
         <CabinText strong accessibilityRole="header" style={styles.title}>
           {t(setup ? "cabin.pinSet" : "cabin.pinUnlock")}
         </CabinText>
@@ -318,7 +318,7 @@ export function PinScreen({
             setEntry("");
           }}
         />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -331,6 +331,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 25, lineHeight: 34 },
   otp: { textAlign: "center", fontSize: 24, letterSpacing: 8 },
   input: {
+    fontFamily: "CabinNoto",
     minHeight: 56,
     borderWidth: 1.5,
     borderColor: palette.border,
@@ -341,7 +342,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
   },
   pin: {
-    flex: 1,
+    flexGrow: 1,
     maxWidth: 490,
     width: "100%",
     alignSelf: "center",

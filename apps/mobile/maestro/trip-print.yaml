@@ -3,7 +3,7 @@ name: Four-step Marathi trip and print under 30 seconds
 ---
 - runFlow: login.yaml
 - runFlow: steps/new-trip.yaml
-- assertVisible: "प्रिंटर जोडलेला"
+- assertVisible: "प्रिंटर जोडला आहे"
 - evalScript: ${output.tripStartedAt = Date.now()}
 - tapOn:
     id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
@@ -11,7 +11,7 @@ name: Four-step Marathi trip and print under 30 seconds
 - assertVisible: ${MAESTRO_CABIN_MATERIAL}
 - tapOn:
     id: cabin-key-3
-- assertVisible: "प्रिंट करा"
+- assertVisible: "सेव्ह करून प्रिंट करा"
 - tapOn:
     id: cabin-trip-submit
 - extendedWaitUntil:

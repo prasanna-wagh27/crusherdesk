@@ -95,12 +95,12 @@ export function buildSlipLayouts(
   trip: SlipTrip,
   settings: SlipSettings,
   profile: PrinterProfile = SAFE_PRINTER,
+  t = translator(settings.challan_lang),
 ): SlipLayout[] {
   if (!trip.challanNo) throw new Error("challan_number_pending");
   if (!Number.isInteger(settings.copies) || settings.copies < 1 || settings.copies > copies.length)
     throw new RangeError("Invalid print copy count");
 
-  const t = translator(settings.challan_lang);
   const showMoney = settings.print_amounts && !settings.hide_money;
   const rows: SlipRow[] = [];
   const pair = (key: string, value: string, bold = false) => {
@@ -178,9 +178,9 @@ export function buildBoulderSlipLayout(
   entry: SlipBoulder,
   settings: Omit<SlipSettings, "copies">,
   profile: PrinterProfile = SAFE_PRINTER,
+  t = translator(settings.challan_lang),
 ): SlipLayout {
   if (!entry.entryNo) throw new Error("entry_number_pending");
-  const t = translator(settings.challan_lang);
   const showMoney = settings.print_amounts && !settings.hide_money;
   const rows: SlipRow[] = [];
   const pair = (key: string, value: string, bold = false) => {

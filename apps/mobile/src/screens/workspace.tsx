@@ -1,4 +1,4 @@
-import { formatISTTime, operatorLanguage, translator } from "@crusherdesk/i18n";
+import { formatISTTime, operatorLanguage } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { can, newId } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
@@ -16,18 +16,11 @@ import {
   takePhoto,
   watchConnectivity,
 } from "../adapters/platform.android.ts";
-import {
-  CabinButton,
-  CabinSheet,
-  CabinText,
-  ChipRow,
-  palette,
-  ScreenShell,
-  type T,
-} from "../components/cabin.tsx";
+import { CabinButton, CabinSheet, CabinText, ChipRow, ScreenShell, type T } from "../components/cabin.tsx";
 import { supportWhen } from "../core/background.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
+import { mobileTranslator } from "../core/labels.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
 import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
@@ -80,7 +73,7 @@ export function Workspace({
     session.me.user.language === "hi" || session.me.user.language === "en"
       ? session.me.user.language
       : operatorLanguage;
-  const t = translator(language);
+  const t = mobileTranslator(language);
   const [engine, setEngine] = useState<Engine>();
   const [closing, setClosing] = useState(false);
   const [state, setState] = useState(initialState);
@@ -380,7 +373,7 @@ export function Workspace({
                 {(["mr", "hi", "en"] as const).map((id) => (
                   <CabinButton
                     key={id}
-                    title={translator(id)(`lang.${id}`)}
+                    title={mobileTranslator(id)(`lang.${id}`)}
                     selected={language === id}
                     disabled={languageBusy}
                     onPress={() => {
@@ -784,14 +777,15 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
               onPress={() => setCategory(value)}
             />
           ))}
+          <CabinText>{t("web.support.noteHint")}</CabinText>
           <TextInput
+            multiline
+            style={{ fontFamily: "CabinNoto" }}
             className="min-h-14 rounded-lg border-[1.5px] border-border bg-card px-2 text-base text-foreground"
             value={note}
             onChangeText={setNote}
             maxLength={200}
             accessibilityLabel={t("web.support.noteHint")}
-            placeholder={t("web.support.noteHint")}
-            placeholderTextColor={palette.secondary}
           />
           <ChipRow>
             {(["now", "morning", "yesterday"] as const).map((value) => (

@@ -12,7 +12,6 @@ import {
   CabinSheet,
   CabinText,
   ChipRow,
-  palette,
   type T,
 } from "../components/cabin.tsx";
 import type { Engine } from "../core/engine.ts";
@@ -68,17 +67,19 @@ function Field({
   testID?: string;
 }) {
   return (
-    <TextInput
-      testID={testID}
-      className={fieldStyle}
-      value={value}
-      onChangeText={set}
-      accessibilityLabel={label}
-      placeholder={label}
-      placeholderTextColor={palette.secondary}
-      maxLength={max}
-      autoCapitalize={caps ? "characters" : "sentences"}
-    />
+    <>
+      <CabinText>{label}</CabinText>
+      <TextInput
+        style={{ fontFamily: "CabinNoto" }}
+        testID={testID}
+        className={fieldStyle}
+        value={value}
+        onChangeText={set}
+        accessibilityLabel={label}
+        maxLength={max}
+        autoCapitalize={caps ? "characters" : "sentences"}
+      />
+    </>
   );
 }
 
@@ -1122,7 +1123,7 @@ export function OwnerScreen({
         ["cabin.cash.expense", formatPaise(data.dashboard.expenses_paise)],
         ["units.brass", formatQuantity(data.dashboard.qty_brass_milli)],
         ["units.ton", formatQuantity(data.dashboard.qty_ton_milli)],
-        ["web.dash.cashVsUpi", formatPaise(data.dashboard.upi_paise + data.dashboard.other_paise)],
+        ["cabin.otherReceipts", formatPaise(data.dashboard.upi_paise + data.dashboard.other_paise)],
         ["web.dash.udhari", formatPaise(data.dashboard.udhari_paise)],
       ] as const)
     : [];
@@ -1252,7 +1253,7 @@ export function CustomerShare({
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
       <CabinText strong>{t("nav.customers")}</CabinText>
-      <Field label={t("cabin.chooseParty")} value={search} set={setSearch} />
+      <Field label={t("trip.selectCustomer")} value={search} set={setSearch} />
       <ChipRow>
         {customers.map((p) => (
           <CabinButton key={p.id} title={p.name} selected={party === p.id} onPress={() => setParty(p.id)} />

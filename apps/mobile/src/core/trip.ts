@@ -252,8 +252,9 @@ export function prepareTrip(input: {
   const km = basis === "per_ton_km" ? decimal(draft.freightKm ?? "", 1) : null;
   const payee = draft.freightPayee ?? "own";
   const billed = draft.freightBilled ?? true;
-  if (freight && ((basis === "per_ton_km" && !km) || (payee === "transporter" && !draft.transporter)))
-    throw new TripIssue("web.trips.checkFields");
+  if (freight && basis === "per_ton_km" && !km) throw new TripIssue("cabin.freightDistance");
+  if (freight && payee === "transporter" && !draft.transporter)
+    throw new TripIssue("cabin.freightTransporter");
   const paid = checkedAmount(draft.gate);
   const price = hideMoney
     ? null

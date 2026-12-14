@@ -31,7 +31,6 @@ export function CabinButton({
   style,
   label,
   height = 56,
-  lines = 1,
   testID,
 }: {
   title: string;
@@ -43,7 +42,6 @@ export function CabinButton({
   style?: ViewProps["style"];
   label?: string;
   height?: number;
-  lines?: number;
   testID?: string;
 }) {
   const colored = Boolean((selected || tone !== "secondary") && !disabled);
@@ -55,13 +53,13 @@ export function CabinButton({
       accessibilityState={{ disabled, selected }}
       onPress={onPress}
       disabled={disabled}
-      style={[{ minHeight: height }, style]}
+      style={[{ minHeight: height, paddingVertical: 3 }, style]}
     >
-      <CabinText strong numberOfLines={lines} className={colored ? "text-center text-white" : "text-center"}>
+      <CabinText strong className={colored ? "text-center text-white" : "text-center"}>
         {title}
       </CabinText>
       {!!hint && (
-        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-secondary"}>
+        <CabinText className={colored ? "text-center text-white" : "text-center text-secondary"}>
           {hint}
         </CabinText>
       )}
@@ -139,7 +137,6 @@ export function StatusPill({
       title={title}
       tone={tone}
       onPress={onPress}
-      lines={2}
       style={[styles.pill, { flex: tone === "warning" ? 1.4 : 1 }]}
     />
   );
@@ -176,7 +173,7 @@ export function ScreenShell({
             style={styles.place}
           />
         ) : (
-          <CabinText testID="cabin-place" strong numberOfLines={1} style={styles.placeText}>
+          <CabinText testID="cabin-place" strong style={styles.placeText}>
             {where}
           </CabinText>
         ))}
@@ -234,7 +231,7 @@ export function CabinSheet({
 }
 const styles = StyleSheet.create({
   shell: { flex: 1, backgroundColor: palette.background },
-  text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
+  text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: true },
   bold: { fontFamily: "CabinNotoBold" },
   chipRow: { flexGrow: 0, flexShrink: 0, minHeight: 56 },
   chips: { alignItems: "center", gap: 5, paddingHorizontal: 2 },
@@ -242,7 +239,7 @@ const styles = StyleSheet.create({
   keyRow: { flexDirection: "row", gap: 4 },
   digit: { fontSize: 24, lineHeight: 32 },
   pill: { borderRadius: 10, paddingHorizontal: 3 },
-  indicators: { flexDirection: "row", height: 56, paddingHorizontal: 6, gap: 5 },
+  indicators: { flexDirection: "row", minHeight: 56, paddingHorizontal: 6, gap: 5 },
   place: { marginHorizontal: 6, marginTop: 4, borderRadius: 10 },
   placeText: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 2 },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },

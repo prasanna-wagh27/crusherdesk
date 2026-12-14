@@ -141,7 +141,7 @@ function PrintRow({ row }: { row: SlipRow }) {
   if (row.type === "pair")
     return (
       <View style={styles.pair}>
-        <Text style={type}>{row.label}</Text>
+        <Text style={[type, styles.label]}>{row.label}</Text>
         <Text style={[type, styles.value]}>{row.value}</Text>
       </View>
     );
@@ -150,9 +150,10 @@ function PrintRow({ row }: { row: SlipRow }) {
 
 const styles = StyleSheet.create({
   paper: { position: "absolute", left: -9999, top: 0, padding: 16, backgroundColor: "#FFFFFF" },
-  text: { color: "#000000", fontSize: 22, fontFamily: "CabinNoto", lineHeight: 31 },
+  text: { color: "#000000", fontSize: 22, fontFamily: "CabinNoto", includeFontPadding: true },
   bold: { fontFamily: "CabinNotoBold" },
   pair: { flexDirection: "row", justifyContent: "space-between", gap: 6 },
+  label: { flexShrink: 1 },
   value: { maxWidth: "53%", textAlign: "right" },
   qrRow: { flexDirection: "row" },
   rule: { borderBottomWidth: 2, borderColor: "#000000", marginVertical: 8 },
