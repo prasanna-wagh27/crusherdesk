@@ -3,11 +3,15 @@ import { can, newId } from "@crusherdesk/shared";
 import {
   createSyncLoop,
   DIAGNOSTICS_INTERVAL_MS,
+  discardRejected,
   drainFileCleanup,
   type PhotoFiles,
   pendingCount,
   queuePhoto,
   recordDiagnostics,
+  rejectedCount,
+  rejectedOps,
+  retryRejected,
   type StorageCapacity,
   SYNC_INTERVAL_MS,
   storageGuard,
@@ -29,6 +33,8 @@ import { type Draft, type Plant, type Receipt, saveTrip, TripIssue } from "./tri
 export interface EngineState {
   online: boolean;
   pending: number;
+  /** Entries the server turned down; kept on the phone until retried or removed. */
+  rejected: number;
   initializing: boolean;
   storageWarning: boolean;
   stockWarning?: boolean;
@@ -115,6 +121,7 @@ export function cabinEngine(input: {
     input.onChange({
       online: connected && healthy,
       pending: pendingCount(db),
+      rejected: rejectedCount(db),
       initializing,
       storageWarning: storage.warn || storageFailed,
       stockWarning,
@@ -429,6 +436,16 @@ export function cabinEngine(input: {
       auxiliary();
     },
     lastCase: () => db.state("cabin.lastCase") || undefined,
+    rejectedEntries: () => rejectedOps(db),
+    retryRejected(opId: string) {
+      retryRejected(db, opId, new Date(now()));
+      update();
+      void tick();
+    },
+    discardRejected(opId: string) {
+      discardRejected(db, opId);
+      update();
+    },
     clearLastCase: () => db.setState("cabin.lastCase", ""),
     caseNumber: (id: string) => db.state(`cabin.case:${id}`),
   };

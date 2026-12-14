@@ -63,6 +63,7 @@ type Pref = { address: string | null; profile: "58mm" | "80mm" };
 const initialState: EngineState = {
   online: false,
   pending: 0,
+  rejected: 0,
   initializing: true,
   storageWarning: false,
   photosAllowed: false,
@@ -807,6 +808,49 @@ function PrinterSettings({
   );
 }
 
+/** Entries the server turned down: kept on the phone, each one retried or removed by the operator. */
+function NotSaved({ t, engine }: { t: T; engine: Engine }) {
+  const [removing, setRemoving] = useState<string>();
+  const entries = engine.rejectedEntries();
+  if (entries.length === 0) return null;
+  const label = (key: string, fallback: string) => {
+    const text = t(key);
+    return text === key ? fallback.replaceAll("_", " ") : text;
+  };
+  return (
+    <View testID="cabin-not-saved" className="gap-2">
+      <CabinText strong accessibilityRole="header">
+        {t("cabin.notSavedTitle")}
+      </CabinText>
+      <CabinText>{t("cabin.notSavedHelp")}</CabinText>
+      {entries.map((e) => (
+        <View key={e.opId} className="gap-1">
+          <CabinText strong>
+            {[label(`web.attn.entity.${e.entity}`, e.entity), e.deviceAt ? formatISTTime(e.deviceAt) : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </CabinText>
+          <CabinText>{label(`web.error.${e.code}`, e.code)}</CabinText>
+          <CabinButton
+            testID={`cabin-retry-${e.opId}`}
+            title={t("cabin.retrySend")}
+            onPress={() => engine.retryRejected(e.opId)}
+          />
+          <CabinButton
+            testID={`cabin-discard-${e.opId}`}
+            title={t(removing === e.opId ? "cabin.discardConfirm" : "cabin.discard")}
+            onPress={() => {
+              if (removing !== e.opId) return setRemoving(e.opId);
+              setRemoving(undefined);
+              engine.discardRejected(e.opId);
+            }}
+          />
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: string | undefined }) {
   const [category, setCategory] = useState<SupportCase["category"]>("print");
   const [note, setNote] = useState("");
@@ -815,6 +859,7 @@ function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: 
   const caseNo = submitted ? engine.caseNumber(submitted) : undefined;
   return (
     <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
+      <NotSaved t={t} engine={engine} />
       <CabinText strong>{t("web.support.title")}</CabinText>
       {submitted ? (
         <>

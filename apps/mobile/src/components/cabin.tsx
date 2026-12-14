@@ -199,7 +199,7 @@ export function ScreenShell({
         />
         <StatusPill
           testID="cabin-sync-status"
-          title={t(sync.key, { count: state.pending })}
+          title={t(sync.key, { count: sync.key === "cabin.notSaved" ? state.rejected : state.pending })}
           tone={sync.tone}
           onPress={onSupport}
         />

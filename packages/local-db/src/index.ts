@@ -1,9 +1,19 @@
 import { getTableColumns, getTableName } from "drizzle-orm";
 import type { AnySQLiteColumn } from "drizzle-orm/sqlite-core";
-import { boulderIntakeMigration, fuelDieselMigration, initialMigration } from "./migration.ts";
+import {
+  boulderIntakeMigration,
+  fuelDieselMigration,
+  initialMigration,
+  rejectedOpsMigration,
+} from "./migration.ts";
 import { syncedTables } from "./schema.ts";
 
-export { boulderIntakeMigration, fuelDieselMigration, initialMigration } from "./migration.ts";
+export {
+  boulderIntakeMigration,
+  fuelDieselMigration,
+  initialMigration,
+  rejectedOpsMigration,
+} from "./migration.ts";
 export * from "./schema.ts";
 
 export type SqlValue = string | number | null | Uint8Array;
@@ -44,14 +54,12 @@ export class LocalDatabase {
     connection.execSync("PRAGMA foreign_keys = ON");
     this.transaction(() => {
       const version = this.one<{ user_version: number }>("PRAGMA user_version")!.user_version;
-      if (version === 0)
-        connection.execSync(
-          `${initialMigration}\n${boulderIntakeMigration}\n${fuelDieselMigration}\nPRAGMA user_version = 3;`,
-        );
-      else if (version === 1)
-        connection.execSync(`${boulderIntakeMigration}\n${fuelDieselMigration}\nPRAGMA user_version = 3;`);
-      else if (version === 2) connection.execSync(`${fuelDieselMigration}\nPRAGMA user_version = 3;`);
-      else if (version !== 3) throw new Error(`Unsupported local SQLite version ${version}`);
+      // Each install runs the steps after its own version, in order.
+      const steps = [initialMigration, boulderIntakeMigration, fuelDieselMigration, rejectedOpsMigration];
+      if (version < 0 || version > steps.length || !Number.isInteger(version))
+        throw new Error(`Unsupported local SQLite version ${version}`);
+      if (version < steps.length)
+        connection.execSync(`${steps.slice(version).join("\n")}\nPRAGMA user_version = ${steps.length};`);
     });
   }
 

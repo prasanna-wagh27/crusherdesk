@@ -846,3 +846,25 @@ CREATE INDEX fuel_entries_business_date ON fuel_entries (business_date);
 CREATE INDEX fuel_entries_vehicle ON fuel_entries (vehicle_id, business_date);
 CREATE INDEX fuel_entries_machinery ON fuel_entries (machinery_id, business_date);
 `;
+
+/**
+ * v4: entries the server turned down are kept here instead of being deleted, so nothing typed on
+ * the phone is lost; the operator retries or discards each one.
+ */
+export const rejectedOpsMigration = `
+CREATE TABLE rejected_ops (
+  op_id TEXT PRIMARY KEY NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL CHECK (action IN ('upsert', 'delete', 'restore')),
+  payload TEXT NOT NULL,
+  optimistic_row TEXT,
+  base_version INTEGER,
+  device_at TEXT,
+  trace_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  code TEXT NOT NULL,
+  rejected_at INTEGER NOT NULL
+);
+CREATE INDEX rejected_ops_created ON rejected_ops (created_at);
+`;

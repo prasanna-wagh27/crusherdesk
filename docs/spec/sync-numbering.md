@@ -39,7 +39,7 @@ Body `{ops:[{op_id, entity, entity_id, action, payload, base_version, device_at,
 1. Client sends ≤200 pending ops in creation order: every 15 s online, on app focus, right after a save. Rate: 2 push/s per device.
 2. Every write (push, REST, worker, purge) takes the account advisory lock via the `server_seq` trigger ⇒ server_seq order = commit order per account.
 3. Per op: `op_id` in `sync_ops` → `duplicate` (return stored result). Else validate with entity Zod schema + `can()`, apply, re-derive postings, write `audit_log`, record `sync_ops` — one transaction.
-4. Result `applied` (+new `version`) | `duplicate` | `rejected`(code). Client deletes applied+duplicate. A rejected op never asks the operator to act: device takes the server copy; rejection shows on owner's Needs Attention.
+4. Result `applied` (+new `version`) | `duplicate` | `rejected`(code). Client deletes applied+duplicate. A rejected op leaves the outbox and moves to `rejected_ops` (local v4) with its payload and code, so nothing typed is lost; the device shows the server copy meanwhile. The sync pill turns red ("Not saved") and the support page lists each one with Send again (re-queued as a new `op_id`, same `device_at`) and Remove (two taps). Two answers keep nothing: `duplicate_key` with a `canonical_id` (merged) and `deleted` (QA 21). The rejection also shows on the owner's Needs Attention.
 5. Ops apply in order; an op depending on a rejected op (same `entity_id`) → `dependency_rejected`.
 
 ## Pull `GET /v1/sync/pull?cursor=<server_seq>&limit=1000`

@@ -168,6 +168,16 @@ describe("sync pill", () => {
   it("says uploading, not waiting for internet, when online with work pending", () => {
     expect(syncPill({ online: true, pending: 3 })).toEqual({ key: "cabin.uploading", tone: "warning" });
   });
+  it("puts entries the server turned down first, in red, online or not", () => {
+    expect(syncPill({ online: true, pending: 0, rejected: 2 })).toEqual({
+      key: "cabin.notSaved",
+      tone: "danger",
+    });
+    expect(syncPill({ online: false, pending: 3, rejected: 1 })).toEqual({
+      key: "cabin.notSaved",
+      tone: "danger",
+    });
+  });
   it("waits for the internet when offline, with or without pending work", () => {
     expect(syncPill({ online: false, pending: 3 })).toEqual({ key: "cabin.waiting", tone: "warning" });
     expect(syncPill({ online: false, pending: 0 })).toEqual({ key: "cabin.waiting", tone: "warning" });

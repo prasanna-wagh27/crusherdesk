@@ -78,7 +78,7 @@ it("upgrades a v1 install in place with the boulder intake columns and keeps its
     getAllSync: <Row>(sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params) as Row[],
   };
   const db = new LocalDatabase(connection);
-  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
+  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 4 });
   expect(db.row("boulder_entries", "b1")).toMatchObject({
     billing: "per_trip",
     tonsMilli: 9000,
@@ -115,8 +115,9 @@ it("upgrades a v2 install in place with the diesel log tables, keeps its rows an
     getAllSync: <Row>(sql: string, ...params: SqlValue[]) => raw.prepare(sql).all(...params) as Row[],
   };
   const db = new LocalDatabase(connection);
-  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 3 });
+  expect(raw.prepare("PRAGMA user_version").get()).toMatchObject({ user_version: 4 });
   expect(db.row("boulder_entries", "b1")).toMatchObject({ billing: "per_trip", tonsMilli: 9000 });
+  expect(db.all("SELECT * FROM rejected_ops")).toEqual([]); // v4: turned-down entries are kept here
   // photo_required is a JSON column: the new `fuel` key needs no migration
   db.replace("plant_settings", { plantId: "p", photoRequired: { trip: true, fuel: true } });
   expect(db.row("plant_settings", "p")).toMatchObject({ photoRequired: { trip: true, fuel: true } });

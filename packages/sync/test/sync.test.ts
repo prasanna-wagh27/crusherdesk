@@ -5,6 +5,7 @@ import { openMemory } from "../../local-db/test/sqlite.ts";
 import {
   applyPullPage,
   createSyncLoop,
+  discardRejected,
   drainFileCleanup,
   pendingCount,
   pruneHistory,
@@ -12,6 +13,9 @@ import {
   pushBatch,
   readLocalRow,
   recordDiagnostics,
+  rejectedCount,
+  rejectedOps,
+  retryRejected,
   stageNewBoulder,
   stageNewTrip,
   stageOperation,
@@ -150,6 +154,59 @@ it("QA 21 drops a rejected edit silently and uses the latest pulled copy", async
   });
   expect(readLocalRow(db(), "trips", "trip")?.deletedAt).toBe(now.toISOString());
   expect(pendingCount(db())).toBe(0);
+});
+
+it("keeps an entry the server turns down on the phone; it can be sent again as a new op or removed", async () => {
+  queue("late", { device_at: "2026-12-03T10:00:00+05:30" });
+  queue("other");
+  const push = vi.fn(async (ops: SyncOperation[]) => ({
+    results: ops.map(
+      (op): SyncResult =>
+        op.entity_id === "late"
+          ? { op_id: op.op_id, status: "rejected", code: "validation" }
+          : { op_id: op.op_id, status: "rejected", code: "dependency_rejected" },
+    ),
+  }));
+  await pushBatch(db(), { push }, now);
+  expect(pendingCount(db())).toBe(0);
+  expect(rejectedCount(db())).toBe(2);
+  expect(rejectedOps(db())).toMatchObject([
+    { opId: "op-late", entity: "trips", entityId: "late", code: "validation", rejectedAt: now.getTime() },
+    { opId: "op-other", code: "dependency_rejected" },
+  ]);
+  expect(rejectedOps(db())[0]!.payload).toMatchObject({
+    party_id: "p",
+    device_at: "2026-12-03T10:00:00+05:30",
+  });
+  // a turned-down entry no longer shows as if it were saved
+  expect(readLocalRow(db(), "trips", "late")).toBeUndefined();
+
+  const retried = retryRejected(db(), "op-late", now);
+  expect(retried).not.toBe("op-late"); // the server remembers the old op_id and would reject it again
+  expect(rejectedCount(db())).toBe(1);
+  expect(pendingCount(db())).toBe(1);
+  expect(readLocalRow(db(), "trips", "late")).toMatchObject({ device_at: "2026-12-03T10:00:00+05:30" });
+  await pushBatch(db(), { push: async (ops) => accepted(ops) }, now);
+  expect(push.mock.calls).toHaveLength(1);
+  expect(pendingCount(db())).toBe(0);
+
+  discardRejected(db(), "op-other");
+  expect(rejectedOps(db())).toEqual([]);
+  expect(retryRejected(db(), "op-other", now)).toBeUndefined();
+});
+
+it("keeps nothing for a merged duplicate or an edit of a row someone deleted", async () => {
+  queue("merged");
+  queue("gone");
+  await pushBatch(db(), {
+    push: async ([a, b]) => ({
+      results: [
+        { op_id: a!.op_id, status: "rejected", code: "duplicate_key", canonical_id: "server-trip" },
+        { op_id: b!.op_id, status: "rejected", code: "deleted" },
+      ],
+    }),
+  });
+  expect(rejectedCount(db())).toBe(0);
 });
 
 it("QA 22 rewrites a duplicate vehicle locally and queued payloads past the 200-op batch boundary", async () => {

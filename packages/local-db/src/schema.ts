@@ -795,6 +795,20 @@ export const outbox = sqliteTable("outbox", {
     .notNull()
     .default("pending"),
 });
+export const rejectedOps = sqliteTable("rejected_ops", {
+  opId: text("op_id").primaryKey(),
+  entity: text("entity").notNull(),
+  entityId: text("entity_id").notNull(),
+  action: text("action").notNull(),
+  payload: text("payload", { mode: "json" }).notNull(),
+  optimisticRow: text("optimistic_row", { mode: "json" }),
+  baseVersion: integer("base_version"),
+  deviceAt: text("device_at"),
+  traceId: text("trace_id").notNull(),
+  createdAt: integer("created_at").notNull(),
+  code: text("code").notNull(),
+  rejectedAt: integer("rejected_at").notNull(),
+});
 export const syncState = sqliteTable("sync_state", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),

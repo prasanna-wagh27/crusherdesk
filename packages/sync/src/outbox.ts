@@ -82,10 +82,96 @@ export function readLocalRow(db: LocalDatabase, entity: Entity, id: string): Cli
 export const pendingCount = (db: LocalDatabase) =>
   db.one<{ count: number }>("SELECT count(*) AS count FROM outbox WHERE state = 'pending'")!.count;
 
-function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult) {
+export interface RejectedOp {
+  opId: string;
+  entity: Entity;
+  entityId: string;
+  action: SyncOperation["action"];
+  payload: ClientRow;
+  deviceAt: string | null;
+  code: string;
+  createdAt: number;
+  rejectedAt: number;
+}
+
+/** Entries the server turned down, oldest first. They stay on the phone until retried or discarded. */
+export function rejectedOps(db: LocalDatabase): RejectedOp[] {
+  return db
+    .all<{
+      op_id: string;
+      entity: Entity;
+      entity_id: string;
+      action: SyncOperation["action"];
+      payload: string;
+      device_at: string | null;
+      code: string;
+      created_at: number;
+      rejected_at: number;
+    }>("SELECT * FROM rejected_ops ORDER BY created_at, op_id")
+    .map((r) => ({
+      opId: r.op_id,
+      entity: r.entity,
+      entityId: r.entity_id,
+      action: r.action,
+      payload: JSON.parse(r.payload) as ClientRow,
+      deviceAt: r.device_at,
+      code: r.code,
+      createdAt: r.created_at,
+      rejectedAt: r.rejected_at,
+    }));
+}
+
+export const rejectedCount = (db: LocalDatabase) =>
+  db.one<{ count: number }>("SELECT count(*) AS count FROM rejected_ops")!.count;
+
+/**
+ * Queues a turned-down entry again, as a new operation: the server remembers the old op_id and
+ * would answer with the same rejection. The original device time stays, so it keeps its day.
+ */
+export function retryRejected(db: LocalDatabase, opId: string, now = new Date()) {
+  return db.transaction(() => {
+    const r = db.one<OutboxRow & { code: string }>("SELECT * FROM rejected_ops WHERE op_id = ?", opId);
+    if (!r) return undefined;
+    db.run("DELETE FROM rejected_ops WHERE op_id = ?", opId);
+    return stageOperation(
+      db,
+      {
+        entity: r.entity,
+        entityId: r.entity_id,
+        action: r.action,
+        payload: JSON.parse(r.payload) as ClientRow,
+        optimisticRow: r.optimistic_row ? (JSON.parse(r.optimistic_row) as ClientRow) : undefined,
+        baseVersion: r.base_version,
+        deviceAt: r.device_at ?? undefined,
+        traceId: r.trace_id,
+      },
+      now,
+    );
+  });
+}
+
+/** Drops a turned-down entry for good, after the operator says so. */
+export function discardRejected(db: LocalDatabase, opId: string) {
+  db.run("DELETE FROM rejected_ops WHERE op_id = ?", opId);
+}
+
+function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult, now: Date) {
   if (result.code || result.status === "rejected") {
-    if (result.code === "duplicate_key" && result.canonical_id)
-      applyAlias(db, { entity: op.entity, from: op.entity_id, to: result.canonical_id });
+    const resolved = result.code === "duplicate_key" && result.canonical_id;
+    if (resolved) applyAlias(db, { entity: op.entity, from: op.entity_id, to: result.canonical_id! });
+    // Keep what the operator typed (finding 1 of the third pass). Two answers need nothing kept:
+    // a duplicate the server merged into its own row, and an edit of a row someone deleted (QA 21),
+    // where the phone takes the server's copy.
+    else if (result.status === "rejected" && result.code !== "deleted")
+      db.run(
+        `INSERT OR REPLACE INTO rejected_ops (op_id, entity, entity_id, action, payload, optimistic_row,
+           base_version, device_at, trace_id, created_at, code, rejected_at)
+         SELECT op_id, entity, entity_id, action, payload, optimistic_row, base_version, device_at,
+           trace_id, created_at, ?, ? FROM outbox WHERE sequence = ?`,
+        result.code ?? "rejected",
+        now.getTime(),
+        op.sequence,
+      );
     db.run("DELETE FROM outbox WHERE sequence = ?", op.sequence);
     return;
   }
@@ -102,7 +188,7 @@ function applyResult(db: LocalDatabase, op: OutboxRow, result: SyncResult) {
   );
 }
 
-export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "push">) {
+export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "push">, now = new Date()) {
   const batch = db.all<OutboxRow>(
     `SELECT o.* FROM outbox o WHERE o.state = 'pending'
       AND NOT EXISTS (
@@ -147,7 +233,7 @@ export async function pushBatch(db: LocalDatabase, api: Pick<SyncTransport, "pus
     response.results.forEach((result, i) => {
       // Earlier operations may have mapped this operation's entity ID to its canonical ID.
       const op = db.one<OutboxRow>("SELECT * FROM outbox WHERE sequence = ?", batch[i]!.sequence)!;
-      applyResult(db, op, result);
+      applyResult(db, op, result, now);
     });
   });
   return batch.length;

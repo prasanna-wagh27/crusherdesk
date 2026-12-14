@@ -17,8 +17,12 @@ export function backTarget(page: string): "trip" | null {
   return page === "trip" ? null : "trip";
 }
 
-/** The sync pill: all saved, uploading while online with work pending, or waiting for the internet. */
-export function syncPill(state: { online: boolean; pending: number }) {
+/**
+ * The sync pill: entries the server turned down come first (they need the operator), then all
+ * saved, uploading while online with work pending, or waiting for the internet.
+ */
+export function syncPill(state: { online: boolean; pending: number; rejected?: number }) {
+  if (state.rejected) return { key: "cabin.notSaved", tone: "danger" } as const;
   if (state.online && state.pending === 0) return { key: "cabin.synced", tone: "success" } as const;
   return { key: state.online ? "cabin.uploading" : "cabin.waiting", tone: "warning" } as const;
 }
