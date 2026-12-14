@@ -663,7 +663,8 @@ describe("the other sheets", () => {
       tx.select().from(schema.partyOpeningDues).where(eq(schema.partyOpeningDues.partyId, patil)),
     );
     expect(dues.map((d) => d.amountPaise).sort((a, b) => a - b)).toEqual([-5_000_050, 60_000_000]);
-    const ledger = await call(h, owner, "GET", `/v1/parties/${patil}/ledger`);
+    // The ledger shows the last 30 days unless asked for more; the opening dues go back to April.
+    const ledger = await call(h, owner, "GET", `/v1/parties/${patil}/ledger?from=2026-04-01&to=2026-11-30`);
     expect(ledger.statusCode).toBe(200);
     const body = ledger.json();
     expect(body.closing_paise).toBe(60_000_000 - 5_000_050);
