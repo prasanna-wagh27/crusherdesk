@@ -1,6 +1,7 @@
 import type { PullPage } from "@crusherdesk/api-client";
 import { type ClientRow, type Entity, entityId, isEntity, type LocalDatabase } from "@crusherdesk/local-db";
 import { addDays, businessDateIST } from "@crusherdesk/shared";
+import { noteServerTime } from "./clock.ts";
 import { storeNumberBlocks } from "./numbering.ts";
 import type { SyncTransport } from "./outbox.ts";
 import { ownerEntities } from "./references.ts";
@@ -187,6 +188,7 @@ export async function pullAll(db: LocalDatabase, api: Pick<SyncTransport, "pull"
   let more: boolean;
   do {
     const page = await api.pull({ cursor: maxCursor(db), limit: 1000 });
+    noteServerTime(db, page.server_at);
     applyPullPage(db, page);
     more = page.has_more;
   } while (more);

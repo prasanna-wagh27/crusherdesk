@@ -205,7 +205,7 @@ export function Workspace({
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const receiptLabel = current ? `${current.slip.vehicleReg} · ${current.slip.partyName}` : "";
   const hideMoney = session.me.membership.hideMoney;
-  const signOutWarning = signOutPrompt(state.pending);
+  const signOutWarning = signOutPrompt(state.pending + state.rejected);
   const openPages = () => setPages(true);
 
   function go(route: Page) {
@@ -380,6 +380,7 @@ export function Workspace({
                 hideMoney={hideMoney}
                 printOnline={printOnline}
                 storageWarning={state.storageWarning}
+                clockUnknown={state.clockUnknown}
                 photosAllowed={state.photosAllowed}
                 numberAvailable={(prefix) =>
                   db.one(
@@ -582,16 +583,21 @@ export function Workspace({
       {signingOut && !locked && engine && (
         <CabinSheet t={t} title={t("cabin.signOut")} onClose={() => setSigningOut(false)}>
           <CabinText accessibilityRole="alert">{t(signOutWarning.key, signOutWarning.vars)}</CabinText>
+          {!signOutWarning.blocked && (
+            <CabinButton
+              tone="danger"
+              testID="cabin-sign-out-confirm"
+              title={t("cabin.signOut")}
+              onPress={() => {
+                setSigningOut(false);
+                void engine.stop().then(() => leave(session, "logout"));
+              }}
+            />
+          )}
           <CabinButton
-            tone="danger"
-            testID="cabin-sign-out-confirm"
-            title={t("cabin.signOut")}
-            onPress={() => {
-              setSigningOut(false);
-              void engine.stop().then(() => leave(session, "logout"));
-            }}
+            title={t(signOutWarning.blocked ? "common.close" : "common.cancel")}
+            onPress={() => setSigningOut(false)}
           />
-          <CabinButton title={t("common.cancel")} onPress={() => setSigningOut(false)} />
         </CabinSheet>
       )}
       {pages && !locked && (

@@ -1,6 +1,7 @@
 import type { Me } from "@crusherdesk/api-client";
 import { can, newId } from "@crusherdesk/shared";
 import {
+  clockKnown,
   createSyncLoop,
   DIAGNOSTICS_INTERVAL_MS,
   discardRejected,
@@ -15,6 +16,7 @@ import {
   type StorageCapacity,
   SYNC_INTERVAL_MS,
   storageGuard,
+  trustedNow,
   uploadDiagnostics,
   uploadPhotos,
 } from "@crusherdesk/sync";
@@ -37,6 +39,8 @@ export interface EngineState {
   rejected: number;
   initializing: boolean;
   storageWarning: boolean;
+  /** True on a phone that has never synced: entries are dated from its own clock until it does. */
+  clockUnknown?: boolean;
   stockWarning?: boolean;
   photosAllowed: boolean;
 }
@@ -79,7 +83,8 @@ export function cabinEngine(input: {
 }) {
   const { session, files } = input;
   const { db, api } = session;
-  const now = input.now ?? Date.now;
+  // Entries are dated from the server's time, never the phone's own date (third pass #4).
+  const now = input.now ?? (() => trustedNow(db));
   const sessionId = newId();
   let active = true;
   let connected = false;
@@ -124,6 +129,7 @@ export function cabinEngine(input: {
       rejected: rejectedCount(db),
       initializing,
       storageWarning: storage.warn || storageFailed,
+      clockUnknown: !clockKnown(db),
       stockWarning,
       photosAllowed: storage.photosAllowed,
     });

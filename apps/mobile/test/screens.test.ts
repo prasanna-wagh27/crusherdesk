@@ -190,14 +190,15 @@ describe("sync pill", () => {
 });
 
 describe("sign-out confirmation", () => {
-  it("asks plainly when everything is uploaded", () => {
-    expect(signOutPrompt(0)).toEqual({ key: "cabin.signOutConfirm", vars: {} });
+  it("asks plainly when everything is uploaded, and says the phone is cleared", () => {
+    expect(signOutPrompt(0)).toEqual({ key: "cabin.signOutConfirm", vars: {}, blocked: false });
+    expect(translate("en", "cabin.signOutConfirm")).toMatch(/cleared/);
   });
-  it("warns with the count while entries are not uploaded", () => {
+  it("blocks sign-out with Sync first while entries are not uploaded", () => {
     const prompt = signOutPrompt(4);
-    expect(prompt).toEqual({ key: "cabin.signOutPending", vars: { count: 4 } });
+    expect(prompt).toEqual({ key: "cabin.signOutSyncFirst", vars: { count: 4 }, blocked: true });
     expect(translate("mr", prompt.key, prompt.vars)).toContain("4 नोंदी");
-    expect(translate("en", prompt.key, prompt.vars)).toMatch(/^4 entries are not uploaded/);
+    expect(translate("en", prompt.key, prompt.vars)).toMatch(/^Sync first: 4 entries are not uploaded/);
   });
 });
 

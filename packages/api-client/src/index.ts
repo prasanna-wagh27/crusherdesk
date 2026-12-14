@@ -142,7 +142,8 @@ export type SyncResult = Result<typeof pushOps>["results"][number];
 export type Me = Result<typeof getMe>;
 export type Trip = Result<typeof listTrips>["trips"][number];
 export type TripCreate = z.input<typeof CreateTripBody>;
-export type PullPage = Result<typeof pullRows>;
+/** `server_at` is missing from servers older than the phone clock fix. */
+export type PullPage = Omit<Result<typeof pullRows>, "server_at"> & { server_at?: string };
 export type UploadRequest = z.input<typeof UploadBody>;
 export type PhotoUploadResult = Result<typeof createUpload>;
 

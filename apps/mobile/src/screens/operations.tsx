@@ -1,6 +1,6 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
-import { readLocalRow } from "@crusherdesk/sync";
+import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
 import { type KeyboardTypeOptions, ScrollView, TextInput } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -517,7 +517,7 @@ export function CashScreen({
                     : kind === "handover"
                       ? { kind, amount, note: extra, recipient: party }
                       : { kind, amount, method, party },
-                  new Date(),
+                  new Date(trustedNow(session.db)),
                   { id, attachment },
                 );
                 setAmount("");
@@ -735,7 +735,7 @@ export function DieselScreen({
                   newId(),
                 ),
             );
-            saveFuel(session, plant.id, draft, new Date(), { id, attachment });
+            saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment });
             setDraft((old) => ({
               ...old,
               vehicle: undefined,
@@ -1003,7 +1003,10 @@ export function BoulderScreen({
                       newId(),
                     ),
                 );
-                saveBoulder(session, plant.id, { ...draft, tare }, new Date(), { id, attachment });
+                saveBoulder(session, plant.id, { ...draft, tare }, new Date(trustedNow(session.db)), {
+                  id,
+                  attachment,
+                });
                 setLastSaved(draft.mode === "bulk" ? undefined : id);
                 setPhoto(undefined);
                 update("reg", "");
@@ -1065,7 +1068,7 @@ export function BoulderScreen({
             disabled={busy || !pass || !brass}
             onPress={() =>
               run(() => {
-                savePass(session, plant.id, raw, pass, brass, new Date(), {
+                savePass(session, plant.id, raw, pass, brass, new Date(trustedNow(session.db)), {
                   id: scan?.id,
                   type: kind,
                   fromOcr: readApplied,

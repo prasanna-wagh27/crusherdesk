@@ -197,6 +197,28 @@ describe("30: wrong customer payment is deleted and re-entered; both are audited
   });
 });
 
+describe("third pass #2: only the person who entered a payment, the owner or the accountant changes it", () => {
+  it("a partner cannot rewrite the accountant's receipt; direction never flips; the owner can correct it", async () => {
+    const p = plants.ledger!;
+    const c = await seedParty(h, T, "Payment Edit Customer");
+    const pay = payment(p, c, 100_000);
+    await push(h, acct, [pay]);
+    const edit = (amount: number, over: Json = {}) =>
+      payment(p, c, amount, { device_at: pay.payload.device_at, ...over });
+    const again = (o: ReturnType<typeof payment>) => ({ ...o, entity_id: pay.entity_id });
+
+    const [byPartner] = await push(h, partner, [again(edit(100))]);
+    expect(byPartner).toMatchObject({ status: "rejected", code: "forbidden" });
+    const [flip] = await push(h, acct, [again(edit(100_000, { direction: "out" }))]);
+    expect(flip).toMatchObject({ status: "rejected", code: "validation" });
+    const [byCreator] = await push(h, acct, [again(edit(90_000))]);
+    expect(byCreator).toMatchObject({ status: "applied" });
+    const [byOwner] = await push(h, owner, [again(edit(95_000))]);
+    expect(byOwner).toMatchObject({ status: "applied" });
+    expect((await ledger(owner, c)).closing_paise).toBe(-95_000);
+  });
+});
+
 describe("31: UPI payment (screenshot uploads later): ledger credited, Cash in Hand unchanged", () => {
   it("a UPI payment and a UPI expense leave the drawer alone", async () => {
     const p = plants.ledger!;

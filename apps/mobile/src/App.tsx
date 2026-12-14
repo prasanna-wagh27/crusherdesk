@@ -1,6 +1,6 @@
 import type { Me } from "@crusherdesk/api-client";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
-import { drainFileCleanup } from "@crusherdesk/sync";
+import { drainFileCleanup, unsentCount } from "@crusherdesk/sync";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
@@ -89,6 +89,12 @@ function Access() {
 
   const leave = useCallback(
     async (current: CabinSession, reason: "revoked" | "expired" | "scope" | "logout", scope?: Me) => {
+      // Signing out erases the phone for the next account, so it waits until nothing is left to upload.
+      // The sign-out sheet already hides the button then; this guards every other way in.
+      if (reason === "logout" && unsentCount(current.db) > 0) {
+        setError("cabin.signOutBlocked");
+        return;
+      }
       setBusy(true);
       setSession(undefined);
       setError(reason === "revoked" ? "cabin.deviceRevoked" : reason === "scope" ? "cabin.scopeChanged" : "");
@@ -97,7 +103,7 @@ function Access() {
           resetReplica(current.db, scope);
           await drainFileCleanup(current.db, imageFiles(current.device.id).remove);
           setSession({ ...current, me: scope });
-        } else await service?.leave(current, reason === "revoked");
+        } else await service?.leave(current, reason === "revoked" || reason === "logout");
       } catch {
         // A failed sign-out must not hide the error screen; leave() closes the session either way.
         if (reason === "scope") await service?.leave(current, false).catch(() => undefined);

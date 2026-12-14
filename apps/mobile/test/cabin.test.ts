@@ -363,6 +363,33 @@ it("logs in with an Indian phone, completes TOTP, registers the device and opens
   expect(await service.resume()).toBeNull();
 });
 
+it("signing out with nothing waiting frees the phone: the local data and the device claim are gone", async () => {
+  const { secrets, vault } = secureStore();
+  const transport = vi.fn(async (request: unknown) => {
+    const path = new URL(String(request)).pathname;
+    if (path.endsWith("/sign-in/phone-number")) return Response.json({ twoFactorRedirect: true });
+    if (path.endsWith("/verify-totp")) return Response.json({}, { headers: { "set-auth-token": "secret" } });
+    if (path.endsWith("/register")) return Response.json({ id: device.id, code: device.code, blocks: [] });
+    if (path === "/v1/me") return Response.json(me);
+    throw new Error(path);
+  });
+  const wipe = vi.fn();
+  const service = sessionService(
+    device.origin,
+    vault,
+    { open: () => ({ db: db(), close: vi.fn() }), wipe },
+    transport,
+  );
+  await service.signIn("09876543210", "123456");
+  const session = await service.verify("654321");
+  expect(secrets.get("cabin.device")).toBeTruthy();
+  // App.tsx signs out with erase only when unsentCount() is zero
+  await service.leave(session, true);
+  expect(wipe).toHaveBeenCalledWith(device.id);
+  expect(secrets.has("cabin.device")).toBe(false); // the next account no longer meets cabin.accountMismatch
+  expect(await service.resume()).toBeNull();
+});
+
 it("logs in with OTP by default: unknown numbers get a message, the code opens the same session", async () => {
   const { vault } = secureStore();
   const sentTo: string[] = [];

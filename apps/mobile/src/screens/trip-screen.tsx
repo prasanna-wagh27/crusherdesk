@@ -56,6 +56,7 @@ export function TripScreen({
   numberAvailable,
   photosAllowed,
   storageWarning,
+  clockUnknown,
   onSave,
   capturePhoto,
   onReceipt,
@@ -70,6 +71,7 @@ export function TripScreen({
   numberAvailable: (prefix: string) => boolean;
   photosAllowed: boolean;
   storageWarning: boolean;
+  clockUnknown?: boolean;
   onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
   capturePhoto: () => Promise<string | undefined>;
   onReceipt: (receipt: Receipt) => void;
@@ -312,6 +314,11 @@ export function TripScreen({
             {t(error)}
           </CabinText>
         </View>
+      )}
+      {!error && clockUnknown && (
+        <CabinText testID="cabin-clock-unknown" style={styles.note}>
+          {t("cabin.clockUnknown")}
+        </CabinText>
       )}
       {!error && (storageWarning || (enough && !numbered)) && (
         <CabinText style={styles.note}>

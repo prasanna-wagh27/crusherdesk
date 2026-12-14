@@ -985,6 +985,15 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     // A payment stays with the plant (drawer, day closing) it was taken at; moving it is a new receipt.
     if (existing.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
+    // Money in stays money in: flipping it would hide a receipt behind the payer's permission.
+    if (existing.direction !== p.direction)
+      throw new AppError("validation", { fields: ["payload/direction"], keys: ["immutable"] });
+    // Only the person who entered a payment, the owner or the accountant changes it (third pass #2).
+    // The stored row decides, never the payload; operators also stay inside their history window.
+    if (existing.createdBy !== userId && member.role !== "owner" && member.role !== "accountant")
+      throw new AppError("forbidden", { reason: "not_creator" });
+    const start = historyStart(member);
+    if (start && existing.businessDate < start) throw new AppError("locked", { reason: "history_window" });
     if (
       member.hideMoney &&
       (existing.createdBy !== userId ||

@@ -4,6 +4,7 @@ import { topUpNumberBlocks } from "./numbering.ts";
 import { pendingCount, pushBatch } from "./outbox.ts";
 import { pruneHistory, pullAll } from "./pull.ts";
 
+export * from "./clock.ts";
 export * from "./diagnostics.ts";
 export * from "./numbering.ts";
 export * from "./outbox.ts";

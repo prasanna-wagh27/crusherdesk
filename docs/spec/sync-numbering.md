@@ -66,6 +66,9 @@ Use one `createSyncLoop()` per replica. Call it on save, reconnect, focus and wh
 | Upsert / delete / restore of a purged id (tombstone exists) | reject `deleted {reason: purged}`; checked inside every push transaction, before any write |
 | Stale offline status on a signed trip | stored `signed` (and its `signed_at/by`) wins; flag `stale_status_ignored`. Status only moves forward (`entered < printed < signed`); `cancelled`/`rejected` always apply. A push that signs stamps `signed_at/by` from the server |
 | Edit / delete / restore of a row in a plant outside the member's plants | `forbidden`, checked against the **stored** row's plant (not the payload); `payments.plant_id` is immutable (`validation immutable`) |
+| Edit of a payment someone else entered | only its creator, the owner or the accountant may change it (`forbidden not_creator`; partners included); `payments.direction` is immutable (`validation immutable`); an operator's edit is also held to their history window (`locked history_window`) |
+| Phone clock wrong | every pull page carries `server_at`; the phone keeps the offset to it (`sync_state clock.offset_ms`) and dates entries from the server time plus a monotonic timer while the app runs, or the stored offset after a restart. A phone that has never synced dates from its own clock and shows `cabin.clockUnknown` |
+| Sign-out | erases the phone (local database, PIN, device claim) so the next account signs in fresh. Allowed only when nothing is left on the phone (`unsentCount`: pending outbox + `rejected_ops` + `photo_queue`); otherwise the sheet shows "Sync first" with no sign-out button, and `App.tsx` refuses any other sign-out path |
 | Duplicate item ids in one trip | `validation duplicate_item_id`, before pricing or writing |
 | Delete then edit from another device | edit rejected `deleted`; owner can restore from Recycle Bin |
 | Masters edited on two devices | last received wins; no field merge; audit keeps both |

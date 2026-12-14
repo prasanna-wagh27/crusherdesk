@@ -125,6 +125,17 @@ export const rejectedCount = (db: LocalDatabase) =>
   db.one<{ count: number }>("SELECT count(*) AS count FROM rejected_ops")!.count;
 
 /**
+ * Everything that exists only on this phone: entries waiting to upload, entries the server turned down,
+ * and photos not yet sent. Signing out erases the phone, so it is allowed only when this is zero.
+ */
+export const unsentCount = (db: LocalDatabase) =>
+  db.one<{ count: number }>(
+    `SELECT (SELECT count(*) FROM outbox WHERE state = 'pending')
+      + (SELECT count(*) FROM rejected_ops)
+      + (SELECT count(*) FROM photo_queue) AS count`,
+  )!.count;
+
+/**
  * Queues a turned-down entry again, as a new operation: the server remembers the old op_id and
  * would answer with the same rejection. The original device time stays, so it keeps its day.
  */

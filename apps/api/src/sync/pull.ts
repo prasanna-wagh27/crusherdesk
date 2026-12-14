@@ -273,5 +273,12 @@ export async function pullRows(deps: { db: Db; log: Logger }, member: Member, q:
     },
     { account_id: accountId, device_id: member.deviceId ?? undefined },
   );
-  return { rows, tombstones: graves, next_cursor: Math.max(cut, q.cursor), has_more: hasMore };
+  return {
+    rows,
+    tombstones: graves,
+    next_cursor: Math.max(cut, q.cursor),
+    has_more: hasMore,
+    // The phone dates its offline entries from this, not from its own clock (third pass #4).
+    server_at: new Date().toISOString(),
+  };
 }

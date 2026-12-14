@@ -21,6 +21,7 @@ import {
   stageOperation,
   storeNumberBlocks,
   topUpNumberBlocks,
+  unsentCount,
 } from "../src/index.ts";
 
 const now = new Date("2026-12-04T19:00:00Z"); // 5 Dec in IST
@@ -167,9 +168,12 @@ it("keeps an entry the server turns down on the phone; it can be sent again as a
           : { op_id: op.op_id, status: "rejected", code: "dependency_rejected" },
     ),
   }));
+  expect(unsentCount(db())).toBe(2);
   await pushBatch(db(), { push }, now);
   expect(pendingCount(db())).toBe(0);
   expect(rejectedCount(db())).toBe(2);
+  // turned-down entries still exist only on this phone, so sign-out stays blocked
+  expect(unsentCount(db())).toBe(2);
   expect(rejectedOps(db())).toMatchObject([
     { opId: "op-late", entity: "trips", entityId: "late", code: "validation", rejectedAt: now.getTime() },
     { opId: "op-other", code: "dependency_rejected" },
@@ -192,6 +196,7 @@ it("keeps an entry the server turns down on the phone; it can be sent again as a
 
   discardRejected(db(), "op-other");
   expect(rejectedOps(db())).toEqual([]);
+  expect(unsentCount(db())).toBe(0);
   expect(retryRejected(db(), "op-other", now)).toBeUndefined();
 });
 

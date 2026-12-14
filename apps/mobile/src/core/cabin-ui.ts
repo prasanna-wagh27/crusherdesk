@@ -28,8 +28,16 @@ export function syncPill(state: { online: boolean; pending: number; rejected?: n
 }
 
 /** What the sign-out confirmation says: a warning while entries have not been uploaded. */
-export function signOutPrompt(pending: number): { key: string; vars: Record<string, number> } {
-  return pending > 0
-    ? { key: "cabin.signOutPending", vars: { count: pending } }
-    : { key: "cabin.signOutConfirm", vars: {} };
+/**
+ * Signing out erases this phone so the next person signs in fresh. While anything still waits to upload
+ * (or was turned down and not yet sent again or removed), sign-out is blocked: syncing comes first.
+ */
+export function signOutPrompt(waiting: number): {
+  key: string;
+  vars: Record<string, number>;
+  blocked: boolean;
+} {
+  return waiting > 0
+    ? { key: "cabin.signOutSyncFirst", vars: { count: waiting }, blocked: true }
+    : { key: "cabin.signOutConfirm", vars: {}, blocked: false };
 }
