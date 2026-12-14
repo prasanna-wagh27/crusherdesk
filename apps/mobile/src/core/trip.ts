@@ -204,6 +204,8 @@ export function prepareTrip(input: {
   plant: Plant;
   hideMoney: boolean;
   canOverrideCredit: boolean;
+  /** False for members who trip at the set rates only (operators): any typed discount is dropped. */
+  canDiscount?: boolean;
   rates: readonly Candidate[];
   now: Date;
   id?: string;
@@ -249,7 +251,7 @@ export function prepareTrip(input: {
     const rate = match?.ratePaise ?? thisMaterial.rate ?? 0;
     return { ...line, qty, rate, rateType: match?.type ?? ("ex_plant" as const), id: newId() };
   });
-  const discount = hideMoney ? 0 : checkedAmount(draft.discount);
+  const discount = hideMoney || input.canDiscount === false ? 0 : checkedAmount(draft.discount);
   const freight = hideMoney ? 0 : checkedAmount(draft.freight);
   const basis = draft.freightBasis ?? "fixed";
   const km = basis === "per_ton_km" ? decimal(draft.freightKm ?? "", 1) : null;

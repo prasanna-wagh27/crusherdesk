@@ -103,6 +103,10 @@ it("shows each role its own menu and hides money screens from Hide Money logins"
   expect(canSee(navItem("billing"), identity({ role: "partner", hideMoney: true }))).toBe(false);
   expect(canSee(navItem("billing"), identity({ role: "accountant" }))).toBe(true);
   expect(canSee(navItem("new-trip"), identity({ role: "accountant" }))).toBe(false);
+  // third pass #4: the accountant sets sale rates in Masters; operators never do
+  expect(canSee(navItem("masters"), identity({ role: "accountant" }))).toBe(true);
+  expect(canSee(navItem("masters"), identity({ role: "accountant", hideMoney: true }))).toBe(false);
+  expect(canSee(navItem("masters"), identity({ role: "operator" }))).toBe(false);
   expect(homePath(identity({ role: "operator" }))).toBe("/trips");
   expect(homePath(identity({ role: "owner" }))).toBe("/");
 });

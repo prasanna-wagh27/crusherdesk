@@ -223,6 +223,8 @@ export function canSee(item: NavItem, identity: Identity): boolean {
   if (item.money && identity.hideMoney) return false;
   if (item.roles && !item.roles.includes(identity.role)) return false;
   if (item.action === "day.close") return identity.plantIds.some((id) => mayClosePlant(identity, id));
+  // An accountant reaches Masters for sale rates only (rates.manage) and sees just that list there.
+  if (item.id === "masters" && allowed(identity, "rates.manage")) return true;
   if (item.action && !allowed(identity, item.action)) return false;
   return true;
 }

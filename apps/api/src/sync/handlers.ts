@@ -134,7 +134,8 @@ type MasterTable =
 interface MasterSpec {
   table: MasterTable;
   /** Needed to create or change a row; without it the vehicle/party rules below apply. */
-  perm?: Action;
+  /** Any one of these actions allows the write. */
+  perm?: Action | readonly Action[];
   /** Returns the columns to write; undefined keys are left as they are on update. */
   row: (
     payload: unknown,
@@ -320,7 +321,7 @@ const MASTERS: Record<string, MasterSpec> = {
   },
   rates: {
     table: schema.rates,
-    perm: "settings",
+    perm: ["rates.manage", "settings"],
     row: async (raw, member, tx) => {
       noHiddenMoney(member);
       const p = parse(RatePayload, raw);
@@ -430,7 +431,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const t = spec.table as StdTable;
   const { member } = ctx;
   const { accountId, userId } = member;
-  if (spec.perm && !can(member, spec.perm)) throw new AppError("forbidden");
+  if (spec.perm && ![spec.perm].flat().some((action) => can(member, action))) throw new AppError("forbidden");
   const row = await spec.row(op.payload, member, tx);
   const existing = await findRow(tx, t, accountId, op.entity_id);
 
@@ -720,6 +721,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const r = await resolveTrip(tx, member, p, businessDate, {
     ...(gst === undefined ? {} : { gst }),
     ...(saved ? { saved } : {}),
+    ...(existing ? { savedDiscountPaise: existing.discountPaise } : {}),
     createVehicle: !existing,
   });
   if (p.status === "rejected" && !r.settings.rejectedLoadTracking) throw new AppError("forbidden");

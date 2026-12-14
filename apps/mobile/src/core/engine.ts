@@ -357,6 +357,7 @@ export function cabinEngine(input: {
             plant,
             hideMoney: membership.hideMoney,
             canOverrideCredit: can(membership, "credit.override", plant.id),
+            canDiscount: can(membership, "trip.price", plant.id),
             rates: membership.hideMoney ? [] : rates(db, plant.id),
             now: new Date(now()),
           });

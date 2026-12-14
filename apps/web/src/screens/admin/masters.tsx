@@ -202,7 +202,9 @@ export function MastersScreen() {
   const f = useFormat();
   const { api, identity } = useReady();
   const { choice } = usePlant();
-  const [entity, setEntity] = useState<Entity>("materials");
+  // Without settings (an accountant) only the sale rates list is open here.
+  const shown: readonly Entity[] = allowed(identity, "settings") ? entities : ["rates"];
+  const [entity, setEntity] = useState<Entity>(shown[0]!);
   const [search, setSearch] = useState("");
   const [offset, setOffset] = useState(0);
   const [editing, setEditing] = useState<Row | "new">();
@@ -233,7 +235,7 @@ export function MastersScreen() {
         <Select
           label={t("web.work.recordType")}
           value={entity}
-          options={entities.map((id) => ({ id, label: t(`web.entity.${id}`) }))}
+          options={shown.map((id) => ({ id, label: t(`web.entity.${id}`) }))}
           onChange={(id) => {
             setEntity(id as Entity);
             setOffset(0);

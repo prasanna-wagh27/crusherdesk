@@ -161,7 +161,7 @@ export async function resolveTrip(
   member: Member,
   input: TripInput,
   businessDate: string,
-  opts: { gst?: boolean; createVehicle?: boolean; saved?: SavedItem[] } = {},
+  opts: { gst?: boolean; createVehicle?: boolean; saved?: SavedItem[]; savedDiscountPaise?: number } = {},
 ) {
   assertUniqueItemIds(input.items);
   const { accountId } = member;
@@ -178,6 +178,12 @@ export async function resolveTrip(
       ),
     );
   if (!plant) throw new AppError("not_found", { entity: "plant" });
+  // Members without trip.price (operators by default) trip at the rates the owner or accountant set:
+  // no typed rate that differs from the looked-up one, and no new or changed discount. Hide Money
+  // members send no money at all (assertNoHiddenMoney).
+  const priceLocked = !member.hideMoney && !can(member, "trip.price", plant.id);
+  if (priceLocked && input.discount_paise !== (opts.savedDiscountPaise ?? 0))
+    throw new AppError("forbidden", { reason: "price_locked" });
   const [settings] = await tx
     .select()
     .from(schema.plantSettings)
@@ -316,6 +322,8 @@ export async function resolveTrip(
       { plantId: plant.id, partyId: party.id, siteId: input.site_id ?? null, businessDate },
     );
     const lookedUp = found?.ratePaise ?? m.defaultRatePaise;
+    if (priceLocked && it.rate_paise !== undefined && it.rate_paise !== lookedUp)
+      throw new AppError("forbidden", { reason: "price_locked" });
     const ratePaise = it.rate_paise ?? lookedUp;
     if (ratePaise !== lookedUp) flags.push("rate_override"); // scenarios 2, 3
     return {

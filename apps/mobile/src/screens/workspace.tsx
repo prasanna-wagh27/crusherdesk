@@ -378,6 +378,7 @@ export function Workspace({
                 plant={plant}
                 data={catalog(db, plant, language)}
                 hideMoney={hideMoney}
+                canDiscount={can(session.me.membership, "trip.price", plant.id)}
                 printOnline={printOnline}
                 storageWarning={state.storageWarning}
                 clockUnknown={state.clockUnknown}

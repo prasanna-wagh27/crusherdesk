@@ -29,6 +29,7 @@ const ids = {
 };
 let ownerHeaders: Record<string, string>;
 let operatorHeaders: Record<string, string>;
+let pricedOperatorHeaders: Record<string, string>; // an operator who sees money
 let otherAccountParty: string;
 
 async function signIn(phone: string): Promise<string> {
@@ -53,7 +54,7 @@ async function webDevice(token: string): Promise<Record<string, string>> {
 }
 
 /** An operator with Hide Money, created the way the admin script creates the owner. */
-async function addOperator(phone: string): Promise<void> {
+async function addOperator(phone: string, hideMoney = true): Promise<void> {
   const ctx = await auth.$context;
   const u = await ctx.internalAdapter.createUser(
     { name: "Operator", email: placeholderEmailForPhone(phone) },
@@ -75,7 +76,7 @@ async function addOperator(phone: string): Promise<void> {
       userId,
       role: "operator",
       plantIds: [ids.plant],
-      hideMoney: true,
+      hideMoney,
       historyDays: 2,
     });
   });
@@ -177,6 +178,7 @@ beforeAll(async () => {
     });
   });
   await addOperator("+919700000002");
+  await addOperator("+919700000003", false);
 
   const other = await createAccount(
     { db: dbh.db, auth },
@@ -191,6 +193,7 @@ beforeAll(async () => {
 
   ownerHeaders = await webDevice(await signIn("+919700000001"));
   operatorHeaders = await webDevice(await signIn("+919700000002"));
+  pricedOperatorHeaders = await webDevice(await signIn("+919700000003"));
 });
 
 afterAll(async () => {
@@ -293,6 +296,24 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
       "oversell_warning",
     ]);
     expect(res.json().items[0].rateId).toBeNull();
+  });
+
+  it("third pass #4: an operator trips at the set rate; a typed rate or a discount is refused", async () => {
+    for (const over of [
+      { items: [{ material_id: ids.material, qty_milli: 1000, rate_paise: 1 }] },
+      { discount_paise: 100 },
+    ]) {
+      const res = await post(pricedOperatorHeaders, trip(over));
+      expect(res.statusCode, res.body).toBe(403);
+      expect(res.json()).toMatchObject({ code: "forbidden", details: { reason: "price_locked" } });
+    }
+    const res = await post(
+      pricedOperatorHeaders,
+      trip({ items: [{ material_id: ids.material, qty_milli: 1000 }] }),
+    );
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().flags).not.toContain("rate_override");
+    expect(res.json().items[0].rateId).not.toBeNull();
   });
 
   it("no rate saves quantity at zero without a rate override (scenario 2)", async () => {

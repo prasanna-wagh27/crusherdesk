@@ -238,6 +238,8 @@ function TripEntryForm({
   }, [draftKey, snapshot, proof, gateProof, ids]);
   const selected = chips.includes.bind(chips);
   const money = !identity.hideMoney;
+  // Operators trip at the rates the owner or accountant set: no rate field, no discount.
+  const pricing = money && allowed(identity, "trip.price", plant.id);
   const asOf = businessDateIST(new Date());
   const recent = useQuery(
     apiQuery(api, ["trips", "recent-vehicles", plant.id], (a, opts) =>
@@ -403,12 +405,12 @@ function TripEntryForm({
           stateCode: customer?.stateCode as string | null | undefined,
         },
         siteId: site?.id,
-        lines,
+        lines: pricing ? lines : lines.map((line) => ({ ...line, rate: "" })),
         rates: rateResults.map((r) => r.data),
         gross,
         tare,
         hideMoney: !money,
-        discount: selected("discount") ? discount : "",
+        discount: pricing && selected("discount") ? discount : "",
         freight,
         gateMethod,
         gateAmount: selected("gate") ? gateAmount : "",
@@ -425,7 +427,8 @@ function TripEntryForm({
   const changeLine = (index: number, patch: Partial<DraftLine>) =>
     setLines((current) => current.map((line, i) => (i === index ? { ...line, ...patch } : line)));
   const availableChips: Chip[] = [
-    ...(money ? (["freight", "discount"] as const) : []),
+    ...(money ? (["freight"] as const) : []),
+    ...(pricing ? (["discount"] as const) : []),
     "other",
     ...(allowed(identity, "payment.in.gate", plant.id) ? (["gate"] as const) : []),
     ...(config.royaltyMode === "per_trip" ? (["pass"] as const) : []),
@@ -593,7 +596,7 @@ function TripEntryForm({
                           onChange={(quantity) => changeLine(i, { quantity })}
                         />
                       )}
-                      {money && line.material && (
+                      {pricing && line.material && (
                         <details>
                           <summary className="min-h-10 cursor-pointer font-semibold">
                             {t("web.trips.rate")}

@@ -16,6 +16,10 @@ const DEFAULTS = {
   "expense.create": [true, true, true, false],
   "trip.edit.own": [true, true, true, false], // before day close, inside history window
   "trip.edit.any": [true, true, false, false],
+  // Typing a rate other than the plant's rate for that material, or giving a discount. Operators trip at
+  // the rates the owner or accountant set (third pass, item 4).
+  "trip.price": [true, true, false, true],
+  "rates.manage": [true, "if_allowed", false, true], // per-material sale rates; `settings` also allows it
   "trip.sign": [true, true, true, false],
   "payment.in.create": [true, true, false, true],
   "payment.in.gate": [true, true, true, false], // gate cash with a trip
@@ -44,6 +48,7 @@ export const PLANT_ACTIONS = [
   "trip.create",
   "trip.edit.own",
   "trip.edit.any",
+  "trip.price",
   "trip.sign",
   "boulder.create",
   "fuel.create",

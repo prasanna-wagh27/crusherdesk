@@ -88,6 +88,7 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Sync pill says "Uploading (N)" when online with pending work, "Waiting for internet (N)" only when offline, "All saved" when online and empty, in mr/hi/en — `apps/mobile/test/screens.test.ts`
 - [x] Every role can sign out from Settings once everything is uploaded; sign-out clears the phone so another account can sign in, and while entries (pending, turned down or photos) are left it shows "Sync first" with no sign-out button — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/cabin.test.ts`, `packages/sync/test/sync.test.ts`
 - [x] Only the person who entered a payment, the owner or the accountant changes it; its direction never changes — `apps/api/test/cashbook.test.ts`
+- [x] Operators trip at the per-material rates the owner or accountant set: a typed rate or a discount is refused, and the app hides both; the accountant reaches the sale rates list in Masters — `apps/api/test/trips.test.ts`, `apps/web/test/web.test.ts`
 - [x] A phone with a wrong clock dates entries from the server time (monotonic timer while running, stored offset after a restart); a never-synced phone shows a note — `packages/sync/test/clock.test.ts`
 - [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
 - [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the 4-digit minimum and 5-try lockout are unchanged — `apps/mobile/test/screens.test.ts`

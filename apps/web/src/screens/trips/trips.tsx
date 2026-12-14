@@ -670,6 +670,8 @@ function TripDetails({
 function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void; onSaved: () => void }) {
   const t = useT();
   const { identity } = useReady();
+  // Rate and discount are for members with trip.price; operators edit quantities and weights only.
+  const pricing = !identity.hideMoney && allowed(identity, "trip.price", trip.plantId);
   const [error, setError] = useState<unknown>();
   const save = useSaveRecords([["trips"], ["reports"], ["dashboard"], ["attention"]], onSaved);
   return (
@@ -682,7 +684,7 @@ function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void;
       onSave={(form) => {
         let ops: ReturnType<typeof tripEditOps>;
         try {
-          ops = tripEditOps(trip, form, identity.hideMoney, save.retrying);
+          ops = tripEditOps(trip, form, !pricing, save.retrying);
         } catch (invalid) {
           setError(invalid);
           return;
@@ -719,7 +721,7 @@ function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void;
               defaultValue={item.qtyMilli / 1000}
               required
             />
-            {!identity.hideMoney && (
+            {pricing && (
               <TextField
                 name={`rate-${item.id}`}
                 label={t("web.trips.rate")}
@@ -730,7 +732,7 @@ function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void;
             )}
           </div>
         ))}
-        {!identity.hideMoney && (
+        {pricing && (
           <TextField
             name="discount"
             label={t("challan.discount")}

@@ -52,6 +52,7 @@ export function TripScreen({
   plant,
   data,
   hideMoney,
+  canDiscount = true,
   printOnline,
   numberAvailable,
   photosAllowed,
@@ -67,6 +68,8 @@ export function TripScreen({
   plant: Plant;
   data: Data;
   hideMoney: boolean;
+  /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
+  canDiscount?: boolean;
   printOnline: boolean;
   numberAvailable: (prefix: string) => boolean;
   photosAllowed: boolean;
@@ -273,11 +276,13 @@ export function TripScreen({
               selected={Boolean(draft.freight)}
               onPress={() => open("freight")}
             />
-            <CabinButton
-              title={t("cabin.chip.discount")}
-              selected={Boolean(draft.discount)}
-              onPress={() => open("discount")}
-            />
+            {canDiscount && (
+              <CabinButton
+                title={t("cabin.chip.discount")}
+                selected={Boolean(draft.discount)}
+                onPress={() => open("discount")}
+              />
+            )}
           </>
         )}
         <CabinButton
