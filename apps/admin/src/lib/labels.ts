@@ -29,4 +29,4 @@ export const ROLE_LABEL = {
 
 /** Native select styled like the kit's Input (the kit has no select primitive yet). */
 export const selectClass =
-  "h-11 w-full rounded-xl border border-input bg-card px-3 text-[15px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "admin-select h-11 w-full min-w-0 truncate rounded-xl border border-input bg-card pl-3 pr-10 text-[15px] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";

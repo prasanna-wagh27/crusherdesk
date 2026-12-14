@@ -184,3 +184,11 @@ Clicking **Open Workspace** on any company activates the persistent `[COMPANY_CO
 - **Console:** the landing page is the Executive Overview; the directory moved to `/companies`. Support's assignee dropdown reads `GET /team`.
 - **E2E:** `apps/admin/e2e` (Playwright, runs in CI after the web suite). It found and fixed one real bug: the prefilled `+91` phone in the master forms failed its own pattern, which silently blocked the submit.
 - **Still open:** Step 5 (cabin device and print check) has no browser test because it needs a physical Android device; SMS/e-mail alerting on overdue drills or failed jobs is not built.
+
+### Editing company records
+
+Use **Masters & import → Edit** for a customer, supplier, vehicle or material. The form loads the current row and saves its ID and base version through workspace operations. Cancel discards the draft. Changes apply to the master record without repricing saved trips.
+
+**Team & passwords** lists each member once. Edit a non-owner's display name, role, plants, history, Hide Money or login status. Role changes and deactivation require a fresh authenticator code. The login phone and Company Admin identity stay protected.
+
+**Trips, billing & cash** displays the business date and the recorded trip time in IST. For offline entries this is the device timestamp at save, independent of when the server receives the trip.

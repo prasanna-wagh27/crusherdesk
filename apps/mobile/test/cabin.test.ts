@@ -161,7 +161,9 @@ it("prefills customer, material, tare and brass, then saves the measured trip in
   });
   expect(measured(newTrip, "brass_only").brass).toBe(2500);
   const receipt = saveTrip(db(), "001", { ...input(), draft: { ...newTrip, gross } });
+  expect(receiptOf(db(), receipt.id)?.payload.device_at).toBe(now.toISOString());
   expect(receiptOf(db(), receipt.id)?.slip).toMatchObject({
+    deviceAt: now.toISOString(),
     challanNo: "P1N--001-000001",
     netKg: 9000,
     totalPaise: 240000,

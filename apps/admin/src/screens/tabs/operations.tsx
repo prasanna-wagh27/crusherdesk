@@ -20,7 +20,15 @@ interface Material {
   nameMr: string;
   defaultRatePaise: number | null;
 }
+const tripTime = new Intl.DateTimeFormat("en-IN", {
+  timeZone: "Asia/Kolkata",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hour12: true,
+});
 interface Trip {
+  deviceAt: string;
   id: string;
   challanNo: string;
   businessDate: string;
@@ -218,7 +226,7 @@ function Trips({
           <li key={t.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 text-sm">
             <span>
               <span className="font-mono font-semibold">{t.challanNo}</span> · {t.businessDate} ·{" "}
-              {t.vehicleReg}
+              <time dateTime={t.deviceAt}>{tripTime.format(new Date(t.deviceAt))} IST</time> · {t.vehicleReg}
             </span>
             <span className="flex items-center gap-2">
               <span className="tnum">{rupees(t.totalPaise)}</span>

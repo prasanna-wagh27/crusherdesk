@@ -27,6 +27,7 @@ export function TeamTab({ data, role }: { data: CompanyDetail; role: Role | unde
     <>
       <TeamStep account={account} plants={plants} members={members} canEdit={can(role, "onboarding")} />
       <TeamEditor
+        summaries={members}
         accountId={account.id}
         company={account.company_code}
         live={account.onboarding_stage === "live"}
@@ -39,12 +40,14 @@ export function TeamTab({ data, role }: { data: CompanyDetail; role: Role | unde
 
 /** Role, plant scope, Hide Money, history window and deactivation: Phase 1's member service. */
 function TeamEditor({
+  summaries,
   accountId,
   company,
   live,
   role,
   plants,
 }: {
+  summaries: CompanyDetail["members"];
   accountId: string;
   company: string;
   live: boolean;
@@ -65,6 +68,7 @@ function TeamEditor({
             key={m.id}
             accountId={accountId}
             plants={plants}
+            mustChange={summaries.some((item) => item.user_id === m.id && item.must_change_password)}
             member={m}
             recovery={{ company, role, live, onPassword: setHandover }}
           />
@@ -78,6 +82,7 @@ function TeamEditor({
 const EDITABLE = ["partner", "operator", "accountant"] as const;
 
 function MemberRow({
+  mustChange,
   accountId,
   plants,
   member,
@@ -86,6 +91,7 @@ function MemberRow({
   accountId: string;
   plants: CompanyDetail["plants"];
   member: Member;
+  mustChange: boolean;
   recovery: {
     company: string;
     role: Role | undefined;
@@ -103,17 +109,19 @@ function MemberRow({
     mutationFn: (v: { body: Record<string, unknown>; code?: string }) =>
       sa("PUT", path, v.body, v.code ? { "x-totp-code": v.code } : {}),
     onSuccess: () => {
+      setOpen(false);
       toast.show("Team member updated");
       qc.invalidateQueries({ queryKey: ["ws-members", accountId] });
       qc.invalidateQueries({ queryKey: ["account", accountId] });
     },
   });
   const body = () => ({
-    role: f.role,
-    plant_ids: f.plant_ids,
-    hide_money: f.hide_money,
-    history_days: f.history_days,
-    active: f.active,
+    ...(f.name !== member.name && { name: f.name }),
+    ...(f.role !== member.role && { role: f.role }),
+    ...(f.plant_ids !== member.plant_ids && { plant_ids: f.plant_ids }),
+    ...(f.hide_money !== member.hide_money && { hide_money: f.hide_money }),
+    ...(f.history_days !== member.history_days && { history_days: f.history_days }),
+    ...(f.active !== member.active && { active: f.active }),
   });
   const needsCode = f.role !== member.role || (member.active && !f.active);
   const isOwner = member.role === "owner";
@@ -131,12 +139,22 @@ function MemberRow({
           <span className="font-semibold">{member.name}</span>{" "}
           <span className="tnum text-muted-foreground">{member.phone}</span>
         </span>
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
+          {mustChange && <Badge variant="warning">Must change password</Badge>}
           {!member.active && <Badge variant="danger">Deactivated</Badge>}
           {member.hide_money && <Badge variant="warning">Hide Money</Badge>}
           <Badge variant="muted">{ROLE_LABEL[member.role]}</Badge>
           {!isOwner && (
-            <Button size="sm" variant="outline" onClick={() => setOpen((o) => !o)}>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={save.isPending}
+              onClick={() => {
+                setF(member);
+                save.reset();
+                setOpen(!open);
+              }}
+            >
               {open ? "Close" : "Edit"}
             </Button>
           )}
@@ -161,6 +179,16 @@ function MemberRow({
             else save.mutate({ body: body() });
           }}
         >
+          <label className="grid gap-1 text-sm font-semibold" htmlFor={`name-${member.id}`}>
+            Member name
+            <Input
+              id={`name-${member.id}`}
+              required
+              maxLength={80}
+              value={f.name}
+              onChange={(e) => setF({ ...f, name: e.target.value })}
+            />
+          </label>
           <label className="grid gap-1 text-sm font-semibold">
             Role
             <select
@@ -176,9 +204,9 @@ function MemberRow({
             </select>
           </label>
           <div className="grid gap-1 text-sm font-semibold">
-            <label htmlFor="history-days">History window (days, empty = all)</label>
+            <label htmlFor={`history-${member.id}`}>History window (days, empty = all)</label>
             <Input
-              id="history-days"
+              id={`history-${member.id}`}
               type="number"
               min={1}
               max={365}
@@ -226,7 +254,12 @@ function MemberRow({
           </label>
           <ErrorLine error={save.error} />
           <div className="flex justify-end md:col-span-2">
-            <Button type="submit" disabled={save.isPending || f.plant_ids.length === 0}>
+            <Button
+              type="submit"
+              disabled={
+                save.isPending || !f.name.trim() || f.plant_ids.length === 0 || !Object.keys(body()).length
+              }
+            >
               Save member
             </Button>
           </div>

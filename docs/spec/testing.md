@@ -391,3 +391,8 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 ### Android Hermes startup
 
 `apps/mobile/test/startup.test.ts` checks entry registration with a UTF-8-only decoder, the real fast-png import, early crypto setup, Latin-1 aliases and byte offsets, UTF-8 and fatal errors, and preservation of a full native decoder.
+
+### Admin editing and trip timestamps
+
+- `apps/admin/e2e/console.spec.ts` edits a team member, customer, supplier, vehicle and material in the company workspace. It checks saved names, fractional brass capacity, the rate after reload, and spacing for the Customer select indicator.
+- The same browser test checks the trip list against the recorded timestamp in Asia/Kolkata. `apps/mobile/test/cabin.test.ts` checks the original save time on the offline receipt and sync payload. `apps/api/test/sync.test.ts` verifies that delayed sync preserves device time.
