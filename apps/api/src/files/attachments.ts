@@ -29,6 +29,14 @@ export const UPLOAD_OWNER_TYPES = ["trip", "slip", "pass", "boulder", "fuel", "e
 /** Attachment owners that carry money: invisible to Hide Money members and to non-money roles. */
 const MONEY_OWNERS = new Set(["invoice", "export", "statement", "payment", "expense"]);
 /** Typed rows each owner type points at, to check the plant of an attachment against its record. */
+const UPLOAD_NEEDS: Record<string, Parameters<typeof can>[1][]> = {
+  trip: ["trip.create", "trip.edit.own", "trip.edit.any"],
+  slip: ["trip.create", "trip.edit.own", "trip.edit.any"],
+  pass: ["trip.create", "trip.edit.own", "trip.edit.any"],
+  expense: ["expense.create"],
+  payment: ["payment.in.create", "payment.in.gate", "payment.out.create"],
+};
+
 const OWNER_TABLES: Record<string, PgTable & { id: never; accountId: never; plantId: never }> = {
   trip: schema.trips as never,
   slip: schema.trips as never,
@@ -99,6 +107,9 @@ export async function createUpload(deps: FilesDeps, member: Member, b: z.infer<t
         throw new AppError("forbidden");
     }
     if (b.owner_type === "fuel" && !can(member, "fuel.create", b.plant_id)) throw new AppError("forbidden");
+    // Only someone who may create that kind of record may attach a file to it.
+    const needs = UPLOAD_NEEDS[b.owner_type];
+    if (needs && !needs.some((perm) => can(member, perm, b.plant_id))) throw new AppError("forbidden");
     // The record may not have synced yet (a photo can overtake its trip); when it has, plants must agree.
     const table = OWNER_TABLES[b.owner_type]!;
     const [purged] = await tx

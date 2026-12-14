@@ -438,3 +438,16 @@ describe("who may read what", () => {
     expect((await h.app.inject({ method: "GET", url: `/v1/attachments/${newId()}` })).statusCode).toBe(401);
   });
 });
+
+describe("who may attach a file to which record", () => {
+  it("needs the right to create that kind of record", async () => {
+    // accountants don't make trips or expenses; operators don't take office payments but do gate cash
+    expect((await request(accountantC, { owner_type: "trip" })).statusCode).toBe(403);
+    expect((await request(accountantC, { owner_type: "expense" })).statusCode).toBe(403);
+    expect((await request(accountantC, { owner_type: "payment" })).statusCode).toBe(201);
+    expect((await request(operator, { owner_type: "expense" })).statusCode).toBe(201);
+    expect((await request(operator, { owner_type: "payment" })).statusCode).toBe(201);
+    expect((await request(operator, { owner_type: "trip" })).statusCode).toBe(201);
+    expect((await request(owner, { owner_type: "pass" })).statusCode).toBe(201);
+  });
+});
