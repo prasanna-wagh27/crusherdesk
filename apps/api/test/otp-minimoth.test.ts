@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadEnv } from "../src/env.ts";
+import { otpDay } from "../src/otp/whatsapp-cloud.ts";
 import { type Admin, adminKit } from "./admin-support.ts";
 import { type Harness, type Json, registerPhones, startHarness } from "./support.ts";
 
@@ -244,7 +245,7 @@ describe("admin health and test-send", () => {
   });
 
   it("keeps the daily recipient cap: alert at 200, new recipients refused past 250", async () => {
-    const key = `otp:mm:unique:${new Date().toISOString().slice(0, 10)}`;
+    const key = `otp:mm:unique:${otpDay(new Date())}`;
     const seed = (from: number, to: number) =>
       h.redis.sadd(key, ...Array.from({ length: to - from + 1 }, (_, i) => `seed-${from + i}`));
     await seed(1, 199);

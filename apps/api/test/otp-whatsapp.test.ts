@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createWhatsAppOtp } from "../src/otp/whatsapp-cloud.ts";
+import { createWhatsAppOtp, otpDay } from "../src/otp/whatsapp-cloud.ts";
 import { type Admin, adminKit } from "./admin-support.ts";
 import { type Harness, type Json, registerPhones, startHarness } from "./support.ts";
 
@@ -199,7 +199,7 @@ describe("daily quota and monthly cost", () => {
   it("raises the 80 % alert at 200 unique recipients and refuses new ones past 250", async () => {
     // Earlier recipients are seeded straight into the day's set (hashed, as the service keeps them),
     // so the test makes a handful of requests instead of hundreds against the shared rate limiter.
-    const key = `otp:wa:unique:${new Date().toISOString().slice(0, 10)}`;
+    const key = `otp:wa:unique:${otpDay(new Date())}`;
     const seed = (from: number, to: number) =>
       h.redis.sadd(key, ...Array.from({ length: to - from + 1 }, (_, i) => `seed-${from + i}`));
     await seed(1, 198);
