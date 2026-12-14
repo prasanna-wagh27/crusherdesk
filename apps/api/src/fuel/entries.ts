@@ -13,7 +13,7 @@ import type { Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import { audit, findRow, type OpCtx, parse, text } from "../sync/common.ts";
 import { assertRowEditable } from "../sync/ops.ts";
-import { activeParty, isDayClosed, positive, resolveTruck } from "../trips/trip-core.ts";
+import { activeParty, positive, resolveTruck } from "../trips/trip-core.ts";
 import { deriveFuelPostings, type FuelRow } from "./postings.ts";
 
 // Fuel & Boulder spec v1.5 §4: one diesel entry = diesel poured into one truck or one machine. This
@@ -119,8 +119,6 @@ export async function saveFuelEntry(
     if (existing.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     await assertEditable(tx, member, existing);
-  } else if (await isDayClosed(tx, accountId, p.plant_id, businessDate)) {
-    throw new AppError("day_closed"); // the owner reopens the day first
   }
 
   if (!existing) {

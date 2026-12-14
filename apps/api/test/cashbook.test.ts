@@ -325,13 +325,13 @@ describe("33: counted differs from expected", () => {
   });
 });
 
-describe("34: backdated entry into a closed day; the owner reopens with a fresh TOTP code", () => {
+describe("34: backdated entry into a counted day lands and marks the count; the owner reopens with a fresh TOTP code", () => {
   const D = noonIST(3);
   const dDate = D.slice(0, 10);
   let closingId = "";
   let payId = "";
 
-  it("closing a past day, then every writer is refused day_closed (owner too)", async () => {
+  it("closing a past day never locks it: late entries land and the count is marked as changed", async () => {
     const p = plants.close!;
     const c = await seedParty(h, T, "Closed Day Customer");
     const pay = payment(p, c, 200_000, { device_at: D });
@@ -342,15 +342,45 @@ describe("34: backdated entry into a closed day; the owner reopens with a fresh 
     closingId = res.json().id;
     expect(res.json().business_date).toBe(dDate);
     expect(new Date(res.json().closed_server_at).getTime()).toBeGreaterThan(Date.now() - 10_000); // not the day's own date
+    const marks = async () =>
+      (await call(h, owner, "GET", "/v1/attention"))
+        .json()
+        .items.filter(
+          (i: { category: string; entity_id: string }) =>
+            i.category === "count_changed" && i.entity_id === closingId,
+        );
+    expect(await marks()).toEqual([]); // nothing changed yet
 
     for (const who of [operator, partner, owner]) {
       const [r] = await push(h, who, [expense(p, 50_000, { device_at: D })]);
-      expect(r).toMatchObject({ status: "rejected", code: "day_closed" });
+      expect(r).toMatchObject({ status: "applied" });
     }
-    expect((await webTrip(owner, p, c, 1000, { device_at: D })).json().code).toBe("day_closed");
+    expect((await webTrip(owner, p, c, 1000, { device_at: D })).statusCode).toBe(201); // credit: no cash
+    expect(await book(owner, p, dDate)).toMatchObject({ closed: true, cash_in_hand_paise: 50_000 });
+    expect(await marks()).toEqual([
+      expect.objectContaining({ plant_id: p, ref: dDate, difference_paise: -150_000 }),
+    ]);
+    // the counted day's own record can still be deleted; the mark follows the cash
     const [del] = await push(h, owner, [op("payments", {}, { entity_id: payId, action: "delete" })]);
-    expect(del).toMatchObject({ status: "rejected", code: "locked" });
-    expect(await book(owner, p, dDate)).toMatchObject({ closed: true, cash_in_hand_paise: 200_000 });
+    expect(del).toMatchObject({ status: "applied" });
+    expect((await marks())[0]).toMatchObject({ difference_paise: -350_000 });
+    const [back] = await push(h, owner, [op("payments", {}, { entity_id: payId, action: "restore" })]);
+    expect(back).toMatchObject({ status: "applied" });
+  });
+
+  it("a change on an earlier counted day marks that day only, not the later counts", async () => {
+    const p = plants.close!;
+    const later = noonIST(2).slice(0, 10);
+    const res = await close(owner, { plant_id: p, business_date: later, counted_cash_paise: 50_000 });
+    expect(res.statusCode).toBe(201);
+    const items = (await call(h, owner, "GET", "/v1/attention")).json().items;
+    const ids = items
+      .filter((i: { category: string }) => i.category === "count_changed")
+      .map((i: { entity_id: string }) => i.entity_id);
+    expect(ids).toContain(closingId);
+    expect(ids).not.toContain(res.json().id);
+    // tidy up for the reopen tests below: reopen the later day
+    expect((await reopen(owner, res.json().id, await totp.fresh())).statusCode).toBe(200);
   });
 
   it("only the owner can reopen, and only with a valid, unused authenticator code", async () => {
@@ -379,24 +409,28 @@ describe("34: backdated entry into a closed day; the owner reopens with a fresh 
     expect((await reopen(owner, closingId, await totp.fresh())).json().code).toBe("validation");
   });
 
-  it("the reopened day takes entries again, shows as open, and needs a new count", async () => {
+  it("the reopened day shows as open, and a new count clears the mark", async () => {
     const p = plants.close!;
-    const [r] = await push(h, operator, [expense(p, 50_000, { device_at: D })]);
-    expect(r!.status).toBe("applied");
     expect(await book(owner, p, dDate)).toMatchObject({
       closed: false,
-      cash_in_hand_paise: 150_000,
+      cash_in_hand_paise: 50_000,
       closing: { reopened_at: expect.any(String) },
     });
 
-    const again = await close(owner, { plant_id: p, business_date: dDate, counted_cash_paise: 150_000 });
+    const again = await close(owner, { plant_id: p, business_date: dDate, counted_cash_paise: 50_000 });
     expect(again.statusCode).toBe(201);
     expect(again.json()).toMatchObject({
       id: closingId,
-      expected_cash_paise: 150_000,
+      expected_cash_paise: 50_000,
       difference_paise: 0,
       reopened_at: null,
     });
+    const items = (await call(h, owner, "GET", "/v1/attention")).json().items;
+    expect(
+      items.filter(
+        (i: { category: string; plant_id: string }) => i.category === "count_changed" && i.plant_id === p,
+      ),
+    ).toEqual([]);
     const actions = await as(h, T, (tx) =>
       tx
         .select()

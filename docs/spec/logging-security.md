@@ -20,7 +20,7 @@ Every permission is checked server-side; UI only hides what server would refuse.
 | Action | Owner | Partner | Operator | Accountant |
 |---|---|---|---|---|
 | trip.create, boulder.create, expense.create | yes | yes | yes | no |
-| trip.edit (own, before day close, in window) | yes | yes | yes | no |
+| trip.edit (own, in window) | yes | yes | yes | no |
 | trip.edit (any, logged) | yes | yes | no | no |
 | trip.sign (any age, by challan no.) | yes | yes | yes | no |
 | payment.in.create | yes | yes | gate cash with a trip only | yes |
@@ -171,4 +171,4 @@ Phase 1 scope: logger + catalogue + allow-list + Sentry scrubbing, `trace_id` ev
 Permissions: matrix role × endpoint × Hide Money on/off × window; snapshot response keys; no forbidden fields (50, 51, 53). Tenancy: two accounts, every endpoint with A's session asking B's ids → 404. Acceptance map: operator window + Hide Money + purge 2FA = permission matrix + rows 16, 50–53, 55.
 
 ## QA scenarios
-21 owner deletes trip online while operator edits offline: push rejected `deleted`, device restores server state · 50 operator hits report URL on web: 403 `forbidden` · 51 Hide Money user calls API directly: money fields absent · 52 member removed while device offline: `device_revoked`, local wipe · 53 partner restricted to plant B opens all-plants dashboard: only plant B · 55 purge with one billed trip: whole request refused · 56 restore into closed day: owner must reopen first · 63 subscription expired (Phase 1 manual): owner contacted from renewal sheet · 64 owner forgets password + loses authenticator: backup code, else Outgrid verifies identity and resets 2FA, logged.
+21 owner deletes trip online while operator edits offline: push rejected `deleted`, device restores server state · 50 operator hits report URL on web: 403 `forbidden` · 51 Hide Money user calls API directly: money fields absent · 52 member removed while device offline: `device_revoked`, local wipe · 53 partner restricted to plant B opens all-plants dashboard: only plant B · 55 purge with one billed trip: whole request refused · 56 restore into a counted day: goes through, count marked `count_changed` · 63 subscription expired (Phase 1 manual): owner contacted from renewal sheet · 64 owner forgets password + loses authenticator: backup code, else Outgrid verifies identity and resets 2FA, logged.

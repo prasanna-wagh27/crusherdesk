@@ -209,9 +209,8 @@ const pgError = (err: unknown) => {
 
 /**
  * POST /v1/recycle-bin/restore: deleted_at cleared and postings derived again, in one transaction
- * for the whole selection. A record of a closed day whose restore would change the closing is
- * refused `day_closed`: the owner reopens the day first (56). A natural key that is taken again
- * is `duplicate_key`.
+ * for the whole selection. A counted day never locks: the restore lands and Needs Attention marks
+ * the count if its cash moved (56). A natural key that is taken again is `duplicate_key`.
  */
 export async function restoreFromBin(db: Db, member: Member, ids: string[], traceId: string) {
   assertBinMember(member, "record.restore");

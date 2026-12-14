@@ -468,7 +468,7 @@ describe("roles and edit rules (spec §5)", () => {
     expect(flags).toContain("concurrent_edit");
   });
 
-  it("a diesel entry of a closed day is refused until the owner reopens it", async () => {
+  it("a late diesel entry still lands on a counted day (count only, no lock)", async () => {
     await as(h, T, (tx) =>
       tx.insert(schema.dayClosings).values({
         id: newId(),
@@ -484,8 +484,7 @@ describe("roles and edit rules (spec §5)", () => {
       } as never),
     );
     expect(await first(op1, fuel({ plant_id: P3, device_at: noonIST(20) }))).toMatchObject({
-      status: "rejected",
-      code: "day_closed",
+      status: "applied",
     });
   });
 

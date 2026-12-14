@@ -15,6 +15,7 @@ export function paymentSplit(cashPaise: number, upiPaise: number): { cash: numbe
 /** Category order on the feed: money and tampering first, housekeeping last. */
 export const ATTENTION_ORDER = [
   "drawer_difference",
+  "count_changed",
   "override",
   "rate_missing",
   "edit",
@@ -48,7 +49,10 @@ export function attentionCategories(counts: Record<string, number>) {
 }
 
 export const attentionTone = (category: string) =>
-  category === "drawer_difference" || category === "delete" || category === "sync_rejected"
+  category === "drawer_difference" ||
+  category === "count_changed" ||
+  category === "delete" ||
+  category === "sync_rejected"
     ? "danger"
     : category === "override" ||
         category === "rate_missing" ||

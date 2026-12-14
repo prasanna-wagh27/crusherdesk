@@ -21,7 +21,6 @@ import {
   ensureSeries,
   hasRecentDuplicate,
   invalid,
-  isDayClosed,
   nextServerNo,
   oversoldMaterial,
   partyBalance,
@@ -121,8 +120,6 @@ export async function createTrip(deps: { db: Db }, member: Member, body: CreateT
         };
       }
     }
-    if (await isDayClosed(tx, accountId, body.plant_id, businessDate)) throw new AppError("day_closed");
-
     const r = await resolveTrip(tx, member, body, businessDate, { createVehicle: true });
     const flags = r.flags;
     const recordId = body.id ?? newId();

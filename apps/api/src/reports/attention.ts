@@ -3,8 +3,12 @@ import { addDays, businessDateIST, istDayStart } from "@crusherdesk/shared";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { cashInHand } from "../cash/cashbook.ts";
 import type { Member } from "../member.ts";
 import { assertDashboardViewer } from "./access.ts";
+
+/** How far back the feed looks for counted days whose cash changed after the count. */
+const COUNT_CHANGE_DAYS = 30;
 
 export const AttentionQuery = z.object({ date: z.iso.date().optional() });
 
@@ -232,6 +236,58 @@ export async function attentionItems(
       at: d.closedServerAt,
       difference_paise: d.differencePaise,
     });
+
+  // 3b. counted days whose cash changed after the count. A counted day never locks, so a late
+  // entry, edit or delete still lands; the count is marked instead. A count covers the days since
+  // the plant's previous count, so a change on any of those days (written after the count, by
+  // server_seq) marks it. The amount is how far that day's Cash in Hand has moved since the count.
+  const cp = schema.cashPostings;
+  const windowStart = addDays(date, -COUNT_CHANGE_DAYS);
+  for (const plantId of plants) {
+    const counts = await tx
+      .select()
+      .from(dc)
+      .where(
+        and(
+          eq(dc.accountId, member.accountId),
+          eq(dc.plantId, plantId),
+          lte(dc.businessDate, date),
+          isNull(dc.reopenedAt),
+        ),
+      )
+      .orderBy(dc.businessDate);
+    let prev: string | null = null;
+    for (const c of counts) {
+      const since = prev;
+      prev = c.businessDate;
+      if (c.businessDate < windowStart) continue;
+      const [changed] = await tx
+        .select({ id: cp.id })
+        .from(cp)
+        .where(
+          and(
+            eq(cp.accountId, member.accountId),
+            eq(cp.plantId, plantId),
+            lte(cp.businessDate, c.businessDate),
+            since ? sql`${cp.businessDate} > ${since}` : undefined,
+            sql`${cp.serverSeq} > ${c.serverSeq}`,
+          ),
+        )
+        .limit(1);
+      if (!changed) continue;
+      items.push({
+        category: "count_changed",
+        code: "count_changed",
+        entity: "day_closings",
+        entity_id: c.id,
+        plant_id: plantId,
+        at: c.closedServerAt,
+        ref: c.businessDate,
+        difference_paise:
+          (await cashInHand(tx, member.accountId, plantId, c.businessDate)) - c.expectedCashPaise,
+      });
+    }
+  }
 
   // 4. ops the server turned down. Account-level (no plant), so owners only.
   if (member.role === "owner") {

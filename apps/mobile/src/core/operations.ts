@@ -46,15 +46,6 @@ export function todayTrips(db: LocalDatabase, plant: string, now = new Date()) {
     );
 }
 
-const closed = (db: LocalDatabase, plant: string, date: string) =>
-  Boolean(
-    db.one(
-      "SELECT id FROM day_closings WHERE plant_id = ? AND business_date = ? AND reopened_at IS NULL AND deleted_at IS NULL",
-      plant,
-      date,
-    ),
-  );
-
 export function canEndTrip(session: CabinSession, row: ClientRow) {
   const member = session.me.membership;
   const own =
@@ -66,7 +57,6 @@ export function canEndTrip(session: CabinSession, row: ClientRow) {
     typeof row.plantId === "string" &&
     typeof row.businessDate === "string" &&
     member.plantIds.includes(row.plantId) &&
-    !closed(session.db, row.plantId, row.businessDate) &&
     !row.invoiceId &&
     !["billed", "cancelled", "rejected"].includes(String(row.status)) &&
     (can(member, "trip.edit.any", row.plantId) || (own && can(member, "trip.edit.own", row.plantId)))
@@ -283,7 +273,6 @@ export function saveCash(
     ((draft.kind === "in" || draft.kind === "out") && !["owner", "partner"].includes(member.role))
   )
     throw new TripIssue("cabin.forbidden");
-  if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
   const id = proof?.id ?? newId();
   const traceId = newId();
   const base = { plant_id: plant, amount_paise: amount, device_at: now.toISOString() };
@@ -389,7 +378,6 @@ export function saveBoulder(
   checkPlant(session, plant);
   const member = session.me.membership;
   if (!can(member, "boulder.create", plant)) throw new TripIssue("cabin.forbidden");
-  if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
   const reg = normalizeReg(draft.reg);
   if (!reg || reg.length > 20) throw new TripIssue("cabin.incomplete");
   const bulk = draft.mode === "bulk";
@@ -529,7 +517,6 @@ export function saveFuel(
   checkPlant(session, plant);
   const member = session.me.membership;
   if (!can(member, "fuel.create", plant)) throw new TripIssue("cabin.forbidden");
-  if (closed(session.db, plant, businessDateIST(now))) throw new TripIssue("cabin.cannotChange");
   const litres = positive(draft.litres, 3);
   let vehicleId: string | undefined;
   let reg: string | undefined;

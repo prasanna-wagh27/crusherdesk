@@ -106,22 +106,14 @@ describe("Recycle Bin list and restore", () => {
     ).toBe(false);
   });
 
-  it("56: restoring into a closed day is refused until the owner reopens it", async () => {
+  it("56: restoring into a counted day goes through (count only, no lock)", async () => {
     const t = await trip(P2);
     await del("trips", t.id);
     const close = await call(h, owner, "POST", "/v1/day-closings", { plant_id: P2, counted_cash_paise: 0 });
     expect(close.statusCode).toBe(201);
-    const refused = await restore([t.id]);
-    expect(refused.statusCode).toBe(409);
-    expect(refused.json().code).toBe("day_closed");
-    const still = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
-    expect(still[0]?.deletedAt).not.toBeNull();
-
-    const reopen = await call(h, owner, "POST", `/v1/day-closings/${close.json().id}/reopen`, undefined, {
-      "x-totp-code": await totp.fresh(),
-    });
-    expect(reopen.statusCode).toBe(200);
     expect((await restore([t.id])).statusCode).toBe(200);
+    const back = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
+    expect(back[0]?.deletedAt).toBeNull();
   });
 
   it("a natural key taken again is duplicate_key; the whole selection rolls back", async () => {

@@ -20,7 +20,6 @@ import { assertRowEditable } from "../sync/ops.ts";
 import {
   activeParty,
   ensureBoulderSeries,
-  isDayClosed,
   money,
   nextServerNo,
   normalizeReg,
@@ -179,8 +178,6 @@ export async function saveBoulderEntry(
     if (existing.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     await assertEditable(tx, member, existing);
-  } else if (await isDayClosed(tx, accountId, p.plant_id, businessDate)) {
-    throw new AppError("day_closed"); // the owner reopens the day first
   }
 
   const settings = await plantWorkflows(tx, member, p.plant_id);

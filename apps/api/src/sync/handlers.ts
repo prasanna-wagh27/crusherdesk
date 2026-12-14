@@ -41,7 +41,6 @@ import {
   deriveTripPostings,
   ensureSeries,
   hasRecentDuplicate,
-  isDayClosed,
   money,
   nextServerNo,
   normalizeReg,
@@ -702,8 +701,6 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
 
   // Business date is the device's date, even with a wrong clock (23).
   const businessDate = existing?.businessDate ?? businessDateIST(deviceAt);
-  if (!existing && (await isDayClosed(tx, accountId, p.plant_id, businessDate)))
-    throw new AppError("day_closed");
 
   let seriesId = existing?.seriesId;
   let challanNo = existing?.challanNo ?? null;
@@ -988,8 +985,6 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     // A payment stays with the plant (drawer, day closing) it was taken at; moving it is a new receipt.
     if (existing.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
-    if (await isDayClosed(tx, accountId, existing.plantId, existing.businessDate))
-      throw new AppError("locked", { reason: "day_closed" });
     if (
       member.hideMoney &&
       (existing.createdBy !== userId ||
@@ -1005,7 +1000,6 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       .returning()) as [typeof row];
   } else {
     const businessDate = businessDateIST(deviceAt);
-    if (await isDayClosed(tx, accountId, p.plant_id, businessDate)) throw new AppError("day_closed");
     [row] = (await tx
       .insert(schema.payments)
       .values({ ...cols, id: op.entity_id, accountId, createdBy: userId, businessDate, deviceAt, serverAt })
@@ -1094,18 +1088,6 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   if (op.entity === "trips") {
     const trip = existing as unknown as TripRow;
     if (trip.invoiceId || trip.status === "billed") throw new AppError("locked");
-    if (await isDayClosed(tx, accountId, trip.plantId, trip.businessDate))
-      throw new AppError(del ? "locked" : "day_closed"); // 56: owner reopens the day first
-  } else if (
-    op.entity === "payments" ||
-    op.entity === "boulder_entries" ||
-    op.entity === "fuel_entries" ||
-    isDatedOp(op.entity)
-  ) {
-    // Cash and stock records of a closed day are part of its count (34, 56).
-    const r = existing as unknown as { plantId: string; businessDate: string };
-    if (await isDayClosed(tx, accountId, r.plantId, r.businessDate))
-      throw new AppError(del ? "locked" : "day_closed");
   }
   const [row] = await tx
     .update(t)

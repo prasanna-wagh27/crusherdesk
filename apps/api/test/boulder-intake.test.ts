@@ -895,7 +895,7 @@ describe("older APKs keep syncing", () => {
 });
 
 describe("edits: same rules as trips", () => {
-  it("an operator edits his own entry before day close; another operator may not; a closed day locks it", async () => {
+  it("an operator edits his own entry before day close; another operator may not; a counted day stays editable", async () => {
     const e = entry({ plant_id: P2, slip_no: "A" });
     await first(op1, e);
     const edit = (slip: string) => ({
@@ -913,7 +913,7 @@ describe("edits: same rules as trips", () => {
     });
     expect(patched.statusCode, patched.body).toBe(200);
     expect(await credits(e.entity_id, ids.s1)).toBe(500_000);
-    // close the day: now nobody edits
+    // count the day: entries stay editable (count only, no lock)
     await as(h, T, (tx) =>
       tx.insert(schema.dayClosings).values({
         id: newId(),
@@ -928,10 +928,10 @@ describe("edits: same rules as trips", () => {
         closedServerAt: new Date(),
       } as never),
     );
-    expect(await first(op1, edit("D"))).toMatchObject({ status: "rejected", code: "locked" });
+    expect(await first(op1, edit("D"))).toMatchObject({ status: "applied" });
     expect(
       (await call(h, owner, "PATCH", `/v1/boulder-entries/${e.entity_id}`, { slip_no: "Z" })).statusCode,
-    ).toBe(409);
+    ).toBe(200);
     expect(
       (
         await call(h, owner, "POST", "/v1/boulder-entries", {
@@ -942,7 +942,7 @@ describe("edits: same rules as trips", () => {
           rate_paise: 1,
         })
       ).statusCode,
-    ).toBe(409);
+    ).toBe(201); // a new entry on a counted day lands too
   });
 
   it("an entry's delete and restore re-derive its postings; a restored rate re-prices missing entries", async () => {

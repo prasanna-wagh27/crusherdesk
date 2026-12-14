@@ -230,7 +230,7 @@ APKs and use a configured HTTPS API origin from the Preview and Production envir
 
 `apps/mobile/test/remaining.test.ts` covers an unsigned challan outside the operator's
 SQLite history window (QA 16), waiting for an optional signed-slip photo to upload,
-printing from server-synced trip rows, a closed day blocking cancellation, offline
+printing from server-synced trip rows, a counted day that still allows cancellation, offline
 DigiTP data, OCR differences without changing typed weights (QA 60), and replay of
 an offline support case with sanitized diagnostics. It also checks integer cash
 amounts, a shared bulk boulder batch ID, and the PIN guard for password reset.
@@ -274,7 +274,7 @@ three trained operators.
 - [x] **10** Trip · Credit goes over the limit while the phone is offline → Printed trip and its number are retained, with `credit_breach_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
 - [x] **11** Trip · Oversell under Block → Refused online. A printed offline trip keeps its number and shows `oversell_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
 - [x] **12** Trip · Partial payment at the gate → `paid_now` recorded as a linked payment that posts the credit; remainder stays on ledger — `apps/api/test/trips.test.ts`
-- [x] **13** Trip · Edit after printing → Allowed before day close for the creator; `edited_after_print`; reprint stamps DUPLICATE — `apps/api/test/lifecycle.test.ts`
+- [x] **13** Trip · Edit after printing → Allowed for the creator, also after the day is counted; `edited_after_print`; reprint stamps DUPLICATE — `apps/api/test/lifecycle.test.ts`
 - [x] **14** Trip · Load rejected at site → Status rejected with reason; postings removed; optional diverted trip created and linked — `apps/api/test/lifecycle.test.ts`
 - [x] **15** Trip · Cancel a trip → Reason required; number kept; postings removed; gate payment stays as advance unless refunded — `apps/api/test/lifecycle.test.ts`
 - [x] **16** Trip · Unsigned slip returned 5 days later, window 2 days → Lookup by challan no., mark signed, attach photo; operator sees minimal fields — `apps/api/test/lifecycle.test.ts`
@@ -295,7 +295,7 @@ three trained operators.
 - [x] **31** Payments · UPI payment with screenshot offline → Saved; screenshot uploads later; Cash in Hand unchanged — `apps/api/test/cashbook.test.ts` _(the upload endpoints are tested in `apps/api/test/files.test.ts`; the offline queue is device-side)_
 - [x] **32** Cash · Owner takes ₹50,000 from the drawer → Cash handover entry; Cash in Hand drops; closing still matches — `apps/api/test/cashbook.test.ts`
 - [x] **33** Cash · Counted cash differs from expected → Difference and reason saved; shown on dashboard — `apps/api/test/cashbook.test.ts`, `apps/api/test/reports.test.ts` (dashboard `days[].difference_paise`, Needs Attention `drawer_difference`)
-- [x] **34** Cash · Entry backdated into a closed day → Refused `day_closed`; only the owner after reopening with 2FA; day needs a new count — `apps/api/test/cashbook.test.ts`, `apps/api/test/lifecycle.test.ts`
+- [x] **34** Cash · Entry backdated into a counted day → Lands for every writer (count only, no lock); Needs Attention marks the count `count_changed` with how far Cash in Hand moved, only on the count whose days changed; owner reopens with 2FA and counts again to clear it — `apps/api/test/cashbook.test.ts`, `apps/api/test/lifecycle.test.ts`, `apps/api/test/trips.test.ts`, `apps/api/test/fuel-log.test.ts`, `apps/api/test/boulder-intake.test.ts`, `apps/mobile/test/remaining.test.ts`
 - [x] **35** Cash · Day not closed by midnight → Stays open; next day opens with computed balance; dashboard shows "day not closed" — `apps/api/test/cashbook.test.ts`, `apps/api/test/reports.test.ts` (`day_not_closed` + `unclosed_days`, cleared by closing the past day; the banner itself is UI)
 - [x] **36** Billing · Same trip in two bills at the same moment → DB unique index rejects the second; UI shows locked — `apps/api/test/billing.test.ts` (two racing issues: one wins, one `locked`; the index refuses a second live line directly), `packages/db/test/db.test.ts`
 - [x] **37** Billing · Cancel a bill the next day → Refused; message says a credit note is needed — `apps/api/test/billing.test.ts` (`locked`, `credit_note_needed`; same-day cancel releases the trips)
@@ -317,7 +317,7 @@ three trained operators.
 - [x] **53** Roles · Partner restricted to plant B opens all-plants dashboard → Only plant B data appears — `apps/api/test/reports.test.ts` (dashboard `all`, plant A is 403, reports and Needs Attention scoped), `apps/api/test/cashbook.test.ts`, `apps/api/test/plant-scope.test.ts` (an operator of Plant 1 can neither read, create, edit, cancel nor delete Plant 2's trips, boulder and diesel entries, expenses, payments and cash transfers over REST or sync push, and pulls none of them; a Plant 1 partner gets 403 for Plant 2 on every report, the dashboard, cash book, day closings, ledger, invoices, exports and boulder rates, and Plant 2's boulder rate card never appears in "all plants")
 - [x] **54** Plans · Single-plant account adds a second plant → Refused `plan_limit` with upgrade message — `apps/api/test/slice4-gaps.test.ts`
 - [x] **55** Delete · Purge with one billed trip in the selection → Whole request refused; nothing purged — `apps/api/test/recycle.test.ts` (`locked` with the billed ids; no file job)
-- [x] **56** Delete · Restore into a closed day → Owner must reopen the day first — `apps/api/test/recycle.test.ts` (`day_closed`; restores after the owner reopens with 2FA)
+- [x] **56** Delete · Restore into a counted day → Goes through; the count is marked if its cash moved — `apps/api/test/recycle.test.ts`, `apps/api/test/cashbook.test.ts`
 - [x] **57** Print · Printer off → Trip saved, "not printed" chip, retry later — `apps/mobile/test/cabin.test.ts` _(physical SPP printer pending)_
 - [x] **58** Print · Render Marathi customer name and script with Noto Devanagari → Match 58/80 mm bitmaps and byte-exact ESC/POS, plus Hindi and English fixtures — `packages/print/test/print.test.ts` _(physical printer certification remains open)_
 - [x] **59** OCR · Slip photo blurry → `low_confidence`; user types the weights — `apps/api/test/ocr.test.ts` (blurry read is `low_confidence` with reasons; net mismatch, impossible net and another vehicle's slip likewise; typed weights untouched), `packages/shared/test/ocr.test.ts` _(the typing screen is device-side)_

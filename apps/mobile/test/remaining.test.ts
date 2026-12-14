@@ -154,7 +154,7 @@ it("lists a synced slip with its current lines and queues a reprint without send
   expect(operations()).toEqual([{ entity: "trips", body: { print_only: true } }]);
   expect(canEndTrip(session(), entry!.row)).toBe(true);
   db().replace("day_closings", { id: "close", plantId, businessDate: "2026-12-05" });
-  expect(canEndTrip(session(), entry!.row)).toBe(false);
+  expect(canEndTrip(session(), entry!.row)).toBe(true); // a counted day never locks
 });
 
 it("persists QR contents offline and exposes the new pass to the trip picker before sync", () => {
@@ -643,7 +643,7 @@ it("diesel log: truck chip or typed plate, optional amount, credit needs a pump,
   expect(fuel()).toHaveLength(7); // nothing from the refused ones
 });
 
-it("diesel log: the photo rule holds the entry's op behind its photo; a closed day refuses; accountants cannot", () => {
+it("diesel log: the photo rule holds the entry's op behind its photo; a counted day still takes it; accountants cannot", () => {
   const sess = session("operator");
   sess.me.plants[0]!.settings = { photoRequired: { fuel: true } } as never;
   db().replace("vehicles", { id: "v-1", regNo: "MH12FU0001" });
@@ -657,9 +657,12 @@ it("diesel log: the photo rule holds the entry's op behind its photo; a closed d
   expect(id).toBe("fuel-1");
   expect(operations().at(-1)!.body.proof_ids).toEqual(["photo-1"]);
   db().replace("day_closings", { id: "dc", plantId, businessDate: "2026-12-05" });
-  expect(() => saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now)).toThrow(
-    "cabin.cannotChange",
-  );
+  expect(
+    saveFuel(sess, plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now, {
+      id: "fuel-2",
+      attachment: "photo-2",
+    }),
+  ).toBe("fuel-2");
   db().run("DELETE FROM day_closings");
   expect(() =>
     saveFuel(session("accountant"), plantId, { target: "truck", vehicle: "v-1", litres: "5" }, now),

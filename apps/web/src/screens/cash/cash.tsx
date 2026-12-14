@@ -38,7 +38,7 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
   const [date, setDate] = useState(() => businessDateIST(new Date()));
   const [count, setCount] = useState("");
   const [reason, setReason] = useState("");
-  // Closing locks the day's cash; only the owner reopens it with a code, so it asks once more.
+  // Closing saves the count; only the owner reopens it with a code, so it asks once more.
   const [confirmClose, setConfirmClose] = useState(false);
   const [params] = useSearchParams();
   const requested = params.get("entry");

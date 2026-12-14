@@ -14,7 +14,7 @@ import { deriveBoulderPostings } from "../boulder/postings.ts";
 import { deriveFuelPostings } from "../fuel/postings.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
-import { isDayClosed, money, positive, retirePostings } from "../trips/trip-core.ts";
+import { money, positive, retirePostings } from "../trips/trip-core.ts";
 import {
   assertLive,
   audit,
@@ -204,16 +204,14 @@ interface DatedSpec<P extends { plant_id: string; device_at: string }> {
   build: (tx: Tx, member: Member, p: P) => Promise<Built>;
 }
 
-/** Edit rules for rows after creation: history window, closed day, creator or owner/partner. */
+/** Edit rules for rows after creation: history window, creator or owner/partner. A counted day never locks. */
 export async function assertRowEditable(
-  tx: Tx,
+  _tx: Tx,
   member: Member,
   row: DatedRow & { createdBy: string | null },
 ) {
   const start = historyStart(member);
   if (start && row.businessDate < start) throw new AppError("locked", { reason: "history_window" });
-  if (await isDayClosed(tx, member.accountId, row.plantId, row.businessDate))
-    throw new AppError("locked", { reason: "day_closed" });
   if (!can(member, "trip.edit.any", row.plantId) && row.createdBy !== member.userId)
     throw new AppError("forbidden");
 }
@@ -327,8 +325,6 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
     if (existing.plantId !== p.plant_id)
       throw new AppError("validation", { fields: ["payload/plant_id"], keys: ["immutable"] });
     await assertRowEditable(tx, member, existing);
-  } else if (await isDayClosed(tx, accountId, p.plant_id, businessDate)) {
-    throw new AppError("day_closed"); // 34: the owner reopens the day first
   }
 
   if (op.entity === "expenses" && !existing) {

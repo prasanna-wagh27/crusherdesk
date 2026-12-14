@@ -381,7 +381,7 @@ describe("POST /v1/trips: credit, day close", () => {
     expect(p!.creditState).toBe("block");
   });
 
-  it("a closed day refuses new trips", async () => {
+  it("a counted day still takes a late trip (count only, no lock)", async () => {
     await withTenant(dbh.db, ids.account, (tx) =>
       tx.insert(schema.dayClosings).values({
         id: newId(),
@@ -396,7 +396,8 @@ describe("POST /v1/trips: credit, day close", () => {
       }),
     );
     const res = await post(ownerHeaders, trip({ device_at: "2026-01-15T10:00:00+05:30" }));
-    expect(res.json().code).toBe("day_closed");
+    expect(res.statusCode).toBe(201);
+    expect(res.json().code).toBeUndefined();
   });
 });
 

@@ -104,21 +104,6 @@ export function assertNoHiddenMoney(member: Member, input: TripInput): void {
   }
 }
 
-export async function isDayClosed(tx: Tx, accountId: string, plantId: string, businessDate: string) {
-  const [closed] = await tx
-    .select({ id: schema.dayClosings.id })
-    .from(schema.dayClosings)
-    .where(
-      and(
-        eq(schema.dayClosings.accountId, accountId),
-        eq(schema.dayClosings.plantId, plantId),
-        eq(schema.dayClosings.businessDate, businessDate),
-        isNull(schema.dayClosings.reopenedAt),
-      ),
-    );
-  return closed !== undefined;
-}
-
 export async function activeParty(
   tx: Tx,
   accountId: string,
@@ -816,9 +801,10 @@ export async function tripItems(tx: Tx, accountId: string, tripId: string) {
 
 /**
  * Who may change an existing trip: only members of its (stored) plant; billed or cancelled/rejected
- * trips and closed days are locked; operators edit only their own trips inside their history window (13, 34).
+ * trips are locked (a counted day never is); operators edit only their own trips inside their history
+ * window (13, 34). Async and given the transaction so callers keep one shape.
  */
-export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) {
+export async function assertTripEditable(_tx: Tx, member: Member, trip: TripRow) {
   // The stored row's plant decides, never the payload's (finding 5).
   if (!member.plantIds.includes(trip.plantId)) throw new AppError("forbidden");
   if (trip.invoiceId || trip.status === "billed") throw new AppError("locked", { reason: "already_billed" });
@@ -826,8 +812,6 @@ export async function assertTripEditable(tx: Tx, member: Member, trip: TripRow) 
     throw new AppError("locked", { reason: "trip_ended" });
   const start = historyStart(member);
   if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
-  if (await isDayClosed(tx, member.accountId, trip.plantId, trip.businessDate))
-    throw new AppError("locked", { reason: "day_closed" });
   if (
     !can(member, "trip.edit.any", trip.plantId) &&
     !(can(member, "trip.edit.own", trip.plantId) && trip.createdBy === member.userId)

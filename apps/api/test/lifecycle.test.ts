@@ -233,7 +233,7 @@ describe("17: duplicate trip warning (same vehicle + customer + material within 
 });
 
 describe("13: edit after print", () => {
-  it("creator edits before day close: saved, flagged edited_after_print; reprint is counted; others and closed days are refused", async () => {
+  it("creator edits before day close: saved, flagged edited_after_print; reprint is counted; others are refused; a counted day stays editable", async () => {
     const create = tripOp({ plant_id: P2, status: "printed" });
     const [c] = await push(h, opA, [create]);
     expect(c!.status).toBe("applied");
@@ -266,11 +266,11 @@ describe("13: edit after print", () => {
     const [other] = await edit(opB, { reprint_count: 1 }, ok!.version);
     expect(other).toMatchObject({ status: "rejected", code: "forbidden" });
 
-    // the owner closes the day; then even the creator is locked out (34)
+    // the owner counts the day; the creator can still correct the trip (count only, no lock)
     const close = await call(h, owner, "POST", "/v1/day-closings", { plant_id: P2, counted_cash_paise: 0 });
     expect(close.statusCode).toBe(201);
     const [late] = await edit(opA, { reprint_count: 2 }, ok!.version);
-    expect(late).toMatchObject({ status: "rejected", code: "locked" });
+    expect(late).toMatchObject({ status: "applied" });
   });
 });
 
