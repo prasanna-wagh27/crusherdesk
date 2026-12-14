@@ -2,7 +2,7 @@ import { translator } from "@crusherdesk/i18n";
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "../src/lib/errors.ts";
 import { scaled } from "../src/screens/operations.tsx";
-import { buildDraft } from "../src/screens/trips/trip-draft.ts";
+import { blankLine, buildDraft, draftHasEntry } from "../src/screens/trips/trip-draft.ts";
 
 const draft = (): Parameters<typeof buildDraft>[0] => ({
   plant: {
@@ -125,4 +125,17 @@ describe("dispatch pricing and payload", () => {
     expect(fields(material)).toEqual([["material-0", "Check this value."]]);
     expect(fields(draft())).toEqual([]);
   });
+});
+
+it("offers to start blank only when the stored New Trip draft holds something typed", () => {
+  expect(draftHasEntry({})).toBe(false);
+  expect(draftHasEntry({ plate: "  ", lines: [{ ...blankLine }], gross: "", tare: "" })).toBe(false);
+  expect(draftHasEntry({ plate: "MH20AB1234" })).toBe(true);
+  expect(draftHasEntry({ lines: [{ ...blankLine, quantity: "12" }] })).toBe(true);
+  expect(draftHasEntry({ lines: [{ ...blankLine }, { ...blankLine, rate: "450" }] })).toBe(true);
+  expect(draftHasEntry({ gateAmount: "500" })).toBe(true);
+  expect(draftHasEntry({ partySelection: { id: "p1", label: "Shinde" } })).toBe(true);
+  expect(draftHasEntry({ proof: new Blob(["x"]) })).toBe(true);
+  expect(translator("mr")("web.trips.clearDraft")).not.toBe("web.trips.clearDraft");
+  expect(translator("hi")("web.trips.draftRestored")).not.toBe("web.trips.draftRestored");
 });

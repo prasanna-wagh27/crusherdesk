@@ -1719,5 +1719,7 @@
   "web.billing.confirmIssue": "यामुळे पुढचा बिल क्रमांक कायमचा वापरला जाईल. बिल फक्त त्याच तारखेला रद्द करता येते; नंतर क्रेडिट नोट लागेल.",
   "web.billing.confirmIssueYes": "हो, बिल जारी करा",
   "web.cash.confirmClose": "दिवस बंद केल्यावर आजच्या रोख नोंदी लॉक होतात. फक्त मालक ऑथेंटिकेटर कोडने तो पुन्हा उघडू शकतो.",
-  "web.cash.confirmCloseYes": "हो, दिवस बंद करा"
+  "web.cash.confirmCloseYes": "हो, दिवस बंद करा",
+  "web.trips.draftRestored": "ही तुम्ही जतन न करता सोडलेली ट्रिप आहे.",
+  "web.trips.clearDraft": "नवीन रिकामी ट्रिप सुरू करा"
 }

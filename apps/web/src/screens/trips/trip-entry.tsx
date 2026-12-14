@@ -35,6 +35,7 @@ import {
   type DraftLine,
   type DraftRate,
   draftField,
+  draftHasEntry,
   type Material,
 } from "./trip-draft.ts";
 
@@ -94,6 +95,9 @@ export function TripEntry({
     gcTime: 0,
     queryFn: async () => ({ data: (await tripDraft(key, "read")) as Partial<StoredTrip> | undefined }),
   });
+  // A draft the user chose to drop: the form starts blank under a fresh key, without reading it back.
+  const [cleared, setCleared] = useState<{ key: string; round: number } | null>(null);
+  const fresh = cleared?.key === key;
   if (!plant) return null;
   if (restored.isPending)
     return (
@@ -103,9 +107,13 @@ export function TripEntry({
     );
   return (
     <TripEntryForm
-      key={key}
+      key={fresh ? `${key}:${cleared.round}` : key}
       draftKey={key}
-      previous={restored.data?.data ?? {}}
+      previous={fresh ? {} : (restored.data?.data ?? {})}
+      onClearDraft={async () => {
+        await tripDraft(key, "remove").catch(() => undefined);
+        setCleared((c) => ({ key, round: (c?.round ?? 0) + 1 }));
+      }}
       plant={plant}
       plants={plants}
       setPlantId={setPlantId}
@@ -151,9 +159,11 @@ function TripEntryForm({
   title,
   onClose,
   onSaved,
+  onClearDraft,
 }: {
   draftKey: string;
   previous: Partial<StoredTrip>;
+  onClearDraft?: () => Promise<void>;
   plant: PlantInfo;
   plants: PlantInfo[];
   setPlantId: (id: string) => void;
@@ -198,6 +208,7 @@ function TripEntryForm({
     () => previous.ids ?? { trip: newId(), payment: newId(), tripPhoto: newId(), paymentPhoto: newId() },
   );
   const [draftError, setDraftError] = useState(false);
+  const [restoredDraft] = useState(() => draftHasEntry(previous));
   const snapshot = JSON.stringify({
     vehicle,
     plate,
@@ -449,6 +460,21 @@ function TripEntryForm({
               save.mutate({ ...draft.body, device_at: dateTime, credit_override: override });
           }}
         >
+          {restoredDraft && onClearDraft && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-surface px-3 py-2">
+              <p className="text-sm">{t("web.trips.draftRestored")}</p>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={save.isPending}
+                onClick={() => {
+                  void onClearDraft();
+                }}
+              >
+                {t("web.trips.clearDraft")}
+              </Button>
+            </div>
+          )}
           <PlantField plants={plants} value={plant.id} onChange={setPlantId} />
           <MasterPicker
             entity="vehicles"

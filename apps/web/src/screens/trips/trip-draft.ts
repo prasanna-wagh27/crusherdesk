@@ -19,6 +19,36 @@ type Freight = NonNullable<TripCreate["freight"]>;
 
 export const blankLine: DraftLine = { material: null, quantity: "", rate: "" };
 
+/** Whether a stored New Trip draft holds anything typed, so the form can offer to start blank. */
+export function draftHasEntry(previous: {
+  vehicle?: unknown;
+  plate?: string;
+  partySelection?: unknown;
+  siteSelection?: unknown;
+  lines?: readonly DraftLine[];
+  gross?: string;
+  tare?: string;
+  gateAmount?: string;
+  pass?: unknown;
+  proof?: unknown;
+  gateProof?: unknown;
+}): boolean {
+  const lineTyped = (previous.lines ?? []).some((l) => l.material || l.quantity.trim() || l.rate.trim());
+  return Boolean(
+    previous.vehicle ||
+      previous.plate?.trim() ||
+      previous.partySelection ||
+      previous.siteSelection ||
+      lineTyped ||
+      previous.gross?.trim() ||
+      previous.tare?.trim() ||
+      previous.gateAmount?.trim() ||
+      previous.pass ||
+      previous.proof ||
+      previous.gateProof,
+  );
+}
+
 /** Field names the entry form gives its inputs, so a refusal highlights the right one. */
 export const draftField = {
   gross: "gross_kg",
