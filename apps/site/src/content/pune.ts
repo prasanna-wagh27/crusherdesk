@@ -6,7 +6,7 @@ const en = {
   htmlLang: "en-IN",
   title: "Stone crusher software in Pune and Pimpri-Chinchwad | CrusherDesk",
   description:
-    "Stone crusher software for Pune, Pimpri-Chinchwad, Chakan, Talegaon and Wagholi: trip entry, Marathi challans, customer dues and a cash book, even offline. We set it up for you.",
+    "Stone crusher software for Pune, Pimpri-Chinchwad, Chakan, Talegaon and Wagholi: trip entry, Marathi challans, dues and a cash book, even offline.",
   crumb: "Pune and Pimpri-Chinchwad",
   home: "Home",
   hero: {
@@ -135,7 +135,7 @@ const mr: PuneCopy = {
   description:
     "पुणे, पिंपरी-चिंचवड, चाकण, तळेगाव आणि वाघोलीतील स्टोन क्रशरसाठी ट्रिप नोंद, मराठी चलन, उधारी आणि रोख वही. इंटरनेटशिवाय चालतं. सगळा सेटअप आम्ही करून देतो.",
   crumb: "पुणे आणि पिंपरी-चिंचवड",
-  home: "मुखपृष्ठ",
+  home: "मुख्य पान",
   hero: {
     title: "पुणे आणि पिंपरी-चिंचवडमधील स्टोन क्रशरसाठी सॉफ्टवेअर",
     body: "चाकण ते वाघोली, तळेगाव ते सासवड: प्रत्येक ट्रिपची नोंद ३० सेकंदांत, मराठी चलन, आणि बिल्डर व रेडी-मिक्स ग्राहकांची उधारी एकाच ठिकाणी. सगळा सेटअप आम्ही करून देतो.",

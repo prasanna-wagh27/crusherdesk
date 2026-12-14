@@ -84,6 +84,13 @@ export function matchPlant(plantId: string, filter: PlantFilter) {
   return filter === "all" || plantId === filter;
 }
 
+/** Recycle bin: deleted trips of the plant shown, newest deletion first. */
+export function deletedTrips(trips: Trip[], filter: PlantFilter): Trip[] {
+  return trips
+    .filter((x) => x.deletedAt && matchPlant(x.plantId, filter))
+    .sort((a, b) => b.deletedAt!.localeCompare(a.deletedAt!));
+}
+
 export function startOfDay(d: Date | string | number) {
   const x = new Date(d);
   x.setHours(0, 0, 0, 0);

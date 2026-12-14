@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "npx serve@14 dist"
+    "start": "npx serve@14 dist",
+    "test": "vitest run"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.9",

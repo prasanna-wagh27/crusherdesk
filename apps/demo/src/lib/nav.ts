@@ -87,7 +87,7 @@ export const NAV: NavItem[] = [
     icon: TrashIcon,
     roles: ["owner"],
     group: "system",
-    built: false,
+    built: true,
   },
 ];
 

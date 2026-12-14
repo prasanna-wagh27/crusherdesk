@@ -1,6 +1,6 @@
 ---
 import { type CityKey, cities } from "../content/cities.ts";
-import { APP_URL, copy, type Lang, OUTGRID_URL } from "../content/copy.ts";
+import { APP_URL, copy, DEMO_URL, type Lang, OUTGRID_URL } from "../content/copy.ts";
 import { ROUTES, type RouteKey } from "../content/routes.ts";
 import Logo from "./Logo.astro";
 
@@ -44,6 +44,7 @@ const groups = [
       <p class="credit">{f.madeBy} <a href={OUTGRID_URL} target="_blank" rel="noopener">Outgrid Labs</a></p>
       <p class="foot-account">
         <a href={APP_URL}>{f.login}</a>
+        <a href={DEMO_URL} target="_blank" rel="noopener">{f.demo}</a>
         <a href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
       </p>
     </div>

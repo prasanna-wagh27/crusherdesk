@@ -22,7 +22,7 @@ const challanEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Stone crusher challan software with Marathi printing | CrusherDesk",
   description:
-    "Print stone crusher delivery challans in Marathi or English from an Android phone on any Bluetooth thermal printer, even without internet. A trip takes under 30 seconds.",
+    "Print stone crusher delivery challans in Marathi or English from an Android phone on a Bluetooth thermal printer, even offline. A trip takes under 30 seconds.",
   crumb: "Challan software",
   home: "Home",
   hero: {
@@ -201,7 +201,7 @@ const billingEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Billing software for stone crushers: GST and non-GST bills | CrusherDesk",
   description:
-    "Turn a customer's challans into one monthly bill. GST and non-GST bills keep their own numbering, a trip can't be billed twice, and the bill always adds up to its trips.",
+    "Turn a customer's challans into one monthly bill. GST and non-GST bills keep their own numbering, and a trip can't be billed twice.",
   crumb: "Billing software",
   home: "Home",
   hero: {
@@ -379,7 +379,7 @@ const tripEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Weighbridge trip entry app for stone crushers | CrusherDesk",
   description:
-    "Record every truck at the weighbridge in four taps on an Android phone. Net weight and brass are worked out as you type, two materials fit on one challan, and it works without internet.",
+    "Record every truck at the weighbridge in four taps on an Android phone. Net weight and brass are worked out as you type, and it works without internet.",
   crumb: "Trip entry",
   home: "Home",
   hero: {
@@ -563,7 +563,7 @@ const ledgerEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Customer dues and udhari ledger for stone crushers | CrusherDesk",
   description:
-    "Every trip and payment lands in the customer's ledger as it's saved. Set credit limits and credit days, see who is overdue, and share a PDF statement in two taps.",
+    "Every trip and payment lands in the customer's ledger as it's saved. Set credit limits and days, see who is overdue, and share a PDF statement in two taps.",
   crumb: "Customer ledger",
   home: "Home",
   hero: {
@@ -1071,7 +1071,7 @@ const challanFormatEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Free stone crusher challan format in Excel and PDF | CrusherDesk",
   description:
-    "Download a free delivery challan format for stone crushers, in Excel or PDF. It has weights, brass, rate, royalty pass number and signatures, and the Excel works out net weight, brass and amount.",
+    "Free stone crusher challan format in Excel or PDF, with weights, brass, rate, royalty pass and signatures. The Excel works out net weight, brass and amount.",
   crumb: "Challan format",
   home: "Home",
   hero: {
@@ -1156,7 +1156,7 @@ const challanFormatMr: FeatureCopy = {
   htmlLang: "mr",
   title: "स्टोन क्रशरसाठी मोफत चलन नमुना, Excel आणि PDF | CrusherDesk",
   description:
-    "स्टोन क्रशरसाठी मोफत डिलिव्हरी चलन नमुना Excel किंवा PDF मध्ये डाउनलोड करा. वजन, ब्रास, दर, रॉयल्टी पास क्रमांक आणि सह्या, आणि Excel निव्वळ वजन, ब्रास व रक्कम स्वतः काढतो.",
+    "स्टोन क्रशरसाठी मोफत डिलिव्हरी चलन नमुना, Excel किंवा PDF मध्ये. वजन, ब्रास, दर, रॉयल्टी पास आणि सह्या; Excel निव्वळ वजन, ब्रास व रक्कम स्वतः काढतो.",
   crumb: "चलन नमुना",
   home: "मुख्य पान",
   hero: {
@@ -1233,7 +1233,7 @@ const billFormatEn: FeatureCopy = {
   htmlLang: "en-IN",
   title: "Free stone crusher bill format: GST and non-GST, Excel and PDF | CrusherDesk",
   description:
-    "Download a free monthly bill format for stone crushers, with a GST tax invoice and a non-GST bill. The Excel adds up the challans, tax, freight and royalty for you.",
+    "Free monthly bill format for stone crushers, with a GST tax invoice and a non-GST bill. The Excel adds up the challans, freight, GST and royalty for you.",
   crumb: "Bill format",
   home: "Home",
   hero: {
@@ -1273,11 +1273,12 @@ const billFormatEn: FeatureCopy = {
       {
         problem: "Tax worked out",
         answer:
-          "Type the CGST and SGST rate, or IGST for a customer in another state, and the tax and total fill in.",
+          "Type the CGST and SGST rate, or IGST for a customer in another state, and the tax and total fill in. GST is worked out on the goods plus billed freight.",
       },
       {
         problem: "Freight and royalty",
-        answer: "Separate lines for freight and royalty, added to the bill total.",
+        answer:
+          "Separate lines for freight and royalty. Billed freight is added before GST, because it is part of the taxable value; royalty is added after tax.",
       },
       {
         problem: "The details a tax invoice asks for",
@@ -1315,7 +1316,7 @@ const billFormatMr: FeatureCopy = {
   htmlLang: "mr",
   title: "स्टोन क्रशरसाठी मोफत बिल नमुना: GST आणि बिगर-GST, Excel आणि PDF | CrusherDesk",
   description:
-    "स्टोन क्रशरसाठी मोफत मासिक बिल नमुना डाउनलोड करा, GST टॅक्स इनव्हॉइस आणि बिगर-GST बिलासह. Excel चलनं, कर, भाडं आणि रॉयल्टी स्वतः जोडतो.",
+    "स्टोन क्रशरसाठी मोफत मासिक बिल नमुना डाउनलोड करा, GST टॅक्स इनव्हॉइस आणि बिगर-GST बिलासह. Excel चलनं, भाडं, GST आणि रॉयल्टी स्वतः जोडतो.",
   crumb: "बिल नमुना",
   home: "मुख्य पान",
   hero: {
@@ -1353,9 +1354,14 @@ const billFormatMr: FeatureCopy = {
       },
       {
         problem: "कर आपोआप",
-        answer: "CGST आणि SGST दर टाका, किंवा दुसऱ्या राज्यातील ग्राहकासाठी IGST, आणि कर व एकूण रक्कम भरते.",
+        answer:
+          "CGST आणि SGST दर टाका, किंवा दुसऱ्या राज्यातील ग्राहकासाठी IGST, आणि कर व एकूण रक्कम भरते. GST मालाची किंमत आणि बिलातील भाडं मिळून काढला जातो.",
       },
-      { problem: "भाडं आणि रॉयल्टी", answer: "भाडं आणि रॉयल्टीसाठी वेगळ्या ओळी, बिलाच्या एकूण रकमेत जोडलेल्या." },
+      {
+        problem: "भाडं आणि रॉयल्टी",
+        answer:
+          "भाडं आणि रॉयल्टीसाठी वेगळ्या ओळी. बिलातील भाडं करपात्र रकमेचा भाग असल्याने GST आधी जोडलं जातं; रॉयल्टी करानंतर जोडली जाते.",
+      },
       {
         problem: "टॅक्स इनव्हॉइसला लागणारी माहिती",
         answer:

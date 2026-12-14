@@ -1,5 +1,5 @@
 ---
-import { APP_URL, copy, type Lang, WHATSAPP } from "../content/copy.ts";
+import { APP_URL, copy, DEMO_URL, type Lang, WHATSAPP } from "../content/copy.ts";
 import { ROUTES, type RouteKey } from "../content/routes.ts";
 import Logo from "./Logo.astro";
 
@@ -21,15 +21,54 @@ const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`
 <header class="top">
   <div class="wrap top-inner">
     <a href={home} class="brand" aria-label="CrusherDesk"><Logo /></a>
-    <nav aria-label={en ? "Main" : "मुख्य"}>
+    <nav class="top-nav" aria-label={en ? "Main" : "मुख्य"}>
       <a href={at("trip")}>{t.nav.how}</a>
       <a href={at("owner")}>{t.nav.owner}</a>
       <a href={at("faq")}>{t.nav.faq}</a>
+      <a href={DEMO_URL} target="_blank" rel="noopener">{t.nav.tryDemo}</a>
     </nav>
     <div class="top-actions">
       <a class="lang" href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
       <a class="quiet" href={APP_URL}>{t.nav.login}</a>
       <a class="btn btn-small" href={wa} target="_blank" rel="noopener">{t.nav.demo}</a>
+      {/* Below 1080px the nav lives here; the rows marked menu-small replace what the header drops. */}
+      <details class="menu">
+        <summary>
+          <span class="sr-only">{t.nav.menu}</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="menu-open"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="menu-close"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </summary>
+        <nav class="menu-panel" aria-label={t.nav.menu}>
+          <a href={at("trip")}>{t.nav.how}</a>
+          <a href={at("owner")}>{t.nav.owner}</a>
+          <a href={at("faq")}>{t.nav.faq}</a>
+          <a href={DEMO_URL} target="_blank" rel="noopener">{t.nav.tryDemo}</a>
+          <a class="menu-tiny" href={wa} target="_blank" rel="noopener">{t.nav.demo}</a>
+          <a class="menu-small" href={APP_URL}>{t.nav.login}</a>
+          <a class="menu-small" href={other} hreflang={en ? "mr" : "en"}>{t.switchTo.label}</a>
+        </nav>
+      </details>
     </div>
   </div>
 </header>
+<script>
+  // Close the menu after an in-page jump, on Escape and on a tap outside it.
+  const menu = document.querySelector<HTMLDetailsElement>(".top .menu");
+  if (menu) {
+    const close = () => {
+      menu.open = false;
+    };
+    menu.querySelector(".menu-panel")?.addEventListener("click", (e) => {
+      if ((e.target as Element).closest("a")) close();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && menu.open) {
+        close();
+        menu.querySelector("summary")?.focus();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (menu.open && !menu.contains(e.target as Node)) close();
+    });
+  }
+</script>

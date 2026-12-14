@@ -100,7 +100,10 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   await expect(drawer).toContainText(`Company code: ${COMPANY.code}`);
   await expect(drawer).toContainText("Mobile: +919876500012");
   await expect(drawer).toContainText(/Password: \S{8,}/);
+  // Closing before copying warns first: the password cannot be shown again.
   await page.keyboard.press("Escape");
+  await expect(drawer.getByRole("alert")).toContainText("cannot be shown again");
+  await drawer.getByRole("button", { name: "Close without copying" }).click();
   await expect(drawer).toBeHidden();
   await expect(page.getByText("Suresh Patil")).toBeVisible();
   await expect(page.getByText("Must change password", { exact: true })).toBeVisible();
@@ -111,6 +114,7 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   await page.getByRole("button", { name: "Create login" }).click();
   await expect(page.getByRole("dialog")).toContainText("Password:");
   await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Close without copying" }).click();
   await expect(page.getByText("Ganesh Kale")).toBeVisible();
 
   // Step 4: one customer and one material
@@ -131,6 +135,9 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   const goLive = page.getByRole("button", { name: "Mark live" });
   await expect(goLive).toBeEnabled();
   await goLive.click();
+  const confirmLive = page.getByRole("dialog");
+  await expect(confirmLive).toContainText("cannot be undone");
+  await confirmLive.getByRole("button", { name: "Mark live" }).click();
   await expect(page.getByRole("button", { name: "Live", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: /Copy Marathi welcome packet/ })).toBeVisible();
 });

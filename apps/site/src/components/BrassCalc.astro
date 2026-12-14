@@ -19,7 +19,7 @@ const en = lang === "en";
 const site = Astro.site!;
 const url = (p: string) => new URL(p, site).href;
 const wa = `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(t.cta.message)}`;
-const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 3 });
 const units = ["brass", "ton", "cft", "m3"] as const;
 
 const jsonLd = {

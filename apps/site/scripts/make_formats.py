@@ -33,7 +33,7 @@ L = {
         "deliv": "Delivery address (if different)",
         "cols": ["Sr", "Challan no.", "Date", "Vehicle", "Material", "HSN", "Qty", "Unit", "Rate (₹)", "Taxable value (₹)"],
         "cols_n": ["Sr", "Challan no.", "Date", "Vehicle", "Material", "Qty", "Unit", "Rate (₹)", "Amount (₹)"],
-        "sub": "Taxable value", "subn": "Total", "cgst": "CGST %", "sgst": "SGST %", "igst": "IGST %",
+        "goods": "Value of goods (₹)", "sub": "Taxable value (₹)", "subn": "Total", "cgst": "CGST %", "sgst": "SGST %", "igst": "IGST %",
         "freightl": "Freight (₹)", "royl": "Royalty (₹)", "grand": "Invoice total (₹)", "words": "Amount in words",
         "rc": "Tax payable on reverse charge: Yes / No", "auth": "Authorised signatory",
         "check": "Check this format with your CA before using it as a tax invoice.",
@@ -58,7 +58,7 @@ L = {
         "deliv": "डिलिव्हरीचा पत्ता (वेगळा असल्यास)",
         "cols": ["क्र.", "चलन क्र.", "तारीख", "गाडी", "माल", "HSN", "प्रमाण", "एकक", "दर (₹)", "करपात्र रक्कम (₹)"],
         "cols_n": ["क्र.", "चलन क्र.", "तारीख", "गाडी", "माल", "प्रमाण", "एकक", "दर (₹)", "रक्कम (₹)"],
-        "sub": "करपात्र रक्कम", "subn": "एकूण", "cgst": "CGST %", "sgst": "SGST %", "igst": "IGST %",
+        "goods": "मालाची किंमत (₹)", "sub": "करपात्र रक्कम (₹)", "subn": "एकूण", "cgst": "CGST %", "sgst": "SGST %", "igst": "IGST %",
         "freightl": "भाडं (₹)", "royl": "रॉयल्टी (₹)", "grand": "बिलाची एकूण रक्कम (₹)", "words": "अक्षरी रक्कम",
         "rc": "रिव्हर्स चार्जवर कर देय: हो / नाही", "auth": "अधिकृत सही",
         "check": "टॅक्स इनव्हॉइस म्हणून वापरण्याआधी हा नमुना तुमच्या CA कडून तपासून घ्या.",
@@ -205,19 +205,33 @@ def bill(lang):
             ws[f"{label_from}{r}"].fill = FILL
             r += 1
             return r - 1
-        sub = total(t["sub"] if gst else t["subn"], f'=IF(SUM({val}{first}:{val}{lastrow})=0,"",SUM({val}{first}:{val}{lastrow}))', True)
-        parts = [f"{last}{sub}"]
+        lines = f'SUM({val}{first}:{val}{lastrow})'
         if gst:
+            # Billed freight is part of the taxable value (docs/spec/calc-posting.md), so it is
+            # added before GST; the royalty line carries no GST and is added after it.
+            goods = total(t["goods"], f'=IF({lines}=0,"",{lines})')
+            fr = total(t["freightl"], "")
+            sub = total(
+                t["sub"],
+                f'=IF(AND(N({last}{goods})=0,N({last}{fr})=0),"",N({last}{goods})+N({last}{fr}))',
+                True,
+            )
+            parts = [f"N({last}{sub})"]
             # rate goes in the cell left of the label block, amount in the last column
             for key in ("cgst", "sgst", "igst"):
                 rr = total(t[key], "")
                 rc = letters[-4]
                 ws[f"{rc}{rr}"].border = BOX
-                ws[f"{last}{rr}"] = f'=IF(ISNUMBER({rc}{rr}),ROUND({last}{sub}*{rc}{rr}/100,2),"")'
+                ws[f"{last}{rr}"] = f'=IF(AND(ISNUMBER({rc}{rr}),ISNUMBER({last}{sub})),ROUND({last}{sub}*{rc}{rr}/100,2),"")'
                 parts.append(f"N({last}{rr})")
-        fr = total(t["freightl"], ""); ro = total(t["royl"], "")
-        parts += [f"N({last}{fr})", f"N({last}{ro})"]
-        total(t["grand"] if gst else t["grand_n"], f'=IF(ISNUMBER({last}{sub}),' + "+".join(["N(" + parts[0] + ")"] + parts[1:]) + ',"")', True)
+            ro = total(t["royl"], "")
+        else:
+            sub = total(t["subn"], f'=IF({lines}=0,"",{lines})', True)
+            parts = [f"N({last}{sub})"]
+            fr = total(t["freightl"], ""); ro = total(t["royl"], "")
+            parts.append(f"N({last}{fr})")
+        parts.append(f"N({last}{ro})")
+        total(t["grand"] if gst else t["grand_n"], f'=IF(ISNUMBER({last}{sub}),' + "+".join(parts) + ',"")', True)
         r += 1
         full(f'{t["words"]}:', border=True, h=22)
         r += 2

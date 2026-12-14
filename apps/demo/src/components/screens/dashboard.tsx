@@ -294,10 +294,8 @@ function OwnerDashboard() {
                     <li key={`${a.kind}-${a.trip.id}`}>
                       <button
                         type="button"
-                        onClick={
-                          a.kind === "deleted"
-                            ? soon(t("nav.recycleBin"))
-                            : () => router.push(`/trips/?trip=${a.trip.id}`)
+                        onClick={() =>
+                          router.push(a.kind === "deleted" ? "/recycle-bin/" : `/trips/?trip=${a.trip.id}`)
                         }
                         className="flex w-full min-w-0 flex-col gap-1 px-5 py-3.5 text-left hover:bg-surface"
                       >

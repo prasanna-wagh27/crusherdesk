@@ -48,7 +48,7 @@ function enCopy(c: CityInput["en"], x: Extra, src: CityInput): CityCopy {
   const copy: CityCopy = {
     htmlLang: "en-IN",
     title: `Stone crusher software in ${c.name} | CrusherDesk`,
-    description: `Stone crusher software for ${c.descPlaces}: trip entry, Marathi challans, customer dues and a cash book, even offline. We set it up for you.`,
+    description: `Stone crusher software for ${c.descPlaces}: trip entry, Marathi challans, dues and a cash book, even offline.`,
     crumb: c.short,
     home: "Home",
     hero: {
@@ -153,9 +153,9 @@ function mrCopy(c: CityInput["mr"], x: Extra, src: CityInput): CityCopy {
   const copy: CityCopy = {
     htmlLang: "mr",
     title: `${c.name}मधील स्टोन क्रशरसाठी सॉफ्टवेअर | CrusherDesk`,
-    description: `${c.descPlaces} येथील स्टोन क्रशरसाठी सॉफ्टवेअर: ट्रिप नोंद, मराठी चलन, उधारी आणि रोख वही, इंटरनेटशिवायही. सगळा सेटअप आम्ही करून देतो.`,
+    description: `${c.descPlaces} येथील स्टोन क्रशरसाठी सॉफ्टवेअर: ट्रिप नोंद, मराठी चलन, उधारी आणि रोख वही, इंटरनेटशिवायही.`,
     crumb: c.short,
-    home: "मुखपृष्ठ",
+    home: "मुख्य पान",
     hero: {
       title: `${c.name}मधील स्टोन क्रशरसाठी सॉफ्टवेअर`,
       body: `${c.span}: प्रत्येक ट्रिपची नोंद ३० सेकंदांत, मराठी चलन, आणि प्रत्येक ग्राहकाची उधारी एकाच ठिकाणी. सगळा सेटअप आम्ही करून देतो.`,
@@ -410,7 +410,7 @@ const input = {
       short: "Ahilyanagar",
       district: "Ahilyanagar district",
       span: "From Sangamner to Shrigonda and Akole to Jamkhed",
-      descPlaces: "Ahilyanagar (Ahmednagar), Sangamner, Shrirampur, Rahuri and Shrigonda",
+      descPlaces: "Ahilyanagar (Ahmednagar), Sangamner, Shrirampur and Rahuri",
       twoPlants: ["Sangamner", "Shrigonda"],
       places: [
         "Ahilyanagar",
@@ -434,7 +434,7 @@ const input = {
       short: "अहिल्यानगर",
       district: "अहिल्यानगर जिल्ह्या",
       span: "संगमनेर ते श्रीगोंदा, अकोले ते जामखेड",
-      descPlaces: "अहिल्यानगर (अहमदनगर), संगमनेर, श्रीरामपूर, राहुरी आणि श्रीगोंदा",
+      descPlaces: "अहिल्यानगर (अहमदनगर), संगमनेर, श्रीरामपूर आणि राहुरी",
       twoPlants: ["संगमनेर", "श्रीगोंदा"],
       places: [
         "अहिल्यानगर",

@@ -5,18 +5,22 @@ export const CONTACT = "hello@crusherdesk.com";
 export const APP_URL = "https://app.crusherdesk.com";
 export const WHATSAPP = "918010950380";
 export const OUTGRID_URL = "https://outgridlabs.com";
+/** The clickable product demo (apps/demo), served under /demo/ on its own domain with sample data. */
+export const DEMO_URL = "https://crusherdesk.outgridlabs.com/demo/";
 
 const en = {
   htmlLang: "en-IN",
   title: "Stone crusher software for trips, challans and accounts | CrusherDesk",
   description:
-    "Stone crusher software for Maharashtra: record trips at the weighbridge, print Marathi challans and keep customer dues, cash and GST bills up to date, even without internet.",
+    "Stone crusher software for Maharashtra: record trips at the weighbridge, print Marathi challans, and keep dues, cash and GST bills up to date, even offline.",
   nav: {
     how: "How a trip works",
     owner: "For owners",
     faq: "Questions",
     login: "Log in",
     demo: "Book a demo",
+    tryDemo: "Try the live demo",
+    menu: "Menu",
     whatsapp: "Chat on WhatsApp",
   },
   switchTo: { label: "मराठी", href: "/mr/" },
@@ -197,6 +201,7 @@ const en = {
   footer: {
     madeBy: "Designed and developed by",
     login: "Log in to CrusherDesk",
+    demo: "Try the live demo",
     brass: "Brass calculator",
     challan: "Challan software",
     billing: "Billing software",
@@ -225,6 +230,8 @@ const mr: Copy = {
     faq: "प्रश्न",
     login: "लॉग इन",
     demo: "डेमो बुक करा",
+    tryDemo: "लाइव्ह डेमो वापरून पाहा",
+    menu: "मेनू",
     whatsapp: "WhatsApp वर बोला",
   },
   switchTo: { label: "English", href: "/" },
@@ -400,6 +407,7 @@ const mr: Copy = {
   footer: {
     madeBy: "डिझाइन आणि डेव्हलपमेंट:",
     login: "CrusherDesk मध्ये लॉग इन",
+    demo: "लाइव्ह डेमो वापरून पाहा",
     brass: "ब्रास कॅल्क्युलेटर",
     challan: "चलन सॉफ्टवेअर",
     billing: "बिलिंग सॉफ्टवेअर",
