@@ -13,7 +13,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
 import { ensureInvoiceSeries } from "../billing/invoices.ts";
-import { createLogin, passwordFits, temporaryPassword } from "../members/members.ts";
+import { createLogin, otherCompanies, passwordFits, temporaryPassword } from "../members/members.ts";
 import { CreatePlantBody, insertPlant, presentPlant } from "../plants/plants.ts";
 import { advanceStage } from "./accounts.ts";
 import { readablePassword } from "./crypto.ts";
@@ -119,8 +119,9 @@ async function livePlantIds(tx: Tx, accountId: string, wanted: string[] | undefi
 /**
  * Step 3: the Company Admin (role owner, first and only once) and then team logins. The password
  * is hashed by Better Auth and returned once in this response for the WhatsApp handover; it is
- * never stored or shown again. A phone that already has a login (another company) keeps its
- * password: the new membership is added to it and company_code tells the two apart at login.
+ * never stored or shown again. One phone belongs to one company at a time: a phone with a
+ * membership in another company (removed or not) is refused. A login left without any membership
+ * keeps its password and gets this membership.
  */
 export async function onboardMember(
   deps: { db: Db; auth: Auth },
@@ -151,9 +152,11 @@ export async function onboardMember(
         throw new AppError("locked", { reason: "owner_required_first" });
       if (account.owner && b.role === "owner")
         throw new AppError("duplicate_key", { reason: "owner_exists" });
+      if (existing && (await otherCompanies(tx, authUserId, accountId)).length > 0)
+        throw new AppError("duplicate_key", { fields: ["body/phone"] });
       const plantIds = await livePlantIds(tx, accountId, b.plant_ids);
 
-      // users has one row per Better Auth login (auth_user_id is unique); reuse it for a second company.
+      // users has one row per Better Auth login (auth_user_id is unique); reuse a login left without a company.
       const [found] = await tx
         .select({ id: schema.users.id })
         .from(schema.users)

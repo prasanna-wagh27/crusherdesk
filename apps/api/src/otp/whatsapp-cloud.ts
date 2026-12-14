@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
-import { AppError } from "@crusherdesk/shared";
+import { AppError, businessDateIST } from "@crusherdesk/shared";
 import type { Redis } from "ioredis";
 
 // Direct Meta WhatsApp Cloud API OTP rail (docs/spec/admin-panel.md §5). The code is six CSPRNG
@@ -56,7 +56,9 @@ export interface OtpHealth {
   recent_errors: { at: string; code: string; title: string }[];
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+/** The daily cap rolls over at IST midnight, the business day, not at 05:30 IST (UTC midnight). */
+export const otpDay = (d: Date) => businessDateIST(d);
+const day = otpDay;
 const month = (d: Date) => d.toISOString().slice(0, 7);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -169,14 +171,21 @@ export function createWhatsAppOtp(deps: OtpDeps) {
     },
 
     /**
-     * True once, for the right code; the stored hash is deleted on that use. Five wrong tries burn
-     * the code and lock the number for 15 minutes. A wrong code never says whether one exists.
+     * True once, for the right code; the stored hash is deleted on that use. Each try is counted
+     * (atomic INCR) before the code is compared, so a parallel burst gets at most five compares;
+     * the fifth wrong one burns the code and locks the number for 15 minutes. A wrong code never
+     * says whether one exists.
      */
     async verify(rawPhone: string, code: string): Promise<boolean> {
       const phone = normalizeIndianPhone(rawPhone);
       if (!phone || !/^\d{6}$/.test(code)) throw new AppError("validation", { fields: ["body/code"] });
       if (await redis.exists(lockKey(phone)))
         throw new AppError("rate_limited", { reason: "otp_locked", retry_after: OTP_LOCK_SECONDS });
+      const tries = await takeTry(redis, triesKey(phone));
+      if (tries > OTP_MAX_ATTEMPTS) {
+        await lock(redis, triesKey(phone), lockKey(phone), codeKey(phone));
+        throw new AppError("rate_limited", { reason: "otp_locked", retry_after: OTP_LOCK_SECONDS });
+      }
       const stored = await redis.get(codeKey(phone));
       const a = Buffer.from(stored ?? "0".repeat(64));
       const b = Buffer.from(digest(phone, code));
@@ -188,12 +197,7 @@ export function createWhatsAppOtp(deps: OtpDeps) {
         }
         return false;
       }
-      const tries = await redis.incr(triesKey(phone));
-      if (tries === 1) await redis.expire(triesKey(phone), OTP_TTL_SECONDS);
-      if (tries >= OTP_MAX_ATTEMPTS) {
-        await redis.del(codeKey(phone), triesKey(phone));
-        await redis.set(lockKey(phone), "1", "EX", OTP_LOCK_SECONDS);
-      }
+      if (tries >= OTP_MAX_ATTEMPTS) await lock(redis, triesKey(phone), lockKey(phone), codeKey(phone));
       return false;
     },
 
@@ -256,6 +260,23 @@ export function createWhatsAppOtp(deps: OtpDeps) {
       };
     },
   };
+}
+
+/** Counts one verify try before the code is checked; the count lives as long as a code. */
+export async function takeTry(redis: Redis, key: string): Promise<number> {
+  const tries = await redis.incr(key);
+  if (tries === 1) await redis.expire(key, OTP_TTL_SECONDS);
+  return tries;
+}
+
+/**
+ * Burns the code and locks the number. The try counter is kept for the whole lock, so a request
+ * that passed the lock check just before cannot start a fresh count.
+ */
+export async function lock(redis: Redis, triesKey: string, lockKey: string, codeKey?: string) {
+  if (codeKey) await redis.del(codeKey);
+  await redis.expire(triesKey, OTP_LOCK_SECONDS);
+  await redis.set(lockKey, "1", "EX", OTP_LOCK_SECONDS);
 }
 
 export type WhatsAppOtp = ReturnType<typeof createWhatsAppOtp>;

@@ -50,7 +50,9 @@ export async function createExport(
 ) {
   assertExporter(member);
   const plantIds = plantScope(member, b.plant);
-  const earliest = b.report === "customer_trips" ? historyStart(member) : null;
+  // Every export keeps to the member's history window; one wholly before it is refused.
+  const earliest = historyStart(member);
+  if (earliest && b.to < earliest) throw new AppError("forbidden", { reason: "history_window" });
   const id = newId();
   const format = b.report === "ca_export" ? "xlsx" : "pdf";
   await withTenantWrite(db, member.accountId, async (tx) => {

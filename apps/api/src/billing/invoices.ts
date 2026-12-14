@@ -10,9 +10,9 @@ import {
   safeSum,
   UnsafeIntegerError,
 } from "@crusherdesk/shared";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Member } from "../member.ts";
+import { historyStart, type Member } from "../member.ts";
 import { validGstin } from "../plants/supplier.ts";
 import { audit as auditRow } from "../sync/common.ts";
 
@@ -52,6 +52,7 @@ export const ListInvoicesQuery = z.object({
 export async function listInvoices(db: Db, member: Member, q: z.infer<typeof ListInvoicesQuery>) {
   assertBiller(member, "invoice.create", q.plant);
   const i = schema.invoices;
+  const start = historyStart(member); // the member's history window (logging-security.md)
   const rows = await withTenant(db, member.accountId, (tx) =>
     tx
       .select({
@@ -79,6 +80,7 @@ export async function listInvoices(db: Db, member: Member, q: z.infer<typeof Lis
             q.plant ? [q.plant] : member.plantIds.filter((id) => can(member, "invoice.create", id)),
           ),
           q.party_id ? eq(i.partyId, q.party_id) : undefined,
+          start ? gte(i.invoiceDate, start) : undefined,
         ),
       )
       .orderBy(desc(i.invoiceDate), desc(i.createdAt), desc(i.id))
@@ -411,8 +413,12 @@ const invoiceNoTaken = () => new AppError("duplicate_key", { reason: "invoice_nu
  */
 export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof IssueBody>, traceId: string) {
   assertBiller(member, "invoice.create", b.plant_id);
-  if (b.invoice_date > businessDateIST(new Date()))
+  const today = businessDateIST(new Date());
+  if (b.invoice_date > today)
     throw new AppError("validation", { fields: ["body/invoice_date"], keys: ["future_date"] });
+  // A closed financial year's series is never written to again (and such a bill could never be cancelled).
+  if (financialYearCode(b.invoice_date) !== financialYearCode(today))
+    throw new AppError("validation", { fields: ["body/invoice_date"], keys: ["previous_financial_year"] });
   const tripIds = [...new Set(b.trip_ids)];
   try {
     return await withTenantWrite(db, member.accountId, async (tx) => {
@@ -437,6 +443,9 @@ export async function issueInvoice(db: Db, member: Member, b: z.infer<typeof Iss
       if (billed.length > 0) throw new AppError("locked", { reason: "already_billed", trip_ids: billed });
       if (found.some((c) => !["printed", "signed"].includes(c.trip.status)))
         throw new AppError("validation", { fields: ["body/trip_ids"], keys: ["not_billable"] });
+      // A bill cannot be dated before a load it bills was delivered.
+      if (found.some((c) => c.trip.businessDate > b.invoice_date))
+        throw new AppError("validation", { fields: ["body/invoice_date"], keys: ["before_trip_date"] });
       if (new Set(found.map((c) => c.gst)).size > 1)
         throw new AppError("validation", { fields: ["body/trip_ids"], keys: ["mixed_gst"] });
       const gst = found[0]!.gst;
@@ -624,7 +633,8 @@ export async function getInvoice(db: Db, member: Member, id: string) {
           isNull(schema.invoices.deletedAt),
         ),
       );
-    if (!invoice || !member.plantIds.includes(invoice.plantId))
+    const start = historyStart(member);
+    if (!invoice || !member.plantIds.includes(invoice.plantId) || (start && invoice.invoiceDate < start))
       throw new AppError("not_found", { entity: "invoice" });
     assertBiller(member, "invoice.create", invoice.plantId);
     const lines = await tx

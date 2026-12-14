@@ -43,7 +43,7 @@ import { type WorkspaceDeps, workspaceRoutes } from "./workspace-routes.ts";
  */
 export async function superAdminRoutes(
   base: FastifyInstance,
-  opts: WorkspaceDeps & { auth: Auth; db: Db; otp: OtpProvider; support: string },
+  opts: WorkspaceDeps & { auth: Auth; db: Db; otp: OtpProvider; support: string; hosts?: string[] },
 ) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const p = "/v1/super-admin";
@@ -51,6 +51,12 @@ export async function superAdminRoutes(
 
   app.addHook("onRequest", async (req, reply) => {
     if (!req.url.startsWith(`${p}/`) && req.url !== p) return;
+    // Only on the console's own host(s) when SUPER_ADMIN_HOSTS is set; elsewhere it doesn't exist.
+    if (
+      opts.hosts?.length &&
+      !opts.hosts.map((x) => x.toLowerCase()).includes(req.hostname.toLowerCase().replace(/:\d+$/, ""))
+    )
+      throw new AppError("not_found");
     reply.header("cache-control", "no-store");
     rejectTenantCredentials(req);
     // Cross-tenant context lock: /accounts/:id/* needs X-Target-Account-Id = :id, checked first.

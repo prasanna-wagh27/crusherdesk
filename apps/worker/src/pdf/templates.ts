@@ -158,10 +158,13 @@ export function invoiceHtml(d: InvoiceDoc): string {
 <td class="n">${inr(x.taxablePaise + x.cgstPaise + x.sgstPaise + x.igstPaise)}</td></tr>`,
     )
     .join("");
+  // A bill can mix intra-state (CGST + SGST) and inter-state (IGST) trips after the party's state
+  // changed: print every tax that is charged, so the lines add up to the total.
+  const intra = d.cgstPaise + d.sgstPaise > 0 || d.igstPaise === 0;
   const taxRows = gst
-    ? d.igstPaise > 0
-      ? `<tr><td>IGST</td><td class="n">${inr(d.igstPaise)}</td></tr>`
-      : `<tr><td>CGST</td><td class="n">${inr(d.cgstPaise)}</td></tr><tr><td>SGST</td><td class="n">${inr(d.sgstPaise)}</td></tr>`
+    ? `${intra ? `<tr><td>CGST</td><td class="n">${inr(d.cgstPaise)}</td></tr><tr><td>SGST</td><td class="n">${inr(d.sgstPaise)}</td></tr>` : ""}${
+        d.igstPaise > 0 ? `<tr><td>IGST</td><td class="n">${inr(d.igstPaise)}</td></tr>` : ""
+      }`
     : "";
   return page(
     l,

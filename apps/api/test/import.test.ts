@@ -1,6 +1,7 @@
 import { schema } from "@crusherdesk/db";
 import { newId } from "@crusherdesk/shared";
 import { and, eq, sql } from "drizzle-orm";
+import { strToU8, zipSync } from "fflate";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildXlsx, type XlsxSheet } from "../../worker/src/jobs/xlsx.ts";
 import {
@@ -237,6 +238,16 @@ describe("file-level problems", () => {
     );
     expect(junk.statusCode).toBe(400);
     expect(junk.json().details.keys).toEqual(["not_xlsx"]);
+    // A text cell with an out-of-range character entity is a bad file, not a server error.
+    const bad = zipSync({
+      "xl/workbook.xml": strToU8("<workbook/>"),
+      "xl/worksheets/sheet1.xml": strToU8(
+        '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>&#x110000;</t></is></c></row></sheetData></worksheet>',
+      ),
+    });
+    const refused = await upload(owner, "customers", Buffer.from(bad));
+    expect(refused.statusCode).toBe(400);
+    expect(refused.json().details.keys).toEqual(["not_xlsx"]);
     expect((await upload(owner, "customers", Buffer.from("a,b"), "text/csv")).statusCode).toBe(415);
     expect((await upload(owner, "colours", book(["Name"], [["x"]]))).statusCode).toBe(400);
   });

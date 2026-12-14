@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createWhatsAppOtp } from "../src/otp/whatsapp-cloud.ts";
 import { type Admin, adminKit } from "./admin-support.ts";
 import { type Harness, type Json, registerPhones, startHarness } from "./support.ts";
 
@@ -30,8 +31,13 @@ const wrong = (c: string) => (c === "000000" ? "111111" : "000000");
 const num = (n: number) => `+919${String(100_000_000 + n)}`;
 const send = (phone: string) =>
   h.app.inject({ method: "POST", url: "/v1/auth/otp/send", payload: { phone } });
-const verify = (phone: string, c: string) =>
-  h.app.inject({ method: "POST", url: "/v1/auth/otp/verify", payload: { phone, code: c } });
+const verify = (phone: string, c: string, ip = "127.0.0.1") =>
+  h.app.inject({
+    method: "POST",
+    url: "/v1/auth/otp/verify",
+    payload: { phone, code: c },
+    remoteAddress: ip,
+  });
 const health = async () => (await kit.sa(support, "GET", "/otp/health")).json();
 const testSend = (phone: string) => kit.sa(support, "POST", "/otp/test-send", { phone });
 const clear = async () => {
@@ -46,7 +52,7 @@ beforeAll(async () => {
   billing = await kit.makeAdmin("billing");
   // Login with OTP sends only to members (not_registered otherwise).
   await registerPhones(h, "OTP WhatsApp Co", "OW", [
-    ...[1, 2, 3, 4, 5].map((n) => `+91981000000${n}`),
+    ...[1, 2, 3, 4, 5, 6, 7].map((n) => `+91981000000${n}`),
     ...Array.from({ length: 11 }, (_, i) => num(900 + i)),
   ]);
 });
@@ -113,6 +119,39 @@ describe("send and verify", () => {
     const resend = await send("+919810000003");
     expect(resend.statusCode).toBe(429);
     expect(resend.json().details.reason).toBe("otp_locked");
+  });
+
+  it("counts each try before comparing: a parallel burst gets five compares, then the lock", async () => {
+    await send("+919810000006");
+    const c = code();
+    const burst = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => verify("+919810000006", wrong(c), `10.9.0.${i}`)),
+    );
+    const codes = burst.map((r) => r.statusCode).sort();
+    expect(codes.filter((s) => s === 400)).toHaveLength(5);
+    expect(codes.filter((s) => s === 429)).toHaveLength(15);
+    const right = await verify("+919810000006", c, "10.9.1.1");
+    expect(right.statusCode).toBe(429);
+    expect(right.json().details.reason).toBe("otp_locked");
+  });
+
+  it("still accepts the right code on the fifth try", async () => {
+    await send("+919810000007");
+    const c = code();
+    for (let i = 0; i < 4; i++) expect((await verify("+919810000007", wrong(c))).statusCode).toBe(400);
+    expect((await verify("+919810000007", c)).statusCode).toBe(200);
+    expect(await h.redis.keys("otp:wa:tries:*")).toEqual([]);
+  });
+
+  it("caps one address at thirty verify tries an hour, across numbers", async () => {
+    for (let i = 0; i < 30; i++) {
+      const res = await verify(num(500 + i), "123456", "10.8.0.1"); // not members: 404, still counted
+      expect(res.statusCode).toBe(404);
+    }
+    const capped = await verify("+919810000005", "123456", "10.8.0.1");
+    expect(capped.statusCode).toBe(429);
+    expect(capped.json().details.reason).toBe("otp_ip_limit");
+    expect((await verify(num(530), "123456", "10.8.0.2")).statusCode).toBe(404); // another address
   });
 
   it("allows one send per number per 60 seconds, even when two taps arrive together", async () => {
@@ -182,6 +221,35 @@ describe("daily quota and monthly cost", () => {
     hh = await health();
     expect(hh.daily.unique).toBe(250);
     expect(hh.month.sent).toBe(4);
+  });
+
+  it("rolls the daily recipient count over at IST midnight, not at 05:30 IST", async () => {
+    let at = new Date("2026-12-13T18:29:00Z"); // 23:59 IST, 13 Dec
+    const otp = createWhatsAppOtp({
+      redis: h.redis,
+      secret: "test-secret-test-secret-test-secret-0003",
+      fetch: fake as unknown as typeof fetch,
+      now: () => at,
+      config: {
+        phoneNumberId: "1",
+        accessToken: "t",
+        templateName: "crusherdesk_otp",
+        apiVersion: "v21.0",
+        dailyUniqueLimit: 250,
+      },
+    });
+    await otp.send("+919810000001");
+    expect((await otp.health()).daily.unique).toBe(1);
+    expect(await h.redis.exists("otp:wa:unique:2026-12-13")).toBe(1);
+    at = new Date("2026-12-13T18:30:00Z"); // 00:00 IST, 14 Dec: a new business day
+    expect((await otp.health()).daily.unique).toBe(0);
+    await h.redis.del(...(await h.redis.keys("otp:wa:cool:*")));
+    await otp.send("+919810000001");
+    at = new Date("2026-12-13T23:59:00Z"); // 05:29 IST, 14 Dec: same day (UTC still says the 13th)
+    expect((await otp.health()).daily.unique).toBe(1);
+    expect(await h.redis.exists("otp:wa:unique:2026-12-14")).toBe(1);
+    at = new Date("2026-12-14T00:01:00Z"); // 05:31 IST: no reset at UTC midnight
+    expect((await otp.health()).daily.unique).toBe(1);
   });
 
   it("estimates the month's cost from delivered messages at ₹0.136 each", async () => {

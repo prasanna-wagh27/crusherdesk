@@ -67,7 +67,7 @@ beforeAll(async () => {
     tx.update(schema.users).set({ mustChangePassword: true }).where(eq(schema.users.id, mustChange)),
   );
   await addMember(h, T, { phone: REMOVED, role: "operator", plantIds: [T.plantId], active: false });
-  // One phone, two companies: the same login gets a membership in a second account.
+  // One phone, two companies: onboarding now refuses this, but rows from before the rule still log in.
   const firstUser = await addMember(h, T, { phone: TWO_COMPANIES, role: "operator", plantIds: [T.plantId] });
   T2 = await createTenant(h, "Otp Second Co", "+919840006010", "OS");
   await as(h, T2, (tx) =>

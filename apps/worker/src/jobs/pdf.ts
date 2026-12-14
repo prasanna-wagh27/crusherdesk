@@ -264,6 +264,8 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
           eq(t.partyId, p.party_id),
           inArray(t.plantId, p.plant_ids),
           isNull(t.deletedAt),
+          // as in daily sales: a cancelled or rejected load was never sold to the customer
+          notInArray(t.status, ["cancelled", "rejected"]),
           gte(t.businessDate, p.from),
           lte(t.businessDate, p.to),
         ),
@@ -392,6 +394,9 @@ async function reportHtml(tx: Tx, accountId: string, name: PdfJobName, p: Export
 
 // ---------------------------------------------------------------- entry point
 
+/** Renders of one invoice job before it gives up on an invoice that keeps changing (the queue retries). */
+const INVOICE_RENDER_ATTEMPTS = 3;
+
 /**
  * `pdf` queue: one job renders one document with the shared Chromium and stores it as an
  * attachment. Invoices and challans point back at their attachment; report exports flip their
@@ -408,32 +413,38 @@ export async function runPdf(
 
   if (name === "invoice") {
     if (!data.invoice_id) throw new Error("invoice_id_required");
-    const { inv, doc } = await withTenantWrite(db, accountId, (tx) =>
-      invoiceDoc(tx, accountId, data.invoice_id!),
-    );
-    const bytes = await deps.renderer.render(invoiceHtml(doc));
-    const attachmentId = await withTenantWrite(db, accountId, async (tx) => {
-      const [cur] = await tx
-        .select({ pdf: schema.invoices.pdfAttachmentId })
-        .from(schema.invoices)
-        .where(and(eq(schema.invoices.accountId, accountId), eq(schema.invoices.id, inv.id)))
-        .for("update");
-      const id = await store(tx, deps.filesRoot, {
-        accountId,
-        plantId: inv.plantId,
-        ownerType: "invoice",
-        ownerId: inv.id,
-        kind: "invoice_pdf",
-        bytes,
+    // The invoice may change while it renders (cancel stamps it CANCELLED): the PDF is stored only
+    // if the row is still the version that was rendered, else it is rendered again.
+    for (let attempt = 1; ; attempt++) {
+      const { inv, doc } = await withTenantWrite(db, accountId, (tx) =>
+        invoiceDoc(tx, accountId, data.invoice_id!),
+      );
+      const bytes = await deps.renderer.render(invoiceHtml(doc));
+      const attachmentId = await withTenantWrite(db, accountId, async (tx) => {
+        const [cur] = await tx
+          .select({ pdf: schema.invoices.pdfAttachmentId, version: schema.invoices.version })
+          .from(schema.invoices)
+          .where(and(eq(schema.invoices.accountId, accountId), eq(schema.invoices.id, inv.id)))
+          .for("update");
+        if (!cur || cur.version !== inv.version) return null;
+        const id = await store(tx, deps.filesRoot, {
+          accountId,
+          plantId: inv.plantId,
+          ownerType: "invoice",
+          ownerId: inv.id,
+          kind: "invoice_pdf",
+          bytes,
+        });
+        await retire(tx, accountId, cur.pdf);
+        await tx
+          .update(schema.invoices)
+          .set({ pdfAttachmentId: id })
+          .where(and(eq(schema.invoices.accountId, accountId), eq(schema.invoices.id, inv.id)));
+        return id;
       });
-      await retire(tx, accountId, cur?.pdf ?? null);
-      await tx
-        .update(schema.invoices)
-        .set({ pdfAttachmentId: id })
-        .where(and(eq(schema.invoices.accountId, accountId), eq(schema.invoices.id, inv.id)));
-      return id;
-    });
-    return { attachmentId, bytes: bytes.length };
+      if (attachmentId) return { attachmentId, bytes: bytes.length };
+      if (attempt >= INVOICE_RENDER_ATTEMPTS) throw new Error("invoice_changed");
+    }
   }
 
   if (name === "challan") {

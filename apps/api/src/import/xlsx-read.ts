@@ -9,10 +9,15 @@ const MAX_COLUMNS = 64;
 const WANTED = /^xl\/(workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/;
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+/** A numeric entity past U+10FFFF is not XML: the file is refused, never a crash. */
+const fromCodePoint = (n: number) => {
+  if (!(n <= 0x10ffff)) throw new XlsxError("not_xlsx");
+  return String.fromCodePoint(n);
+};
 const unescapeXml = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
-    if (e.startsWith("#x")) return String.fromCodePoint(Number.parseInt(e.slice(2), 16));
-    if (e.startsWith("#")) return String.fromCodePoint(Number.parseInt(e.slice(1), 10));
+    if (e.startsWith("#x")) return fromCodePoint(Number.parseInt(e.slice(2), 16));
+    if (e.startsWith("#")) return fromCodePoint(Number.parseInt(e.slice(1), 10));
     return ENTITIES[e.toLowerCase()] ?? m;
   });
 

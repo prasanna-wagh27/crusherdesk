@@ -7,7 +7,7 @@ import {
   newId,
   nextDeviceCode,
 } from "@crusherdesk/shared";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import type { Member } from "../member.ts";
 import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
 
@@ -15,6 +15,36 @@ import { ensureBoulderSeries, ensureSeries } from "../trips/trip-core.ts";
 
 /** A device may hold at most this many open blocks per series (current + one top-up). */
 const MAX_OPEN_BLOCKS = 2;
+
+/**
+ * Each app install takes a new device code and a 1,000-number block in every series (a series
+ * holds 999 blocks), so registrations are capped per rolling 24 hours: a few reinstalls a day per
+ * person, and a whole team's phones on day one, but no retry loop can burn a series for good.
+ */
+export const DEVICE_REGISTRATIONS_PER_USER = 5;
+export const DEVICE_REGISTRATIONS_PER_ACCOUNT = 50;
+const REGISTRATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Non-web registrations in the last 24 h, for the account and for this user (under the account lock). */
+async function assertRegistrationQuota(tx: Tx, accountId: string, userId: string, now: Date) {
+  const recent = and(
+    eq(schema.devices.accountId, accountId),
+    ne(schema.devices.platform, "web"),
+    gt(schema.devices.createdAt, new Date(now.getTime() - REGISTRATION_WINDOW_MS)),
+  );
+  const [counts] = await tx
+    .select({
+      account: count(),
+      user: sql<number>`count(*) filter (where ${schema.devices.userId} = ${userId})`.mapWith(Number),
+    })
+    .from(schema.devices)
+    .where(recent);
+  if (
+    (counts?.user ?? 0) >= DEVICE_REGISTRATIONS_PER_USER ||
+    (counts?.account ?? 0) >= DEVICE_REGISTRATIONS_PER_ACCOUNT
+  )
+    throw new AppError("rate_limited", { reason: "device_registrations" });
+}
 
 export interface BlockOut {
   id: string;
@@ -158,14 +188,15 @@ export async function registerDevice(
   const id = newId();
   return withTenantWrite(db, accountId, async (tx) => {
     let code: string | null = null;
+    const now = new Date();
     if (body.platform !== "web") {
+      await assertRegistrationQuota(tx, accountId, userId, now);
       const [top] = await tx
         .select({ code: max(schema.devices.code) })
         .from(schema.devices)
         .where(eq(schema.devices.accountId, accountId));
       code = nextDeviceCode(top?.code ?? null);
     }
-    const now = new Date();
     await tx.insert(schema.devices).values({
       id,
       accountId,

@@ -32,6 +32,18 @@ export const ApiEnv = z.object({
   SUPER_ADMIN_SECRET: z.string().min(32).optional(),
   /** Browser origins allowed to call the API with credentials; empty = no CORS. */
   CORS_ORIGINS: csv,
+  /**
+   * Proxy hops in front of the API whose X-Forwarded-For entries are trusted (req.ip is the entry
+   * that many hops back). 1 = one proxy that sets or appends the client address (Railway's edge,
+   * the console's Caddy); 0 = the socket address. Never "trust all": a client could forge the header.
+   */
+  TRUST_PROXY: blank(z.coerce.number().int().min(0).max(5).default(1)),
+  /**
+   * Host names the super-admin console API answers on (comma list, e.g. "admin.crusherdesk.com").
+   * Empty = every host. When set, /v1/super-admin/* is 404 on the public tenant API host, so the
+   * console is reachable only through the host behind Cloudflare Access.
+   */
+  SUPER_ADMIN_HOSTS: csv,
   /** Requests per minute per device (Tech Doc §15: 600). */
   RATE_LIMIT_PER_MIN: z.coerce.number().int().positive().default(600),
   /** Stored photos, PDFs and exports. Outside any web root; reached only through the API (Tech Doc §22). */

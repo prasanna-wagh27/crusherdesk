@@ -1,7 +1,7 @@
 import { schema } from "@crusherdesk/db";
 import { addDays, businessDateIST, financialYearCode, newId } from "@crusherdesk/shared";
 import { and, eq, sql } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   addMember,
   addPlant,
@@ -66,6 +66,10 @@ beforeAll(async () => {
   opHM = await client(h, "+919800001304");
 });
 afterAll(async () => h.close());
+afterEach(() => vi.useRealTimers());
+
+/** Runs the API as if it were this moment (only Date is faked; the session stays valid). */
+const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 
 const j = (r: { json: () => Json }) => r.json();
 
@@ -171,9 +175,11 @@ describe("numbering: separate GST and non-GST series, per financial year", () =>
     expect(b.invoice_no).toMatch(new RegExp(`^B2-N/${fy}/0001$`));
     expect(b.cgst_paise + b.sgst_paise + b.igst_paise).toBe(0);
 
+    at("2026-03-31T06:00:00Z"); // billed on the last day of the year, and the next day
     const g2 = await trip({ party_id: ids.c1 });
-    const g3 = await trip({ party_id: ids.c1 });
     const mar = j(await issue(owner, [g2.id], g2.totalPaise, { invoice_date: "2026-03-31" }));
+    at("2026-04-01T06:00:00Z");
+    const g3 = await trip({ party_id: ids.c1 });
     const apr = j(await issue(owner, [g3.id], g3.totalPaise, { invoice_date: "2026-04-01" }));
     expect(mar.invoice_no).toBe("B1/2526/0001");
     expect(apr.invoice_no).toMatch(/^B1\/2627\/\d{4}$/);
@@ -296,6 +302,40 @@ describe("stale_preview", () => {
     const res = await issue(owner, [t.id], t.totalPaise, { invoice_date: addDays(today, 1) });
     expect(res.statusCode).toBe(400);
   });
+
+  it("an invoice date before a billed trip's date is refused; the trip's own date is fine", async () => {
+    at("2026-12-10T06:00:00Z");
+    const older = await trip();
+    at("2026-12-12T06:00:00Z");
+    const newer = await trip();
+    const both = [older.id, newer.id];
+    const total = older.totalPaise + newer.totalPaise;
+    const early = await issue(owner, both, total, { invoice_date: "2026-12-11" });
+    expect(early.statusCode).toBe(400);
+    expect(early.json().details).toMatchObject({ fields: ["body/invoice_date"], keys: ["before_trip_date"] });
+    const [r] = await row(newer.id);
+    expect(r).toMatchObject({ status: "signed", invoiceId: null });
+    const onTheDay = await issue(owner, both, total, { invoice_date: "2026-12-12" });
+    expect(onTheDay.statusCode, onTheDay.body).toBe(201);
+  });
+
+  it("a date in a closed financial year is refused, even the day before 1 April", async () => {
+    at("2026-03-31T06:00:00Z");
+    const t = await trip();
+    at("2026-04-01T06:00:00Z");
+    const closed = await issue(owner, [t.id], t.totalPaise, { invoice_date: "2026-03-31" });
+    expect(closed.statusCode).toBe(400);
+    expect(closed.json().details.keys).toEqual(["previous_financial_year"]);
+    const ancient = await issue(owner, [t.id], t.totalPaise, { invoice_date: "2001-01-01" });
+    expect(ancient.json().details.keys).toEqual(["previous_financial_year"]);
+    const series = await as(h, T, (tx) =>
+      tx.select().from(schema.invoiceSeries).where(eq(schema.invoiceSeries.fy, "0001")),
+    );
+    expect(series).toEqual([]); // no number taken from a closed year
+    const apr = await issue(owner, [t.id], t.totalPaise, { invoice_date: "2026-04-01" });
+    expect(apr.statusCode, apr.body).toBe(201); // a March trip billed in April takes the new year
+    expect(apr.json().invoice_no).toMatch(/^B1\/2627\//);
+  });
 });
 
 describe("37: cancelling a bill", () => {
@@ -324,8 +364,10 @@ describe("37: cancelling a bill", () => {
   });
 
   it("another day: refused; a credit note is needed", async () => {
+    at("2026-12-09T06:00:00Z");
     const t = await trip();
-    const inv = j(await issue(owner, [t.id], t.totalPaise, { invoice_date: addDays(today, -1) }));
+    const inv = j(await issue(owner, [t.id], t.totalPaise, { invoice_date: "2026-12-09" }));
+    at("2026-12-10T06:00:00Z");
     const res = await cancel(owner, inv.id);
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: "locked", details: { reason: "credit_note_needed" } });

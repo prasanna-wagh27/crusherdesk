@@ -3,6 +3,7 @@ import { AppError } from "@crusherdesk/shared";
 import type { Redis } from "ioredis";
 import {
   ALERT_RATIO,
+  lock,
   normalizeIndianPhone,
   OTP_COOLDOWN_SECONDS,
   OTP_LOCK_SECONDS,
@@ -10,6 +11,8 @@ import {
   OTP_TTL_SECONDS,
   type OtpHealth,
   type OtpProvider,
+  otpDay,
+  takeTry,
 } from "./whatsapp-cloud.ts";
 
 // MiniMoth OTP rail (OTP_PROVIDER=minimoth). MiniMoth generates, delivers and checks the six-digit
@@ -37,7 +40,7 @@ export interface MiniMothDeps {
   now?: () => Date;
 }
 
-const day = (d: Date) => d.toISOString().slice(0, 10);
+const day = otpDay;
 const month = (d: Date) => d.toISOString().slice(0, 7);
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
@@ -132,10 +135,11 @@ export function createMiniMothOtp(deps: MiniMothDeps): OtpProvider {
     },
 
     /**
-     * 200 = verified. A 4xx from MiniMoth is a wrong or expired code: it counts as a try, and five
-     * burn the number for 15 minutes. Network errors and 5xx are not the person's fault: they raise
-     * an error and cost no try. A 401, 403 or 429 also lands in the console's error list, since
-     * those mean the key or the account, not the code.
+     * 200 = verified. The try is counted before MiniMoth is asked, so a parallel burst gets at
+     * most five checks. A 4xx from MiniMoth is a wrong or expired code: five burn the number for
+     * 15 minutes. Network errors and 5xx are not the person's fault: they raise an error and give
+     * the try back. A 401, 403 or 429 also lands in the console's error list, since those mean the
+     * key or the account, not the code.
      */
     async verify(rawPhone, code) {
       const phone = normalizeIndianPhone(rawPhone);
@@ -143,10 +147,16 @@ export function createMiniMothOtp(deps: MiniMothDeps): OtpProvider {
       if (!configured()) throw new AppError("internal", { reason: "otp_not_configured" });
       if (await redis.exists(lockKey(phone)))
         throw new AppError("rate_limited", { reason: "otp_locked", retry_after: OTP_LOCK_SECONDS });
+      const tries = await takeTry(redis, triesKey(phone));
+      if (tries > OTP_MAX_ATTEMPTS) {
+        await lock(redis, triesKey(phone), lockKey(phone));
+        throw new AppError("rate_limited", { reason: "otp_locked", retry_after: OTP_LOCK_SECONDS });
+      }
       let res: Response;
       try {
         res = await call("verify", { phone, code });
       } catch {
+        await redis.decr(triesKey(phone));
         await recordError("network", "verify_request_failed");
         throw new AppError("internal", { reason: "otp_verify_failed" });
       }
@@ -155,16 +165,12 @@ export function createMiniMothOtp(deps: MiniMothDeps): OtpProvider {
         return true;
       }
       if (res.status < 400 || res.status >= 500) {
+        await redis.decr(triesKey(phone));
         await recordError(String(res.status), await reason(res));
         throw new AppError("internal", { reason: "otp_verify_failed" });
       }
       if ([401, 403, 429].includes(res.status)) await recordError(String(res.status), await reason(res));
-      const tries = await redis.incr(triesKey(phone));
-      if (tries === 1) await redis.expire(triesKey(phone), OTP_TTL_SECONDS);
-      if (tries >= OTP_MAX_ATTEMPTS) {
-        await redis.del(triesKey(phone));
-        await redis.set(lockKey(phone), "1", "EX", OTP_LOCK_SECONDS);
-      }
+      if (tries >= OTP_MAX_ATTEMPTS) await lock(redis, triesKey(phone), lockKey(phone));
       return false;
     },
 

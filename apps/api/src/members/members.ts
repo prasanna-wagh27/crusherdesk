@@ -10,7 +10,7 @@ import {
   PLANT_ACTIONS,
   plantPermissions,
 } from "@crusherdesk/shared";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { type Auth, PHONE_E164_IN, placeholderEmailForPhone } from "../auth.ts";
 import { type Member, OUTGRID_ACTOR } from "../member.ts";
@@ -136,6 +136,23 @@ async function assertPlants(tx: Tx, member: Member, plantIds: string[]) {
   if (live.length !== unique.length) throw new AppError("not_found", { entity: "plant" });
   assertPlantScope(member, unique);
   return unique;
+}
+
+/**
+ * Companies other than `accountId` in which this login has a membership (removed ones included
+ * unless `activeOnly`). One phone belongs to one company at a time; this is the cross-tenant check.
+ */
+export async function otherCompanies(tx: Tx, authUserId: string, accountId: string, activeOnly = false) {
+  const found = await tx.execute<{ account_id: string; active: boolean }>(
+    sql`select account_id, active from member_accounts(${authUserId}) where account_id <> ${accountId}::uuid`,
+  );
+  return found.rows.filter((r) => !activeOnly || r.active);
+}
+
+/** The login (password, name) is shared by every membership: never change it from one company for another. */
+async function assertSingleCompany(tx: Tx, authUserId: string, accountId: string) {
+  if ((await otherCompanies(tx, authUserId, accountId, true)).length > 0)
+    throw new AppError("forbidden", { reason: "member_of_another_company" });
 }
 
 /** A partner manages operators and accountants only; nobody edits the owner here. */
@@ -381,7 +398,8 @@ export async function updateMember(
       .where(and(eq(schema.memberships.accountId, member.accountId), eq(schema.memberships.userId, userId)))
       .returning();
     let name: UserRow = u;
-    if (b.name !== undefined) {
+    if (b.name !== undefined && b.name !== u.name) {
+      await assertSingleCompany(tx, u.authUserId, member.accountId);
       const [renamed] = await tx
         .update(schema.users)
         .set({ name: b.name })
@@ -442,6 +460,7 @@ export async function resetOperatorPassword(
     const { m, u } = await target(tx, member, userId);
     assertManageable(actor, m);
     if (m.role !== "operator" || !m.active) throw new AppError("forbidden", { reason: "not_an_operator" });
+    await assertSingleCompany(tx, u.authUserId, member.accountId);
     const [credential] = await tx
       .update(schema.authAccount)
       .set({ password: hash })

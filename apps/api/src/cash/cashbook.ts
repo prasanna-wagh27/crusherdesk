@@ -2,7 +2,7 @@ import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, businessDateIST } from "@crusherdesk/shared";
 import { and, asc, eq, isNull, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Member } from "../member.ts";
+import { assertInHistory, type Member } from "../member.ts";
 import { assertMoneyViewer } from "./ledger.ts";
 
 export const CashbookQuery = z.object({ plant: z.uuid(), date: z.iso.date().optional() });
@@ -38,6 +38,7 @@ export async function cashbook(db: Db, member: Member, q: z.infer<typeof Cashboo
   assertMoneyViewer(member);
   if (!member.plantIds.includes(q.plant)) throw new AppError("forbidden");
   const date = q.date ?? businessDateIST(new Date());
+  assertInHistory(member, date);
   const cp = schema.cashPostings;
   return withTenant(db, member.accountId, async (tx) => {
     const opening = await cashInHand(tx, member.accountId, q.plant, date, true);
