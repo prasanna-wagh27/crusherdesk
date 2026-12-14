@@ -12,13 +12,14 @@ import {
   type PayMethod,
 } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import {
   Button,
   DataTable,
   EmptyState,
   Field,
+  FieldErrors,
   FormDrawer,
   Input,
   KpiCard,
@@ -35,27 +36,35 @@ import { useFormat, useT } from "@/lib/i18n.tsx";
 import { allowed, type PlantInfo } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
-import { invalidInput, PlantField, QueryFailure, Select, savePdf, scaled } from "../operations.tsx";
+import {
+  invalidInput,
+  LoadMore,
+  PlantField,
+  QueryFailure,
+  Select,
+  savePdf,
+  scaled,
+  usePagedList,
+} from "../operations.tsx";
 import { ProofInput, uploadProof } from "../proof.tsx";
 
 type CreditState = "ok" | "warn" | "block";
 type Party = { id: string; name: string; type: PartyType; creditState: CreditState };
 const creditTones = { ok: "success", warn: "warning", block: "danger" } as const;
+const PAGE = 100;
 
 export function CustomersScreen() {
   const t = useT();
-  const { api, identity } = useReady();
+  const { identity } = useReady();
   const [search, setSearch] = useState("");
   const [type, setType] = useState<PartyType>("customer");
   const [opened, setOpened] = useState<Party | null>(null);
   const q = search.trim() || undefined;
-  const parties = useQuery(
-    apiQuery(
-      api,
-      ["masters", "party-list", q, type],
-      async (a, opts) => (await a.searchMasters("parties", { q, type, limit: 100 }, opts)).rows as Party[],
-    ),
+  // Read page by page so an account with more than one page of parties can still reach them all.
+  const parties = usePagedList(["masters", "party-list", q, type], PAGE, (a, offset, opts) =>
+    a.searchMasters("parties", { q, type, limit: PAGE, offset }, opts),
   );
+  const partyRows = (parties.data?.pages.flatMap((p) => p.rows) ?? []) as Party[];
   const money = !identity.hideMoney && allowed(identity, "reports.view");
 
   return (
@@ -84,10 +93,31 @@ export function CustomersScreen() {
       ) : (
         <div className="rounded-2xl border bg-card">
           <DataTable
-            rows={parties.data ?? []}
+            rows={partyRows}
             loading={parties.isPending}
             rowKey={(row) => row.id}
             empty={<EmptyState title={t("web.ledger.empty")} />}
+            mobileRow={(row) => {
+              const badge = (
+                <StatusBadge tone={creditTones[row.creditState]}>
+                  {t(`web.ledger.credit.${row.creditState}`)}
+                </StatusBadge>
+              );
+              const body = (
+                <>
+                  <span className="min-w-0 font-semibold break-words">{row.name}</span>
+                  <span className="shrink-0">{badge}</span>
+                </>
+              );
+              const layout = "flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left";
+              return money ? (
+                <button type="button" className={`${layout} hover:bg-surface`} onClick={() => setOpened(row)}>
+                  {body}
+                </button>
+              ) : (
+                <div className={layout}>{body}</div>
+              );
+            }}
             columns={[
               {
                 key: "party",
@@ -112,11 +142,19 @@ export function CustomersScreen() {
               },
             ]}
           />
+          <LoadMore list={parties} />
         </div>
       )}
       {opened && money && <LedgerDrawer key={opened.id} party={opened} onClose={() => setOpened(null)} />}
     </Page>
   );
+}
+
+/** `?entry=payment` from the dashboard shortcut: whether to open the payment form, and the URL without it. */
+export function paymentShortcut(params: URLSearchParams) {
+  const rest = new URLSearchParams(params);
+  rest.delete("entry");
+  return { open: params.get("entry") === "payment", rest };
 }
 
 function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void }) {
@@ -128,12 +166,17 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [payment, setPayment] = useState<PayDirection | undefined>(() =>
-    params.get("entry") === "payment" && plants.some((p) => allowed(identity, "payment.in.create", p.id))
+    paymentShortcut(params).open && plants.some((p) => allowed(identity, "payment.in.create", p.id))
       ? "in"
       : undefined,
   );
+  // The dashboard's "Payment received" shortcut applies to this one customer, not to every one after it.
+  useEffect(() => {
+    const shortcut = paymentShortcut(params);
+    if (shortcut.open) setParams(shortcut.rest, { replace: true });
+  }, [params, setParams]);
   const [statement, setStatement] = useState(false);
   const [showTrips, setShowTrips] = useState(false);
   const [shareTrips, setShareTrips] = useState(false);
@@ -416,8 +459,9 @@ function PaymentDrawer({
   const paise = scaled(amount, 2);
   const save = useMutation({
     mutationFn: async () => {
-      if (!paise || !plantId || (identity.settings[plantId]?.photoRequired?.payment && !proof))
-        throw invalidInput();
+      if (!paise || !plantId) throw invalidInput(paise ? [] : ["amount"], paise ? [] : ["amount_required"]);
+      if (identity.settings[plantId]?.photoRequired?.payment && !proof)
+        throw invalidInput(["proof"], ["photo_required"]);
       attempt.current ??= {
         op_id: newId(),
         entity_id: newId(),
@@ -477,30 +521,37 @@ function PaymentDrawer({
           if (!save.isPending) save.mutate();
         }}
       >
-        <fieldset disabled={save.isPending || lockedToRetry} className="grid gap-3">
-          <ProofInput
-            onChange={setProof}
-            required={identity.settings[plantId]?.photoRequired?.payment && !lockedToRetry}
-          />
-          <PlantField plants={plants} value={plantId} onChange={setPlant} />
-          <Field label={t("common.amount")} htmlFor="ledger-pay-amount">
-            <NumberInput id="ledger-pay-amount" value={amount} onChange={setAmount} decimal prefix="₹" />
-          </Field>
-          <Select
-            label={t("web.ops.method")}
-            value={method}
-            onChange={(id) => setMethod(id as PayMethod)}
-            options={PAY_METHODS.map((id) => ({ id, label: t(`payment.${id}`) }))}
-          />
-          <Field label={t("web.ledger.reference")} htmlFor="ledger-pay-reference">
-            <Input
-              id="ledger-pay-reference"
-              value={reference}
-              maxLength={60}
-              onChange={(e) => setReference(e.target.value)}
+        <FieldErrors error={save.error}>
+          <fieldset disabled={save.isPending || lockedToRetry} className="grid gap-3">
+            <ProofInput
+              onChange={setProof}
+              required={identity.settings[plantId]?.photoRequired?.payment && !lockedToRetry}
             />
-          </Field>
-        </fieldset>
+            <PlantField plants={plants} value={plantId} onChange={setPlant} />
+            <Field
+              label={t("common.amount")}
+              htmlFor="ledger-pay-amount"
+              name="amount"
+              error={amount && !paise ? t("web.error.amountRequired") : undefined}
+            >
+              <NumberInput id="ledger-pay-amount" value={amount} onChange={setAmount} decimal prefix="₹" />
+            </Field>
+            <Select
+              label={t("web.ops.method")}
+              value={method}
+              onChange={(id) => setMethod(id as PayMethod)}
+              options={PAY_METHODS.map((id) => ({ id, label: t(`payment.${id}`) }))}
+            />
+            <Field label={t("web.ledger.reference")} htmlFor="ledger-pay-reference">
+              <Input
+                id="ledger-pay-reference"
+                value={reference}
+                maxLength={60}
+                onChange={(e) => setReference(e.target.value)}
+              />
+            </Field>
+          </fieldset>
+        </FieldErrors>
         {save.isError && <p role="alert">{errorText(t, save.error)}</p>}
         {save.isError && lockedToRetry && (
           <Button variant="outline" onClick={onClose}>

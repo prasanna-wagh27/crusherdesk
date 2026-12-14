@@ -121,10 +121,11 @@ export function StockScreen({ royalty = false }: { royalty?: boolean }) {
             ]}
           />
         )
+      ) : readMoney ? (
+        <StockResults data={book.data} loading={book.isPending} error={book.error} plantName={plantName} />
       ) : (
-        readMoney && (
-          <StockResults data={book.data} loading={book.isPending} error={book.error} plantName={plantName} />
-        )
+        // Without the money view the stock book is hidden; say so rather than leave the tab blank.
+        boulderPlants.length === 0 && <EmptyState title={t("web.stock.notShown")} />
       )}
       {!royalty && boulderPlants.length > 0 && from !== "" && to !== "" && from <= to && (
         <BoulderEntries plant={plant} from={from} to={to} />

@@ -2,13 +2,14 @@ import { ApiError, type SyncOperation } from "@crusherdesk/api-client";
 import { apiQueryKey } from "@crusherdesk/api-client/query";
 import { ERROR_HTTP_STATUS, newId } from "@crusherdesk/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import {
   Button,
   type Column,
   DataTable,
   EmptyState,
   Field,
+  FieldErrors,
   FormDrawer,
   Input,
 } from "@/components/ui/index.ts";
@@ -94,8 +95,13 @@ export function RecordDrawer({
 }) {
   const t = useT();
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   const partial =
     error instanceof ApiError && typeof error.details.applied === "number" && error.details.applied > 0;
+  // Take the person to the first field the error names.
+  useEffect(() => {
+    if (error) form.current?.querySelector<HTMLElement>("[aria-invalid='true']")?.focus();
+  }, [error]);
   return (
     <FormDrawer
       open
@@ -113,6 +119,7 @@ export function RecordDrawer({
     >
       {onSave ? (
         <form
+          ref={form}
           id={id}
           className="grid gap-4"
           onSubmit={(event) => {
@@ -120,7 +127,7 @@ export function RecordDrawer({
             if (!busy) onSave(new FormData(event.currentTarget));
           }}
         >
-          {children}
+          <FieldErrors error={error}>{children}</FieldErrors>
         </form>
       ) : (
         children
@@ -142,14 +149,17 @@ export function RecordDrawer({
 export function TextField({
   name,
   label,
+  error,
   ...props
 }: {
   name: string;
   label: ReactNode;
+  /** Shown under the field, which is then marked invalid (as is a field a FieldErrors error names). */
+  error?: ReactNode;
 } & Omit<React.ComponentProps<typeof Input>, "name" | "id">) {
   const id = useId();
   return (
-    <Field label={label} htmlFor={id}>
+    <Field label={label} htmlFor={id} error={error} name={name}>
       <Input id={id} name={name} {...props} />
     </Field>
   );
@@ -163,12 +173,17 @@ export function Rows<T>({
   rowKey,
   loading,
   error,
+  stacked,
+  mobileRow,
 }: {
   columns: Column<T>[];
   rows: readonly T[];
   rowKey: (row: T) => string;
   loading?: boolean;
   error?: unknown;
+  /** Phone layout made from the columns (see stackedRow), so row buttons stay on screen. */
+  stacked?: boolean;
+  mobileRow?: (row: T) => ReactNode;
 }) {
   const t = useT();
   if (error) return <QueryFailure error={error} />;
@@ -179,6 +194,8 @@ export function Rows<T>({
         rows={rows}
         rowKey={rowKey}
         loading={loading}
+        stacked={stacked}
+        mobileRow={mobileRow}
         empty={<EmptyState title={t("web.work.noRecords")} />}
       />
     </div>

@@ -26,7 +26,7 @@ export function KpiCard({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] md:p-5",
+        "@container flex min-w-0 flex-col rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] md:p-5",
         className,
       )}
     >
@@ -42,8 +42,11 @@ export function KpiCard({
         <Skeleton className="mt-2 h-8 w-28" />
       ) : (
         <span
+          title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}
           className={cn(
-            "tnum mt-1 truncate text-[24px] leading-tight font-bold tracking-[-0.02em] md:text-[28px]",
+            // Shrinks with the card (two cards side by side on a 360px phone) so ₹12,34,567.50 fits;
+            // still wraps rather than hiding digits if it does not.
+            "tnum mt-1 text-[length:clamp(15px,13cqi,24px)] leading-tight font-bold tracking-[-0.02em] [overflow-wrap:anywhere] md:text-[length:clamp(15px,13cqi,28px)]",
             tone === "danger" && "text-destructive",
             tone === "warning" && "text-warning-strong",
             tone === "success" && "text-success-strong",
@@ -52,7 +55,9 @@ export function KpiCard({
           {value}
         </span>
       )}
-      {sub && !loading && <span className="tnum mt-0.5 truncate text-sm text-muted-foreground">{sub}</span>}
+      {sub && !loading && (
+        <span className="tnum mt-0.5 text-sm break-words text-muted-foreground">{sub}</span>
+      )}
       {children}
     </div>
   );

@@ -30,7 +30,15 @@ import { useFormat, useLang, useT } from "@/lib/i18n.tsx";
 import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
-import { type Choice, invalidInput, MasterPicker, namedChoice, Select, scaled } from "../operations.tsx";
+import {
+  type Choice,
+  invalidInput,
+  MasterPicker,
+  namedChoice,
+  Select,
+  scaledIn,
+  unscaled,
+} from "../operations.tsx";
 import { RecordDrawer, Rows, TextField, upsert, useSaveRecords, value } from "../records.tsx";
 
 const entities = [
@@ -58,6 +66,8 @@ type Spec = {
   initial?: string | boolean;
   blank?: "omit" | "zero";
   max?: number;
+  /** Allowed stored values (after scaling), e.g. GST 0-2800 basis points = 0-28 %, and the reason shown. */
+  range?: readonly [number, number, string];
 };
 const expiry = ["puc_until", "tax_until", "insurance_until", "fitness_until", "gps_until"] as const;
 const units = { choices: UNIT_CODES, prefix: "units." };
@@ -80,9 +90,10 @@ const fields: Record<Entity, Spec[]> = {
     { name: "tons_per_brass_milli", blank: "omit", ...qty },
     { name: "default_rate_paise", blank: "zero", ...money },
     { name: "hsn", blank: "omit", initial: "2517", max: 8 },
-    { name: "gst_bp", blank: "zero", scale: 0, initial: "500" },
+    // Percent on screen, basis points stored: "18" → 1800, "2.5" → 250.
+    { name: "gst_bp", blank: "zero", scale: 2, initial: "5", range: [0, 2800, "gst_range"] },
     { name: "royalty_rate_paise", ...money },
-    { name: "yield_bp", scale: 0 },
+    { name: "yield_bp", scale: 2, range: [1, 10_000, "yield_range"] },
     { name: "opening_stock_milli", blank: "zero", ...qty, initial: "0" },
     { name: "low_stock_milli", ...qty },
     { name: "active", type: "bool", initial: true },
@@ -241,6 +252,7 @@ export function MastersScreen() {
         )}
       </div>
       <Rows
+        stacked
         rows={result.data?.rows ?? []}
         error={result.error}
         loading={result.isPending}
@@ -414,7 +426,7 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
       : entity === "materials" && spec.name === "sell_unit"
         ? (defaults?.defaultUnit ?? spec.initial)
         : entity === "materials" && spec.name === "gst_bp"
-          ? String(defaults?.defaultGstBp ?? spec.initial)
+          ? (defaults?.defaultGstBp ?? spec.initial)
           : spec.initial);
 
   const [selected, setSelected] = useState<Record<string, string | boolean | null>>(() =>
@@ -447,12 +459,12 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
         : !v
           ? null
           : spec.scale !== undefined
-            ? scaled(v, spec.scale)
+            ? scaledIn(v, spec.scale, spec.range?.[0] ?? 0, spec.range?.[1])
             : spec.type === "tel"
               ? (toPhoneE164(v) ?? undefined)
               : v;
       if (result === undefined || (spec.required && (result === null || result === ""))) {
-        setError(invalidInput());
+        setError(invalidInput([spec.name], result === undefined && spec.range ? [spec.range[2]] : []));
         return;
       }
       if (spec.choices && result === null && spec.name !== "unit") continue;
@@ -527,6 +539,7 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
               return (
                 <Select
                   key={spec.name}
+                  name={spec.name}
                   label={label}
                   value={String(id ?? "")}
                   options={opts}
@@ -540,7 +553,7 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
             const original = stored(spec);
             const initial =
               typeof original === "number" && spec.scale !== undefined
-                ? String(original / 10 ** spec.scale)
+                ? unscaled(original, spec.scale)
                 : String(original ?? (spec.name === "effective_from" ? businessDateIST(new Date()) : ""));
             return (
               <TextField
@@ -593,6 +606,7 @@ function Reference({
     <MasterPicker
       entity={entity}
       label={label}
+      name={spec.name}
       filters={filter}
       selected={id ? (picked?.id === id ? picked : matched ? option(matched) : { id, label: "—" }) : null}
       option={option}

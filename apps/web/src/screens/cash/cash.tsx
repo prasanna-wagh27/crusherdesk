@@ -38,6 +38,8 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
   const [date, setDate] = useState(() => businessDateIST(new Date()));
   const [count, setCount] = useState("");
   const [reason, setReason] = useState("");
+  // Closing locks the day's cash; only the owner reopens it with a code, so it asks once more.
+  const [confirmClose, setConfirmClose] = useState(false);
   const [params] = useSearchParams();
   const requested = params.get("entry");
   const [action, setAction] = useState<CashAction | undefined>(() =>
@@ -216,8 +218,14 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
                       className="no-print grid gap-3"
                       onSubmit={(e) => {
                         e.preventDefault();
-                        if (counted !== undefined && (difference === 0 || reason.trim()) && !close.isPending)
-                          close.mutate(counted);
+                        if (counted === undefined || (difference !== 0 && !reason.trim()) || close.isPending)
+                          return;
+                        if (!confirmClose) {
+                          setConfirmClose(true);
+                          return;
+                        }
+                        setConfirmClose(false);
+                        close.mutate(counted);
                       }}
                     >
                       <TextField
@@ -226,7 +234,10 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
                         inputMode="decimal"
                         required
                         value={count}
-                        onChange={(e) => setCount(e.target.value)}
+                        onChange={(e) => {
+                          setCount(e.target.value);
+                          setConfirmClose(false);
+                        }}
                       />
                       {difference !== undefined && difference !== 0 && (
                         <TextField
@@ -245,8 +256,21 @@ export function CashScreen({ closing = false }: { closing?: boolean }) {
                           counted === undefined || (difference !== 0 && !reason.trim()) || close.isPending
                         }
                       >
-                        {t("web.cash.close")}
+                        {t(confirmClose ? "web.cash.confirmCloseYes" : "web.cash.close")}
                       </Button>
+                      {confirmClose && (
+                        <>
+                          <p role="alert">{t("web.cash.confirmClose")}</p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="self-start justify-self-start"
+                            onClick={() => setConfirmClose(false)}
+                          >
+                            {t("common.back")}
+                          </Button>
+                        </>
+                      )}
                       {close.isError && <p role="alert">{errorText(t, close.error)}</p>}
                     </form>
                   )}
@@ -383,11 +407,14 @@ function CashRecord({
           return;
         }
         const paise = scaled(value(form, "amount"), 2);
-        if (
-          !save.retrying &&
-          (!paise || !method || (handover && !recipients.some((r) => r.id === recipient)))
-        ) {
-          setError(invalidInput());
+        const problems: Record<string, string> = {
+          ...(!paise && { amount: "amount_required" }),
+          ...(!method && { method: "required" }),
+          ...(handover && !recipients.some((r) => r.id === recipient) && { recipient: "required" }),
+          ...(expense && !value(form, "category") && { category: "required" }),
+        };
+        if (!save.retrying && Object.keys(problems).length) {
+          setError(invalidInput(problems));
           return;
         }
         setError(undefined);
@@ -419,6 +446,7 @@ function CashRecord({
         {expense && <TextField name="category" label={t("web.cash.category")} required maxLength={60} />}
         <Select
           label={t(expense ? "web.ops.method" : "web.cash.transfer")}
+          name="method"
           value={method}
           options={choices.map((id) => ({
             id,
@@ -429,6 +457,7 @@ function CashRecord({
         {handover && (
           <Select
             label={t("web.cash.recipient")}
+            name="recipient"
             value={recipient}
             options={recipients.map(({ id, name }) => ({ id, label: name }))}
             onChange={setRecipient}
