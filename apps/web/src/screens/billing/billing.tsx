@@ -388,7 +388,7 @@ function BillPreview({
                 />
                 {selected.length > 500 && <p role="alert">{t("web.billing.limit")}</p>}
                 {confirming === group.kind ? (
-                  <div className="grid gap-2" role="alertdialog" aria-label={t("web.billing.issue")}>
+                  <div className="grid gap-2" role="group" aria-label={t("web.billing.issue")}>
                     <p role="alert">{t("web.billing.confirmIssue")}</p>
                     <div className="flex flex-wrap gap-2">
                       <Button

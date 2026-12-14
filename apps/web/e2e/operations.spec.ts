@@ -79,6 +79,9 @@ test("issues a non-GST invoice and cancels it on the same IST day", async ({ pag
     (r) => r.url().endsWith("/v1/invoices") && r.request().method() === "POST",
   );
   await box.getByRole("button", { name: "Issue invoice" }).click();
+  // Issuing asks once more, since the invoice number is used for good.
+  await expect(box.getByText(/takes the next invoice number for good/)).toBeVisible();
+  await box.getByRole("button", { name: "Yes, issue it" }).click();
   const issued = await issuing;
   expect(issued.status(), await issued.text()).toBe(201);
   const invoice = await issued.json();
@@ -114,6 +117,8 @@ test("closes the cash day with a reason and reopens it with a fresh authenticato
   await page.getByLabel("Counted cash").fill("25");
   await page.getByLabel("Reason").fill("Drawer count");
   await button(page, "Close day").click();
+  await expect(page.getByText(/Closing the day locks today/)).toBeVisible();
+  await button(page, "Yes, close the day").click();
   await expect(page.getByText("Day closed", { exact: true })).toBeVisible();
   await expect(page.getByText(/Drawer count/)).toBeVisible();
   await button(page, "Reopen day").click();
@@ -184,7 +189,8 @@ test("loads vehicle expiry badges and records a support case", async ({ page }) 
   await login(page, PHONES.operations, "/masters");
   await page.getByLabel("Record type", { exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Vehicles" }).click();
-  await expect(page.getByText("GPS expiry · Date missing")).toBeVisible();
+  // The list has a table and a phone layout; only the one for this screen size is shown.
+  await expect(page.getByText("GPS expiry · Date missing").filter({ visible: true })).toBeVisible();
   await page.goto("/support");
   await button(page, "Printing failed").click();
   await button(page, "Send report").click();
