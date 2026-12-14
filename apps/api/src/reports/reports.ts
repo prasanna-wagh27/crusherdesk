@@ -1,7 +1,6 @@
 import { ageingPostings, type Db, fuelReport, schema, type Tx, withTenant } from "@crusherdesk/db";
 import {
   AppError,
-  addDays,
   assertSafeInt,
   BUSINESS_TZ,
   businessDateIST,
@@ -16,7 +15,7 @@ import {
 import { and, asc, eq, gte, inArray, isNull, lte, notInArray, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { assertMoneyViewer } from "../cash/ledger.ts";
-import type { Member } from "../member.ts";
+import { type Member, reportRange } from "../member.ts";
 
 // Live SQL reports over trips and postings (docs/spec/calc-posting.md §20). Plant scope and Hide
 // Money are enforced here, not in the client: operators and Hide Money members get 403.
@@ -172,6 +171,7 @@ export async function collectionFigures(
 export async function dailySales(db: Db, member: Member, q: z.infer<typeof DailySalesQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const t = schema.trips;
   return withTenant(db, member.accountId, async (tx) => {
     const gstCol = schema.challanSeries.gst;
@@ -208,10 +208,10 @@ export async function dailySales(db: Db, member: Member, q: z.infer<typeof Daily
                 inArray(t.plantId, plants),
                 isNull(t.deletedAt),
                 eq(t.status, q.status),
-                q.from ? gte(t.businessDate, q.from) : undefined,
-                q.to ? lte(t.businessDate, q.to) : undefined,
+                gte(t.businessDate, from),
+                lte(t.businessDate, to),
               )
-            : liveTrips(member.accountId, plants, q.from, q.to),
+            : liveTrips(member.accountId, plants, from, to),
           q.gst ? eq(gstCol, q.gst === "true") : undefined,
         ),
       )
@@ -248,6 +248,7 @@ export async function dailySales(db: Db, member: Member, q: z.infer<typeof Daily
 export async function materialSales(db: Db, member: Member, q: z.infer<typeof MaterialSalesQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const i = schema.tripItems;
   // every quantity is shown in ONE unit; each trip keeps its own tons-per-brass snapshot (47)
   const qty =
@@ -264,7 +265,7 @@ export async function materialSales(db: Db, member: Member, q: z.infer<typeof Ma
       })
       .from(i)
       .innerJoin(schema.trips, eq(schema.trips.id, i.tripId))
-      .where(and(liveTrips(member.accountId, plants, q.from, q.to), isNull(i.deletedAt)))
+      .where(and(liveTrips(member.accountId, plants, from, to), isNull(i.deletedAt)))
       .groupBy(i.materialId)
       .orderBy(asc(sql`max(${i.materialName})`), asc(i.materialId));
     const out = rows.map((r) => ({
@@ -285,7 +286,7 @@ export async function materialSales(db: Db, member: Member, q: z.infer<typeof Ma
         total: sumOf(t.totalPaise),
       })
       .from(t)
-      .where(liveTrips(member.accountId, plants, q.from, q.to));
+      .where(liveTrips(member.accountId, plants, from, to));
     const material = safeSum(out.map((r) => r.total_paise));
     return {
       unit: q.unit,
@@ -357,8 +358,7 @@ export async function duesAgeing(db: Db, member: Member, q: z.infer<typeof DuesQ
 export async function fuelReportOf(db: Db, member: Member, q: z.infer<typeof FuelReportQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
-  const to = q.to ?? businessDateIST(new Date());
-  const from = q.from ?? addDays(to, -29);
+  const { from, to } = reportRange(member, q);
   return withTenant(db, member.accountId, async (tx) => {
     const r = await fuelReport(tx, { accountId: member.accountId, plantIds: plants, from, to });
     return {
@@ -435,9 +435,10 @@ export async function boulderIntakeFigures(
 export async function boulderStock(db: Db, member: Member, q: z.infer<typeof BoulderStockQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const sp = schema.stockPostings;
   return withTenant(db, member.accountId, async (tx) => {
-    const intake = await boulderIntakeFigures(tx, member.accountId, plants, q.from, q.to);
+    const intake = await boulderIntakeFigures(tx, member.accountId, plants, from, to);
     const t = schema.trips;
     const ti = schema.tripItems;
     const [dispatched] = await tx
@@ -451,18 +452,16 @@ export async function boulderStock(db: Db, member: Member, q: z.infer<typeof Bou
           isNull(t.deletedAt),
           isNull(ti.deletedAt),
           notInArray(t.status, ["cancelled", "rejected"]),
-          q.from ? gte(t.businessDate, q.from) : undefined,
-          q.to ? lte(t.businessDate, q.to) : undefined,
+          gte(t.businessDate, from),
+          lte(t.businessDate, to),
         ),
       );
     const intakeTons = intake.tons_milli;
     const dispatchTons = n(dispatched!.tons);
     const before = (type?: string) =>
-      q.from
-        ? sql`coalesce(sum(case when ${sp.businessDate} < ${q.from}${type ? sql` and ${sp.sourceType} = ${type}` : sql``} then ${sp.deltaBrassMilli} else 0 end), 0)`
-        : sql`0`;
+      sql`coalesce(sum(case when ${sp.businessDate} < ${from}${type ? sql` and ${sp.sourceType} = ${type}` : sql``} then ${sp.deltaBrassMilli} else 0 end), 0)`;
     const inRange = (type: string) =>
-      sql`coalesce(sum(case when ${sp.sourceType} = ${type} and (${q.from ?? null}::date is null or ${sp.businessDate} >= ${q.from ?? null}::date) and (${q.to ?? null}::date is null or ${sp.businessDate} <= ${q.to ?? null}::date) then ${sp.deltaBrassMilli} else 0 end), 0)`;
+      sql`coalesce(sum(case when ${sp.sourceType} = ${type} and ${sp.businessDate} >= ${from}::date and ${sp.businessDate} <= ${to}::date then ${sp.deltaBrassMilli} else 0 end), 0)`;
     const stock = await tx
       .select({
         plant_id: sp.plantId,
@@ -473,7 +472,7 @@ export async function boulderStock(db: Db, member: Member, q: z.infer<typeof Bou
         produced: sql<string>`${inRange("produced_est")} + ${inRange("produced")}`,
         sold: inRange("sold"),
         adjusted: inRange("adjustment"),
-        closing: sql<string>`coalesce(sum(case when ${q.to ?? null}::date is null or ${sp.businessDate} <= ${q.to ?? null}::date then ${sp.deltaBrassMilli} else 0 end), 0)`,
+        closing: sql<string>`coalesce(sum(case when ${sp.businessDate} <= ${to}::date then ${sp.deltaBrassMilli} else 0 end), 0)`,
       })
       .from(sp)
       .innerJoin(schema.materials, eq(schema.materials.id, sp.materialId))
@@ -524,6 +523,7 @@ export async function boulderStock(db: Db, member: Member, q: z.infer<typeof Bou
 export async function expensesReport(db: Db, member: Member, q: z.infer<typeof ExpensesQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const e = schema.expenses;
   return withTenant(db, member.accountId, async (tx) => {
     const rows = await tx
@@ -534,8 +534,8 @@ export async function expensesReport(db: Db, member: Member, q: z.infer<typeof E
           eq(e.accountId, member.accountId),
           inArray(e.plantId, plants),
           isNull(e.deletedAt),
-          q.from ? gte(e.businessDate, q.from) : undefined,
-          q.to ? lte(e.businessDate, q.to) : undefined,
+          gte(e.businessDate, from),
+          lte(e.businessDate, to),
           q.category ? eq(e.category, q.category) : undefined,
           q.method ? eq(e.method, q.method) : undefined,
         ),
@@ -552,10 +552,11 @@ export async function expensesReport(db: Db, member: Member, q: z.infer<typeof E
 export async function vehicleFreight(db: Db, member: Member, q: z.infer<typeof VehicleFreightQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const t = schema.trips;
   return withTenant(db, member.accountId, async (tx) => {
     const where = and(
-      liveTrips(member.accountId, plants, q.from, q.to),
+      liveTrips(member.accountId, plants, from, to),
       q.vehicle ? eq(t.vehicleId, q.vehicle) : undefined,
       q.transporter ? eq(t.transporterId, q.transporter) : undefined,
     );
@@ -623,6 +624,7 @@ export async function royaltyBalances(tx: Tx, accountId: string, plants: string[
 export async function royaltyRegister(db: Db, member: Member, q: z.infer<typeof RoyaltyQuery>) {
   assertMoneyViewer(member);
   const plants = plantScope(member, q.plant);
+  const { from, to } = reportRange(member, q);
   const rp = schema.royaltyPurchases;
   const ps = schema.royaltyPasses;
   const t = schema.trips;
@@ -642,8 +644,8 @@ export async function royaltyRegister(db: Db, member: Member, q: z.infer<typeof 
           eq(rp.accountId, member.accountId),
           inArray(rp.plantId, plants),
           isNull(rp.deletedAt),
-          q.from ? gte(rp.businessDate, q.from) : undefined,
-          q.to ? lte(rp.businessDate, q.to) : undefined,
+          gte(rp.businessDate, from),
+          lte(rp.businessDate, to),
         ),
       )
       .orderBy(asc(rp.businessDate), asc(rp.id));
@@ -663,12 +665,8 @@ export async function royaltyRegister(db: Db, member: Member, q: z.infer<typeof 
           isNull(ps.deletedAt),
           // the pass's own issue time (typed or read from the QR), else when it was entered, on IST
           // business days: from 00:00 IST of `from` up to 00:00 IST of the day after `to`
-          q.from
-            ? sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) >= (${q.from}::date::timestamp at time zone ${BUSINESS_TZ})`
-            : undefined,
-          q.to
-            ? sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) < ((${q.to}::date + 1)::timestamp at time zone ${BUSINESS_TZ})`
-            : undefined,
+          sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) >= (${from}::date::timestamp at time zone ${BUSINESS_TZ})`,
+          sql`coalesce(${ps.issuedAt}, ${ps.createdAt}) < ((${to}::date + 1)::timestamp at time zone ${BUSINESS_TZ})`,
         ),
       )
       .orderBy(asc(ps.passNo));
@@ -693,8 +691,8 @@ export async function royaltyRegister(db: Db, member: Member, q: z.infer<typeof 
             liveTrips(
               member.accountId,
               perTrip.map((p) => p.plantId),
-              q.from,
-              q.to,
+              from,
+              to,
             ),
             isNull(t.royaltyPassId),
           ),

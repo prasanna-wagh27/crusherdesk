@@ -1,5 +1,13 @@
 import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { AppError, addDays, businessDateIST, can, type RoleCode } from "@crusherdesk/shared";
+import {
+  AppError,
+  addDays,
+  businessDateIST,
+  can,
+  PDF_REPORT_MAX_DAYS,
+  pdfReportRangeFits,
+  type RoleCode,
+} from "@crusherdesk/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
 import type { Auth } from "./auth.ts";
@@ -50,6 +58,36 @@ export const COMPANY_HEADER = "x-company-code";
  */
 export function historyStart(member: Pick<Member, "historyDays">, now = new Date()): string | null {
   return member.historyDays === null ? null : addDays(businessDateIST(now), -(member.historyDays - 1));
+}
+
+/** A read of one business day outside the member's history window is refused (cash book, closing). */
+export function assertInHistory(member: Pick<Member, "historyDays">, date: string, now = new Date()): void {
+  const start = historyStart(member, now);
+  if (start && date < start) throw new AppError("forbidden", { reason: "history_window" });
+}
+
+/** A live report or ledger without dates covers the last 30 days up to today. */
+export const REPORT_DEFAULT_DAYS = 30;
+/** Longest range a live report or ledger may ask for: the same as a PDF export of it. */
+export const REPORT_MAX_DAYS = PDF_REPORT_MAX_DAYS;
+
+/**
+ * The date range a money read covers: missing dates default to the last 30 days, a range longer
+ * than a year is refused (no unbounded scans), and the start is moved up to the member's history
+ * window (logging-security.md "History window"). A range wholly before the window reads nothing.
+ */
+export function reportRange(
+  member: Pick<Member, "historyDays">,
+  q: { from?: string | undefined; to?: string | undefined },
+  now = new Date(),
+): { from: string; to: string } {
+  const to = q.to ?? businessDateIST(now);
+  const asked = q.from ?? addDays(to, -(REPORT_DEFAULT_DAYS - 1));
+  const start = historyStart(member, now);
+  const from = start && start > asked ? start : asked;
+  if (from <= to && !pdfReportRangeFits(from, to))
+    throw new AppError("validation", { fields: ["query/from"], keys: ["range_too_long"] });
+  return { from, to };
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

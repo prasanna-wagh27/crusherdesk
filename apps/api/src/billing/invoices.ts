@@ -10,9 +10,9 @@ import {
   safeSum,
   UnsafeIntegerError,
 } from "@crusherdesk/shared";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import type { Member } from "../member.ts";
+import { historyStart, type Member } from "../member.ts";
 import { validGstin } from "../plants/supplier.ts";
 import { audit as auditRow } from "../sync/common.ts";
 
@@ -52,6 +52,7 @@ export const ListInvoicesQuery = z.object({
 export async function listInvoices(db: Db, member: Member, q: z.infer<typeof ListInvoicesQuery>) {
   assertBiller(member, "invoice.create", q.plant);
   const i = schema.invoices;
+  const start = historyStart(member); // the member's history window (logging-security.md)
   const rows = await withTenant(db, member.accountId, (tx) =>
     tx
       .select({
@@ -79,6 +80,7 @@ export async function listInvoices(db: Db, member: Member, q: z.infer<typeof Lis
             q.plant ? [q.plant] : member.plantIds.filter((id) => can(member, "invoice.create", id)),
           ),
           q.party_id ? eq(i.partyId, q.party_id) : undefined,
+          start ? gte(i.invoiceDate, start) : undefined,
         ),
       )
       .orderBy(desc(i.invoiceDate), desc(i.createdAt), desc(i.id))
@@ -631,7 +633,8 @@ export async function getInvoice(db: Db, member: Member, id: string) {
           isNull(schema.invoices.deletedAt),
         ),
       );
-    if (!invoice || !member.plantIds.includes(invoice.plantId))
+    const start = historyStart(member);
+    if (!invoice || !member.plantIds.includes(invoice.plantId) || (start && invoice.invoiceDate < start))
       throw new AppError("not_found", { entity: "invoice" });
     assertBiller(member, "invoice.create", invoice.plantId);
     const lines = await tx

@@ -2,7 +2,7 @@ import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherd
 import { AppError, businessDateIST, canCloseDay, newId } from "@crusherdesk/shared";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
-import type { Member } from "../member.ts";
+import { assertInHistory, type Member } from "../member.ts";
 import { money } from "../trips/trip-core.ts";
 import { type CashbookQuery, cashInHand, closingView } from "./cashbook.ts";
 
@@ -152,6 +152,7 @@ export async function reopenDay(db: Db, member: Member, id: string, traceId: str
 export async function closingPreview(db: Db, member: Member, q: z.infer<typeof CashbookQuery>) {
   if (member.hideMoney || !member.plantIds.includes(q.plant)) throw new AppError("forbidden");
   const date = q.date ?? businessDateIST(new Date());
+  assertInHistory(member, date);
   return withTenant(db, member.accountId, async (tx) => {
     const settings = schema.plantSettings;
     const [s] = await tx
