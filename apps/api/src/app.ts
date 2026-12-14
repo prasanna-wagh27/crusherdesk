@@ -161,6 +161,7 @@ export async function buildApp(deps: AppDeps) {
     secret: deps.env.BETTER_AUTH_SECRET,
     totpKey: sealKey(deps.env.SUPER_ADMIN_SECRET ?? deps.env.BETTER_AUTH_SECRET),
     production: deps.env.NODE_ENV === "production",
+    hosts: deps.env.SUPER_ADMIN_HOSTS,
   });
   app.get("/v1/me", async (req, reply) => {
     reply.header("cache-control", "private, no-store");
