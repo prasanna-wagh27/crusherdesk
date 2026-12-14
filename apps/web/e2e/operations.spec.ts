@@ -117,7 +117,7 @@ test("closes the cash day with a reason and reopens it with a fresh authenticato
   await page.getByLabel("Counted cash").fill("25");
   await page.getByLabel("Reason").fill("Drawer count");
   await button(page, "Close day").click();
-  await expect(page.getByText(/Closing the day locks today/)).toBeVisible();
+  await expect(page.getByText(/Closing the day saves today/)).toBeVisible();
   await button(page, "Yes, close the day").click();
   await expect(page.getByText("Day closed", { exact: true })).toBeVisible();
   await expect(page.getByText(/Drawer count/)).toBeVisible();
