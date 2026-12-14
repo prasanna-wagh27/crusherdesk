@@ -36,27 +36,35 @@ import { useFormat, useT } from "@/lib/i18n.tsx";
 import { allowed, type PlantInfo } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
-import { invalidInput, PlantField, QueryFailure, Select, savePdf, scaled } from "../operations.tsx";
+import {
+  invalidInput,
+  LoadMore,
+  PlantField,
+  QueryFailure,
+  Select,
+  savePdf,
+  scaled,
+  usePagedList,
+} from "../operations.tsx";
 import { ProofInput, uploadProof } from "../proof.tsx";
 
 type CreditState = "ok" | "warn" | "block";
 type Party = { id: string; name: string; type: PartyType; creditState: CreditState };
 const creditTones = { ok: "success", warn: "warning", block: "danger" } as const;
+const PAGE = 100;
 
 export function CustomersScreen() {
   const t = useT();
-  const { api, identity } = useReady();
+  const { identity } = useReady();
   const [search, setSearch] = useState("");
   const [type, setType] = useState<PartyType>("customer");
   const [opened, setOpened] = useState<Party | null>(null);
   const q = search.trim() || undefined;
-  const parties = useQuery(
-    apiQuery(
-      api,
-      ["masters", "party-list", q, type],
-      async (a, opts) => (await a.searchMasters("parties", { q, type, limit: 100 }, opts)).rows as Party[],
-    ),
+  // Read page by page so an account with more than one page of parties can still reach them all.
+  const parties = usePagedList(["masters", "party-list", q, type], PAGE, (a, offset, opts) =>
+    a.searchMasters("parties", { q, type, limit: PAGE, offset }, opts),
   );
+  const partyRows = (parties.data?.pages.flatMap((p) => p.rows) ?? []) as Party[];
   const money = !identity.hideMoney && allowed(identity, "reports.view");
 
   return (
@@ -85,7 +93,7 @@ export function CustomersScreen() {
       ) : (
         <div className="rounded-2xl border bg-card">
           <DataTable
-            rows={parties.data ?? []}
+            rows={partyRows}
             loading={parties.isPending}
             rowKey={(row) => row.id}
             empty={<EmptyState title={t("web.ledger.empty")} />}
@@ -134,6 +142,7 @@ export function CustomersScreen() {
               },
             ]}
           />
+          <LoadMore list={parties} />
         </div>
       )}
       {opened && money && <LedgerDrawer key={opened.id} party={opened} onClose={() => setOpened(null)} />}
