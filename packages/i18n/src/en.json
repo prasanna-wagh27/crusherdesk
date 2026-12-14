@@ -1715,5 +1715,9 @@
   "web.error.plantsRequired": "Choose at least one plant.",
   "web.login.mobileOrEmail": "Mobile number or email",
   "web.login.passwordSubtitle": "Sign in with your mobile number or email and your password.",
-  "web.billing.includeTrip": "Include challan {challan} in the bill"
+  "web.billing.includeTrip": "Include challan {challan} in the bill",
+  "web.billing.confirmIssue": "This takes the next invoice number for good. You can cancel the invoice only on its own date; after that a credit note is needed.",
+  "web.billing.confirmIssueYes": "Yes, issue it",
+  "web.cash.confirmClose": "Closing the day locks today's cash entries. Only the owner can reopen it, with an authenticator code.",
+  "web.cash.confirmCloseYes": "Yes, close the day"
 }

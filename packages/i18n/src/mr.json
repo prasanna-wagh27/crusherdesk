@@ -1715,5 +1715,9 @@
   "web.error.plantsRequired": "किमान एक प्लांट निवडा.",
   "web.login.mobileOrEmail": "मोबाईल नंबर किंवा ईमेल",
   "web.login.passwordSubtitle": "मोबाईल नंबर किंवा ईमेल आणि पासवर्डने साइन इन करा.",
-  "web.billing.includeTrip": "चलन {challan} बिलात घ्या"
+  "web.billing.includeTrip": "चलन {challan} बिलात घ्या",
+  "web.billing.confirmIssue": "यामुळे पुढचा बिल क्रमांक कायमचा वापरला जाईल. बिल फक्त त्याच तारखेला रद्द करता येते; नंतर क्रेडिट नोट लागेल.",
+  "web.billing.confirmIssueYes": "हो, बिल जारी करा",
+  "web.cash.confirmClose": "दिवस बंद केल्यावर आजच्या रोख नोंदी लॉक होतात. फक्त मालक ऑथेंटिकेटर कोडने तो पुन्हा उघडू शकतो.",
+  "web.cash.confirmCloseYes": "हो, दिवस बंद करा"
 }

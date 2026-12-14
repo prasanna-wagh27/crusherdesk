@@ -195,6 +195,8 @@ function BillPreview({
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
   const [issued, setIssued] = useState(today);
+  // Issuing takes an invoice number for good, so it asks once more (scenario 37: same-day cancel only).
+  const [confirming, setConfirming] = useState<string | null>(null);
   const [included, setIncluded] = useState<string[]>([]);
   // Trips of the last preview, so a re-run (stale preview) keeps what the person unticked.
   const shown = useRef<string[]>([]);
@@ -229,10 +231,12 @@ function BillPreview({
     issue.reset();
     shown.current = [];
     setIncluded([]);
+    setConfirming(null);
   };
   function create(group: Preview["groups"][number]) {
     const selected = group.trips.filter((trip) => included.includes(trip.id));
-    if (!preview.data || !issued || !selected.length || selected.length > 500) return;
+    if (!preview.data || !issued || issued > today || !selected.length || selected.length > 500) return;
+    setConfirming(null);
     issue.mutate({
       party_id: preview.data.party_id,
       plant_id: preview.data.plant_id,
@@ -335,7 +339,11 @@ function BillPreview({
                 id="invoice-date"
                 type="date"
                 value={issued}
-                onChange={(event) => setIssued(event.target.value)}
+                max={today}
+                onChange={(event) => {
+                  setIssued(event.target.value);
+                  setConfirming(null);
+                }}
               />
             </Field>
           )}
@@ -379,12 +387,33 @@ function BillPreview({
                   ]}
                 />
                 {selected.length > 500 && <p role="alert">{t("web.billing.limit")}</p>}
-                <Button
-                  disabled={busy || !issued || selected.length === 0 || selected.length > 500}
-                  onClick={() => create(group)}
-                >
-                  {issue.isPending ? t("web.working") : t("web.billing.issue")}
-                </Button>
+                {confirming === group.kind ? (
+                  <div className="grid gap-2" role="alertdialog" aria-label={t("web.billing.issue")}>
+                    <p role="alert">{t("web.billing.confirmIssue")}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={
+                          busy || !issued || issued > today || selected.length === 0 || selected.length > 500
+                        }
+                        onClick={() => create(group)}
+                      >
+                        {issue.isPending ? t("web.working") : t("web.billing.confirmIssueYes")}
+                      </Button>
+                      <Button variant="outline" onClick={() => setConfirming(null)}>
+                        {t("common.back")}
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <Button
+                    disabled={
+                      busy || !issued || issued > today || selected.length === 0 || selected.length > 500
+                    }
+                    onClick={() => setConfirming(group.kind)}
+                  >
+                    {issue.isPending ? t("web.working") : t("web.billing.issue")}
+                  </Button>
+                )}
               </section>
             );
           })}
