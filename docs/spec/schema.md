@@ -126,7 +126,7 @@ create table freight_rates (STD, transporter_id uuid not null references parties
   amount_paise bigint not null, effective_from date not null,
   check (basis <> 'per_unit' or unit is not null));
 ```
-Rate lookup (`packages/shared`): customer+site+material → customer+material → material default; each `effective_from <= business_date`, newest first. Chosen rate id is snapshotted on the trip item.
+Rate lookup (`packages/shared`): customer+site+material → customer+material → material default → zero; each `effective_from <= business_date`, newest first. Chosen rate id is snapshotted on the trip item.
 
 **[BRD v3.2] opening dues (FR-A3)** replace the single `opening_balance_paise/opening_as_of`: table `party_opening_dues (STD, party_id, plant_id?, due_date date, amount_paise bigint)` — one row per due, negative = advance, no bucket logic. Each row posts a `party_postings` `opening` line. Ageing buckets **[BRD v3.2]**: 0–30 / 31–60 / 61–90 / 91–180 / 181–365 / 365+.
 

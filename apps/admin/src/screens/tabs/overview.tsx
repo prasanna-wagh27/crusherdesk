@@ -32,7 +32,7 @@ export interface DeviceRow {
 
 const CHECK_LABEL: Record<string, string> = {
   company_code: "Valid company code",
-  plant: "At least one plant with GSTIN and address",
+  plant: "At least one plant (GSTIN and address only for GST billing)",
   company_admin: "Company Admin created",
   material: "At least one material",
   customer: "At least one customer",

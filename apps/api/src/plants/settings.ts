@@ -1,5 +1,5 @@
 import { type Db, schema, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { AppError, can, Language, newId, RoleCode, UnitCode } from "@crusherdesk/shared";
+import { AppError, can, Language, newId, PlantMode, RoleCode, UnitCode } from "@crusherdesk/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { issueSeriesBlocks } from "../devices/devices.ts";
@@ -13,6 +13,7 @@ import { supplierFields } from "./supplier.ts";
 export const SettingsBody = z
   .object({
     ...supplierFields,
+    mode: PlantMode,
     default_unit: UnitCode,
     gst_enabled: z.boolean(),
     default_gst_bp: z.number().int().min(0).max(2800),
@@ -37,7 +38,10 @@ export const SettingsBody = z
 
 type SettingsRow = typeof schema.plantSettings.$inferSelect;
 
-const present = (s: SettingsRow, supplier: { address: string | null; gstin: string | null }) => ({
+const present = (
+  s: SettingsRow,
+  supplier: { mode: string; address: string | null; gstin: string | null },
+) => ({
   ...supplier,
   plant_id: s.plantId,
   default_unit: s.defaultUnit,
@@ -68,7 +72,7 @@ async function plantSettingsOf(
   id: string,
 ) {
   const [plant] = await tx
-    .select({ address: schema.plants.address, gstin: schema.plants.gstin })
+    .select({ mode: schema.plants.mode, address: schema.plants.address, gstin: schema.plants.gstin })
     .from(schema.plants)
     .where(
       and(
@@ -107,13 +111,14 @@ export async function putSettings(
   if (!can(member, "settings")) throw new AppError("forbidden");
   return withTenantWrite(db, member.accountId, async (tx) => {
     const { row: before, supplier } = await plantSettingsOf(tx, member, plantId);
-    if (b.address !== undefined || b.gstin !== undefined) {
+    if (b.mode !== undefined || b.address !== undefined || b.gstin !== undefined) {
       await tx
         .update(schema.plants)
-        .set({ address: b.address, gstin: b.gstin, updatedBy: member.userId })
+        .set({ mode: b.mode, address: b.address, gstin: b.gstin, updatedBy: member.userId })
         .where(and(eq(schema.plants.accountId, member.accountId), eq(schema.plants.id, plantId)));
     }
     const updatedSupplier = {
+      mode: b.mode ?? supplier.mode,
       address: b.address === undefined ? supplier.address : b.address,
       gstin: b.gstin === undefined ? supplier.gstin : b.gstin,
     };

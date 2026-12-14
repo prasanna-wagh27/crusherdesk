@@ -330,10 +330,8 @@ export async function resolveTrip(
       rates.filter((r) => r.materialId === m.id),
       { plantId: plant.id, partyId: party.id, siteId: input.site_id ?? null, businessDate },
     );
-    const lookedUp = found?.ratePaise ?? (m.defaultRatePaise > 0 ? m.defaultRatePaise : null);
-    if (it.rate_paise === undefined && lookedUp === null)
-      throw invalid(`items/${k}/rate_paise`, "rate_required");
-    const ratePaise = it.rate_paise ?? lookedUp!;
+    const lookedUp = found?.ratePaise ?? m.defaultRatePaise;
+    const ratePaise = it.rate_paise ?? lookedUp;
     if (ratePaise !== lookedUp) flags.push("rate_override"); // scenarios 2, 3
     return {
       ...snapshot,

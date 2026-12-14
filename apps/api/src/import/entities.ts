@@ -273,7 +273,7 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
     },
   },
   materials: {
-    required: ["name_mr", "tons_per_brass", "default_rate"],
+    required: ["name_mr"],
     known: [
       "name_mr",
       "name_en",
@@ -294,8 +294,8 @@ const SHEETS: Record<ImportEntity, { required: string[]; known: string[]; row: R
         name_mr: name,
         name_en: r.get("name_en", (v) => text(v, 120)),
         sell_unit: r.get("sell_unit", (v) => oneOf(v, UNIT_CODES)),
-        tons_per_brass_milli: r.get("tons_per_brass", (v) => milli(v, { min: 1, max: 100_000 }), true),
-        default_rate_paise: r.get("default_rate", (v) => paise(v, { min: 0 }), true),
+        tons_per_brass_milli: r.get("tons_per_brass", (v) => milli(v, { min: 1, max: 100_000 })),
+        default_rate_paise: r.get("default_rate", (v) => paise(v, { min: 0 })),
         hsn: r.get("hsn", (v) => {
           const h = String(typeof v === "number" ? Math.trunc(v) : v).trim();
           return /^\d{4,8}$/.test(h)

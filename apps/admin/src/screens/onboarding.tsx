@@ -257,6 +257,7 @@ export function PlantsStep({
     gstin: "",
     address: "",
     gst_enabled: false,
+    mode: "brass_only",
     challan_lang: "mr",
     royalty_as_bill_line: false,
   };
@@ -269,6 +270,7 @@ export function PlantsStep({
         ...(f.gstin && { gstin: f.gstin }),
         ...(f.address && { address: f.address }),
         gst_enabled: f.gst_enabled,
+        mode: f.mode,
         challan_lang: f.challan_lang,
         royalty_as_bill_line: f.royalty_as_bill_line,
       }),
@@ -323,6 +325,17 @@ export function PlantsStep({
               onChange={set("code")}
               className="font-mono"
             />
+          </Field>
+          <Field label="Trip entry" htmlFor="p-mode">
+            <select
+              id="p-mode"
+              className={selectClass}
+              value={f.mode}
+              onChange={(e) => setF({ ...f, mode: e.target.value })}
+            >
+              <option value="brass_only">Brass quantity</option>
+              <option value="weighbridge">Weighbridge</option>
+            </select>
           </Field>
           <Field label="Supplier GSTIN" htmlFor="p-gstin" hint="15 characters; required for GST invoices">
             <Input
@@ -420,26 +433,13 @@ export function TeamStep({
       // The password lives only in this component's state until the drawer closes.
       if (r.credentials) setHandover({ name: r.member.name, credentials: r.credentials });
       setF(blank(hasOwner || f.role === "owner"));
+      qc.invalidateQueries({ queryKey: ["ws-members", account.id] });
       qc.invalidateQueries({ queryKey: ["account", account.id] });
     },
   });
   const roles: MemberRole[] = hasOwner ? ["partner", "operator", "accountant"] : ["owner"];
   return (
     <Section title="Step 3 · Company Admin & team">
-      <ul className="divide-y">
-        {members.map((m) => (
-          <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-            <span>
-              <span className="font-semibold">{m.name}</span>{" "}
-              <span className="tnum text-muted-foreground">{m.phone}</span>
-            </span>
-            <span className="flex items-center gap-2">
-              {m.must_change_password && <Badge variant="warning">Must change password</Badge>}
-              <Badge variant="muted">{ROLE_LABEL[m.role]}</Badge>
-            </span>
-          </li>
-        ))}
-      </ul>
       {canEdit && (
         <form
           onSubmit={(e) => {

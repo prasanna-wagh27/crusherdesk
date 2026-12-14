@@ -151,8 +151,8 @@ const MaterialPayload = z.object({
   name_mr: text(120),
   name_en: z.string().trim().max(120).nullish(),
   sell_unit: UnitCode.optional(),
-  tons_per_brass_milli: positive.max(100_000),
-  default_rate_paise: money,
+  tons_per_brass_milli: positive.max(100_000).optional(),
+  default_rate_paise: money.optional(),
   hsn: z
     .string()
     .regex(/^\d{4,8}$/)
@@ -452,6 +452,11 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
           .onConflictDoNothing();
         return { status: "rejected", code: "duplicate_key", canonicalId: dup.id };
       }
+    }
+    // Apply defaults only on creation. Partial edits must preserve existing pricing and conversion.
+    if (op.entity === "materials") {
+      row.tonsPerBrassMilli ??= 4500;
+      row.defaultRatePaise ??= 0;
     }
     const [created] = await tx
       .insert(spec.table)

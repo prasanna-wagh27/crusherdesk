@@ -1,6 +1,5 @@
 import type { ImagePixels, SlipLayout, SlipRow } from "@crusherdesk/print";
 import { File } from "expo-file-system";
-import { decode } from "fast-png";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { captureRef, releaseCapture } from "react-native-view-shot";
@@ -68,6 +67,7 @@ export function useSlipCapture() {
       if (pending.current !== current) return;
       path = await captureRef(target, { width, height: Math.ceil(height), format: "png", result: "tmpfile" });
       if (pending.current !== current) return;
+      const { decode } = await import("fast-png");
       const image = decode(await new File(path).bytes());
       if (image.width !== width || image.depth !== 8 || ![3, 4].includes(image.channels))
         throw new Error("Invalid print raster");

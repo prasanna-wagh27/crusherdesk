@@ -6,6 +6,13 @@ import { type FormEvent, useState } from "react";
 import { Badge } from "@/components/ui/badge.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Field, Segmented } from "@/components/ui/controls.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog.tsx";
 import { Input } from "@/components/ui/input.tsx";
 import { useToast } from "@/components/ui/toast.tsx";
 
@@ -20,6 +27,15 @@ const KINDS: { value: Kind; label: string }[] = [
 
 interface MasterRow {
   id: string;
+  version: number;
+  address?: string | null;
+  gstin?: string | null;
+  creditPolicy?: string;
+  capacityBrassMilli?: number | null;
+  tareKg?: number | null;
+  sellUnit?: string;
+  hsn?: string;
+  tonsPerBrassMilli?: number;
   name?: string;
   phone?: string | null;
   regNo?: string;
@@ -33,9 +49,15 @@ interface MasterRow {
 const entityOf = (k: Kind) => (k === "vehicles" ? "vehicles" : k === "materials" ? "materials" : "parties");
 const partyType = (k: Kind) => (k === "customers" ? "customer" : "supplier");
 
+const singular = { customers: "customer", suppliers: "supplier", vehicles: "vehicle", materials: "material" };
+const displayName = (r: MasterRow) => r.regNo ?? r.nameMr ?? r.name;
+const decimal = (value: number | null | undefined, scale: number) =>
+  value == null ? "" : String(value / scale);
+
 export function MastersTab({ data }: { data: CompanyDetail }) {
   const [kind, setKind] = useState<Kind>("customers");
   const id = data.account.id;
+  const [editing, setEditing] = useState<MasterRow | null>(null);
   const [q, setQ] = useState("");
   const list = useQuery({
     queryKey: ["masters", id, kind, q],
@@ -50,7 +72,15 @@ export function MastersTab({ data }: { data: CompanyDetail }) {
     <>
       <Section title="Step 4 · Masters">
         <div className="grid gap-3 p-5">
-          <Segmented value={kind} onChange={setKind} options={KINDS} />
+          <Segmented
+            className="grid h-auto grid-cols-2 sm:flex sm:h-11"
+            value={kind}
+            onChange={(next) => {
+              setKind(next);
+              setQ("");
+            }}
+            options={KINDS}
+          />
           <Input
             aria-label="Search"
             placeholder="Search by name or number"
@@ -64,12 +94,20 @@ export function MastersTab({ data }: { data: CompanyDetail }) {
                 key={r.id}
                 className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
               >
-                <span className="font-semibold">{r.regNo ?? r.nameMr ?? r.name}</span>
+                <span className="min-w-0 flex-1 wrap-anywhere font-semibold">{displayName(r)}</span>
                 <span className="text-muted-foreground">
                   {r.phone ?? r.ownerType ?? ""}
                   {r.defaultRatePaise != null && ` · ${rupees(r.defaultRatePaise)}`}
                   {r.creditLimitPaise != null && ` · limit ${rupees(r.creditLimitPaise)}`}
                 </span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-label={`Edit ${displayName(r)}`}
+                  onClick={() => setEditing(r)}
+                >
+                  Edit
+                </Button>
               </li>
             ))}
             {list.data?.rows.length === 0 && (
@@ -77,7 +115,23 @@ export function MastersTab({ data }: { data: CompanyDetail }) {
             )}
           </ul>
         </div>
-        <MasterForm accountId={id} kind={kind} />
+        <MasterForm key={kind} accountId={id} kind={kind} />
+        <Dialog
+          open={!!editing}
+          onOpenChange={(open) => {
+            if (!open) setEditing(null);
+          }}
+        >
+          {editing && (
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle>Edit {singular[kind]}</DialogTitle>
+                <DialogDescription>{displayName(editing)}</DialogDescription>
+              </DialogHeader>
+              <MasterForm accountId={id} kind={kind} row={editing} close={() => setEditing(null)} />
+            </DialogContent>
+          )}
+        </Dialog>
       </Section>
       {kind === "customers" && <OpeningDue accountId={id} customers={list.data?.rows ?? []} />}
       <ExcelImport accountId={id} />
@@ -85,154 +139,223 @@ export function MastersTab({ data }: { data: CompanyDetail }) {
   );
 }
 
-function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
+function MasterForm({
+  accountId,
+  kind,
+  row,
+  close,
+}: {
+  accountId: string;
+  kind: Kind;
+  row?: MasterRow;
+  close?: () => void;
+}) {
   const qc = useQueryClient();
   const toast = useToast();
-  const [f, setF] = useState({
-    name: "",
-    phone: "+91",
-    gstin: "",
-    credit_limit: "",
-    reg_no: "",
-    owner_type: "own",
-    name_mr: "",
-    rate: "",
-    gst: "5",
-    hsn: "",
-    tons_per_brass: "4.5",
-  });
+  const initial = {
+    name: row?.name ?? "",
+    phone: row?.phone ?? "+91",
+    gstin: row?.gstin ?? "",
+    address: row?.address ?? "",
+    credit_limit: decimal(row?.creditLimitPaise, 100),
+    reg_no: row?.regNo ?? "",
+    owner_type: row?.ownerType ?? "own",
+    capacity: decimal(row?.capacityBrassMilli, 1000),
+    tare: decimal(row?.tareKg, 1),
+    name_mr: row?.nameMr ?? "",
+    rate: decimal(row?.defaultRatePaise, 100),
+    gst: decimal(row?.gstBp, 100),
+    hsn: row?.hsn ?? "",
+    tons_per_brass: decimal(row?.tonsPerBrassMilli, 1000),
+  };
+  const [f, setF] = useState(initial);
+  const prefix = row ? "edit-" : "";
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF((x) => ({ ...x, [k]: e.target.value }));
   const payload = () => {
-    if (kind === "vehicles") return { reg_no: f.reg_no, owner_type: f.owner_type };
+    if (kind === "vehicles")
+      return {
+        reg_no: f.reg_no,
+        owner_type: f.owner_type,
+        capacity_brass_milli: f.capacity ? Math.round(Number(f.capacity) * 1000) : null,
+        tare_kg: f.tare ? Number(f.tare) : null,
+      };
     if (kind === "materials")
       return {
         name_mr: f.name_mr,
-        default_rate_paise: Math.round(Number(f.rate) * 100),
-        gst_bp: Math.round(Number(f.gst) * 100),
-        tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000),
+        ...((row || f.rate) && { default_rate_paise: Math.round(Number(f.rate) * 100) }),
+        ...((row || f.gst) && { gst_bp: Math.round(Number(f.gst) * 100) }),
+        ...(f.tons_per_brass && { tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000) }),
         ...(f.hsn && { hsn: f.hsn }),
       };
     return {
       type: partyType(kind),
       name: f.name,
-      ...(f.phone.length > 3 && { phone: f.phone }),
-      ...(f.gstin && { gstin: f.gstin, gst_enabled: true }),
-      ...(f.credit_limit && {
-        credit_limit_paise: Math.round(Number(f.credit_limit) * 100),
-        credit_policy: "warn",
-      }),
+      phone: f.phone.length > 3 ? f.phone : null,
+      address: f.address.trim() || null,
+      ...(f.gstin !== initial.gstin && { gstin: f.gstin || null, gst_enabled: !!f.gstin }),
+      ...(kind === "customers" &&
+        f.credit_limit !== initial.credit_limit && {
+          credit_limit_paise: f.credit_limit ? Math.round(Number(f.credit_limit) * 100) : null,
+          credit_policy: !f.credit_limit ? "off" : row?.creditLimitPaise == null ? "warn" : row.creditPolicy,
+        }),
     };
   };
-  const add = useMutation({
+  const save = useMutation({
     mutationFn: () =>
       sa("POST", `/accounts/${accountId}/workspace/ops`, {
-        ops: [{ entity: entityOf(kind), payload: payload() }],
+        ops: [
+          {
+            entity: entityOf(kind),
+            ...(row && { entity_id: row.id, base_version: row.version }),
+            payload: payload(),
+          },
+        ],
       }),
     onSuccess: () => {
-      toast.show("Saved");
-      setF((x) => ({
-        ...x,
-        name: "",
-        phone: "+91",
-        gstin: "",
-        credit_limit: "",
-        reg_no: "",
-        name_mr: "",
-        rate: "",
-      }));
+      toast.show(row ? "Changes saved" : "Saved");
+      if (row) close?.();
+      else setF(initial);
       qc.invalidateQueries({ queryKey: ["masters", accountId] });
+      qc.invalidateQueries({ queryKey: ["ws-masters", accountId] });
       qc.invalidateQueries({ queryKey: ["readiness", accountId] });
     },
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    add.mutate();
+    save.mutate();
   };
   return (
-    <form onSubmit={submit} className="grid gap-4 border-t p-5 md:grid-cols-3">
+    <form
+      onSubmit={submit}
+      className={row ? "grid gap-4 md:grid-cols-3" : "grid gap-4 border-t p-5 md:grid-cols-3"}
+    >
       {kind === "vehicles" && (
         <>
-          <Field label="Registration no." htmlFor="v-reg">
+          <Field label="Registration no." htmlFor={`${prefix}v-reg`}>
             <Input
-              id="v-reg"
+              id={`${prefix}v-reg`}
               required
               value={f.reg_no}
               onChange={set("reg_no")}
               className="font-mono uppercase"
             />
           </Field>
-          <Field label="Owner" htmlFor="v-owner">
-            <select id="v-owner" className={selectClass} value={f.owner_type} onChange={set("owner_type")}>
+          <Field label="Owner" htmlFor={`${prefix}v-owner`}>
+            <select
+              id={`${prefix}v-owner`}
+              className={selectClass}
+              value={f.owner_type}
+              onChange={set("owner_type")}
+            >
               <option value="own">Own</option>
               <option value="hired">Hired</option>
               <option value="customer">Customer</option>
             </select>
           </Field>
+          <Field label="Capacity (brass)" htmlFor={`${prefix}v-capacity`}>
+            <Input
+              id={`${prefix}v-capacity`}
+              type="number"
+              min="0.001"
+              step="0.001"
+              value={f.capacity}
+              onChange={set("capacity")}
+            />
+          </Field>
+          <Field label="Tare (kg)" htmlFor={`${prefix}v-tare`}>
+            <Input id={`${prefix}v-tare`} type="number" min="1" value={f.tare} onChange={set("tare")} />
+          </Field>
         </>
       )}
       {kind === "materials" && (
         <>
-          <Field label="Material name" htmlFor="m-name">
-            <Input id="m-name" required value={f.name_mr} onChange={set("name_mr")} />
+          <Field label="Material name" htmlFor={`${prefix}m-name`}>
+            <Input id={`${prefix}m-name`} required value={f.name_mr} onChange={set("name_mr")} />
           </Field>
-          <Field label="Rate per unit (₹)" htmlFor="m-rate">
-            <Input
-              id="m-rate"
-              required
-              type="number"
-              min={0}
-              step="0.01"
-              value={f.rate}
-              onChange={set("rate")}
-            />
-          </Field>
-          <Field label="GST %" htmlFor="m-gst">
-            <Input id="m-gst" type="number" min={0} max={28} step="0.5" value={f.gst} onChange={set("gst")} />
-          </Field>
-          <Field label="HSN" htmlFor="m-hsn">
-            <Input id="m-hsn" pattern="\d{4,8}" value={f.hsn} onChange={set("hsn")} />
-          </Field>
-          <Field label="Tons per brass" htmlFor="m-tpb">
-            <Input
-              id="m-tpb"
-              required
-              type="number"
-              min={0.1}
-              step="0.1"
-              value={f.tons_per_brass}
-              onChange={set("tons_per_brass")}
-            />
-          </Field>
+          <details open={!!row} className="md:col-span-3">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Optional pricing, GST and weight conversion
+            </summary>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <Field label={`Rate per ${row?.sellUnit ?? "brass"} (₹)`} htmlFor={`${prefix}m-rate`}>
+                <Input
+                  id={`${prefix}m-rate`}
+                  placeholder="0"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={f.rate}
+                  onChange={set("rate")}
+                />
+              </Field>
+              <Field label="GST %" htmlFor={`${prefix}m-gst`}>
+                <Input
+                  id={`${prefix}m-gst`}
+                  placeholder="5"
+                  type="number"
+                  min={0}
+                  max={28}
+                  step="0.01"
+                  value={f.gst}
+                  onChange={set("gst")}
+                />
+              </Field>
+              <Field label="HSN" htmlFor={`${prefix}m-hsn`}>
+                <Input
+                  id={`${prefix}m-hsn`}
+                  placeholder="2517"
+                  pattern="\d{4,8}"
+                  value={f.hsn}
+                  onChange={set("hsn")}
+                />
+              </Field>
+              <Field label="Tons per brass" htmlFor={`${prefix}m-tpb`}>
+                <Input
+                  id={`${prefix}m-tpb`}
+                  placeholder="4.5"
+                  type="number"
+                  min={0.001}
+                  step="0.001"
+                  value={f.tons_per_brass}
+                  onChange={set("tons_per_brass")}
+                />
+              </Field>
+            </div>
+          </details>
         </>
       )}
       {(kind === "customers" || kind === "suppliers") && (
         <>
-          <Field label="Name" htmlFor="c-name">
-            <Input id="c-name" required value={f.name} onChange={set("name")} />
+          <Field label="Name" htmlFor={`${prefix}c-name`}>
+            <Input id={`${prefix}c-name`} required value={f.name} onChange={set("name")} />
           </Field>
-          <Field label="Phone" htmlFor="c-phone">
+          <Field label="Phone" htmlFor={`${prefix}c-phone`}>
             <Input
-              id="c-phone"
+              id={`${prefix}c-phone`}
               inputMode="tel"
               pattern="\+91(\d{10})?"
               value={f.phone}
               onChange={set("phone")}
             />
           </Field>
-          <Field label="GSTIN" htmlFor="c-gstin">
+          <Field label="GSTIN" htmlFor={`${prefix}c-gstin`}>
             <Input
-              id="c-gstin"
+              id={`${prefix}c-gstin`}
               maxLength={15}
               value={f.gstin}
               onChange={(e) => setF((x) => ({ ...x, gstin: e.target.value.toUpperCase() }))}
               className="font-mono"
             />
           </Field>
+          <Field label="Address" htmlFor={`${prefix}c-address`}>
+            <Input id={`${prefix}c-address`} maxLength={300} value={f.address} onChange={set("address")} />
+          </Field>
           {kind === "customers" && (
-            <Field label="Credit limit (₹)" htmlFor="c-limit">
+            <Field label="Credit limit (₹)" htmlFor={`${prefix}c-limit`}>
               <Input
-                id="c-limit"
+                id={`${prefix}c-limit`}
+                step="0.01"
                 type="number"
                 min={0}
                 value={f.credit_limit}
@@ -242,10 +365,15 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
           )}
         </>
       )}
-      <ErrorLine error={add.error} />
-      <div className="flex items-end justify-end md:col-span-3">
-        <Button type="submit" disabled={add.isPending}>
-          Add {kind === "customers" ? "customer" : kind === "suppliers" ? "supplier" : kind.slice(0, -1)}
+      <ErrorLine error={save.error} />
+      <div className="flex items-end justify-end gap-2 md:col-span-3">
+        {row && (
+          <Button type="button" variant="outline" onClick={close}>
+            Cancel
+          </Button>
+        )}
+        <Button type="submit" disabled={save.isPending}>
+          {row ? "Save changes" : `Add ${singular[kind]}`}
         </Button>
       </div>
     </form>

@@ -80,6 +80,7 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   // Step 2: plant with GSTIN
   await tab("Plants & settings").click();
   await expect(page.getByText("Step 2 · Plants")).toBeVisible();
+  await expect(page.getByLabel("Trip entry")).toHaveValue("brass_only");
   await page.getByLabel("Plant name").fill("Chakan Plant");
   await page.getByLabel("Plant code").fill("CK");
   await page.getByLabel("Supplier GSTIN").fill("27AAPFU0939F1ZV");
@@ -120,7 +121,7 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   await expect(page.getByRole("listitem").filter({ hasText: "Patil Builders" })).toBeVisible();
   await page.getByRole("button", { name: "Materials", exact: true }).click();
   await page.getByLabel("Material name").fill("Aggregate 20mm");
-  await page.getByLabel("Rate per unit (₹)").fill("1000");
+  await expect(page.getByLabel("Rate per brass (₹)")).toBeHidden();
   await page.getByRole("button", { name: "Add material" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Aggregate 20mm" })).toBeVisible();
 
@@ -156,6 +157,26 @@ test("3. the full-access workspace keeps the amber company banner, subscription 
   await expect(banner).toBeVisible();
   await expect(page.getByRole("heading", { name: COMPANY.name })).toBeVisible();
 
+  await page.locator("#t-party").selectOption({ label: "Patil Builders" });
+  await page.locator("#t-mat").selectOption({ label: "Aggregate 20mm" });
+  await page.locator("#t-reg").fill("MH12AB1234");
+  await page.locator("#t-qty").fill("2.5");
+  await page.getByRole("button", { name: "Add trip", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "MH12AB1234" })).toBeVisible();
+
+  const time = page.getByRole("listitem").filter({ hasText: "MH12AB1234" }).locator("time");
+  const stamp = await time.getAttribute("datetime");
+  const expected = new Date(stamp!).toLocaleTimeString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+  await expect(time).toHaveText(`${expected} IST`);
+  await expect(page.locator("#t-party")).toHaveCSS("appearance", "none");
+  await expect(page.locator("#t-party")).toHaveCSS("padding-right", "40px");
+
   // Subscription editor
   await tab("Overview & plan").click();
   await expect(page.getByLabel("Company code")).toHaveValue(COMPANY.code);
@@ -171,6 +192,57 @@ test("3. the full-access workspace keeps the amber company banner, subscription 
   // Exit workspace returns to the directory.
   await banner.getByRole("link", { name: "Exit workspace" }).click();
   await expect(page).toHaveURL(/\/companies$/);
+});
+
+test("edit team and master records without adding duplicate rows", async () => {
+  await page.goto(companyUrl);
+  await tab("Team & passwords").click();
+  const operator = page.getByRole("listitem").filter({ hasText: "Ganesh Kale" });
+  await operator.getByRole("button", { name: "Edit", exact: true }).click();
+  await operator.getByLabel("Member name").fill("Ganesh K");
+  await operator.getByRole("button", { name: "Save member" }).click();
+  await expect(page.getByText("Ganesh K", { exact: true })).toBeVisible();
+
+  await tab("Masters & import").click();
+  const dialog = page.getByRole("dialog");
+  const edit = (name: string) => page.getByRole("button", { name: `Edit ${name}`, exact: true });
+  const save = async (oldName: string, newName: string) => {
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(edit(newName)).toBeVisible();
+    await expect(edit(oldName)).toHaveCount(0);
+  };
+  await edit("Patil Builders").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Patil Construction");
+  await save("Patil Builders", "Patil Construction");
+
+  await page.getByRole("button", { name: "Suppliers", exact: true }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Stone Supply");
+  await page.getByRole("button", { name: "Add supplier" }).click();
+  await edit("Stone Supply").click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Pune Stone Supply");
+  await save("Stone Supply", "Pune Stone Supply");
+
+  await page.getByRole("button", { name: "Vehicles", exact: true }).click();
+  await edit("MH12AB1234").click();
+  await dialog.getByLabel("Registration no.").fill("MH12AB1235");
+  await dialog.getByLabel("Capacity (brass)").fill("3.125");
+  await save("MH12AB1234", "MH12AB1235");
+  await edit("MH12AB1235").click();
+  await expect(dialog.getByLabel("Capacity (brass)")).toHaveValue("3.125");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Materials", exact: true }).click();
+  await edit("Aggregate 20mm").click();
+  await dialog.getByLabel("Material name").fill("Stone 20mm");
+  await dialog.getByLabel("Rate per brass (₹)").fill("15.25");
+  await save("Aggregate 20mm", "Stone 20mm");
+  await page.reload();
+  await tab("Masters & import").click();
+  await page.getByRole("button", { name: "Materials", exact: true }).click();
+  await edit("Stone 20mm").click();
+  await expect(dialog.getByLabel("Rate per brass (₹)")).toHaveValue("15.25");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
 });
 
 test("4. support case triage assigns an engineer from the team roster", async () => {

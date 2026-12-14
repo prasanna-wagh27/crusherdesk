@@ -148,7 +148,7 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA12** Customers, vehicles, materials, trips and opening dues created or edited in the workspace get `server_seq`, postings included, and converge in `GET /v1/sync/pull` — `apps/api/test/super-admin-workspace.test.ts` (gate 4)
 - [x] **SA13** Workspace writes commit or roll back with `super_admin_audit_log`, the tenant `audit_log` rows and the shared `trace_id` — `apps/api/test/super-admin-workspace.test.ts`
 - [x] **SA14** Step 4 Excel dry run writes nothing; commit is all-or-nothing and moves the stage to `masters_imported` — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
-- [x] **SA15** Step 6 mark-live checks company code, GSTIN plant, Company Admin, material and customer; idempotent — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
+- [x] **SA15** Step 6 mark-live checks company code, plant (GSTIN and address only for GST billing), Company Admin, material and customer; idempotent — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
 - [x] **SA16** Workspace RBAC: onboarding only before go-live, support money edits need a reason note or case id, billing 403, purge owner-only with a fresh code — `apps/api/test/super-admin-workspace.test.ts` (gate 5)
 - [x] **SA17** Exports and downloads are named `{company_code}_…` (CA workbook `{company_code}_{plant}_{fy}_CA.xlsx`); the 7 live reports and device list run — `apps/api/test/super-admin-workspace.test.ts`
 - [x] **SA18** Cabin web/mobile clients: `must_change_password` forces the change-password screen; `403 company_code_required` shows a company chooser and retries with `x-company-code` — `apps/web/test/web.test.ts`, `apps/mobile/test/cabin.test.ts`
@@ -263,7 +263,7 @@ three trained operators.
 ## §21 Scenario catalogue (64 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
-- [x] **2** Trip · Customer has no rate for the material → Material default used; none → save blocked until typed; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
+- [x] **2** Trip · Customer has no rate for the material → Material default used; none → save at zero; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
 - [x] **3** Trip · Rate typed differs from looked-up rate → Saved, audit `rate_override`, shown in Needs Attention — `apps/api/test/trips.test.ts`, `apps/api/test/reports.test.ts` (`GET /v1/attention` lists it under `override`)
 - [x] **4** Trip · Two materials on one truck → Two trip items, one challan, one total, and separate stock deductions — `apps/api/test/final-qa.test.ts`
 - [x] **5** Trip · Tare greater than gross → Validation error, cannot save — `apps/api/test/trips.test.ts`, `packages/shared/test/calc.test.ts`
@@ -411,3 +411,18 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [x] **MS5** A Bluetooth print that fails after at least one chunk was accepted is recorded as printed (trip and boulder slip), so the next print is stamped DUPLICATE, and `partial` lets the screen ask the operator to check the paper (`cabin.printCheckPaper`); a failure before any chunk, or after sign-out, records nothing — `apps/mobile/test/printer.test.ts`
 - [x] **MS6** A GST or royalty change hands every active trip-creating handset (not revoked, seen in 30 days, `trip.create` at the plant) a block in each series the plant now uses, in the same transaction; the phone adopts a block it never stored from the pull (never one it holds, an exhausted one or one whose series has not arrived), tops up every dispatch series rather than only the current combination, and so numbers a trip offline right after a toggle and after switching back; a series never received still saves as number pending — `apps/api/test/numbering-settings.test.ts`, `packages/sync/test/sync.test.ts`, `apps/mobile/test/numbering-toggle.test.ts`
 - [x] **MS7** The weighbridge net readout shows the net in the plant's default unit (`convertQty` with the material's tons per brass), and extra material lines are typed, labelled and sent in that unit, billed in each material's own unit; brass, ton and cft plants keep correct line totals — `apps/mobile/test/units.test.ts`
+
+### Quantity-only dispatch
+
+- `apps/admin/e2e/console.spec.ts` creates a material by name and records a 2.5-brass trip with only customer, vehicle and material.
+- `apps/api/test/{import,super-admin-workspace,trips}.test.ts` covers name-only imports, non-GST go-live, plant entry mode, and zero-rate dispatch without a price override.
+- `apps/web/test/trip-draft.test.ts` and `apps/mobile/test/cabin.test.ts` verify unpriced web and offline brass trips without a manual rate.
+
+### Android Hermes startup
+
+`apps/mobile/test/startup.test.ts` checks entry registration with a UTF-8-only decoder, the real fast-png import, early crypto setup, Latin-1 aliases and byte offsets, UTF-8 and fatal errors, and preservation of a full native decoder.
+
+### Admin editing and trip timestamps
+
+- `apps/admin/e2e/console.spec.ts` edits a team member, customer, supplier, vehicle and material in the company workspace. It checks saved names, fractional brass capacity, the rate after reload, and spacing for the Customer select indicator.
+- The same browser test checks the trip list against the recorded timestamp in Asia/Kolkata. `apps/mobile/test/cabin.test.ts` checks the original save time on the offline receipt and sync payload. `apps/api/test/sync.test.ts` verifies that delayed sync preserves device time.

@@ -56,6 +56,7 @@ type Spec = {
   ref?: "parties" | "party_sites" | "materials";
   filter?: Search;
   initial?: string | boolean;
+  blank?: "omit" | "zero";
   max?: number;
 };
 const expiry = ["puc_until", "tax_until", "insurance_until", "fitness_until", "gps_until"] as const;
@@ -76,13 +77,13 @@ const fields: Record<Entity, Spec[]> = {
     { name: "name_en", max: 120 },
     { name: "plant_id", type: "plant" },
     { name: "sell_unit", ...units, initial: "brass" },
-    { name: "tons_per_brass_milli", ...qty, required: true },
-    { name: "default_rate_paise", ...money, required: true },
-    { name: "hsn", initial: "2517", required: true, max: 8 },
-    { name: "gst_bp", scale: 0, initial: "500", required: true },
+    { name: "tons_per_brass_milli", blank: "omit", ...qty },
+    { name: "default_rate_paise", blank: "zero", ...money },
+    { name: "hsn", blank: "omit", initial: "2517", max: 8 },
+    { name: "gst_bp", blank: "zero", scale: 0, initial: "500" },
     { name: "royalty_rate_paise", ...money },
     { name: "yield_bp", scale: 0 },
-    { name: "opening_stock_milli", ...qty, initial: "0", required: true },
+    { name: "opening_stock_milli", blank: "zero", ...qty, initial: "0" },
     { name: "low_stock_milli", ...qty },
     { name: "active", type: "bool", initial: true },
   ],
@@ -455,7 +456,8 @@ function MasterEditor({ entity, row, onClose }: { entity: Entity; row?: Row; onC
         return;
       }
       if (spec.choices && result === null && spec.name !== "unit") continue;
-      payload[spec.name] = result;
+      if (result === null && spec.blank === "omit") continue;
+      payload[spec.name] = result === null && spec.blank === "zero" ? 0 : result;
     }
     setError(undefined);
     mutation.mutate([
