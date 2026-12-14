@@ -1721,5 +1721,6 @@
   "web.cash.confirmClose": "Closing the day locks today's cash entries. Only the owner can reopen it, with an authenticator code.",
   "web.cash.confirmCloseYes": "Yes, close the day",
   "web.trips.draftRestored": "This is the trip you left unsaved.",
-  "web.trips.clearDraft": "Start a blank trip"
+  "web.trips.clearDraft": "Start a blank trip",
+  "web.stock.notShown": "The stock book is shown only to people who can see reports with amounts. Ask the owner if you need it."
 }
