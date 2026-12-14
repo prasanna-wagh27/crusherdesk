@@ -97,9 +97,9 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
     owner_type: "own",
     name_mr: "",
     rate: "",
-    gst: "5",
+    gst: "",
     hsn: "",
-    tons_per_brass: "4.5",
+    tons_per_brass: "",
   });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) =>
     setF((x) => ({ ...x, [k]: e.target.value }));
@@ -108,9 +108,9 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
     if (kind === "materials")
       return {
         name_mr: f.name_mr,
-        default_rate_paise: Math.round(Number(f.rate) * 100),
-        gst_bp: Math.round(Number(f.gst) * 100),
-        tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000),
+        ...(f.rate && { default_rate_paise: Math.round(Number(f.rate) * 100) }),
+        ...(f.gst && { gst_bp: Math.round(Number(f.gst) * 100) }),
+        ...(f.tons_per_brass && { tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000) }),
         ...(f.hsn && { hsn: f.hsn }),
       };
     return {
@@ -140,8 +140,12 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
         reg_no: "",
         name_mr: "",
         rate: "",
+        gst: "",
+        hsn: "",
+        tons_per_brass: "",
       }));
       qc.invalidateQueries({ queryKey: ["masters", accountId] });
+      qc.invalidateQueries({ queryKey: ["ws-masters", accountId] });
       qc.invalidateQueries({ queryKey: ["readiness", accountId] });
     },
   });
@@ -176,34 +180,50 @@ function MasterForm({ accountId, kind }: { accountId: string; kind: Kind }) {
           <Field label="Material name" htmlFor="m-name">
             <Input id="m-name" required value={f.name_mr} onChange={set("name_mr")} />
           </Field>
-          <Field label="Rate per unit (₹)" htmlFor="m-rate">
-            <Input
-              id="m-rate"
-              required
-              type="number"
-              min={0}
-              step="0.01"
-              value={f.rate}
-              onChange={set("rate")}
-            />
-          </Field>
-          <Field label="GST %" htmlFor="m-gst">
-            <Input id="m-gst" type="number" min={0} max={28} step="0.5" value={f.gst} onChange={set("gst")} />
-          </Field>
-          <Field label="HSN" htmlFor="m-hsn">
-            <Input id="m-hsn" pattern="\d{4,8}" value={f.hsn} onChange={set("hsn")} />
-          </Field>
-          <Field label="Tons per brass" htmlFor="m-tpb">
-            <Input
-              id="m-tpb"
-              required
-              type="number"
-              min={0.1}
-              step="0.1"
-              value={f.tons_per_brass}
-              onChange={set("tons_per_brass")}
-            />
-          </Field>
+          <details className="md:col-span-3">
+            <summary className="cursor-pointer text-sm font-semibold">
+              Optional pricing, GST and weight conversion
+            </summary>
+            <div className="mt-3 grid gap-4 md:grid-cols-2">
+              <Field label="Rate per brass (₹)" htmlFor="m-rate">
+                <Input
+                  id="m-rate"
+                  placeholder="0"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={f.rate}
+                  onChange={set("rate")}
+                />
+              </Field>
+              <Field label="GST %" htmlFor="m-gst">
+                <Input
+                  id="m-gst"
+                  placeholder="5"
+                  type="number"
+                  min={0}
+                  max={28}
+                  step="0.5"
+                  value={f.gst}
+                  onChange={set("gst")}
+                />
+              </Field>
+              <Field label="HSN" htmlFor="m-hsn">
+                <Input id="m-hsn" placeholder="2517" pattern="\d{4,8}" value={f.hsn} onChange={set("hsn")} />
+              </Field>
+              <Field label="Tons per brass" htmlFor="m-tpb">
+                <Input
+                  id="m-tpb"
+                  placeholder="4.5"
+                  type="number"
+                  min={0.1}
+                  step="0.1"
+                  value={f.tons_per_brass}
+                  onChange={set("tons_per_brass")}
+                />
+              </Field>
+            </div>
+          </details>
         </>
       )}
       {(kind === "customers" || kind === "suppliers") && (

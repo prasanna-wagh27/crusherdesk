@@ -88,7 +88,25 @@ describe("dispatch pricing and payload", () => {
     expect(result.body.gate_payment?.amount_paise).toBe(125);
   });
 
-  it("prices the selected rate snapshot and refuses invalid weight, missing rate and sub-paise input", () => {
+  it("accepts an unpriced brass trip without an override or payment", () => {
+    const values = draft();
+    values.plant.mode = "brass_only";
+    values.lines[0]!.material!.defaultRatePaise = 0;
+    values.lines[0]!.quantity = "2.5";
+    const result = buildDraft({
+      ...values,
+      gross: "",
+      tare: "",
+      discount: "",
+      gateAmount: "",
+      rates: [null],
+    });
+    expect(result.price?.totalPaise).toBe(0);
+    expect(result.body.items[0]).toMatchObject({ unit: "brass", qty_milli: 2500 });
+    expect(result.body.items[0]?.rate_paise).toBeUndefined();
+  });
+
+  it("prices the selected rate snapshot and refuses invalid weight, pending rate lookup and sub-paise input", () => {
     const values = draft();
     values.rates = [{ ratePaise: 200_000, type: "material_plus_freight" }];
     values.freight = { basis: "fixed", billed: true, amount_paise: 10_000 };

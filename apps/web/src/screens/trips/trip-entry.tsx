@@ -555,9 +555,7 @@ function TripEntryForm({
                       />
                     )}
                     {money && line.material && (
-                      <details
-                        open={(rateResults[i]?.data === null && !line.material.defaultRatePaise) || undefined}
-                      >
+                      <details>
                         <summary className="min-h-10 cursor-pointer font-semibold">
                           {t("web.trips.rate")}
                         </summary>

@@ -243,8 +243,7 @@ export function prepareTrip(input: {
             siteId: draft.site?.id ?? null,
           },
         );
-    const rate = match?.ratePaise ?? (thisMaterial.rate && thisMaterial.rate > 0 ? thisMaterial.rate : null);
-    if (!hideMoney && rate == null) throw new TripIssue("cabin.missingRate");
+    const rate = match?.ratePaise ?? thisMaterial.rate ?? 0;
     return { ...line, qty, rate, rateType: match?.type ?? ("ex_plant" as const), id: newId() };
   });
   const discount = hideMoney ? 0 : checkedAmount(draft.discount);
@@ -263,7 +262,7 @@ export function prepareTrip(input: {
           qtyMilli: v.qty,
           unit: v.material.unit,
           rateType: v.rateType,
-          ratePaise: v.rate!,
+          ratePaise: v.rate,
           gstBp: v.material.gst ?? 0,
           royaltyRatePaise: v.material.royalty,
           tonsPerBrassMilli: v.material.factor,

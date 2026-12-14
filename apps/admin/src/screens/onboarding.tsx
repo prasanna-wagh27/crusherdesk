@@ -257,6 +257,7 @@ export function PlantsStep({
     gstin: "",
     address: "",
     gst_enabled: false,
+    mode: "brass_only",
     challan_lang: "mr",
     royalty_as_bill_line: false,
   };
@@ -269,6 +270,7 @@ export function PlantsStep({
         ...(f.gstin && { gstin: f.gstin }),
         ...(f.address && { address: f.address }),
         gst_enabled: f.gst_enabled,
+        mode: f.mode,
         challan_lang: f.challan_lang,
         royalty_as_bill_line: f.royalty_as_bill_line,
       }),
@@ -323,6 +325,17 @@ export function PlantsStep({
               onChange={set("code")}
               className="font-mono"
             />
+          </Field>
+          <Field label="Trip entry" htmlFor="p-mode">
+            <select
+              id="p-mode"
+              className={selectClass}
+              value={f.mode}
+              onChange={(e) => setF({ ...f, mode: e.target.value })}
+            >
+              <option value="brass_only">Brass quantity</option>
+              <option value="weighbridge">Weighbridge</option>
+            </select>
           </Field>
           <Field label="Supplier GSTIN" htmlFor="p-gstin" hint="15 characters; required for GST invoices">
             <Input

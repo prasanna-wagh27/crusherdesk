@@ -38,7 +38,7 @@ interface Co {
 }
 
 /** Steps 1–3 through the console: company, one GST plant, the Company Admin. */
-async function onboard(): Promise<Co> {
+async function onboard(gst = true): Promise<Co> {
   const created = await sa(admins.onboarding, "POST", "/accounts", {
     name: `WS Crusher ${newId().slice(-8)}`,
     contact_phone: phone(),
@@ -49,9 +49,8 @@ async function onboard(): Promise<Co> {
   const plant = await sa(admins.onboarding, "POST", `/accounts/${id}/plants`, {
     name: "Main",
     code: "W1",
-    gstin: SUPPLIER_GSTIN,
-    address: SUPPLIER_ADDRESS,
-    gst_enabled: true,
+    ...(gst && { gstin: SUPPLIER_GSTIN, address: SUPPLIER_ADDRESS }),
+    gst_enabled: gst,
   });
   expect(plant.statusCode, plant.body).toBe(201);
   const ownerPhone = phone();
@@ -357,6 +356,7 @@ describe("gate 4: workspace edits go through Phase 1 services", () => {
   it("changes plant settings and team members through the same services", async () => {
     const co = await onboard();
     const set = await ws(admins.owner, "PUT", co.id, `/plants/${co.plantId}/settings`, {
+      mode: "brass_only",
       royalty_as_bill_line: true,
       photo_required: { trip: true },
       day_close_roles: ["owner", "partner"],
@@ -364,7 +364,7 @@ describe("gate 4: workspace edits go through Phase 1 services", () => {
     });
     expect(set.statusCode, set.body).toBe(200);
     const got = await ws(admins.support, "GET", co.id, `/plants/${co.plantId}/settings`);
-    expect(got.json()).toMatchObject({ royalty_as_bill_line: true, challan_lang: "mr" });
+    expect(got.json()).toMatchObject({ mode: "brass_only", royalty_as_bill_line: true, challan_lang: "mr" });
 
     const member = await sa(admins.owner, "POST", `/accounts/${co.id}/members`, {
       name: "Gate Operator",
@@ -473,8 +473,8 @@ describe("steps 4 and 6", () => {
     expect(actions).toEqual(expect.arrayContaining(["workspace.import.dry_run", "workspace.import.commit"]));
   });
 
-  it("mark-live checks the company code, a GSTIN plant, the Company Admin, a material and a customer", async () => {
-    const co = await onboard();
+  it("mark-live checks the company code, a non-GST plant without tax details, the Company Admin, a material and a customer", async () => {
+    const co = await onboard(false);
     const check = async () => (await sa(admins.onboarding, "GET", `/accounts/${co.id}/readiness`)).json();
     const first = await check();
     expect(first.ready).toBe(false);
@@ -497,7 +497,7 @@ describe("steps 4 and 6", () => {
         { entity: "parties", payload: { type: "customer", name: "First Customer" } },
         {
           entity: "materials",
-          payload: { name_mr: "वाळू", tons_per_brass_milli: 4500, default_rate_paise: 350000 },
+          payload: { name_mr: "वाळू" },
         },
       ],
     });
@@ -511,7 +511,7 @@ describe("steps 4 and 6", () => {
     expect(acct!.onboardingStage).toBe("live");
     expect((await sa(admins.owner, "POST", `/accounts/${co.id}/mark-live`)).statusCode).toBe(200); // idempotent
 
-    // a plant without GSTIN/address fails the check
+    // a GST-enabled plant without GSTIN/address fails the check
     const bare = await onboard();
     await h.admin.db.update(schema.plants).set({ gstin: null }).where(eq(schema.plants.accountId, bare.id));
     const checks = (await sa(admins.owner, "GET", `/accounts/${bare.id}/readiness`)).json().checks;

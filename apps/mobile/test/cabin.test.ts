@@ -112,6 +112,20 @@ beforeEach(() => {
 });
 afterEach(() => fixture.raw.close());
 
+it("queues an unpriced brass trip offline without a rate override", () => {
+  addBlock();
+  const saved = saveTrip(db(), "001", {
+    ...input(),
+    plant: { ...plant, mode: "brass_only" },
+    draft: { ...draft(), gross: "", brass: "2.5", material: { ...material, rate: 0 } },
+  });
+  const receipt = receiptOf(db(), saved.id)!;
+  expect(receipt.slip.totalPaise).toBe(0);
+  expect(receipt.payload.items).toMatchObject([{ unit: "brass", qty_milli: 2500 }]);
+  expect(JSON.stringify(receipt.payload)).not.toContain("rate_paise");
+  expect(pendingCount(db())).toBe(1);
+});
+
 it("prefills customer, material, tare and brass, then saves the measured trip in SQLite", () => {
   db().replace("vehicles", {
     id: vehicle.id,

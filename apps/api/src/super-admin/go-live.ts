@@ -1,6 +1,6 @@
 import { type Db, schema, type Tx, withTenant } from "@crusherdesk/db";
 import { AppError, CompanyCode } from "@crusherdesk/shared";
-import { and, count, eq, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, count, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import type { ImportEntity } from "../import/entities.ts";
 import { commitImport, dryRun } from "../import/service.ts";
 import type { Jobs } from "../jobs.ts";
@@ -23,14 +23,20 @@ export async function readinessChecks(tx: Tx, account: WorkspaceAccount): Promis
   const [plants] = await tx
     .select({ n: count() })
     .from(schema.plants)
+    .innerJoin(schema.plantSettings, eq(schema.plantSettings.plantId, schema.plants.id))
     .where(
       and(
         eq(schema.plants.accountId, id),
         isNull(schema.plants.deletedAt),
-        isNotNull(schema.plants.gstin),
-        ne(schema.plants.gstin, ""),
-        isNotNull(schema.plants.address),
-        ne(schema.plants.address, ""),
+        or(
+          eq(schema.plantSettings.gstEnabled, false),
+          and(
+            isNotNull(schema.plants.gstin),
+            ne(schema.plants.gstin, ""),
+            isNotNull(schema.plants.address),
+            ne(schema.plants.address, ""),
+          ),
+        ),
       ),
     );
   const [owners] = await tx

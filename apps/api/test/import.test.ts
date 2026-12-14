@@ -309,6 +309,18 @@ describe("the other sheets", () => {
     expect(again.errors).toEqual([{ row: 2, column: "site_name", code: "duplicate_existing" }]);
   });
 
+  it("imports a material with just a name", async () => {
+    const dry = (await upload(owner, "materials", book(["Name MR"], [["Plain stone"]]))).json();
+    expect(dry.can_commit).toBe(true);
+    expect((await commit(owner, dry.id)).json().created).toBe(1);
+    const mats = await as(h, T, (tx) => tx.select().from(schema.materials));
+    expect(mats.find((m) => m.nameMr === "Plain stone")).toMatchObject({
+      sellUnit: "brass",
+      defaultRatePaise: 0,
+      tonsPerBrassMilli: 4500,
+    });
+  });
+
   it("materials carry tons per brass, rates and GST as integers; opening stock posts to the stock ledger", async () => {
     const header = [
       "Name MR",

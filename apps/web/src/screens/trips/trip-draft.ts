@@ -95,8 +95,7 @@ export function buildDraft(input: {
         items: quantities.map(({ material, qty, manualRate, rate }) => {
           if (rate === undefined) throw invalidInput();
           const ratePaise = manualRate ?? rate?.ratePaise ?? material.defaultRatePaise;
-          if (ratePaise === undefined || (manualRate === undefined && !rate && ratePaise === 0))
-            throw invalidInput();
+          if (ratePaise === undefined) throw invalidInput();
           return {
             qtyMilli: qty,
             unit: material.sellUnit,

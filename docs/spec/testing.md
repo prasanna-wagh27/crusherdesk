@@ -129,7 +129,7 @@ The `Deployment packaging` workflow builds the production Compose images. Its sm
 - [x] **SA12** Customers, vehicles, materials, trips and opening dues created or edited in the workspace get `server_seq`, postings included, and converge in `GET /v1/sync/pull` — `apps/api/test/super-admin-workspace.test.ts` (gate 4)
 - [x] **SA13** Workspace writes commit or roll back with `super_admin_audit_log`, the tenant `audit_log` rows and the shared `trace_id` — `apps/api/test/super-admin-workspace.test.ts`
 - [x] **SA14** Step 4 Excel dry run writes nothing; commit is all-or-nothing and moves the stage to `masters_imported` — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
-- [x] **SA15** Step 6 mark-live checks company code, GSTIN plant, Company Admin, material and customer; idempotent — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
+- [x] **SA15** Step 6 mark-live checks company code, plant (GSTIN and address only for GST billing), Company Admin, material and customer; idempotent — `apps/api/test/super-admin-workspace.test.ts` (steps 4 and 6)
 - [x] **SA16** Workspace RBAC: onboarding only before go-live, support money edits need a reason note or case id, billing 403, purge owner-only with a fresh code — `apps/api/test/super-admin-workspace.test.ts` (gate 5)
 - [x] **SA17** Exports and downloads are named `{company_code}_…` (CA workbook `{company_code}_{plant}_{fy}_CA.xlsx`); the 7 live reports and device list run — `apps/api/test/super-admin-workspace.test.ts`
 - [x] **SA18** Cabin web/mobile clients: `must_change_password` forces the change-password screen; `403 company_code_required` shows a company chooser and retries with `x-company-code` — `apps/web/test/web.test.ts`, `apps/mobile/test/cabin.test.ts`
@@ -244,7 +244,7 @@ three trained operators.
 ## §21 Scenario catalogue (64 / 67)
 
 - [x] **1** Trip · New vehicle typed at entry → Vehicle created inline (reg normalized), becomes a recent chip — `apps/api/test/lifecycle.test.ts`
-- [x] **2** Trip · Customer has no rate for the material → Material default used; none → save blocked until typed; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
+- [x] **2** Trip · Customer has no rate for the material → Material default used; none → save at zero; typed rate audited `rate_override` — `apps/api/test/trips.test.ts`
 - [x] **3** Trip · Rate typed differs from looked-up rate → Saved, audit `rate_override`, shown in Needs Attention — `apps/api/test/trips.test.ts`, `apps/api/test/reports.test.ts` (`GET /v1/attention` lists it under `override`)
 - [x] **4** Trip · Two materials on one truck → Two trip items, one challan, one total, and separate stock deductions — `apps/api/test/final-qa.test.ts`
 - [x] **5** Trip · Tare greater than gross → Validation error, cannot save — `apps/api/test/trips.test.ts`, `packages/shared/test/calc.test.ts`
@@ -381,6 +381,12 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 - [ ] **D20** Clock order → Devices at +4 and −2 minutes produce a correctly ordered timeline.ndjson _(Phase 1.5 (bundle CLI))_
 - [ ] **D21** Bundle → For a seeded rejected trip the bundle has trace, reject code and error keys, audit_log metadata and a failing integrity check, with no values _(Phase 1.5 (bundle CLI))_
 - [ ] **D22** Access → support_reader cannot update or delete; app_user cannot select from diag_logs; every bundle build writes support_access_log _(partial: all three role checks in `apps/api/test/diag.test.ts` and `packages/db/test/db.test.ts`; `support_access_log` belongs to the bundle CLI, Phase 1.5)_
+
+### Quantity-only dispatch
+
+- `apps/admin/e2e/console.spec.ts` creates a material by name and records a 2.5-brass trip with only customer, vehicle and material.
+- `apps/api/test/{import,super-admin-workspace,trips}.test.ts` covers name-only imports, non-GST go-live, plant entry mode, and zero-rate dispatch without a price override.
+- `apps/web/test/trip-draft.test.ts` and `apps/mobile/test/cabin.test.ts` verify unpriced web and offline brass trips without a manual rate.
 
 ### Android Hermes startup
 

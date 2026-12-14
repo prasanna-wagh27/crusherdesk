@@ -295,9 +295,17 @@ describe("POST /v1/trips: pricing, numbering, postings", () => {
     expect(res.json().items[0].rateId).toBeNull();
   });
 
-  it("no rate anywhere blocks save until typed (scenario 2)", async () => {
+  it("no rate saves quantity at zero without a rate override (scenario 2)", async () => {
     const res = await post(ownerHeaders, trip({ items: [{ material_id: ids.material2, qty_milli: 1000 }] }));
-    expect(res.json()).toMatchObject({ code: "validation", details: { keys: ["rate_required"] } });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json().trip.totalPaise).toBe(0);
+    expect(res.json().items[0]).toMatchObject({ qtyMilli: 1000, ratePaise: 0, rateId: null });
+    expect(res.json().flags).not.toContain("rate_override");
+    const id = res.json().trip.id;
+    const stock = await withTenant(dbh.db, ids.account, (tx) =>
+      tx.select().from(schema.stockPostings).where(eq(schema.stockPostings.sourceId, id)),
+    );
+    expect(stock).toMatchObject([{ sourceType: "sold", deltaBrassMilli: -1000 }]);
   });
 
   it("freight to a transporter posts a payable; brass-only capacity edit is flagged", async () => {

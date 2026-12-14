@@ -124,7 +124,7 @@ function Trips({
         plant_id: plantId,
         party_id: f.party_id,
         vehicle_reg: f.vehicle_reg,
-        items: [{ material_id: f.material_id, qty_milli: Math.round(Number(f.qty) * 1000) }],
+        items: [{ material_id: f.material_id, unit: "brass", qty_milli: Math.round(Number(f.qty) * 1000) }],
         pay_mode: "credit",
       }),
     onSuccess: () => {

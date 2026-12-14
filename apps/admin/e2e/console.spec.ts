@@ -80,6 +80,7 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   // Step 2: plant with GSTIN
   await tab("Plants & settings").click();
   await expect(page.getByText("Step 2 · Plants")).toBeVisible();
+  await expect(page.getByLabel("Trip entry")).toHaveValue("brass_only");
   await page.getByLabel("Plant name").fill("Chakan Plant");
   await page.getByLabel("Plant code").fill("CK");
   await page.getByLabel("Supplier GSTIN").fill("27AAPFU0939F1ZV");
@@ -120,7 +121,7 @@ test("2. onboarding steps 1 to 3, masters and go-live", async () => {
   await expect(page.getByRole("listitem").filter({ hasText: "Patil Builders" })).toBeVisible();
   await page.getByRole("button", { name: "Materials", exact: true }).click();
   await page.getByLabel("Material name").fill("Aggregate 20mm");
-  await page.getByLabel("Rate per unit (₹)").fill("1000");
+  await expect(page.getByLabel("Rate per brass (₹)")).toBeHidden();
   await page.getByRole("button", { name: "Add material" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Aggregate 20mm" })).toBeVisible();
 
@@ -155,6 +156,13 @@ test("3. the full-access workspace keeps the amber company banner, subscription 
   await tab("Trips, billing & cash").click();
   await expect(banner).toBeVisible();
   await expect(page.getByRole("heading", { name: COMPANY.name })).toBeVisible();
+
+  await page.locator("#t-party").selectOption({ label: "Patil Builders" });
+  await page.locator("#t-mat").selectOption({ label: "Aggregate 20mm" });
+  await page.locator("#t-reg").fill("MH12AB1234");
+  await page.locator("#t-qty").fill("2.5");
+  await page.getByRole("button", { name: "Add trip", exact: true }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "MH12AB1234" })).toBeVisible();
 
   // Subscription editor
   await tab("Overview & plan").click();

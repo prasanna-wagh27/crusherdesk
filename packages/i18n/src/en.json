@@ -1390,7 +1390,6 @@
   "cabin.invalid": "Could not save the trip. Check the details and try again.",
   "cabin.invalidWeight": "Check the weight or brass quantity.",
   "cabin.loginId": "Mobile Number",
-  "cabin.missingRate": "This material needs a rate. Contact the owner.",
   "cabin.net": "Net weight",
   "cabin.noPlant": "No plant is assigned to this account.",
   "cabin.noPrinters": "Pair the printer in Bluetooth settings first.",

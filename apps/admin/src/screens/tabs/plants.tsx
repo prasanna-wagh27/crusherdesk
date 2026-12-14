@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input.tsx";
 import { useToast } from "@/components/ui/toast.tsx";
 
 interface Settings {
+  mode: "brass_only" | "weighbridge";
   address: string | null;
   gstin: string | null;
   gst_enabled: boolean;
@@ -55,6 +56,10 @@ function PlantSettings({ accountId, plant }: { accountId: string; plant: Plant }
   const save = useMutation({
     mutationFn: (s: Settings) =>
       sa("PUT", path, {
+        ...(s.mode !== q.data?.mode && {
+          mode: s.mode,
+          ...(s.mode === "brass_only" && { default_unit: "brass" }),
+        }),
         gstin: s.gstin || null,
         address: s.address || null,
         gst_enabled: s.gst_enabled,
@@ -86,6 +91,17 @@ function PlantSettings({ accountId, plant }: { accountId: string; plant: Plant }
   return (
     <Section title={`Plant ${plant.code} · ${plant.name}`}>
       <form onSubmit={submit} className="grid gap-4 p-5 md:grid-cols-2">
+        <Field label="Trip entry" htmlFor={`mode-${plant.id}`}>
+          <select
+            id={`mode-${plant.id}`}
+            className={selectClass}
+            value={f.mode}
+            onChange={(e) => setF({ ...f, mode: e.target.value as Settings["mode"] })}
+          >
+            <option value="brass_only">Brass quantity</option>
+            <option value="weighbridge">Weighbridge</option>
+          </select>
+        </Field>
         <Field label="Supplier GSTIN" htmlFor={`g-${plant.id}`}>
           <Input
             id={`g-${plant.id}`}
