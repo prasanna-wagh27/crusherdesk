@@ -25,6 +25,22 @@ export interface PrinterPort {
 }
 
 export type SlipCapture = (layout: SlipLayout) => Promise<ImagePixels>;
+/**
+ * Bluetooth calls can hang when the printer is off, out of range or stalls mid-job. Without a limit the
+ * slip stays "printing" forever and later prints are ignored, so a stalled call fails and can be retried.
+ */
+export const PRINTER_CONNECT_MS = 8_000;
+export const PRINTER_WRITE_MS = 8_000;
+export function within<T>(ms: number, work: Promise<T>, onTimeout?: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      onTimeout?.();
+      reject(new Error("Printer timed out"));
+    }, ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
 export const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export function printerController(

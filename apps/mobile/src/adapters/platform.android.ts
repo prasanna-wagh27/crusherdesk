@@ -14,7 +14,7 @@ import { defaultDatabaseDirectory, deleteDatabaseAsync, openDatabaseSync } from 
 import { Linking, PermissionsAndroid, Platform } from "react-native";
 import Bluetooth from "react-native-bluetooth-classic";
 import type { Files } from "../core/engine.ts";
-import type { PrinterPort } from "../core/printer.ts";
+import { PRINTER_CONNECT_MS, PRINTER_WRITE_MS, type PrinterPort, within } from "../core/printer.ts";
 import type { DatabasePort, Vault } from "../core/session.ts";
 
 export function watchConnectivity(setOnline: (online: boolean) => void) {
@@ -186,6 +186,9 @@ export const bluetoothEvents = (listener: () => void) => {
 const allowedBluetooth = () =>
   !modernAndroid() ? Promise.resolve(true) : PermissionsAndroid.check(connectPermission);
 
+const dropPrinter = (address: string) => () =>
+  void Bluetooth.disconnectFromDevice(address).catch(() => undefined);
+
 export const printerPort: PrinterPort = {
   async paired() {
     if (!(await allowedBluetooth())) return [];
@@ -196,7 +199,7 @@ export const printerPort: PrinterPort = {
   },
   async connect(address) {
     if (!(await allowedBluetooth()) || !(await Bluetooth.isBluetoothEnabled())) return false;
-    await Bluetooth.connectToDevice(address);
+    await within(PRINTER_CONNECT_MS, Bluetooth.connectToDevice(address), dropPrinter(address));
     return Bluetooth.isDeviceConnected(address);
   },
   async connected(address) {
@@ -204,7 +207,12 @@ export const printerPort: PrinterPort = {
   },
   async write(address, bytes) {
     const body = btoa(String.fromCharCode(...bytes));
-    if (!(await Bluetooth.writeToDevice(address, body, "base64"))) throw new Error("Printer write failed");
+    const written = await within(
+      PRINTER_WRITE_MS,
+      Bluetooth.writeToDevice(address, body, "base64"),
+      dropPrinter(address),
+    );
+    if (!written) throw new Error("Printer write failed");
   },
 };
 

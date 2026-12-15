@@ -4,7 +4,13 @@ import { storeNumberBlocks } from "@crusherdesk/sync";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openMemory } from "../../../packages/local-db/test/sqlite.ts";
 import { installCabinTables } from "../src/core/catalog.ts";
-import { type PrinterPort, printBoulderSlip, printerController, printReceipt } from "../src/core/printer.ts";
+import {
+  type PrinterPort,
+  printBoulderSlip,
+  printerController,
+  printReceipt,
+  within,
+} from "../src/core/printer.ts";
 import { type Plant, receiptOf, saveTrip, selectVehicle } from "../src/core/trip.ts";
 
 let fixture: ReturnType<typeof openMemory>;
@@ -176,4 +182,41 @@ it("a job stopped by sign-out records nothing even if a chunk went out", async (
   );
   expect(partial).not.toHaveBeenCalled();
   expect(receiptOf(db(), receipt.id)).toMatchObject({ status: "entered" });
+});
+
+it("fails a print whose printer stops answering, and the next print still goes out", async () => {
+  vi.useFakeTimers();
+  try {
+    const dropped = vi.fn();
+    let hang = true;
+    const port: PrinterPort = {
+      paired: async () => [],
+      connected: async () => true,
+      connect: async () => true,
+      write: (_address, _bytes) =>
+        hang ? within(8_000, new Promise<void>(() => undefined), dropped) : Promise.resolve(),
+    };
+    const status = vi.fn();
+    const controller = printerController(
+      port,
+      () => "00:00",
+      status,
+      async () => undefined,
+    );
+    const layout = { width: 384 } as unknown as SlipLayout;
+    const capture = async () => ({
+      width: 384 as const,
+      height: 8,
+      data: new Uint8Array(384 * 8 * 4).fill(255),
+    });
+    const first = controller.send([layout], capture, SAFE_PRINTER, () => true);
+    await vi.advanceTimersByTimeAsync(8_000);
+    await expect(first).resolves.toBe(false);
+    expect(dropped).toHaveBeenCalledOnce();
+    expect(status).toHaveBeenLastCalledWith(false);
+    hang = false;
+    await expect(controller.send([layout], capture, SAFE_PRINTER, () => true)).resolves.toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });
