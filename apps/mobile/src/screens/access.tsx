@@ -1,6 +1,13 @@
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { vault } from "../adapters/platform.android.ts";
 import {
@@ -330,36 +337,43 @@ export function PinScreen({
   const shown = mismatch || error;
   return (
     <SafeAreaView style={styles.background}>
-      <View style={styles.pin}>
-        <CabinText strong accessibilityRole="header" style={styles.title}>
-          {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
-        </CabinText>
-        <CabinText accessibilityLabel={t("cabin.pinLength")} style={styles.bullets}>
-          {"●".repeat(entry.length) || "—"}
-        </CabinText>
-        {!!shown && <CabinText accessibilityRole="alert">{shown}</CabinText>}
-        <BigNumericPad
-          t={t}
-          decimal={false}
-          onKey={(key) => {
-            if (busy || key === ".") return;
-            setEntry((old) => (key === "⌫" ? old.slice(0, -1) : old.length < 6 ? old + key : old));
-          }}
-        />
-        <CabinButton
-          title={t("cabin.confirm")}
-          tone="primary"
-          disabled={entry.length < 4 || busy}
-          onPress={() => {
-            setEntry("");
-            if (!setup) return submit(entry);
-            const step = pinSetupStep(first, entry);
-            setFirst(step.first);
-            setMismatch(step.error ? t(step.error) : "");
-            if (step.pin) submit(step.pin);
-          }}
-        />
-      </View>
+      {busy ? (
+        <View style={styles.pin}>
+          <ActivityIndicator size="large" />
+          <CabinText accessibilityLiveRegion="polite">{t("cabin.working")}</CabinText>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={styles.pin}>
+          <CabinText strong accessibilityRole="header" style={styles.title}>
+            {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
+          </CabinText>
+          <CabinText accessibilityLabel={t("cabin.pinLength")} style={styles.bullets}>
+            {"●".repeat(entry.length) || "—"}
+          </CabinText>
+          {!!shown && <CabinText accessibilityRole="alert">{shown}</CabinText>}
+          <BigNumericPad
+            t={t}
+            decimal={false}
+            onKey={(key) => {
+              if (key === ".") return;
+              setEntry((old) => (key === "⌫" ? old.slice(0, -1) : old.length < 6 ? old + key : old));
+            }}
+          />
+          <CabinButton
+            title={t("cabin.confirm")}
+            tone="primary"
+            disabled={entry.length < 4}
+            onPress={() => {
+              setEntry("");
+              if (!setup) return submit(entry);
+              const step = pinSetupStep(first, entry);
+              setFirst(step.first);
+              setMismatch(step.error ? t(step.error) : "");
+              if (step.pin) submit(step.pin);
+            }}
+          />
+        </ScrollView>
+      )}
     </SafeAreaView>
   );
 }
@@ -382,7 +396,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.card,
   },
   pin: {
-    flex: 1,
+    flexGrow: 1,
     maxWidth: 490,
     width: "100%",
     alignSelf: "center",

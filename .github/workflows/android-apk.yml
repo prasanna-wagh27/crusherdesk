@@ -91,7 +91,7 @@ jobs:
       - name: Build the release APK
         working-directory: apps/mobile/android
         # Phones only need the two ARM ABIs; skipping x86 halves the native build time and size.
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+        run: ./gradlew :cabin-pin:testDebugUnitTest assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
       - name: Sign the APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}

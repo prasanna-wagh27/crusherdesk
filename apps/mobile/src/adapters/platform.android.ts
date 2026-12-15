@@ -3,6 +3,7 @@ import { newId } from "@crusherdesk/shared";
 import { pbkdf2Async } from "@noble/hashes/pbkdf2.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { requireOptionalNativeModule } from "expo";
 import { getRandomBytes } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
@@ -54,12 +55,20 @@ export const databases: DatabasePort = {
   },
 };
 
+// Android provides PBKDF2-HMAC-SHA256 from API 26. Older devices and Expo Go
+// keep the same derivation in JS. Never retry a failed native verification.
+const pinModule =
+  Number(Platform.Version) >= 26
+    ? requireOptionalNativeModule<{ derive(pin: string, salt: string): Promise<string> }>("CabinPin")
+    : null;
+
 export const vault: Vault = {
   get: (key) => SecureStore.getItemAsync(key),
   set: (key, data) => SecureStore.setItemAsync(key, data),
   remove: (key) => SecureStore.deleteItemAsync(key),
   salt: () => bytesToHex(getRandomBytes(16)),
   async hash(pin, salt) {
+    if (pinModule) return pinModule.derive(pin, salt);
     return bytesToHex(await pbkdf2Async(sha256, pin, salt, { c: 120_000, dkLen: 32 }));
   },
 };
