@@ -61,6 +61,7 @@ export function TripScreen({
   onSave,
   capturePhoto,
   onReceipt,
+  onClose,
 }: {
   t: T;
   plant: Plant;
@@ -76,6 +77,8 @@ export function TripScreen({
   onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
   capturePhoto: () => Promise<string | undefined>;
   onReceipt: (receipt: Receipt) => void;
+  /** The × in the trip header: back to Home. */
+  onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [sheet, setSheet] = useState<Sheet>();
@@ -85,6 +88,7 @@ export function TripScreen({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [replaceNext, setReplaceNext] = useState(true);
+  const [more, setMore] = useState(false);
   const reading = measured(draft, plant.mode);
   const unit = plant.defaultUnit ?? "brass";
   const net = netInUnit(reading.net, plant, draft.material);
@@ -201,42 +205,42 @@ export function TripScreen({
 
   return (
     <View style={styles.body} accessibilityLabel={t("trip.title")}>
+      <View style={styles.top}>
+        <CabinButton ghost title="×" label={t("common.close")} onPress={onClose} style={styles.close} />
+        <CabinText strong accessibilityRole="header" style={styles.topTitle}>
+          {t("trip.title")}
+        </CabinText>
+      </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.steps} keyboardShouldPersistTaps="handled">
         {step(
           1,
           t("trip.vehicle"),
           Boolean(draft.reg),
-          <View style={styles.wrap}>
-            {recent.map((row) => (
-              <CabinButton
-                key={row.reg}
-                testID={`cabin-vehicle-${row.reg}`}
-                title={displayPlate(row.reg)}
-                selected={draft.reg === row.reg}
-                onPress={() => choose(row.reg)}
-                height={52}
-                style={styles.plate}
-              />
-            ))}
-            {draft.reg && !recent.some((row) => row.reg === draft.reg) && (
-              <CabinButton
-                title={displayPlate(draft.reg)}
-                selected
-                onPress={() => open("vehicle")}
-                height={52}
-                style={styles.plate}
-              />
-            )}
+          <>
             <CabinButton
-              title={t("cabin.addVehicle")}
-              height={52}
-              style={styles.plate}
+              title={draft.reg ? displayPlate(draft.reg) : t("trip.selectVehicle")}
+              selected={Boolean(draft.reg)}
               onPress={() => {
                 setPlate("");
                 open("vehicle");
               }}
+              style={[styles.picker, !draft.reg && styles.dashed]}
             />
-          </View>,
+            <CabinText style={styles.hint}>{t("trip.recentTap")}</CabinText>
+            <View style={styles.wrap}>
+              {recent.map((row) => (
+                <CabinButton
+                  key={row.reg}
+                  testID={`cabin-vehicle-${row.reg}`}
+                  title={displayPlate(row.reg)}
+                  selected={draft.reg === row.reg}
+                  onPress={() => choose(row.reg)}
+                  height={52}
+                  style={styles.plate}
+                />
+              ))}
+            </View>
+          </>,
         )}
         {step(
           2,
@@ -254,7 +258,7 @@ export function TripScreen({
             label={draft.party?.name ?? t("trip.selectCustomer")}
             onPress={() => open("party")}
             disabled={!draft.reg}
-            style={styles.picker}
+            style={[styles.picker, !draft.party && styles.dashed]}
           />,
         )}
         {step(
@@ -324,60 +328,70 @@ export function TripScreen({
             <BigNumericPad t={t} decimal={brass} onKey={enter} />
           </>,
         )}
-        <View style={styles.wrap}>
-          {money && (
-            <>
-              <CabinButton
-                title={t("cabin.chip.freight")}
-                selected={Boolean(draft.freight)}
-                onPress={() => open("freight")}
-                style={styles.chip}
-              />
-              {canDiscount && (
+        <CabinButton
+          title={t("trip.extras")}
+          hint={t("trip.extrasNone")}
+          label={t("trip.extras")}
+          onPress={() => setMore(!more)}
+          style={styles.picker}
+        />
+        {(more ||
+          Boolean(draft.freight || draft.discount || draft.gate || draft.pass || draft.extras.length)) && (
+          <View style={styles.wrap}>
+            {money && (
+              <>
                 <CabinButton
-                  title={t("cabin.chip.discount")}
-                  selected={Boolean(draft.discount)}
-                  onPress={() => open("discount")}
+                  title={t("cabin.chip.freight")}
+                  selected={Boolean(draft.freight)}
+                  onPress={() => open("freight")}
                   style={styles.chip}
                 />
-              )}
-            </>
-          )}
-          <CabinButton
-            title={t("cabin.chip.moreMaterial")}
-            selected={draft.extras.length > 0}
-            onPress={() => open("extras")}
-            style={styles.chip}
-          />
-          <CabinButton
-            title={t("cabin.chip.cashReceived")}
-            selected={Boolean(draft.gate)}
-            onPress={() => open("gate")}
-            style={styles.chip}
-          />
-          {plant.royaltyMode === "per_trip" && (
+                {canDiscount && (
+                  <CabinButton
+                    title={t("cabin.chip.discount")}
+                    selected={Boolean(draft.discount)}
+                    onPress={() => open("discount")}
+                    style={styles.chip}
+                  />
+                )}
+              </>
+            )}
             <CabinButton
-              title={t("cabin.chip.pass")}
-              selected={Boolean(draft.pass)}
-              onPress={() => open("pass")}
+              title={t("cabin.chip.moreMaterial")}
+              selected={draft.extras.length > 0}
+              onPress={() => open("extras")}
               style={styles.chip}
             />
-          )}
-          {draft.party && (
             <CabinButton
-              title={`+ ${t("trip.site")}`}
-              selected={Boolean(draft.site)}
-              onPress={() => open("site")}
+              title={t("cabin.chip.cashReceived")}
+              selected={Boolean(draft.gate)}
+              onPress={() => open("gate")}
               style={styles.chip}
             />
-          )}
-          <CabinButton
-            title={t(photo ? "trip.retake" : "cabin.scanSlip")}
-            disabled={!photosAllowed}
-            onPress={() => scanSlip()}
-            style={styles.chip}
-          />
-        </View>
+            {plant.royaltyMode === "per_trip" && (
+              <CabinButton
+                title={t("cabin.chip.pass")}
+                selected={Boolean(draft.pass)}
+                onPress={() => open("pass")}
+                style={styles.chip}
+              />
+            )}
+            {draft.party && (
+              <CabinButton
+                title={`+ ${t("trip.site")}`}
+                selected={Boolean(draft.site)}
+                onPress={() => open("site")}
+                style={styles.chip}
+              />
+            )}
+            <CabinButton
+              title={t(photo ? "trip.retake" : "cabin.scanSlip")}
+              disabled={!photosAllowed}
+              onPress={() => scanSlip()}
+              style={styles.chip}
+            />
+          </View>
+        )}
       </ScrollView>
       <View style={styles.footer}>
         {!!error && (
@@ -405,7 +419,7 @@ export function TripScreen({
         <CabinButton
           height={60}
           tone="primary"
-          title={t(busy ? "cabin.working" : printOnline && numbered ? "cabin.print" : "cabin.save")}
+          title={t(busy ? "cabin.working" : printOnline && numbered ? "trip.saveAndPrint" : "cabin.save")}
           testID="cabin-trip-submit"
           onPress={submit}
           disabled={!enough || busy}
@@ -798,8 +812,22 @@ const styles = StyleSheet.create({
   stepTitle: { fontSize: 18 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   plate: { flexGrow: 1, flexBasis: "45%" },
-  material: { flexGrow: 1, flexBasis: "30%" },
-  picker: { alignItems: "flex-start" },
+  material: { flexGrow: 1, flexBasis: "45%" },
+  picker: { alignItems: "flex-start", minHeight: 60 },
+  dashed: { borderStyle: "dashed", borderWidth: 1.5, borderColor: "#C8C8C8" },
+  hint: { fontSize: 14, color: palette.secondary },
+  top: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 4,
+    minHeight: 56,
+    backgroundColor: palette.card,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  close: { width: 56 },
+  topTitle: { fontSize: 20 },
   chip: { flexGrow: 1 },
   readouts: { flexDirection: "row", gap: 8 },
   readout: {

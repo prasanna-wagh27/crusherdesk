@@ -353,13 +353,14 @@ export function Workspace({
         onPrinter={showPrinter}
         onSupport={() => go("support")}
         tabs={
-          !locked && (
+          !locked &&
+          page !== "trip" && (
             <TabBar
               main={{
                 id: "trip",
                 testID: "cabin-nav-trip",
                 title: t("trip.title"),
-                selected: page === "trip",
+                selected: false,
                 onPress: () => go("trip"),
               }}
               tabs={[
@@ -446,6 +447,7 @@ export function Workspace({
                   ) !== undefined
                 }
                 capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
+                onClose={() => go("home")}
                 onSave={async (draft, photo, gatePhoto) => {
                   if (denying.current || !engine.active) throw new TripIssue("cabin.signIn");
                   return engine.create(draft, plant, photo, gatePhoto);
