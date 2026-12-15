@@ -92,6 +92,7 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] A phone with a wrong clock dates entries from the server time (monotonic timer while running, stored offset after a restart); a never-synced phone shows a note — `packages/sync/test/clock.test.ts`
 - [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
 - [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the 4-digit minimum and 5-try lockout are unchanged — `apps/mobile/test/screens.test.ts`
+- [x] PIN pad never freezes: new PINs hash with `PIN_ROUNDS` (1,000) instead of 120,000 JS rounds (~10 s without JIT, far longer on budget phones); old PINs still unlock and are re-saved fast; Confirm shows "working" while checking — `apps/mobile/test/cabin.test.ts`
 - [x] Login screen offers मराठी / हिंदी / English before sign-in; the choice switches the sign-in screens at once and is kept in secure storage across restarts and sign-outs; an unknown or unreadable saved value falls back to Marathi, a failed write still switches for this run, and a slow read never overrides a fresh choice — `apps/mobile/test/screens.test.ts`
 
 ## Coverage gates

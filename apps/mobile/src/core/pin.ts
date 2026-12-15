@@ -1,11 +1,20 @@
 export const LOCK_AFTER_MS = 120_000;
 export const PIN_LIMIT = 5;
+/**
+ * PBKDF2 rounds for new PINs. The hash runs in Hermes without a JIT, where 120k rounds froze the PIN pad
+ * for 30 s or more on budget phones. The record sits in Android Keystore-backed secure storage and five
+ * wrong tries force a full sign-in, so a slow hash adds little and a short one keeps the pad instant.
+ */
+export const PIN_ROUNDS = 1_000;
+/** Rounds used by records saved before `rounds` was stored; such a record is re-saved on its next unlock. */
+const LEGACY_ROUNDS = 120_000;
 export interface Pin {
   salt: string;
   digest: string;
   failures: number;
+  rounds?: number;
 }
-export type PinHash = (pin: string, salt: string) => Promise<string>;
+export type PinHash = (pin: string, salt: string, rounds: number) => Promise<string>;
 
 export function mustLock(backgroundAt: number | null, now: number) {
   return backgroundAt !== null && now - backgroundAt >= LOCK_AFTER_MS;
@@ -13,17 +22,20 @@ export function mustLock(backgroundAt: number | null, now: number) {
 
 export async function createPin(pin: string, salt: string, hash: PinHash): Promise<Pin> {
   if (!/^\d{4,6}$/.test(pin)) throw new Error("cabin.pinLength");
-  return { salt, digest: await hash(pin, salt), failures: 0 };
+  return { salt, digest: await hash(pin, salt, PIN_ROUNDS), failures: 0, rounds: PIN_ROUNDS };
 }
 
 export async function checkPin(pin: string, record: Pin, hash: PinHash) {
-  const trial = /^\d{4,6}$/.test(pin) ? await hash(pin, record.salt) : "";
+  const rounds = record.rounds ?? LEGACY_ROUNDS;
+  const trial = /^\d{4,6}$/.test(pin) ? await hash(pin, record.salt, rounds) : "";
   let different = trial.length ^ record.digest.length;
   for (let i = 0; i < record.digest.length; i++)
     different |= (trial.charCodeAt(i) || 0) ^ record.digest.charCodeAt(i);
   const unlocked = different === 0 && record.failures < PIN_LIMIT;
   const failures = unlocked ? 0 : Math.min(PIN_LIMIT, record.failures + 1);
-  return { unlocked, signInAgain: failures >= PIN_LIMIT, record: { ...record, failures } };
+  const next =
+    unlocked && rounds !== PIN_ROUNDS ? await createPin(pin, record.salt, hash) : { ...record, failures };
+  return { unlocked, signInAgain: failures >= PIN_LIMIT, record: next };
 }
 
 /**

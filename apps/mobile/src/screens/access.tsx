@@ -347,7 +347,7 @@ export function PinScreen({
           }}
         />
         <CabinButton
-          title={t("cabin.confirm")}
+          title={t(busy ? "cabin.working" : "cabin.confirm")}
           tone="primary"
           disabled={entry.length < 4 || busy}
           onPress={() => {

@@ -8,7 +8,7 @@ import {
   proofPhoto,
   statementRange,
 } from "../src/core/operations.ts";
-import { checkPin, createPin, PIN_LIMIT, pinSetupStep } from "../src/core/pin.ts";
+import { checkPin, createPin, PIN_LIMIT, PIN_ROUNDS, pinSetupStep } from "../src/core/pin.ts";
 import { type CabinSession, loginLanguageStore } from "../src/core/session.ts";
 import { TripIssue } from "../src/core/trip.ts";
 
@@ -222,7 +222,9 @@ describe("PIN setup asks twice", () => {
     expect(pinSetupStep(null, "1234")).toEqual({ first: "1234" });
     expect(pinSetupStep("1234", "1234")).toEqual({ first: null, pin: "1234" });
     const run = await setUp(["482915", "482915"]);
-    expect(run.saved).toEqual([JSON.stringify({ salt: "salt", digest: "salt:482915", failures: 0 })]);
+    expect(run.saved).toEqual([
+      JSON.stringify({ salt: "salt", digest: "salt:482915", failures: 0, rounds: PIN_ROUNDS }),
+    ]);
     expect(run.errors).toEqual([undefined, undefined]);
   });
 

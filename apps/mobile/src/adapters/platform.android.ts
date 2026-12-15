@@ -59,8 +59,8 @@ export const vault: Vault = {
   set: (key, data) => SecureStore.setItemAsync(key, data),
   remove: (key) => SecureStore.deleteItemAsync(key),
   salt: () => bytesToHex(getRandomBytes(16)),
-  async hash(pin, salt) {
-    return bytesToHex(await pbkdf2Async(sha256, pin, salt, { c: 120_000, dkLen: 32 }));
+  async hash(pin, salt, rounds) {
+    return bytesToHex(await pbkdf2Async(sha256, pin, salt, { c: rounds, dkLen: 32 }));
   },
 };
 

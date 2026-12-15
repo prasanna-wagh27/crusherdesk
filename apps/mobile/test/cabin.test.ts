@@ -12,7 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openMemory } from "../../../packages/local-db/test/sqlite.ts";
 import { catalog, installCabinTables } from "../src/core/catalog.ts";
 import { cabinEngine, type Files } from "../src/core/engine.ts";
-import { checkPin, createPin, mustLock } from "../src/core/pin.ts";
+import { checkPin, createPin, mustLock, PIN_ROUNDS } from "../src/core/pin.ts";
 import { type PrinterPort, printerController, printReceipt } from "../src/core/printer.ts";
 import {
   type CabinSession,
@@ -703,4 +703,31 @@ it("keeps unbilled ton-kilometre freight out of the customer total and queues th
   });
   expect(unbilled.slip.totalPaise).toBe(240000);
   expect(billed.slip.totalPaise).toBe(296250);
+});
+
+it("unlocks a PIN saved with the old 120k rounds and re-saves it with the fast rounds", async () => {
+  const hash = async (pin: string, salt: string, rounds: number) => `${salt}:${rounds}:${pin}`;
+  const legacy = { salt: "s", digest: "s:120000:123456", failures: 2 };
+  const result = await checkPin("123456", legacy, hash);
+  expect(result).toMatchObject({
+    unlocked: true,
+    record: { digest: `s:${PIN_ROUNDS}:123456`, rounds: PIN_ROUNDS, failures: 0 },
+  });
+  expect(await checkPin("654321", legacy, hash)).toMatchObject({
+    unlocked: false,
+    record: { digest: legacy.digest, failures: 3 },
+  });
+  expect((await checkPin("123456", result.record, hash)).unlocked).toBe(true);
+});
+
+it("hashes a PIN with the phone's real PBKDF2 in a fraction of the old cost", async () => {
+  const { pbkdf2Async } = await import("@noble/hashes/pbkdf2.js");
+  const { sha256 } = await import("@noble/hashes/sha2.js");
+  const { bytesToHex } = await import("@noble/hashes/utils.js");
+  const hash = async (pin: string, salt: string, c: number) =>
+    bytesToHex(await pbkdf2Async(sha256, pin, salt, { c, dkLen: 32 }));
+  const record = await createPin("123456", "00ff", hash);
+  expect(PIN_ROUNDS).toBeLessThanOrEqual(120_000 / 100);
+  expect((await checkPin("123456", record, hash)).unlocked).toBe(true);
+  expect((await checkPin("123455", record, hash)).unlocked).toBe(false);
 });
