@@ -5,10 +5,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { vault } from "../adapters/platform.android.ts";
 import {
   BigNumericPad,
+  BrandMark,
   CabinButton,
   CabinCard,
   CabinText,
-  ChipRow,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -82,8 +82,9 @@ export function LoginScreen({
     <SafeAreaView style={styles.background}>
       <KeyboardAvoidingView style={styles.flex} behavior="height">
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
-          <CabinCard style={styles.form}>
-            <ChipRow>
+          <View style={styles.top}>
+            <BrandMark />
+            <View style={styles.segment}>
               {(["mr", "hi", "en"] as const).map((id) => (
                 <CabinButton
                   key={id}
@@ -91,14 +92,18 @@ export function LoginScreen({
                   title={translator(id)(`lang.${id}`)}
                   label={`${t("lang.label")}: ${translator(id)(`lang.${id}`)}`}
                   selected={language === id}
+                  ghost={language !== id}
+                  height={44}
                   onPress={() => void loginLanguage.choose(id)}
+                  style={styles.segmentItem}
                 />
               ))}
-            </ChipRow>
+            </View>
+          </View>
+          <CabinCard style={styles.form}>
             <CabinText strong accessibilityRole="header" style={styles.title}>
-              {t("app.name")}
+              {t(challenge ? "cabin.authCode" : "cabin.signIn")}
             </CabinText>
-            <CabinText strong>{t(challenge ? "cabin.authCode" : "cabin.signIn")}</CabinText>
             {challenge ? (
               <TextInput
                 value={code}
@@ -110,7 +115,9 @@ export function LoginScreen({
               />
             ) : (
               <>
-                <CabinText>{t(mode === "otp" ? "login.otpSubtitle" : "login.passwordSubtitle")}</CabinText>
+                <CabinText style={styles.muted}>
+                  {t(mode === "otp" ? "login.otpSubtitle" : "login.passwordSubtitle")}
+                </CabinText>
                 <TextInput
                   testID="cabin-login-id"
                   value={sent ? showPhone(otp.phone) : id}
@@ -123,7 +130,7 @@ export function LoginScreen({
                   autoComplete={mode === "otp" ? "tel" : "username"}
                   autoCapitalize="none"
                   autoCorrect={false}
-                  style={styles.input}
+                  style={[styles.input, sent && styles.inputDone]}
                 />
                 {mode === "password" && (
                   <TextInput
@@ -140,7 +147,9 @@ export function LoginScreen({
                 )}
                 {sent && (
                   <>
-                    <CabinText>{t("login.otpSent", { phone: showPhone(otp.phone) })}</CabinText>
+                    <CabinText style={styles.muted}>
+                      {t("login.otpSent", { phone: showPhone(otp.phone) })}
+                    </CabinText>
                     <TextInput
                       testID="cabin-login-otp"
                       value={otpCode}
@@ -158,9 +167,14 @@ export function LoginScreen({
                 )}
               </>
             )}
-            {!!message && <CabinText accessibilityRole="alert">{message}</CabinText>}
+            {!!message && (
+              <CabinText accessibilityRole="alert" style={styles.error}>
+                {message}
+              </CabinText>
+            )}
             <CabinButton
               tone="primary"
+              height={56}
               testID="cabin-sign-in"
               title={t(busy ? "cabin.working" : primary.title)}
               onPress={primary.press}
@@ -168,6 +182,7 @@ export function LoginScreen({
             />
             {challenge && (
               <CabinButton
+                ghost
                 title={t("common.cancel")}
                 onPress={() => {
                   setCode("");
@@ -176,15 +191,30 @@ export function LoginScreen({
               />
             )}
             {!challenge && sent && (
-              <>
+              <View style={styles.links}>
                 <CabinButton
+                  ghost
+                  style={styles.flex}
                   testID="cabin-login-resend"
                   title={resendIn > 0 ? t("login.resendIn", { seconds: resendIn }) : t("login.resend")}
                   disabled={busy || resendIn > 0}
                   onPress={() => sendOtp(otp.phone)}
                 />
-                <CabinButton title={t("login.changeNumber")} disabled={busy} onPress={changeNumber} />
-              </>
+                <CabinButton
+                  ghost
+                  style={styles.flex}
+                  title={t("login.changeNumber")}
+                  disabled={busy}
+                  onPress={changeNumber}
+                />
+              </View>
+            )}
+            {!challenge && (
+              <View style={styles.or}>
+                <View style={styles.rule} />
+                <CabinText style={styles.muted}>{t("login.or")}</CabinText>
+                <View style={styles.rule} />
+              </View>
             )}
             {!challenge && (
               <CabinButton
@@ -332,13 +362,25 @@ export function PinScreen({
   return (
     <SafeAreaView style={styles.background}>
       <View style={styles.pin}>
-        <CabinText strong accessibilityRole="header" style={styles.title}>
-          {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
-        </CabinText>
-        <CabinText accessibilityLabel={t("cabin.pinLength")} style={styles.bullets}>
-          {"●".repeat(entry.length) || "—"}
-        </CabinText>
-        {!!shown && <CabinText accessibilityRole="alert">{shown}</CabinText>}
+        <View style={styles.pinHead}>
+          <BrandMark size={20} />
+          <CabinText strong accessibilityRole="header" style={[styles.title, styles.center]}>
+            {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
+          </CabinText>
+          <CabinText style={[styles.muted, styles.center]}>{t("cabin.pinLength")}</CabinText>
+        </View>
+        <View accessibilityLabel={t("cabin.pinLength")} style={styles.dots}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <View key={i} style={[styles.pinDot, i < entry.length && styles.pinDotOn]} />
+          ))}
+        </View>
+        <View style={styles.pinMessage}>
+          {!!shown && (
+            <CabinText accessibilityRole="alert" style={[styles.error, styles.center]}>
+              {shown}
+            </CabinText>
+          )}
+        </View>
         <BigNumericPad
           t={t}
           decimal={false}
@@ -350,6 +392,7 @@ export function PinScreen({
         <CabinButton
           title={t(busy ? "cabin.working" : "cabin.confirm")}
           tone="primary"
+          height={60}
           disabled={entry.length < 4 || busy}
           onPress={() => {
             setEntry("");
@@ -368,28 +411,51 @@ export function PinScreen({
 const styles = StyleSheet.create({
   background: { flex: 1, backgroundColor: palette.background },
   flex: { flex: 1 },
-  scroll: { flexGrow: 1, padding: 16, justifyContent: "center" },
-  form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 13, padding: 16 },
-  title: { fontSize: 25, lineHeight: 34 },
-  otp: { textAlign: "center", fontSize: 24, letterSpacing: 8 },
-  input: {
-    minHeight: 56,
-    borderWidth: 1.5,
+  center: { textAlign: "center" },
+  scroll: { flexGrow: 1, padding: 16, gap: 16, justifyContent: "center" },
+  top: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 16, alignItems: "center" },
+  segment: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    padding: 4,
+    gap: 4,
+    borderRadius: 14,
+    borderWidth: 1,
     borderColor: palette.border,
-    borderRadius: 8,
-    padding: 9,
-    color: palette.text,
-    fontSize: 16,
     backgroundColor: palette.card,
   },
+  segmentItem: { flex: 1, borderRadius: 10 },
+  form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 12, padding: 18 },
+  title: { fontSize: 24, lineHeight: 34 },
+  muted: { color: palette.secondary },
+  error: { color: palette.red },
+  otp: { textAlign: "center", fontSize: 26, letterSpacing: 10 },
+  input: {
+    minHeight: 56,
+    borderWidth: 1,
+    borderColor: "#D4D4D4",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    color: palette.text,
+    fontSize: 18,
+    backgroundColor: palette.card,
+  },
+  inputDone: { backgroundColor: palette.background, color: palette.secondary },
+  links: { flexDirection: "row", gap: 8 },
+  or: { flexDirection: "row", alignItems: "center", gap: 10 },
+  rule: { flex: 1, height: 1, backgroundColor: palette.border },
   pin: {
     flex: 1,
-    maxWidth: 490,
+    maxWidth: 420,
     width: "100%",
     alignSelf: "center",
-    gap: 13,
-    padding: 12,
+    gap: 14,
+    padding: 16,
     justifyContent: "center",
   },
-  bullets: { minHeight: 48, textAlign: "center", fontSize: 28, letterSpacing: 8 },
+  pinHead: { alignItems: "center", gap: 6, marginBottom: 6 },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 14 },
+  pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#BDBDBD" },
+  pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
+  pinMessage: { minHeight: 24 },
 });

@@ -44,6 +44,7 @@ export function CabinButton({
   height = 56,
   lines = 1,
   testID,
+  ghost,
 }: {
   title: string;
   hint?: string;
@@ -56,6 +57,8 @@ export function CabinButton({
   height?: number;
   lines?: number;
   testID?: string;
+  /** Text-only secondary action (Resend, Change number, Login with password). */
+  ghost?: boolean;
 }) {
   const colored = Boolean((selected || tone !== "secondary") && !disabled);
   return (
@@ -66,9 +69,15 @@ export function CabinButton({
       accessibilityState={{ disabled, selected }}
       onPress={onPress}
       disabled={disabled}
-      style={[{ minHeight: height }, style]}
+      style={[{ minHeight: height }, ghost && styles.ghost, style]}
     >
-      <CabinText strong numberOfLines={lines} className={colored ? "text-center text-white" : "text-center"}>
+      <CabinText
+        strong
+        numberOfLines={lines}
+        className={
+          colored ? "text-center text-white" : ghost && !disabled ? "text-center text-primary" : "text-center"
+        }
+      >
         {title}
       </CabinText>
       {!!hint && (
@@ -100,6 +109,8 @@ export function ChipRow({ children }: { children: ReactNode }) {
 
 const PLUS = "+";
 const LOGO = "C";
+const CRUSHER = "Crusher";
+const DESK = "Desk";
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
 export function BigNumericPad({
   onKey,
@@ -114,21 +125,25 @@ export function BigNumericPad({
     <View style={styles.keypad}>
       {[0, 3, 6, 9].map((first) => (
         <View key={first} style={styles.keyRow}>
-          {keys.slice(first, first + 3).map((key) => (
-            <Button
-              key={key}
-              testID={`cabin-key-${key}`}
-              className="h-14 flex-1 px-0 active:bg-border"
-              accessibilityLabel={key === "⌫" ? t("cabin.backspace") : key === "." ? t("cabin.decimal") : key}
-              accessibilityState={{ disabled: key === "." && !decimal }}
-              disabled={key === "." && !decimal}
-              onPress={() => onKey(key)}
-            >
-              <CabinText strong style={styles.digit}>
-                {key}
-              </CabinText>
-            </Button>
-          ))}
+          {keys.slice(first, first + 3).map((key) =>
+            key === "." && !decimal ? (
+              <View key={key} className="h-14 flex-1" />
+            ) : (
+              <Button
+                key={key}
+                testID={`cabin-key-${key}`}
+                className="h-14 flex-1 px-0 active:bg-border"
+                accessibilityLabel={
+                  key === "⌫" ? t("cabin.backspace") : key === "." ? t("cabin.decimal") : key
+                }
+                onPress={() => onKey(key)}
+              >
+                <CabinText strong style={styles.digit}>
+                  {key}
+                </CabinText>
+              </Button>
+            ),
+          )}
         </View>
       ))}
     </View>
@@ -143,6 +158,25 @@ const pillColors = {
   secondary: { bg: palette.card, border: palette.border, fg: palette.secondary },
 };
 /** Small status pill (printer, sync): a dot and a word, never a big block. hitSlop keeps 56 px. */
+/** CrusherDesk wordmark as on the web demo: orange tile, "Crusher" dark, "Desk" orange. */
+export function BrandMark({ size = 22 }: { size?: number }) {
+  return (
+    <View style={styles.brand}>
+      <View style={[styles.logo, { width: size * 1.4, height: size * 1.4 }]}>
+        <CabinText strong style={[styles.logoText, { fontSize: size * 0.8, lineHeight: size * 1.1 }]}>
+          {LOGO}
+        </CabinText>
+      </View>
+      <CabinText strong style={{ fontSize: size, lineHeight: size * 1.35 }}>
+        {CRUSHER}
+        <CabinText strong style={{ fontSize: size, color: palette.brand }}>
+          {DESK}
+        </CabinText>
+      </CabinText>
+    </View>
+  );
+}
+
 export function StatusPill({
   title,
   tone,
@@ -338,6 +372,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     flexShrink: 1,
   },
+  ghost: { borderWidth: 0, backgroundColor: "transparent" },
+  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   header: {
     flexDirection: "row",

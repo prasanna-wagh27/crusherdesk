@@ -1405,8 +1405,8 @@
   "cabin.paper.80mm": "८० मिमी",
   "cabin.paperWidth": "प्रिंटर पेपरची रुंदी",
   "cabin.password": "पासवर्ड",
-  "cabin.pinLength": "४ ते ६ अंकी पिन",
-  "cabin.pinSet": "४ ते ६ अंकी पिन ठेवा",
+  "cabin.pinLength": "4 ते 6 अंकी पिन",
+  "cabin.pinSet": "नवीन पिन ठेवा",
   "cabin.pinConfirm": "तोच पिन पुन्हा टाका",
   "cabin.pinUnlock": "तुमचा पिन टाका",
   "cabin.pinWrong": "पिन चुकीचा आहे.",
@@ -1724,5 +1724,6 @@
   "cabin.tab.home": "होम",
   "cabin.tab.trips": "ट्रिप्स",
   "cabin.tab.slips": "चलने",
-  "cabin.seeAll": "सर्व पहा"
+  "cabin.seeAll": "सर्व पहा",
+  "login.or": "किंवा"
 }

@@ -1406,7 +1406,7 @@
   "cabin.paperWidth": "Printer paper width",
   "cabin.password": "Password",
   "cabin.pinLength": "4 to 6 digit PIN",
-  "cabin.pinSet": "Set a 4–6 digit PIN",
+  "cabin.pinSet": "Set a PIN",
   "cabin.pinConfirm": "Enter the same PIN again",
   "cabin.pinUnlock": "Enter your PIN",
   "cabin.pinWrong": "PIN is incorrect.",
@@ -1724,5 +1724,6 @@
   "cabin.tab.home": "Home",
   "cabin.tab.trips": "Trips",
   "cabin.tab.slips": "Slips",
-  "cabin.seeAll": "See all"
+  "cabin.seeAll": "See all",
+  "login.or": "or"
 }
