@@ -4,12 +4,12 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        background: "#F7F7F7",
+        background: "#FFFFFF",
         card: "#FFFFFF",
-        border: "#E4E4E4",
+        border: "#EBEBEB",
         foreground: "#161616",
-        secondary: "#5E5E5E",
-        primary: "#EF5F00",
+        secondary: "#6F6F6F",
+        primary: "#F76B15",
         "primary-soft": "#FFF4E8",
         success: "#218358",
         "success-soft": "#EDFAF3",

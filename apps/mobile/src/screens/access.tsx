@@ -482,7 +482,7 @@ export function PinScreen({
 }
 
 const styles = StyleSheet.create({
-  background: { flex: 1, backgroundColor: palette.background },
+  background: { flex: 1, backgroundColor: palette.card },
   flex: { flex: 1 },
   center: { textAlign: "center" },
   scroll: { flexGrow: 1, padding: 16, gap: 16, justifyContent: "center" },

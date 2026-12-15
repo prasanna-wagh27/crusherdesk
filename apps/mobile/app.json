@@ -19,7 +19,7 @@
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#CC4E00"
+        "backgroundColor": "#F76B15"
       },
       "versionCode": 1
     },
@@ -45,7 +45,7 @@
           "image": "./assets/adaptive-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#CC4E00"
+          "backgroundColor": "#F76B15"
         }
       ]
     ],

@@ -16,12 +16,12 @@ import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
 
 export const palette = {
-  background: "#F7F7F7",
+  background: "#F5F5F5",
   card: "#FFFFFF",
-  border: "#E4E4E4",
+  border: "#EBEBEB",
   text: "#161616",
-  secondary: "#5E5E5E",
-  brand: "#EF5F00",
+  secondary: "#6F6F6F",
+  brand: "#F76B15",
   brandSoft: "#FFF4E8",
   green: "#218358",
   red: "#CE2C31",
@@ -347,7 +347,7 @@ export function CabinSheet({
   );
 }
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: palette.background },
+  shell: { flex: 1, backgroundColor: palette.card },
   flex: { flex: 1 },
   text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
   bold: { fontFamily: "CabinNotoBold" },
