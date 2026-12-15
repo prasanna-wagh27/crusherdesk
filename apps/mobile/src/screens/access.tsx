@@ -1,5 +1,5 @@
 import type { Language } from "@crusherdesk/i18n";
-import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { operatorLanguage } from "@crusherdesk/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
