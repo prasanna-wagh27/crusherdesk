@@ -13,6 +13,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
+import { Notice } from "../components/kit.tsx";
 import { pinSetupStep } from "../core/pin.ts";
 import { loginLanguageStore } from "../core/session.ts";
 
@@ -346,7 +347,7 @@ export function CompanyScreen({
               onPress={() => choose(code)}
             />
           ))}
-          {!!message && <CabinText accessibilityRole="alert">{message}</CabinText>}
+          {!!message && <Notice tone="danger" text={message} />}
           <CabinButton title={t("common.cancel")} onPress={cancel} />
         </CabinCard>
       </ScrollView>
@@ -374,17 +375,20 @@ export function ChangePasswordScreen({
   const [again, setAgain] = useState("");
   const [local, setLocal] = useState("");
   const field = (id: string, label: string, value: string, set: (value: string) => void) => (
-    <TextInput
-      testID={id}
-      value={value}
-      onChangeText={set}
-      accessibilityLabel={label}
-      placeholder={label}
-      placeholderTextColor={palette.secondary}
-      secureTextEntry
-      autoCapitalize="none"
-      style={styles.input}
-    />
+    <View style={styles.fieldBox}>
+      <CabinText strong style={styles.fieldLabel}>
+        {label}
+      </CabinText>
+      <TextInput
+        testID={id}
+        value={value}
+        onChangeText={set}
+        accessibilityLabel={label}
+        secureTextEntry
+        autoCapitalize="none"
+        style={styles.input}
+      />
+    </View>
   );
   return (
     <SafeAreaView style={styles.background}>
@@ -398,7 +402,7 @@ export function ChangePasswordScreen({
             {field("cabin-password-current", t("cabin.passwordCurrent"), current, setCurrent)}
             {field("cabin-password-new", t("cabin.passwordNew"), next, setNext)}
             {field("cabin-password-again", t("cabin.passwordAgain"), again, setAgain)}
-            {!!(local || message) && <CabinText accessibilityRole="alert">{local || message}</CabinText>}
+            {!!(local || message) && <Notice tone="danger" text={local || message || ""} />}
             <CabinButton
               tone="primary"
               testID="cabin-password-save"
@@ -522,6 +526,8 @@ const styles = StyleSheet.create({
   form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 12, padding: 18 },
   title: { fontSize: 24, lineHeight: 34 },
   muted: { color: palette.secondary },
+  fieldBox: { gap: 4 },
+  fieldLabel: { fontSize: 14, color: palette.secondary },
   error: { color: palette.red },
   otp: { textAlign: "center", fontSize: 26, letterSpacing: 10 },
   input: {

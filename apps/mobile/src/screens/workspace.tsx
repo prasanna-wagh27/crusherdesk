@@ -1,4 +1,4 @@
-import { operatorLanguage, translator } from "@crusherdesk/i18n";
+import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { can } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +12,7 @@ import {
   watchConnectivity,
 } from "../adapters/platform.android.ts";
 import { CabinButton, CabinSheet, CabinText, ScreenShell, TabBar } from "../components/cabin.tsx";
+import { Choices, Notice } from "../components/kit.tsx";
 import { backTarget, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
@@ -405,6 +406,7 @@ export function Workspace({
         {!locked && page === "home" && plant && (
           <HomeScreen
             t={t}
+            subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
             entries={todayTrips(db, plant.id)}
             canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
             printing={job}
@@ -608,24 +610,29 @@ export function Workspace({
       )}
       {pickPlant && !locked && (
         <CabinSheet t={t} title={t("cabin.choosePlant")} onClose={() => setPickPlant(false)}>
-          {plants.map((item) => (
-            <CabinButton
-              key={item.id}
-              testID={`cabin-plant-${item.code}`}
-              title={item.name}
-              selected={item.id === plant?.id}
-              onPress={() => {
-                db.setState("cabin.plant", item.id);
-                setPlantId(item.id);
-                setPickPlant(false);
-              }}
-            />
-          ))}
+          <Choices
+            t={t}
+            limit={20}
+            options={plants.map((item) => ({
+              id: item.id,
+              title: item.name,
+              testID: `cabin-plant-${item.code}`,
+            }))}
+            value={plant?.id}
+            onChange={(id) => {
+              db.setState("cabin.plant", id);
+              setPlantId(id);
+              setPickPlant(false);
+            }}
+          />
         </CabinSheet>
       )}
       {signingOut && !locked && engine && (
         <CabinSheet t={t} title={t("cabin.signOut")} onClose={() => setSigningOut(false)}>
-          <CabinText accessibilityRole="alert">{t(signOutWarning.key, signOutWarning.vars)}</CabinText>
+          <Notice
+            tone={signOutWarning.blocked ? "warning" : "secondary"}
+            text={t(signOutWarning.key, signOutWarning.vars)}
+          />
           {!signOutWarning.blocked && (
             <CabinButton
               tone="danger"

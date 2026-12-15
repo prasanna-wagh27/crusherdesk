@@ -9,6 +9,7 @@ type Entry = ReturnType<typeof todayTrips>[number];
 /** Cabin home: today's count, one big New trip button, the latest trips with reprint. */
 export function HomeScreen({
   t,
+  subtitle,
   entries,
   canTrip,
   printing,
@@ -17,6 +18,7 @@ export function HomeScreen({
   onPrint,
 }: {
   t: T;
+  subtitle: string;
   entries: Entry[];
   canTrip: boolean;
   printing: boolean;
@@ -27,6 +29,21 @@ export function HomeScreen({
   const unprinted = entries.filter((e) => e.receipt && e.receipt.status !== "printed").length;
   return (
     <ScrollView contentContainerStyle={styles.body}>
+      <View>
+        <CabinText strong accessibilityRole="header" style={styles.title}>
+          {t("dashboard.operatorTitle")}
+        </CabinText>
+        <CabinText style={styles.sub}>{subtitle}</CabinText>
+      </View>
+      {canTrip && (
+        <CabinButton
+          testID="cabin-home-new-trip"
+          tone="primary"
+          height={72}
+          title={`+  ${t("trip.title")}`}
+          onPress={onNewTrip}
+        />
+      )}
       <View style={styles.stats}>
         <CabinCard style={styles.stat}>
           <CabinText style={styles.statLabel}>{t("cabin.page.today")}</CabinText>
@@ -41,15 +58,6 @@ export function HomeScreen({
           </CabinText>
         </CabinCard>
       </View>
-      {canTrip && (
-        <CabinButton
-          testID="cabin-home-new-trip"
-          tone="primary"
-          height={72}
-          title={`+  ${t("trip.title")}`}
-          onPress={onNewTrip}
-        />
-      )}
       <CabinCard style={styles.list}>
         <View style={styles.listHead}>
           <CabinText strong style={styles.listTitle}>
@@ -96,6 +104,7 @@ export function HomeScreen({
 
 const styles = StyleSheet.create({
   body: { padding: 14, gap: 12 },
+  title: { fontSize: 24, lineHeight: 32 },
   flex: { flex: 1, minWidth: 0 },
   stats: { flexDirection: "row", gap: 10 },
   stat: { flex: 1, paddingHorizontal: 14, paddingVertical: 12 },

@@ -1,4 +1,4 @@
-import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
+import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
@@ -1270,9 +1270,22 @@ export function OwnerScreen({
   const lowRoyalty = !!d?.alerts.some((alert) => alert.type === "low_royalty");
   const lowStock = !!d?.alerts.some((alert) => alert.type === "low_stock");
   const plants = [{ id: "all", name: t("plant.all") }, ...session.me.plants];
+  const lang =
+    session.me.user.language === "hi" || session.me.user.language === "en" ? session.me.user.language : "mr";
+  const placeName = plants.find((p) => p.id === selectedPlant)?.name ?? plant.name;
+  const today = formatIST(new Date(), lang, { weekday: "short", day: "numeric", month: "short" });
+  const minus = (paise: number) => `− ${formatPaise(paise)}`;
+  const money = d
+    ? ([
+        ["Cash received", d.cash_paise, palette.green],
+        ["UPI received", d.upi_paise, "#0D74CE"],
+        ["Cheques", d.other_paise, palette.secondary],
+      ] as const)
+    : [];
   return (
     <Page
       title={t("cabin.page.owner")}
+      subtitle={`${today} · ${placeName}`}
       right={
         <CabinButton
           ghost
@@ -1298,35 +1311,63 @@ export function OwnerScreen({
       {notice}
       {d && data && (
         <>
+          {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
+          {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
           <StatGrid>
-            <Stat label={t("cabin.page.today")} value={d.trips} />
+            <Stat label={t("dashboard.tripsToday")} value={d.trips} />
+            <Stat
+              label={t("dashboard.brassSold")}
+              value={formatQuantity(d.qty_brass_milli)}
+              sub={d.qty_ton_milli > 0 ? `${formatQuantity(d.qty_ton_milli)} ${t("units.ton")}` : undefined}
+            />
             <Stat label={t("cabin.todaySales")} value={formatPaise(d.sales_paise)} />
             <Stat
-              label={t("cabin.cashInHand")}
-              value={formatPaise(data.cash.cash_in_hand_paise)}
-              tone="success"
-            />
-            <Stat label={t("cabin.cash.expense")} value={formatPaise(d.expenses_paise)} />
-            <Stat label={t("units.brass")} value={formatQuantity(d.qty_brass_milli)} />
-            <Stat label={t("units.ton")} value={formatQuantity(d.qty_ton_milli)} />
-            <Stat label={t("web.dash.cashVsUpi")} value={formatPaise(d.upi_paise + d.other_paise)} />
-            <Stat
-              label={t("web.dash.udhari")}
+              label={t("dashboard.totalUdhari")}
               value={formatPaise(d.udhari_paise)}
               tone={d.udhari_paise > 0 ? "danger" : undefined}
             />
           </StatGrid>
-          {sections?.attention && (
-            <Section title={t("cabin.needsAttention")}>
-              {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
-              {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
+          <CabinCard style={styles.money}>
+            <View style={styles.moneyHead}>
+              <CabinText strong style={styles.moneyTitle}>
+                {t("Today's money")}
+              </CabinText>
+            </View>
+            {money.map(([label, value, dot]) => (
+              <View key={label} style={styles.moneyRow}>
+                <View style={[styles.dot, { backgroundColor: dot }]} />
+                <CabinText style={kit.grow}>{t(label)}</CabinText>
+                <CabinText strong>{formatPaise(value)}</CabinText>
+              </View>
+            ))}
+            <View style={styles.moneyRow}>
+              <View style={styles.dot} />
+              <CabinText style={kit.grow}>{t("cabin.cash.expense")}</CabinText>
+              <CabinText strong style={styles.owed}>
+                {minus(d.expenses_paise)}
+              </CabinText>
+            </View>
+            <View style={styles.moneyTotal}>
+              <CabinText strong style={kit.grow}>
+                {t("dashboard.cashInHand")}
+              </CabinText>
+              <CabinText strong style={styles.moneyTitle}>
+                {formatPaise(data.cash.cash_in_hand_paise)}
+              </CabinText>
+            </View>
+          </CabinCard>
+          {data.items.length > 0 && (
+            <Section
+              title={t("cabin.needsAttention")}
+              right={<Badge title={String(data.items.length)} tone="primary" />}
+            >
               {data.items.map((item, i) => {
                 const key = `cabin.attention.${item.category}`;
                 const translated = t(key);
                 return (
                   <Row
                     key={JSON.stringify([item.entity, item.entity_id, item.code, item.at])}
-                    first={i === 0 && !lowRoyalty && !lowStock}
+                    first={i === 0}
                     title={translated === key ? t("cabin.needsAttention") : translated}
                     detail={item.ref ?? undefined}
                   />
@@ -1335,17 +1376,25 @@ export function OwnerScreen({
             </Section>
           )}
           {sections?.overdue && (
-            <Section title={t("dashboard.overdueTitle")}>
+            <Section title={t("dashboard.overdueTitle")} hint={t("dashboard.overdueSub")}>
               {d.top_overdue.map((row, i) => (
                 <Row
                   key={row.party_id}
                   first={i === 0}
                   title={row.party_name}
-                  detail={t("dashboard.overdueDays", { n: row.overdue_days })}
                   right={
-                    <CabinText strong style={styles.owed}>
-                      {formatPaise(row.balance_paise)}
-                    </CabinText>
+                    <View style={styles.owedBox}>
+                      <CabinText strong>{formatPaise(row.balance_paise)}</CabinText>
+                      <CabinText
+                        strong
+                        style={[
+                          styles.overdue,
+                          { color: row.overdue_days > 20 ? palette.red : palette.amber },
+                        ]}
+                      >
+                        {t("dashboard.overdueDays", { n: row.overdue_days })}
+                      </CabinText>
+                    </View>
                   }
                 />
               ))}
@@ -1511,5 +1560,30 @@ const styles = StyleSheet.create({
   small: { fontSize: 13, textAlign: "center" },
   net: { fontSize: 22, lineHeight: 30 },
   owed: { color: palette.red },
+  owedBox: { alignItems: "flex-end" },
+  overdue: { fontSize: 13 },
+  money: { overflow: "hidden" },
+  moneyHead: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 },
+  moneyTitle: { fontSize: 17 },
+  moneyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 14,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  moneyTotal: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 56,
+    paddingHorizontal: 14,
+    backgroundColor: palette.brandSoft,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
   struck: { textDecorationLine: "line-through", color: palette.secondary },
 });
