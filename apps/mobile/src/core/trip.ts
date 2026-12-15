@@ -1,9 +1,11 @@
 import type { ClientRow, LocalDatabase } from "@crusherdesk/local-db";
 import type { SlipTrip } from "@crusherdesk/print";
 import {
+  AppError,
   businessDateIST,
   challanSeriesPrefix,
   convertQty,
+  FREIGHT_PAYEES,
   type FreightPayee,
   lookupRate,
   netKg,
@@ -11,6 +13,7 @@ import {
   normalizeReg,
   priceTrip,
   type RateCandidate,
+  UNIT_CODES,
   type UnitCode,
 } from "@crusherdesk/shared";
 import { readLocalRow, stageNewTrip, stageOperation } from "@crusherdesk/sync";
@@ -108,6 +111,90 @@ export const emptyDraft = (): Draft => ({
   pass: null,
 });
 
+/** Where a half-filled trip waits, per plant, so a lock, × or plant switch doesn't lose it. */
+export const draftKey = (plantId: string) => `cabin.tripDraft:${plantId}`;
+
+export const draftStarted = (draft: Draft) =>
+  Boolean(
+    draft.reg ||
+      draft.party ||
+      draft.material ||
+      draft.gross ||
+      draft.brass ||
+      draft.extras.length ||
+      draft.freight ||
+      draft.discount ||
+      draft.gate,
+  );
+
+export const packDraft = (draft: Draft, day: string) => JSON.stringify({ day, draft });
+
+const text = (value: unknown) => (typeof value === "string" ? value : "");
+
+/**
+ * Brings back the same business day's unfinished trip. Vehicle, customer and materials are looked up
+ * again by id so names, rates and credit are today's; anything since removed is left empty.
+ * A royalty pass is not restored, because it may have been used on another trip meanwhile.
+ */
+export function unpackDraft(
+  raw: string | undefined,
+  day: string,
+  data: { vehicles: Vehicle[]; parties: Party[]; materials: Material[] },
+): Draft | null {
+  if (!raw) return null;
+  let saved: { day?: unknown; draft?: Partial<Record<keyof Draft, unknown>> };
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  const old = saved?.draft;
+  if (saved?.day !== day || !old || typeof old !== "object") return null;
+  const id = (value: unknown) =>
+    value && typeof value === "object" && "id" in value && typeof value.id === "string"
+      ? value.id
+      : undefined;
+  const material = (value: unknown) => data.materials.find((m) => m.id === id(value)) ?? null;
+  const party = data.parties.find((p) => p.id === id(old.party)) ?? null;
+  const site =
+    party && old.site && typeof old.site === "object" && id(old.site) && "name" in old.site
+      ? { id: id(old.site)!, name: text(old.site.name) }
+      : null;
+  const draft: Draft = {
+    ...emptyDraft(),
+    vehicle: data.vehicles.find((v) => v.id === id(old.vehicle)) ?? null,
+    reg: text(old.reg),
+    party,
+    site,
+    material: material(old.material),
+    gross: text(old.gross),
+    tare: text(old.tare),
+    brass: text(old.brass),
+    extras: Array.isArray(old.extras)
+      ? old.extras.flatMap((line: unknown) => {
+          const found = material(
+            line && typeof line === "object" && "material" in line ? line.material : null,
+          );
+          const quantity = line && typeof line === "object" && "quantity" in line ? text(line.quantity) : "";
+          return found ? [{ material: found, quantity }] : [];
+        })
+      : [],
+    freight: text(old.freight),
+    discount: text(old.discount),
+    gate: text(old.gate),
+    method: old.method === "upi" ? "upi" : "cash",
+  };
+  const pick = <V extends string>(value: unknown, allowed: readonly V[]) =>
+    allowed.find((option) => option === value);
+  draft.freightBasis = pick(old.freightBasis, ["fixed", "per_unit", "per_ton_km"] as const);
+  draft.freightUnit = pick(old.freightUnit, UNIT_CODES);
+  draft.freightPayee = pick(old.freightPayee, FREIGHT_PAYEES);
+  if (typeof old.freightKm === "string") draft.freightKm = old.freightKm;
+  if (typeof old.transporter === "string") draft.transporter = old.transporter;
+  if (typeof old.freightBilled === "boolean") draft.freightBilled = old.freightBilled;
+  return draftStarted(draft) ? draft : null;
+}
+
 export function selectVehicle(
   vehicle: Vehicle | null,
   registration: string,
@@ -126,6 +213,36 @@ export function selectVehicle(
     material: materials.find((m) => m.id === (lastMaterial ?? hint?.materialId)) ?? null,
     tare: vehicle?.tare?.toString() ?? "",
     brass: vehicle?.capacity ? String(vehicle.capacity / 1000) : "",
+  };
+}
+
+/** The vehicle's full load in the plant's unit for this material, as the cabin pre-fills it. */
+export function capacityIn(
+  vehicle: Vehicle | null,
+  plant: Pick<Plant, "defaultUnit">,
+  material: Material | null,
+): string {
+  if (!vehicle?.capacity) return "";
+  const unit = plant.defaultUnit ?? "brass";
+  if (unit === "brass") return String(vehicle.capacity / 1000);
+  return material ? String(convertQty(vehicle.capacity, "brass", unit, material.factor) / 1000) : "";
+}
+
+/**
+ * Sets the material and, when the quantity is still the vehicle's pre-filled load (or empty),
+ * re-converts that load with the new material's factor. A quantity the operator typed is kept.
+ */
+export function withMaterial(
+  draft: Draft,
+  material: Material | null,
+  plant: Pick<Plant, "defaultUnit">,
+): Draft {
+  const before = capacityIn(draft.vehicle, plant, draft.material);
+  const prefilled = draft.brass === "" || draft.brass === before;
+  return {
+    ...draft,
+    material,
+    brass: prefilled && draft.vehicle?.capacity ? capacityIn(draft.vehicle, plant, material) : draft.brass,
   };
 }
 
@@ -174,6 +291,21 @@ export function measured(draft: Draft, mode: Plant["mode"]) {
 /** The weighbridge net (kg = ton milli) in the plant's default unit, for the cabin readout. */
 export function netInUnit(net: number | null, plant: Pick<Plant, "defaultUnit">, material: Material | null) {
   return net && material ? convertQty(net, "ton", plant.defaultUnit ?? "brass", material.factor) : null;
+}
+
+/** priceTrip, with a discount bigger than the bill turned into a message the cabin can show. */
+function priceOrExplain(input: Parameters<typeof priceTrip>[0]) {
+  try {
+    return priceTrip(input);
+  } catch (error) {
+    if (
+      error instanceof AppError &&
+      Array.isArray(error.details.keys) &&
+      error.details.keys.includes("discount_out_of_range")
+    )
+      throw new TripIssue("cabin.discountTooBig");
+    throw error;
+  }
 }
 
 export class TripIssue extends Error {
@@ -257,12 +389,14 @@ export function prepareTrip(input: {
   const km = basis === "per_ton_km" ? decimal(draft.freightKm ?? "", 1) : null;
   const payee = draft.freightPayee ?? "own";
   const billed = draft.freightBilled ?? true;
-  if (freight && ((basis === "per_ton_km" && !km) || (payee === "transporter" && !draft.transporter)))
-    throw new TripIssue("web.trips.checkFields");
+  // Say which freight field is missing; a generic "check the fields" left operators guessing.
+  if (freight && basis === "per_ton_km" && !km) throw new TripIssue("cabin.freightKm");
+  if (freight && payee === "transporter" && !draft.transporter)
+    throw new TripIssue("cabin.freightTransporter");
   const paid = checkedAmount(draft.gate);
   const price = hideMoney
     ? null
-    : priceTrip({
+    : priceOrExplain({
         items: details.map((v) => ({
           qtyMilli: v.qty,
           unit: v.material.unit,

@@ -1,6 +1,6 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
-import { can } from "@crusherdesk/shared";
+import { businessDateIST, can } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
@@ -17,10 +17,19 @@ import { backTarget, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { type FuelDraft, todayTrips } from "../core/operations.ts";
-import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
+import {
+  checkPin,
+  createPin,
+  forgottenPin,
+  mustLock,
+  type Pin,
+  slowPin,
+  triesLeft,
+  withinTime,
+} from "../core/pin.ts";
 import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, writePin } from "../core/session.ts";
-import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
+import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { HomeScreen } from "./home.tsx";
 import {
@@ -58,6 +67,10 @@ type Page =
   | "support"
   | "customers";
 type Exit = "expired" | "revoked" | "scope" | "logout";
+const PIN_READ_MS = 15_000;
+const PIN_SAVE_MS = 20_000;
+/** PINs saved before the faster hash take one slow check on a budget phone; it is re-saved fast after. */
+const PIN_SLOW_MS = 120_000;
 const initialState: EngineState = {
   online: false,
   pending: 0,
@@ -97,6 +110,12 @@ export function Workspace({
   const checkingPin = useRef(false);
   const denying = useRef(lockedRole);
   const [pinError, setPinError] = useState("");
+  const [pinTries, setPinTries] = useState<number>();
+  const [pinSlow, setPinSlow] = useState(false);
+  const [pinAttempt, setPinAttempt] = useState(0);
+  /** Change PIN from Settings: "verify" asks for the current PIN, "new" sets the next one. */
+  const [changePin, setChangePin] = useState<"verify" | "new">();
+  const [forgotPin, setForgotPin] = useState(false);
   const [languageError, setLanguageError] = useState(false);
   const [languageBusy, setLanguageBusy] = useState(false);
   const [prefs, setPrefs] = useState<Pref>(() => {
@@ -122,7 +141,6 @@ export function Workspace({
   const { capture, document } = useSlipCapture();
 
   useEffect(() => {
-    let relevant = true;
     let backgroundAt: number | null = null;
     const live = cabinEngine({
       session,
@@ -147,6 +165,8 @@ export function Workspace({
       if (lockedRole && mustLock(backgroundAt, Date.now())) {
         denying.current = true;
         setLocked(true);
+        // A real lock ends any Change PIN in progress, so Cancel can't skip it.
+        setChangePin(undefined);
         setReceiptId(undefined);
         setSlips(false);
         setPages(false);
@@ -155,26 +175,35 @@ export function Workspace({
       void live.tick();
       void printer.reconnect();
     });
-    if (lockedRole)
-      void readPin(vault)
-        .then((saved) => {
-          if (relevant) {
-            setPin(saved);
-            setPinLoading(false);
-          }
-        })
-        .catch(() => {
-          if (relevant) setPinError("cabin.setup");
-        });
     void printer.reconnect();
     return () => {
-      relevant = false;
       app.remove();
       bluetooth();
       stopNetwork();
       void live.stop();
     };
-  }, [leave, lockedRole, printer, session, vault]);
+  }, [leave, lockedRole, printer, session]);
+
+  // The saved PIN. A read that fails or hangs shows Try again and Sign in again instead of a dead screen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pinAttempt re-runs the read when Try again is pressed.
+  useEffect(() => {
+    if (!lockedRole) return;
+    let relevant = true;
+    setPinLoading(true);
+    setPinError("");
+    void withinTime(readPin(vault), PIN_READ_MS)
+      .then((saved) => {
+        if (!relevant) return;
+        setPin(saved);
+        setPinLoading(false);
+      })
+      .catch(() => {
+        if (relevant) setPinError("cabin.pinUnreadable");
+      });
+    return () => {
+      relevant = false;
+    };
+  }, [lockedRole, vault, pinAttempt]);
 
   // Android back: any page but Home returns to Home instead of closing the app. Sheets and the PIN
   // screen are Modals and handle back themselves (onRequestClose).
@@ -294,31 +323,85 @@ export function Workspace({
       });
   }
 
+  function signInAgain(forget: boolean) {
+    setForgotPin(false);
+    void (async () => {
+      // Forgot PIN marks the record so the next sign-in drops it and asks for a new PIN.
+      if (forget && pin) await withinTime(vault.set(PIN_KEY, JSON.stringify(forgottenPin(pin))), PIN_SAVE_MS);
+    })()
+      .catch(() => undefined)
+      .then(() => (engine ? engine.stop() : undefined))
+      .then(() => leave(session, "expired"));
+  }
+
   function verifyPin(code: string) {
-    if (checkingPin.current || !engine?.active) return;
+    if (checkingPin.current) return;
+    if (!engine?.active) {
+      // The pad already cleared the digits, so say so instead of dropping them silently.
+      setPinError("cabin.pinTryAgain");
+      return;
+    }
     checkingPin.current = true;
+    const creating = !pin || changePin === "new";
+    const slow = !creating && slowPin(pin);
+    setPinSlow(slow);
     setPinBusy(true);
     setPinError("");
-    void writePin(vault, async () => {
-      const next = pin ? await checkPin(code, pin, vault.hash) : null;
-      const record = next?.record ?? (await createPin(code, vault.salt(), vault.hash));
-      if (!engine.active) return;
-      await vault.set(PIN_KEY, JSON.stringify(record));
-      if (!engine.active) return;
-      setPin(record);
-      if (next?.signInAgain) {
-        await engine.stop();
-        await leave(session, "expired");
-      } else if (!next || next.unlocked) {
-        denying.current = false;
-        setLocked(false);
-      } else setPinError("cabin.pinWrong");
-    })
-      .catch(() => setPinError("cabin.setup"))
+    setPinTries(undefined);
+    void withinTime(
+      writePin(vault, async () => {
+        const next = creating || !pin ? null : await checkPin(code, pin, vault.hash);
+        const record = next?.record ?? (await createPin(code, vault.salt(), vault.hash));
+        if (!engine.active) return;
+        await vault.set(PIN_KEY, JSON.stringify(record));
+        if (!engine.active) return;
+        setPin(record);
+        if (next?.signInAgain) {
+          await engine.stop();
+          await leave(session, "expired");
+        } else if (next && !next.unlocked) {
+          setPinError("cabin.pinWrong");
+          setPinTries(triesLeft(record));
+        } else if (changePin === "verify") {
+          setChangePin("new");
+        } else {
+          setChangePin(undefined);
+          denying.current = false;
+          setLocked(false);
+        }
+      }),
+      slow ? PIN_SLOW_MS : PIN_SAVE_MS,
+    )
+      .catch((error: unknown) =>
+        setPinError(
+          error instanceof Error && error.message === "cabin.pinSlow"
+            ? "cabin.pinSlow"
+            : "cabin.pinSaveFailed",
+        ),
+      )
       .finally(() => {
         checkingPin.current = false;
         setPinBusy(false);
+        setPinSlow(false);
       });
+  }
+
+  function startChangePin() {
+    if (!pin || !engine?.active) return;
+    setPinError("");
+    setPinTries(undefined);
+    setChangePin("verify");
+    denying.current = true;
+    setLocked(true);
+  }
+
+  function cancelChangePin() {
+    if (pinBusy) return;
+    setChangePin(undefined);
+    setPinError("");
+    setPinTries(undefined);
+    denying.current = false;
+    setLocked(false);
   }
 
   const more: MoreItem[] = tabs
@@ -442,6 +525,9 @@ export function Workspace({
                 }
                 capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
                 onClose={() => go("home")}
+                businessDate={businessDateIST(new Date())}
+                savedDraft={db.state(draftKey(plant.id))}
+                keepDraft={(packed) => db.setState(draftKey(plant.id), packed ?? "")}
                 onSave={async (draft, photo, gatePhoto) => {
                   if (denying.current || !engine.active) throw new TripIssue("cabin.signIn");
                   return engine.create(draft, plant, photo, gatePhoto);
@@ -486,6 +572,7 @@ export function Workspace({
                   setPlantId(id);
                 }}
                 support={() => go("support")}
+                changePin={lockedRole && pin ? startChangePin : undefined}
                 signOut={engine ? () => setSigningOut(true) : undefined}
                 printer={
                   <PrinterSetup
@@ -592,19 +679,46 @@ export function Workspace({
       </ScreenShell>
       {document}
       {locked && (
-        <Modal visible onRequestClose={() => undefined}>
+        <Modal visible onRequestClose={changePin ? cancelChangePin : () => undefined}>
           {pinLoading ? (
-            <View className="flex-1 items-center justify-center bg-background">
+            <View className="flex-1 items-center justify-center gap-3 bg-background p-4">
               <CabinText>{t(pinError || "cabin.working")}</CabinText>
+              {!!pinError && (
+                <>
+                  <CabinButton
+                    tone="primary"
+                    title={t("web.retry")}
+                    onPress={() => setPinAttempt((n) => n + 1)}
+                  />
+                  <CabinButton title={t("cabin.pinSignIn")} onPress={() => signInAgain(false)} />
+                </>
+              )}
             </View>
           ) : (
             <PinScreen
               t={t}
-              setup={!pin}
+              setup={!pin || changePin === "new"}
+              title={changePin === "verify" ? "cabin.pinCurrent" : undefined}
               busy={pinBusy}
-              error={pinError ? t(pinError) : undefined}
+              slow={pinSlow}
+              error={
+                pinError
+                  ? [t(pinError), pinTries === undefined ? "" : t("cabin.pinTriesLeft", { n: pinTries })]
+                      .filter(Boolean)
+                      .join(" ")
+                  : undefined
+              }
+              forgot={pin && !changePin ? () => setForgotPin(true) : undefined}
+              cancel={changePin ? cancelChangePin : undefined}
               submit={verifyPin}
             />
+          )}
+          {forgotPin && (
+            <CabinSheet t={t} title={t("cabin.pinForgot")} onClose={() => setForgotPin(false)}>
+              <Notice tone="secondary" text={t("cabin.pinForgotHelp")} />
+              <CabinButton tone="primary" title={t("cabin.pinSignIn")} onPress={() => signInAgain(true)} />
+              <CabinButton title={t("common.cancel")} onPress={() => setForgotPin(false)} />
+            </CabinSheet>
           )}
         </Modal>
       )}

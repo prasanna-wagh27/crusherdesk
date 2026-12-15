@@ -21,16 +21,21 @@ import {
 import type { catalog } from "../core/catalog.ts";
 import {
   appendDigit,
+  capacityIn,
   type Draft,
   decimal,
+  draftStarted,
   emptyDraft,
   type Material,
   measured,
   netInUnit,
   type Plant,
+  packDraft,
   type Receipt,
   selectParty,
   selectVehicle,
+  unpackDraft,
+  withMaterial,
 } from "../core/trip.ts";
 
 type Data = ReturnType<typeof catalog>;
@@ -62,6 +67,9 @@ export function TripScreen({
   capturePhoto,
   onReceipt,
   onClose,
+  businessDate,
+  savedDraft,
+  keepDraft,
 }: {
   t: T;
   plant: Plant;
@@ -79,8 +87,32 @@ export function TripScreen({
   onReceipt: (receipt: Receipt) => void;
   /** The × in the trip header: back to Home. */
   onClose: () => void;
+  /** Today's business date; a draft kept from another day is not restored. */
+  businessDate?: string;
+  /** The half-filled trip kept for this plant, read once when the screen opens. */
+  savedDraft?: string;
+  /** Keeps the half-filled trip (null clears it) so a lock, × or plant switch doesn't lose it. */
+  keepDraft?: (packed: string | null) => void;
 }) {
-  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [restored] = useState(() => (businessDate ? unpackDraft(savedDraft, businessDate, data) : null));
+  const [draft, setDraft] = useState<Draft>(() => restored ?? emptyDraft());
+  const [restoredNote, setRestoredNote] = useState(Boolean(restored));
+  const kept = useRef(savedDraft ?? "");
+  useEffect(() => {
+    if (!keepDraft || !businessDate) return;
+    const packed = draftStarted(draft) ? packDraft(draft, businessDate) : "";
+    if (packed === kept.current) return;
+    kept.current = packed;
+    keepDraft(packed || null);
+  }, [draft, businessDate, keepDraft]);
+  function startOver() {
+    setDraft(emptyDraft());
+    setPhoto(undefined);
+    setGatePhoto(undefined);
+    setReplaceNext(true);
+    setRestoredNote(false);
+    setError("");
+  }
   const [sheet, setSheet] = useState<Sheet>();
   const [plate, setPlate] = useState("");
   const [photo, setPhoto] = useState<string>();
@@ -129,13 +161,10 @@ export function TripScreen({
     const hint = data.recent.find((r) => r.reg === reg);
     const lastMaterial = data.recent.find((r) => r.partyId === hint?.partyId)?.materialId;
     const next = selectVehicle(vehicle, reg, hint, data.parties, data.materials, lastMaterial);
-    if (next.brass && next.material && plant.defaultUnit && plant.defaultUnit !== "brass") {
-      next.brass = String(
-        convertQty(decimal(next.brass, 3)!, "brass", plant.defaultUnit, next.material.factor) / 1000,
-      );
-    } else if (next.brass && plant.defaultUnit && plant.defaultUnit !== "brass") next.brass = "";
+    next.brass = capacityIn(vehicle, plant, next.material);
     setDraft(next);
     setReplaceNext(true);
+    setRestoredNote(false);
     setSheet(undefined);
   }
   function scanSlip(forGate = false) {
@@ -212,6 +241,15 @@ export function TripScreen({
         </CabinText>
       </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.steps} keyboardShouldPersistTaps="handled">
+        {restoredNote && (
+          <CabinCard style={styles.step}>
+            <CabinText testID="cabin-draft-restored">{t("cabin.draftRestored")}</CabinText>
+            <View style={styles.wrap}>
+              <CabinButton title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} height={48} />
+              <CabinButton title={t("cabin.draftStartOver")} onPress={startOver} height={48} />
+            </View>
+          </CabinCard>
+        )}
         {step(
           1,
           t("trip.vehicle"),
@@ -462,7 +500,11 @@ export function TripScreen({
             const party = data.parties.find((p) => p.id === id)!;
             const current = data.recent.find((r) => r.partyId === party.id);
             setDraft((old) =>
-              selectParty(old, party, data.materials.find((m) => m.id === current?.materialId) ?? null),
+              withMaterial(
+                selectParty(old, party, old.material),
+                data.materials.find((m) => m.id === current?.materialId) ?? null,
+                plant,
+              ),
             );
             setSheet(undefined);
           }}
@@ -475,7 +517,8 @@ export function TripScreen({
           close={() => setSheet(undefined)}
           options={data.materials.map((material) => ({ id: material.id, title: material.name }))}
           choose={(id) => {
-            update("material", data.materials.find((m) => m.id === id)!);
+            const material = data.materials.find((m) => m.id === id)!;
+            setDraft((old) => withMaterial(old, material, plant));
             setSheet(undefined);
           }}
         />

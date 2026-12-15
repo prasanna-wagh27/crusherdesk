@@ -428,12 +428,22 @@ export function PinScreen({
   busy,
   error,
   submit,
+  title,
+  slow,
+  forgot,
+  cancel,
 }: {
   t: T;
   setup: boolean;
   busy: boolean;
   error?: string;
   submit: (pin: string) => void;
+  /** Overrides the unlock heading, e.g. "enter your current PIN" when changing it. */
+  title?: string;
+  /** A PIN saved by an older version takes up to a minute to check once. */
+  slow?: boolean;
+  forgot?: () => void;
+  cancel?: () => void;
 }) {
   const [entry, setEntry] = useState("");
   // Setup asks twice: the first entry is kept here and nothing is saved until the second matches.
@@ -446,7 +456,7 @@ export function PinScreen({
         <View style={styles.pinHead}>
           <BrandMark size={20} />
           <CabinText strong accessibilityRole="header" style={[styles.title, styles.center]}>
-            {t(!setup ? "cabin.pinUnlock" : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
+            {t(!setup ? (title ?? "cabin.pinUnlock") : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
           </CabinText>
           <CabinText style={[styles.muted, styles.center]}>{t("cabin.pinLength")}</CabinText>
         </View>
@@ -479,7 +489,17 @@ export function PinScreen({
             if (step.pin) submit(step.pin);
           }}
         />
-        {busy && <CabinText style={[styles.muted, styles.center]}>{t("cabin.working")}</CabinText>}
+        {busy && (
+          <CabinText style={[styles.muted, styles.center]}>
+            {t(slow ? "cabin.pinChecking" : "cabin.working")}
+          </CabinText>
+        )}
+        {(forgot || cancel) && (
+          <View style={styles.pinLinks}>
+            {forgot && <CabinButton ghost title={t("cabin.pinForgot")} disabled={busy} onPress={forgot} />}
+            {cancel && <CabinButton ghost title={t("common.cancel")} disabled={busy} onPress={cancel} />}
+          </View>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -558,4 +578,5 @@ const styles = StyleSheet.create({
   pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#BDBDBD" },
   pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
   pinMessage: { minHeight: 24 },
+  pinLinks: { flexDirection: "row", justifyContent: "center", gap: 12 },
 });

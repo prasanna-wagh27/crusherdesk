@@ -31,6 +31,7 @@ import {
 import type { Engine } from "../core/engine.ts";
 import {
   type BoulderDraft,
+  boulderBatch,
   boulderTare,
   cabinEditItems,
   canEndTrip,
@@ -44,6 +45,7 @@ import {
   fuelVehicles,
   isDieselCategory,
   type lookupUnsigned,
+  netToday,
   numberKeyboard,
   operationMessage,
   operationParties,
@@ -907,6 +909,7 @@ export function BoulderScreen({
   const hideMoney = session.me.membership.hideMoney;
   const transporters = open === "transport" ? operationParties(session.db, "transporter") : [];
   const tare = draft.tare || (boulderTare(session.db, draft.reg)?.toString() ?? "");
+  const batch = boulderBatch(draft);
   const net = Number(draft.gross) > Number(tare) ? Number(draft.gross) - Number(tare) : null;
   const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
   const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
@@ -1053,7 +1056,7 @@ export function BoulderScreen({
             )}
             {open !== "weigh" && (
               <FormField
-                label={t("cabin.ton")}
+                label={t(draft.mode === "bulk" ? "cabin.boulder.tonsEach" : "cabin.ton")}
                 value={draft.tons}
                 set={(v) => update("tons", v)}
                 max={10}
@@ -1107,7 +1110,7 @@ export function BoulderScreen({
           <Section title={t("cabin.rate")}>
             {!hideMoney ? (
               <FormField
-                label={t("cabin.rate")}
+                label={t(draft.mode === "per_ton" ? "cabin.boulder.ratePerTon" : "cabin.boulder.ratePerTrip")}
                 value={draft.rate}
                 set={(v) => update("rate", v)}
                 max={12}
@@ -1115,6 +1118,17 @@ export function BoulderScreen({
               />
             ) : (
               <CabinText style={kit.muted}>{t("cabin.boulder.priceLater")}</CabinText>
+            )}
+            {batch && (
+              <CabinText strong testID="cabin-boulder-batch">
+                {batch.amountPaise !== null && !hideMoney
+                  ? t("cabin.boulder.batchTotal", {
+                      n: batch.trips,
+                      tons: formatQuantity(batch.tonsMilli),
+                      amount: formatPaise(batch.amountPaise),
+                    })
+                  : t("cabin.boulder.batchTons", { n: batch.trips, tons: formatQuantity(batch.tonsMilli) })}
+              </CabinText>
             )}
           </Section>
           <CabinButton
@@ -1135,7 +1149,9 @@ export function BoulderScreen({
               />
               {!hideMoney && (
                 <FormField
-                  label={t("cabin.boulder.transportAmount")}
+                  label={t(
+                    draft.mode === "bulk" ? "cabin.boulder.transportEach" : "cabin.boulder.transportAmount",
+                  )}
                   value={draft.transport ?? ""}
                   set={(v) => update("transport", v)}
                   max={12}
@@ -1277,9 +1293,9 @@ export function OwnerScreen({
   const minus = (paise: number) => `− ${formatPaise(paise)}`;
   const money = d
     ? ([
-        ["Cash received", d.cash_paise, palette.green],
-        ["UPI received", d.upi_paise, "#0D74CE"],
-        ["Cheques", d.other_paise, palette.secondary],
+        ["cabin.owner.cashIn", d.cash_paise, palette.green],
+        ["cabin.owner.upiIn", d.upi_paise, "#0D74CE"],
+        ["cabin.owner.cheques", d.other_paise, palette.secondary],
       ] as const)
     : [];
   return (
@@ -1330,7 +1346,7 @@ export function OwnerScreen({
           <CabinCard style={styles.money}>
             <View style={styles.moneyHead}>
               <CabinText strong style={styles.moneyTitle}>
-                {t("Today's money")}
+                {t("cabin.owner.money")}
               </CabinText>
             </View>
             {money.map(([label, value, dot]) => (
@@ -1349,11 +1365,20 @@ export function OwnerScreen({
             </View>
             <View style={styles.moneyTotal}>
               <CabinText strong style={kit.grow}>
-                {t("dashboard.cashInHand")}
+                {t("cabin.owner.netToday")}
               </CabinText>
               <CabinText strong style={styles.moneyTitle}>
-                {formatPaise(data.cash.cash_in_hand_paise)}
+                {formatPaise(netToday(d))}
               </CabinText>
+            </View>
+            {/* Cash in hand comes from the cash book (all days, all cash moves), so it stands apart from today's sum. */}
+            <View style={styles.moneyRow}>
+              <View style={styles.dot} />
+              <View style={kit.grow}>
+                <CabinText>{t("dashboard.cashInHand")}</CabinText>
+                <CabinText style={kit.muted}>{t("cabin.owner.cashBookNote")}</CabinText>
+              </View>
+              <CabinText strong>{formatPaise(data.cash.cash_in_hand_paise)}</CabinText>
             </View>
           </CabinCard>
           {data.items.length > 0 && (

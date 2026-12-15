@@ -16,6 +16,25 @@ export interface Pin {
 }
 export type PinHash = (pin: string, salt: string, rounds: number) => Promise<string>;
 
+/** A PIN saved before `rounds` was stored: its one-off check runs the slow legacy hash. */
+export const slowPin = (record: Pin | null) =>
+  record !== null && (record.rounds ?? LEGACY_ROUNDS) !== PIN_ROUNDS;
+
+/** Wrong tries left before the phone signs out. */
+export const triesLeft = (record: Pin) => Math.max(0, PIN_LIMIT - record.failures);
+
+/** A record that sends the next sign-in to PIN setup (finish() drops a PIN with failures). */
+export const forgottenPin = (record: Pin): Pin => ({ ...record, failures: PIN_LIMIT });
+
+/** Rejects a promise that has not settled in `ms`, so a stuck secure-storage call cannot freeze the PIN pad. */
+export function withinTime<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("cabin.pinSlow")), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 export function mustLock(backgroundAt: number | null, now: number) {
   return backgroundAt !== null && now - backgroundAt >= LOCK_AFTER_MS;
 }

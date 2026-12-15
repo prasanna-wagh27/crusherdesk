@@ -44,6 +44,7 @@ export function SettingsScreen({
   selectPlant,
   printer,
   support,
+  changePin,
   signOut,
 }: {
   t: T;
@@ -56,6 +57,7 @@ export function SettingsScreen({
   selectPlant: (id: string) => void;
   printer: ReactNode;
   support: () => void;
+  changePin?: () => void;
   signOut?: () => void;
 }) {
   return (
@@ -85,6 +87,7 @@ export function SettingsScreen({
       {printer}
       <Section title={t("cabin.settings.help")}>
         <CabinButton title={t("cabin.page.support")} onPress={support} />
+        {changePin && <CabinButton title={t("cabin.pinChange")} onPress={changePin} />}
         {signOut && <CabinButton title={t("cabin.signOut")} onPress={signOut} />}
       </Section>
     </Page>

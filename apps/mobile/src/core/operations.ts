@@ -439,6 +439,27 @@ export function saveBoulder(
   return count;
 }
 
+/**
+ * Bulk boulder copies the tons and the rate onto every trip, so the screen shows what the whole batch
+ * adds up to before Save. Null until the trip count and tons are both valid.
+ */
+export function boulderBatch(draft: Pick<BoulderDraft, "mode" | "trips" | "tons" | "rate">) {
+  if (draft.mode !== "bulk") return null;
+  const trips = decimal(draft.trips, 0);
+  const tons = decimal(draft.tons, 3);
+  if (!trips || !tons || trips > 200) return null;
+  const rate = draft.rate ? decimal(draft.rate, 2) : null;
+  return { trips, tonsMilli: trips * tons, amountPaise: rate ? trips * rate : null };
+}
+
+/** The owner card's bottom line: what came in today minus today's expenses, so the rows above add up to it. */
+export const netToday = (d: {
+  cash_paise: number;
+  upi_paise: number;
+  other_paise: number;
+  expenses_paise: number;
+}) => d.cash_paise + d.upi_paise + d.other_paise - d.expenses_paise;
+
 /** What a Cash expense typed as "Diesel" carries into the Diesel Log: the amount and, where it has one, the method. */
 export function dieselPrefill(amount: string, method: PayMethod): Pick<FuelDraft, "amount" | "payMethod"> {
   return method === "cash" || method === "upi" ? { amount, payMethod: method } : { amount };

@@ -139,9 +139,30 @@ export function authCredentials(id: string, password: string) {
   return { path: "sign-in/phone-number", body: { phoneNumber: phone, password } };
 }
 
+export class BadPin extends Error {
+  constructor() {
+    super("cabin.pinUnreadable");
+  }
+}
+const isPin = (value: unknown): value is Pin =>
+  typeof value === "object" &&
+  value !== null &&
+  typeof (value as Pin).salt === "string" &&
+  typeof (value as Pin).digest === "string" &&
+  Number.isSafeInteger((value as Pin).failures);
+
+/** The saved PIN record; a record that cannot be parsed throws BadPin (it is never treated as "no PIN"). */
 export const readPin = async (vault: Vault): Promise<Pin | null> => {
   const pin = await vault.get(PIN_KEY);
-  return pin ? (JSON.parse(pin) as Pin) : null;
+  if (!pin) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(pin);
+  } catch {
+    throw new BadPin();
+  }
+  if (!isPin(parsed)) throw new BadPin();
+  return parsed;
 };
 
 export function writePin<T>(vault: Vault, write: () => Promise<T>): Promise<T> {
@@ -230,8 +251,12 @@ export function sessionService(
       });
       await vault.set(DEVICE_KEY, JSON.stringify(device));
       await vault.set(LOGIN_KEY, JSON.stringify({ token, device } satisfies SessionRecord));
-      const pin = await readPin(vault);
-      if (pin && pin.failures > 0) await vault.remove(PIN_KEY);
+      // A fresh sign-in proves the user, so a PIN that was locked out, forgotten or unreadable starts over.
+      const pin = await readPin(vault).catch((error: unknown) => {
+        if (error instanceof BadPin) return "bad" as const;
+        throw error;
+      });
+      if (pin === "bad" || (pin && pin.failures > 0)) await vault.remove(PIN_KEY);
       return { ...opened, me: identity, device, vault, api: apiWith(token, device.id, device.company) };
     } catch (error) {
       opened.close();
