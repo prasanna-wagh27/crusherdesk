@@ -102,6 +102,15 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Trip save errors name the fix: missing km for per-ton-km freight, missing transporter, a discount bigger than the bill — `apps/mobile/test/mobile-fixes.test.ts`
 - [x] Bulk boulder labels Tons, Rate and Transport as per trip and shows the batch total (trips × tons, trips × rate) before Save — `apps/mobile/test/mobile-fixes.test.ts`
 - [x] Owner money card: its bottom line is Net today (cash + UPI + cheques − expenses), and Cash in hand from the cash book is shown on its own line; the card's labels are translated — `apps/mobile/test/mobile-fixes.test.ts`, `packages/i18n/test/i18n.test.ts`
+- [x] Home's trip count and "not printed" count leave out cancelled trips and returned loads, the same as Today — `apps/mobile/test/mobile-fixes.test.ts`
+- [x] Owner dashboard: only the dashboard call is required; cash in hand, Needs Attention and the operator list fill in when they load, with a note when some didn't; offline it shows today's last figures with the time they were read, never once the PIN locks; partners see it too (Hide Money and operators don't) — `apps/mobile/test/mobile-fixes-db.test.ts`, `apps/mobile/test/mobile-fixes.test.ts`, `apps/mobile/test/remaining.test.ts`
+- [x] A trip with a quantity change waiting to upload says its slip prints again after the upload, instead of the Reprint button just disappearing — _typecheck only, needs a phone_
+- [x] Boulder with "Weigh it" open and no gross is refused with a message instead of saving a hidden Ton value — `apps/mobile/test/mobile-fixes-db.test.ts`
+- [x] Payments list customers first for money in and suppliers/transporters first for money out, show each party's type and how many more a search would find; the trip customer picker marks paused and warned customers before Save — `apps/mobile/test/mobile-fixes-db.test.ts` _(picker hint needs a phone)_
+- [x] Expense category offers the plant's most used categories as one-tap choices, one spelling each, and still takes free text — `apps/mobile/test/mobile-fixes-db.test.ts`
+- [x] Customer statement offers Last 30 days, This month and Last month in one tap, and still takes typed dates — `apps/mobile/test/mobile-fixes.test.ts`
+- [x] Messages that tell staff to "contact the owner" tell the owner what to do instead; a save while locked or signed out says so rather than showing "Sign in" as an error — `apps/mobile/test/mobile-fixes.test.ts`
+- [x] Trip catalog and Home's trip list are read again only when the engine reports a change or the plant or language changes, not on every render — _typecheck only_
 
 ## Cabin home redesign
 

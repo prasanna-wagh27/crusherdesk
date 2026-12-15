@@ -38,7 +38,9 @@ import {
   customerPdf,
   dieselPrefill,
   editCabinTrip,
+  endedTrip,
   endTrip,
+  expenseCategories,
   type FuelDraft,
   findUnsigned,
   fuelMachinery,
@@ -51,6 +53,7 @@ import {
   operationParties,
   ownerDashboard,
   ownerSections,
+  paymentParties,
   photoRequired,
   proofPhoto,
   resetOperator,
@@ -58,9 +61,11 @@ import {
   saveCash,
   saveFuel,
   savePass,
+  statementPresets,
   statementRange,
   todayFuel,
   todayTrips,
+  tripCounts,
 } from "../core/operations.ts";
 import type { CabinSession } from "../core/session.ts";
 import { appendDigit, type Plant, type Receipt } from "../core/trip.ts";
@@ -138,8 +143,7 @@ export function TodayScreen({
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const editItems = editing ? cabinEditItems(session.db, editing) : [];
   const { busy, notice, run } = useOperation(t);
-  const live = entries.filter((e) => !["cancelled", "rejected"].includes(String(e.row.status)));
-  const unprinted = entries.filter((e) => e.row.status === "entered").length;
+  const { live, unprinted } = tripCounts(entries);
   function open(id: string, kind: "cancel" | "reject") {
     setMenu(undefined);
     setReason("");
@@ -149,7 +153,7 @@ export function TodayScreen({
     <Page
       title={t("cabin.page.today")}
       subtitle={[
-        t("common.trips", { n: live.length }),
+        t("common.trips", { n: live }),
         unprinted > 0 ? `${t("cabin.notPrinted")}: ${unprinted}` : "",
       ]
         .filter(Boolean)
@@ -167,15 +171,15 @@ export function TodayScreen({
         const items = (receipt?.slip.items ?? []).map((item) =>
           [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(" · "),
         );
-        const canPrint = Boolean(
-          receipt?.slip.challanNo &&
-            !["cancelled", "rejected"].includes(String(row.status)) &&
-            !session.db.one(
-              "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
-              id,
-            ),
-        );
-        const ended = ["cancelled", "rejected"].includes(String(row.status));
+        const ended = endedTrip(row.status);
+        // A slip printed before a quantity change uploads would show the old figures, so it waits, and says why.
+        const editWaiting =
+          !ended &&
+          session.db.one(
+            "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
+            id,
+          ) !== undefined;
+        const canPrint = Boolean(receipt?.slip.challanNo && !ended && !editWaiting);
         return (
           <CabinCard key={id} style={[styles.trip, ended && styles.ended]}>
             <View style={styles.tripHead}>
@@ -201,6 +205,7 @@ export function TodayScreen({
               </CabinText>
             ))}
             {mismatch && <Notice tone="warning" text={t("cabin.ocrMismatch")} />}
+            {editWaiting && receipt && <Notice tone="secondary" text={t("cabin.printAfterEdit")} />}
             {(canPrint || canEndTrip(session, row)) && (
               <View style={kit.pair}>
                 {canPrint && receipt && (
@@ -446,7 +451,9 @@ export function CashScreen({
   const [camera, setCamera] = useState(false);
   const [photo, setPhoto] = useState<string>();
   const { busy, notice, setFeedback, run } = useOperation(t);
-  const parties = kind === "in" || kind === "out" ? operationParties(session.db, null, search) : [];
+  const categories = kind === "expense" ? expenseCategories(session.db, plant.id) : [];
+  const parties =
+    kind === "in" || kind === "out" ? paymentParties(session.db, kind, search) : { rows: [], more: 0 };
   const recipients = session.me.plants.find((p) => p.id === plant.id)?.handoverRecipients ?? [];
   const save = () =>
     run(async () => {
@@ -536,6 +543,14 @@ export function CashScreen({
       )}
       {kind === "expense" && (
         <Section title={t("cabin.expenseCategory")}>
+          {categories.length > 0 && (
+            <Choices
+              t={t}
+              options={categories.map((name) => ({ id: name, title: name }))}
+              value={categories.find((name) => name.toLowerCase() === extra.trim().toLowerCase()) ?? ""}
+              onChange={setExtra}
+            />
+          )}
           <FormField label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
           {!!openDiesel && can(member, "fuel.create", plant.id) && (
             <CabinButton
@@ -562,10 +577,16 @@ export function CashScreen({
           <FormField label={t("common.search")} value={search} set={setSearch} />
           <Choices
             t={t}
-            options={parties.map((p) => ({ id: p.id, title: p.name }))}
+            options={parties.rows.map((p) => ({
+              id: p.id,
+              title: p.type ? `${p.name} · ${t(`cabin.partyType.${p.type}`)}` : p.name,
+            }))}
             value={party}
             onChange={setParty}
           />
+          {parties.more > 0 && (
+            <CabinText style={kit.muted}>{t("cabin.morePartiesSearch", { n: parties.more })}</CabinText>
+          )}
         </Section>
       )}
       <Section title={t("common.amount")}>
@@ -933,10 +954,16 @@ export function BoulderScreen({
             newId(),
           ),
       );
-      saveBoulder(session, plant.id, { ...draft, tare }, new Date(trustedNow(session.db)), {
-        id,
-        attachment,
-      });
+      saveBoulder(
+        session,
+        plant.id,
+        { ...draft, tare, weighed: open === "weigh" },
+        new Date(trustedNow(session.db)),
+        {
+          id,
+          attachment,
+        },
+      );
       setLastSaved(draft.mode === "bulk" ? undefined : id);
       setPhoto(undefined);
       update("reg", "");
@@ -1327,6 +1354,15 @@ export function OwnerScreen({
       {notice}
       {d && data && (
         <>
+          {data.stale && (
+            <Notice
+              tone="warning"
+              text={t("cabin.owner.stale", {
+                time: formatIST(new Date(data.stale), lang, { hour: "numeric", minute: "2-digit" }),
+              })}
+            />
+          )}
+          {!data.stale && data.missing && <Notice tone="secondary" text={t("cabin.owner.partial")} />}
           {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
           {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
           <StatGrid>
@@ -1372,14 +1408,16 @@ export function OwnerScreen({
               </CabinText>
             </View>
             {/* Cash in hand comes from the cash book (all days, all cash moves), so it stands apart from today's sum. */}
-            <View style={styles.moneyRow}>
-              <View style={styles.dot} />
-              <View style={kit.grow}>
-                <CabinText>{t("dashboard.cashInHand")}</CabinText>
-                <CabinText style={kit.muted}>{t("cabin.owner.cashBookNote")}</CabinText>
+            {data.cash && (
+              <View style={styles.moneyRow}>
+                <View style={styles.dot} />
+                <View style={kit.grow}>
+                  <CabinText>{t("dashboard.cashInHand")}</CabinText>
+                  <CabinText style={kit.muted}>{t("cabin.owner.cashBookNote")}</CabinText>
+                </View>
+                <CabinText strong>{formatPaise(data.cash.cash_in_hand_paise)}</CabinText>
               </View>
-              <CabinText strong>{formatPaise(data.cash.cash_in_hand_paise)}</CabinText>
-            </View>
+            )}
           </CabinCard>
           {data.items.length > 0 && (
             <Section
@@ -1506,6 +1544,7 @@ export function CustomerShare({
   const { busy, notice, setFeedback, run } = useOperation(t);
   const customers = operationParties(session.db, "customer", search);
   const rangeError = statementRange(from, to);
+  const presets = statementPresets(today);
   return (
     <Page
       title={t("nav.customers")}
@@ -1554,6 +1593,17 @@ export function CustomerShare({
         {customers.length === 0 && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
       </Section>
       <Section>
+        <Choices
+          t={t}
+          options={presets.map((range) => ({ id: range.id, title: t(`cabin.range.${range.id}`) }))}
+          value={presets.find((range) => range.from === from && range.to === to)?.id ?? ""}
+          onChange={(id) => {
+            const range = presets.find((r) => r.id === id);
+            if (!range) return;
+            setFrom(range.from);
+            setTo(range.to);
+          }}
+        />
         <View style={kit.pair}>
           <FormField label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} style={kit.grow} />
           <FormField label={t("cabin.dateTo")} value={to} set={setTo} max={10} style={kit.grow} />

@@ -1,7 +1,7 @@
 import { formatQuantity } from "@crusherdesk/i18n";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
-import type { todayTrips } from "../core/operations.ts";
+import { type todayTrips, tripCounts } from "../core/operations.ts";
 import type { Receipt } from "../core/trip.ts";
 
 type Entry = ReturnType<typeof todayTrips>[number];
@@ -26,7 +26,7 @@ export function HomeScreen({
   onToday: () => void;
   onPrint: (receipt: Receipt) => void;
 }) {
-  const unprinted = entries.filter((e) => e.receipt && e.receipt.status !== "printed").length;
+  const { live, unprinted } = tripCounts(entries);
   return (
     <ScrollView contentContainerStyle={styles.body}>
       <View>
@@ -48,7 +48,7 @@ export function HomeScreen({
         <CabinCard style={styles.stat}>
           <CabinText style={styles.statLabel}>{t("cabin.page.today")}</CabinText>
           <CabinText strong testID="cabin-home-trips" style={styles.statValue}>
-            {entries.length}
+            {live}
           </CabinText>
         </CabinCard>
         <CabinCard style={styles.stat}>

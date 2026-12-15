@@ -1,7 +1,7 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { businessDateIST, can } from "@crusherdesk/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
@@ -13,10 +13,10 @@ import {
 } from "../adapters/platform.android.ts";
 import { CabinButton, CabinSheet, CabinText, ScreenShell, TabBar } from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
-import { backTarget, signOutPrompt } from "../core/cabin-ui.ts";
+import { backTarget, forRole, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
-import { type FuelDraft, todayTrips } from "../core/operations.ts";
+import { dashboardViewer, type FuelDraft, todayTrips } from "../core/operations.ts";
 import {
   checkPin,
   createPin,
@@ -94,7 +94,7 @@ export function Workspace({
     session.me.user.language === "hi" || session.me.user.language === "en"
       ? session.me.user.language
       : operatorLanguage;
-  const t = translator(language);
+  const t = forRole(translator(language), session.me.membership.role);
   const [engine, setEngine] = useState<Engine>();
   const [closing, setClosing] = useState(false);
   const [state, setState] = useState(initialState);
@@ -226,6 +226,18 @@ export function Workspace({
 
   const plants = plantsFrom(session.me);
   const plant = plants.find((item) => item.id === plantId) ?? plants[0];
+  // Catalog and today's trips read the phone's database; read them again only when the engine reports
+  // a change (save, sync, print) or the plant or language changes, not on every render.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; plant is rebuilt each render.
+  const tripData = useMemo(
+    () => (plant ? catalog(db, plant, language) : undefined),
+    [db, plant?.id, language, state],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; receipts change on print too.
+  const homeEntries = useMemo(
+    () => (plant ? todayTrips(db, plant.id) : []),
+    [db, plant?.id, state, receiptId],
+  );
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const hideMoney = session.me.membership.hideMoney;
   const signOutWarning = signOutPrompt(state.pending + state.rejected);
@@ -405,7 +417,7 @@ export function Workspace({
   }
 
   const more: MoreItem[] = tabs
-    .filter((route) => route !== "owner" || (session.me.membership.role === "owner" && !hideMoney))
+    .filter((route) => route !== "owner" || dashboardViewer(session.me.membership))
     .filter((route) => route !== "diesel" || (!!plant && can(session.me.membership, "fuel.create", plant.id)))
     .map((route) => ({
       id: route,
@@ -490,7 +502,7 @@ export function Workspace({
           <HomeScreen
             t={t}
             subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
-            entries={todayTrips(db, plant.id)}
+            entries={homeEntries}
             canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
             printing={job}
             onNewTrip={() => go("trip")}
@@ -510,7 +522,7 @@ export function Workspace({
                 key={plant.id}
                 t={t}
                 plant={plant}
-                data={catalog(db, plant, language)}
+                data={tripData!}
                 hideMoney={hideMoney}
                 canDiscount={can(session.me.membership, "trip.price", plant.id)}
                 printOnline={printOnline}
@@ -529,7 +541,7 @@ export function Workspace({
                 savedDraft={db.state(draftKey(plant.id))}
                 keepDraft={(packed) => db.setState(draftKey(plant.id), packed ?? "")}
                 onSave={async (draft, photo, gatePhoto) => {
-                  if (denying.current || !engine.active) throw new TripIssue("cabin.signIn");
+                  if (denying.current || !engine.active) throw new TripIssue("cabin.saveBlocked");
                   return engine.create(draft, plant, photo, gatePhoto);
                 }}
                 onReceipt={(receipt) => {
@@ -655,7 +667,7 @@ export function Workspace({
                 printSlip={makeBoulderPrint}
               />
             )}
-            {page === "owner" && engine && plant && session.me.membership.role === "owner" && (
+            {page === "owner" && engine && plant && dashboardViewer(session.me.membership) && (
               <OwnerScreen
                 key={plant.id}
                 t={t}

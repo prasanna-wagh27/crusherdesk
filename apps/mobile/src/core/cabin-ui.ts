@@ -41,3 +41,17 @@ export function signOutPrompt(waiting: number): {
     ? { key: "cabin.signOutSyncFirst", vars: { count: waiting }, blocked: true }
     : { key: "cabin.signOutConfirm", vars: {}, blocked: false };
 }
+
+/** Messages that tell staff to "contact the owner" read wrong to the owner, who gets what to do instead. */
+const OWNER_WORDING: Record<string, string> = {
+  "cabin.creditBlock": "cabin.creditBlock.owner",
+  "cabin.setup": "cabin.setup.owner",
+  "cabin.cannotChange": "cabin.cannotChange.owner",
+};
+export function forRole<F extends (key: string, vars?: Record<string, string | number>) => string>(
+  t: F,
+  role: string,
+): F {
+  if (role !== "owner") return t;
+  return ((key: string, vars?: Record<string, string | number>) => t(OWNER_WORDING[key] ?? key, vars)) as F;
+}

@@ -198,3 +198,42 @@ describe("money adds up", () => {
     ).toBe(60_000);
   });
 });
+
+describe("second batch: bugs 10 to 14 and UX gaps", () => {
+  it("Home and Today count live trips only; cancelled and returned ones and their slips don't count", async () => {
+    const { tripCounts, endedTrip } = await import("../src/core/operations.ts");
+    const entries = [
+      { row: { status: "entered" }, receipt: { status: "entered" } },
+      { row: { status: "printed" }, receipt: { status: "printed" } },
+      { row: { status: "cancelled" }, receipt: { status: "entered" } },
+      { row: { status: "rejected" }, receipt: null },
+    ];
+    expect(tripCounts(entries)).toEqual({ live: 2, unprinted: 1 });
+    expect(endedTrip("cancelled") && endedTrip("rejected") && !endedTrip("printed")).toBe(true);
+  });
+
+  it("statement ranges fill From and To in one tap, across a year end", async () => {
+    const { statementPresets } = await import("../src/core/operations.ts");
+    expect(statementPresets("2027-01-15")).toEqual([
+      { id: "last30", from: "2026-12-17", to: "2027-01-15" },
+      { id: "thisMonth", from: "2027-01-01", to: "2027-01-15" },
+      { id: "lastMonth", from: "2026-12-01", to: "2026-12-31" },
+    ]);
+  });
+
+  it("the owner is told what to do, not to contact the owner; staff wording is unchanged", async () => {
+    const { forRole } = await import("../src/core/cabin-ui.ts");
+    const { translator } = await import("@crusherdesk/i18n");
+    const en = translator("en");
+    expect(forRole(en, "owner")("cabin.creditBlock")).not.toMatch(/contact the owner/i);
+    expect(forRole(en, "operator")("cabin.creditBlock")).toMatch(/contact the owner/i);
+    expect(forRole(en, "owner")("cabin.pinSet")).toBe(en("cabin.pinSet"));
+  });
+
+  it("partners see the dashboard too; Hide Money and operators still don't", async () => {
+    const { dashboardViewer } = await import("../src/core/operations.ts");
+    expect(dashboardViewer({ role: "partner", hideMoney: false })).toBe(true);
+    expect(dashboardViewer({ role: "owner", hideMoney: true })).toBe(false);
+    expect(dashboardViewer({ role: "operator", hideMoney: false })).toBe(false);
+  });
+});

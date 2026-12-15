@@ -495,7 +495,17 @@ export function TripScreen({
           title={t("trip.selectCustomer")}
           t={t}
           close={() => setSheet(undefined)}
-          options={data.parties.map((party) => ({ id: party.id, title: party.name }))}
+          options={data.parties.map((party) => ({
+            id: party.id,
+            title: party.name,
+            // Say up front that trips are paused, instead of only when Save is pressed.
+            hint:
+              party.credit === "block"
+                ? t("cabin.creditBlockShort")
+                : party.credit === "warn"
+                  ? t("cabin.creditWarn")
+                  : undefined,
+          }))}
           choose={(id) => {
             const party = data.parties.find((p) => p.id === id)!;
             const current = data.recent.find((r) => r.partyId === party.id);
@@ -663,7 +673,7 @@ function Picker({
 }: {
   title: string;
   t: T;
-  options: { id: string; title: string }[];
+  options: { id: string; title: string; hint?: string }[];
   choose: (id: string) => void;
   close: () => void;
 }) {
@@ -680,8 +690,11 @@ function Picker({
         placeholderTextColor={palette.secondary}
       />
       {matches.slice(0, 60).map((item) => (
-        <CabinButton key={item.id} title={item.title} onPress={() => choose(item.id)} />
+        <CabinButton key={item.id} title={item.title} hint={item.hint} onPress={() => choose(item.id)} />
       ))}
+      {matches.length > 60 && (
+        <CabinText>{t("cabin.morePartiesSearch", { n: matches.length - 60 })}</CabinText>
+      )}
       {matches.length === 0 && <CabinText>{t("web.ops.noMatches")}</CabinText>}
     </CabinSheet>
   );

@@ -317,7 +317,7 @@ export function cabinEngine(input: {
     create(draft: Draft, plant: Plant, photo?: string, gatePhoto?: string) {
       return track(
         (async () => {
-          if (!active) throw new TripIssue("cabin.signIn");
+          if (!active) throw new TripIssue("cabin.saveBlocked");
           const membership = session.me.membership;
           if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
           if (draft.gate && !can(membership, "payment.in.gate", plant.id))
@@ -346,7 +346,7 @@ export function cabinEngine(input: {
                   traceId,
                 )
               : undefined;
-          if (!active) throw new TripIssue("cabin.signIn");
+          if (!active) throw new TripIssue("cabin.saveBlocked");
           const receipt = saveTrip(db, session.device.code, {
             draft,
             id,

@@ -785,7 +785,7 @@ it("owner dashboard loads the chosen plant or all plants, and refuses locked, Hi
   } as never;
   const one = await ownerDashboard(owner, plantId, () => true);
   expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: plantId }));
-  expect(one.cash.cash_in_hand_paise).toBe(100);
+  expect(one.cash?.cash_in_hand_paise).toBe(100);
   expect(one.items.map((i) => i.entity_id)).toEqual(["a", "c"]);
   expect(one.operators.map((o) => o.id)).toEqual(["op-a"]);
   // choosing another plant reloads with that plant's data
@@ -794,7 +794,7 @@ it("owner dashboard loads the chosen plant or all plants, and refuses locked, Hi
   expect(other.items.map((i) => i.entity_id)).toEqual(["b", "c"]);
   expect(other.operators.map((o) => o.id)).toEqual(["op-b"]);
   const all = await ownerDashboard(owner, "all", () => true);
-  expect(all.cash.cash_in_hand_paise).toBe(150);
+  expect(all.cash?.cash_in_hand_paise).toBe(150);
   expect(all.items).toHaveLength(3);
   expect(ownerSections(all)).toEqual({ overdue: false, attention: true });
   // refusals: a plant outside the login, a locked PIN, Hide Money, an operator

@@ -1,6 +1,7 @@
 import { type ApiClient, ApiError } from "@crusherdesk/api-client";
 import type { ClientRow, LocalDatabase } from "@crusherdesk/local-db";
 import {
+  addDays,
   businessDateIST,
   can,
   isDieselCategory,
@@ -14,6 +15,19 @@ export { isDieselCategory };
 import { readLocalRow, stageBoulderInTransaction, stageOperation } from "@crusherdesk/sync";
 import type { CabinSession } from "./session.ts";
 import { decimal, receiptOf, TripIssue } from "./trip.ts";
+
+/** Cancelled trips and returned loads still list, but they are not trips made today or slips to print. */
+export const endedTrip = (status: unknown) => status === "cancelled" || status === "rejected";
+
+/** Home and Today count the same way: live trips, and live trips whose slip hasn't printed. */
+export function tripCounts(entries: { row: { status?: unknown }; receipt?: { status: string } | null }[]) {
+  const live = entries.filter((e) => !endedTrip(e.row.status));
+  return {
+    live: live.length,
+    unprinted: live.filter((e) => (e.receipt ? e.receipt.status !== "printed" : e.row.status === "entered"))
+      .length,
+  };
+}
 
 export function todayTrips(db: LocalDatabase, plant: string, now = new Date()) {
   const date = businessDateIST(now);
@@ -245,6 +259,46 @@ export function operationParties(
   );
 }
 
+/**
+ * Parties for a payment: customers first for money in, suppliers and transporters first for money out,
+ * each with its type, and how many more a search would show.
+ */
+export function paymentParties(db: LocalDatabase, kind: "in" | "out", search = "", limit = 40) {
+  const term = search.trim();
+  const where = `deleted_at IS NULL AND active = 1 AND (? = '' OR instr(lower(name), lower(?)) > 0)`;
+  const rows = db.all<{ id: string; name: string; type: string | null }>(
+    `SELECT id, name, type FROM parties WHERE ${where}
+     ORDER BY CASE WHEN (type = 'customer') = ? THEN 0 ELSE 1 END, name LIMIT ?`,
+    term,
+    term,
+    kind === "in" ? 1 : 0,
+    limit,
+  );
+  const total = db.one<{ n: number }>(`SELECT count(*) AS n FROM parties WHERE ${where}`, term, term)?.n ?? 0;
+  return { rows, more: Math.max(0, total - rows.length) };
+}
+
+/** The plant's most used expense categories, so a tap fills the field and spellings stay the same. */
+export function expenseCategories(db: LocalDatabase, plant: string, limit = 8) {
+  const rows = db.all<{ category: string }>(
+    `SELECT trim(category) AS category FROM expenses
+     WHERE plant_id = ? AND deleted_at IS NULL AND trim(coalesce(category, '')) <> ''
+     ORDER BY created_at DESC LIMIT 500`,
+    plant,
+  );
+  // One entry per spelling, case aside: the latest spelling shows, the most used come first.
+  const seen = new Map<string, { name: string; count: number }>();
+  for (const { category } of rows) {
+    const found = seen.get(category.toLowerCase());
+    if (found) found.count++;
+    else seen.set(category.toLowerCase(), { name: category, count: 1 });
+  }
+  return [...seen.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit)
+    .map((entry) => entry.name);
+}
+
 type CashDraft =
   | { kind: "expense"; amount: string; method: PayMethod; category: string }
   | { kind: "handover"; amount: string; note: string; recipient: string }
@@ -336,6 +390,8 @@ export type BoulderDraft = {
   /** Weighed entry (single only), in kg. Tare falls back to the vehicle's last tare. */
   gross?: string;
   tare?: string;
+  /** The Weighed section is open: the weights decide the tons, and a hidden Ton value is never used. */
+  weighed?: boolean;
   /** Collapsed "Transport" chip: a separate transporter and/or a typed amount (rupees). */
   transporter?: string;
   transport?: string;
@@ -383,6 +439,7 @@ export function saveBoulder(
   const bulk = draft.mode === "bulk";
   const count = bulk ? positive(draft.trips, 0) : 1;
   if (count > 200) throw new TripIssue("cabin.batchLimit");
+  if (draft.weighed && !draft.gross) throw new TripIssue("cabin.boulder.grossNeeded");
   const weighed = !!draft.gross;
   if (weighed && bulk) throw new TripIssue("cabin.incomplete");
   const gross = weighed ? positive(draft.gross ?? "", 0) : null;
@@ -676,33 +733,81 @@ export function operationMessage(error: unknown) {
   return "cabin.operationFailed";
 }
 
-export async function ownerDashboard(session: CabinSession, plant: string | "all", unlocked: () => boolean) {
+const ownerCacheKey = (plant: string) => `cabin.ownerDashboard:${plant}`;
+type Api = CabinSession["api"];
+export type OwnerData = {
+  dashboard: Awaited<ReturnType<Api["dashboard"]>>;
+  cash: { cash_in_hand_paise: number } | null;
+  items: Awaited<ReturnType<Api["attention"]>>["items"];
+  operators: Awaited<ReturnType<Api["members"]>>["members"];
+  missing: boolean;
+  /** When the figures were read, if they are the last ones kept from earlier today. */
+  stale?: string;
+};
+/** Owners and partners see the dashboard; the server checks the same (reports access). */
+export const dashboardViewer = (member: { role: string; hideMoney: boolean }) =>
+  (member.role === "owner" || member.role === "partner") && !member.hideMoney;
+
+/**
+ * Today's figures for the owner screen. Only the dashboard itself is required: cash in hand, Needs
+ * Attention and the operator list fill in when they load, so one failing call doesn't blank the page.
+ * Offline, the last figures loaded today are shown with the time they were read.
+ */
+export async function ownerDashboard(
+  session: CabinSession,
+  plant: string | "all",
+  unlocked: () => boolean,
+): Promise<OwnerData> {
   if (plant !== "all") checkPlant(session, plant);
-  if (!unlocked() || session.me.membership.role !== "owner" || session.me.membership.hideMoney)
-    throw new TripIssue("cabin.forbidden");
+  if (!unlocked() || !dashboardViewer(session.me.membership)) throw new TripIssue("cabin.forbidden");
   const date = businessDateIST(new Date());
-  const [dashboard, cash, attention, roster] = await Promise.all([
-    session.api.dashboard({ plant, date }),
-    Promise.all(
-      (plant === "all" ? session.me.membership.plantIds : [plant]).map((id) =>
-        session.api.cashbook({ plant: id, date }),
+  const optional = <V>(work: () => Promise<V>) =>
+    work().then(
+      (value) => ({ value }),
+      () => undefined,
+    );
+  let dashboard: OwnerData["dashboard"];
+  const extras = Promise.all([
+    optional(() =>
+      Promise.all(
+        (plant === "all" ? session.me.membership.plantIds : [plant]).map((id) =>
+          session.api.cashbook({ plant: id, date }),
+        ),
       ),
     ),
-    session.api.attention({ date }),
-    session.api.members(),
+    optional(() => session.api.attention({ date })),
+    optional(() => session.api.members()),
   ]);
+  try {
+    dashboard = await session.api.dashboard({ plant, date });
+  } catch (error) {
+    await extras;
+    if (!unlocked()) throw new TripIssue("cabin.forbidden");
+    const cached = session.db.state(ownerCacheKey(plant));
+    const saved = cached ? (JSON.parse(cached) as OwnerData & { date: string; readAt: string }) : undefined;
+    if (saved?.date === date) return { ...saved, stale: saved.readAt };
+    throw error;
+  }
+  const [cash, attention, roster] = await extras;
   if (!unlocked()) throw new TripIssue("cabin.forbidden");
-  return {
+  const data: OwnerData = {
     dashboard,
-    cash: { cash_in_hand_paise: cash.reduce((sum, c) => sum + c.cash_in_hand_paise, 0) },
-    items: attention.items.filter(
+    cash: cash ? { cash_in_hand_paise: cash.value.reduce((sum, c) => sum + c.cash_in_hand_paise, 0) } : null,
+    items: (attention?.value.items ?? []).filter(
       (item) => plant === "all" || item.plant_id === plant || item.plant_id === null,
     ),
-    operators: roster.members.filter(
+    operators: (roster?.value.members ?? []).filter(
       (member) =>
         member.active && member.role === "operator" && (plant === "all" || member.plant_ids.includes(plant)),
     ),
+    /** Parts that didn't load, so the screen can say the page is incomplete. */
+    missing: !cash || !attention,
   };
+  session.db.setState(
+    ownerCacheKey(plant),
+    JSON.stringify({ ...data, date, readAt: new Date().toISOString() }),
+  );
+  return data;
 }
 
 /** The owner screen's headings are shown only when something is listed under them. */
@@ -729,6 +834,20 @@ export async function resetOperator(
     throw new TripIssue("cabin.forbidden");
   const result = await session.api.resetOperatorPassword(operator.id, { traceId: newId() });
   return unlocked() ? result.temporary_password : undefined;
+}
+
+/** One-tap statement ranges, so nobody has to type YYYY-MM-DD for the usual cases. */
+export function statementPresets(today: string) {
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  const first = `${today.slice(0, 7)}-01`;
+  const prevYear = month === 1 ? year - 1 : year;
+  const prevMonth = month === 1 ? 12 : month - 1;
+  const prevFirst = `${prevYear}-${String(prevMonth).padStart(2, "0")}-01`;
+  return [
+    { id: "last30", from: addDays(today, -29), to: today },
+    { id: "thisMonth", from: first, to: today },
+    { id: "lastMonth", from: prevFirst, to: addDays(first, -1) },
+  ] as const;
 }
 
 /** Checks a typed YYYY-MM-DD range; returns the message key to show, or null when it is fine. */
