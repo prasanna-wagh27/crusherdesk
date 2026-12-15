@@ -6,8 +6,8 @@ import {
   normalizeReg,
   UNIT_CODES,
 } from "@crusherdesk/shared";
-import { useRef, useState } from "react";
-import { StyleSheet, TextInput, View } from "react-native";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
   BigNumericPad,
   CabinButton,
@@ -61,8 +61,6 @@ export function TripScreen({
   onSave,
   capturePhoto,
   onReceipt,
-  onPages,
-  onSlips,
 }: {
   t: T;
   plant: Plant;
@@ -78,8 +76,6 @@ export function TripScreen({
   onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
   capturePhoto: () => Promise<string | undefined>;
   onReceipt: (receipt: Receipt) => void;
-  onPages?: () => void;
-  onSlips: () => void;
 }) {
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [sheet, setSheet] = useState<Sheet>();
@@ -108,6 +104,11 @@ export function TripScreen({
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const submitLock = useRef(false);
+  const scroll = useRef<ScrollView>(null);
+  const ready = Boolean(draft.reg && draft.party && draft.material);
+  useEffect(() => {
+    if (ready) scroll.current?.scrollToEnd({ animated: true });
+  }, [ready]);
   const recent = data.hints.length
     ? data.hints
     : data.vehicles.slice(0, 8).map((v) => ({
@@ -173,172 +174,236 @@ export function TripScreen({
     setError("");
   }
 
-  return (
-    <View style={styles.body} accessibilityLabel={t("trip.title")}>
-      <ChipRow>
-        {recent.map((row) => (
-          <CabinButton
-            key={row.reg}
-            testID={`cabin-vehicle-${row.reg}`}
-            title={displayPlate(row.reg)}
-            hint={row.partyName || undefined}
-            selected={draft.reg === row.reg}
-            onPress={() => choose(row.reg)}
-            style={styles.vehicle}
-          />
-        ))}
-        <CabinButton
-          title={t("cabin.addVehicle")}
-          onPress={() => {
-            setPlate("");
-            open("vehicle");
-          }}
-        />
-      </ChipRow>
-      <View style={styles.row}>
-        <CabinButton
-          title={draft.party?.name ?? t("trip.selectCustomer")}
-          hint={
-            draft.party?.credit === "block"
-              ? t("cabin.creditBlockShort")
-              : draft.party?.credit === "warn"
-                ? t("cabin.creditWarn")
-                : (draft.site?.name ?? t("trip.customer"))
-          }
-          label={draft.party?.name ?? t("trip.selectCustomer")}
-          onPress={() => open("party")}
-          disabled={!draft.reg}
-          style={styles.summary}
-        />
-        <CabinButton
-          title={draft.material?.name ?? t("trip.material")}
-          hint={draft.party && draft.material ? t("cabin.change") : undefined}
-          label={draft.material?.name ?? t("trip.material")}
-          onPress={() => open("material")}
-          disabled={!draft.party}
-          style={styles.summary}
-        />
-      </View>
-      <View style={styles.row}>
-        <CabinCard style={styles.readout}>
-          <CabinText strong>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
-          <CabinText strong numberOfLines={1} style={styles.inputNumber}>
-            {(brass ? draft.brass : draft.gross) || "—"}
-          </CabinText>
-        </CabinCard>
-        {brass ? (
-          <CabinButton
-            title={t("cabin.change")}
-            hint={t(`units.${unit}`)}
-            style={styles.summary}
-            onPress={() => {
-              update("brass", "");
-              setReplaceNext(false);
-            }}
-          />
-        ) : (
-          <CabinButton
-            title={draft.tare || "—"}
-            hint={t("cabin.tare")}
-            label={t("cabin.editTare")}
-            onPress={() => open("tare")}
-            style={styles.summary}
-          />
-        )}
-        <CabinCard style={styles.readout}>
-          <CabinText strong numberOfLines={1}>
-            {brass
-              ? t("cabin.ton")
-              : net !== null
-                ? `${formatQuantity(net)} ${t(`units.${unit}`)}`
-                : t("cabin.net")}
-          </CabinText>
-          <CabinText
-            strong
-            accessibilityLabel={t(brass ? "cabin.ton" : "cabin.net")}
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.55}
-            style={styles.net}
-          >
-            {brass && reading.brass && draft.material
-              ? formatQuantity(convertQty(reading.brass, unit, "ton", draft.material.factor))
-              : (reading.net ?? "—")}
-          </CabinText>
-        </CabinCard>
-      </View>
-      <BigNumericPad t={t} decimal={brass} onKey={enter} />
-      <ChipRow>
-        {money && (
-          <>
-            <CabinButton
-              title={t("cabin.chip.freight")}
-              selected={Boolean(draft.freight)}
-              onPress={() => open("freight")}
-            />
-            {canDiscount && (
-              <CabinButton
-                title={t("cabin.chip.discount")}
-                selected={Boolean(draft.discount)}
-                onPress={() => open("discount")}
-              />
-            )}
-          </>
-        )}
-        <CabinButton
-          title={t("cabin.chip.moreMaterial")}
-          selected={draft.extras.length > 0}
-          onPress={() => open("extras")}
-        />
-        <CabinButton
-          title={t("cabin.chip.cashReceived")}
-          selected={Boolean(draft.gate)}
-          onPress={() => open("gate")}
-        />
-        {plant.royaltyMode === "per_trip" && (
-          <CabinButton
-            title={t("cabin.chip.pass")}
-            selected={Boolean(draft.pass)}
-            onPress={() => open("pass")}
-          />
-        )}
-        {draft.party && (
-          <CabinButton title={t("trip.site")} selected={Boolean(draft.site)} onPress={() => open("site")} />
-        )}
-        <CabinButton
-          title={t(photo ? "trip.retake" : "cabin.scanSlip")}
-          disabled={!photosAllowed}
-          onPress={() => scanSlip()}
-        />
-        <CabinButton title={t("cabin.savedSlips")} onPress={onSlips} />
-        {onPages && <CabinButton testID="cabin-more" title={t("nav.more")} onPress={onPages} />}
-      </ChipRow>
-      {!!error && (
-        <View accessibilityRole="alert" style={styles.warning}>
-          <CabinText strong style={styles.warningText}>
-            {t(error)}
+  const step = (n: number, title: string, done: boolean, children: ReactNode) => (
+    <CabinCard style={styles.step}>
+      <View style={styles.stepHead}>
+        <View style={[styles.badge, done && styles.badgeDone]}>
+          <CabinText strong style={[styles.badgeText, done && styles.badgeTextDone]}>
+            {done ? "✓" : n}
           </CabinText>
         </View>
-      )}
-      {!error && clockUnknown && (
-        <CabinText testID="cabin-clock-unknown" style={styles.note}>
-          {t("cabin.clockUnknown")}
+        <CabinText strong style={styles.stepTitle}>
+          {title}
         </CabinText>
-      )}
-      {!error && (storageWarning || (enough && !numbered)) && (
-        <CabinText style={styles.note}>
-          {t(
-            storageWarning
-              ? photosAllowed
-                ? "cabin.storageWarning"
-                : "cabin.photosPaused"
-              : "cabin.numberPending",
+      </View>
+      {children}
+    </CabinCard>
+  );
+  const missing = !draft.reg
+    ? "trip.vehicle"
+    : !draft.party
+      ? "trip.customer"
+      : !draft.material
+        ? "trip.material"
+        : brass
+          ? `units.${unit}`
+          : "cabin.gross";
+
+  return (
+    <View style={styles.body} accessibilityLabel={t("trip.title")}>
+      <ScrollView ref={scroll} contentContainerStyle={styles.steps} keyboardShouldPersistTaps="handled">
+        {step(
+          1,
+          t("trip.vehicle"),
+          Boolean(draft.reg),
+          <View style={styles.wrap}>
+            {recent.map((row) => (
+              <CabinButton
+                key={row.reg}
+                testID={`cabin-vehicle-${row.reg}`}
+                title={displayPlate(row.reg)}
+                selected={draft.reg === row.reg}
+                onPress={() => choose(row.reg)}
+                height={52}
+                style={styles.plate}
+              />
+            ))}
+            {draft.reg && !recent.some((row) => row.reg === draft.reg) && (
+              <CabinButton
+                title={displayPlate(draft.reg)}
+                selected
+                onPress={() => open("vehicle")}
+                height={52}
+                style={styles.plate}
+              />
+            )}
+            <CabinButton
+              title={t("cabin.addVehicle")}
+              height={52}
+              style={styles.plate}
+              onPress={() => {
+                setPlate("");
+                open("vehicle");
+              }}
+            />
+          </View>,
+        )}
+        {step(
+          2,
+          t("trip.customer"),
+          Boolean(draft.party),
+          <CabinButton
+            title={draft.party?.name ?? t("trip.selectCustomer")}
+            hint={
+              draft.party?.credit === "block"
+                ? t("cabin.creditBlockShort")
+                : draft.party?.credit === "warn"
+                  ? t("cabin.creditWarn")
+                  : (draft.site?.name ?? undefined)
+            }
+            label={draft.party?.name ?? t("trip.selectCustomer")}
+            onPress={() => open("party")}
+            disabled={!draft.reg}
+            style={styles.picker}
+          />,
+        )}
+        {step(
+          3,
+          t("trip.material"),
+          Boolean(draft.material),
+          <View style={styles.wrap}>
+            {data.materials.map((material) => (
+              <CabinButton
+                key={material.id}
+                title={material.name}
+                selected={draft.material?.id === material.id}
+                disabled={!draft.party}
+                height={52}
+                style={styles.material}
+                onPress={() => {
+                  update("material", material);
+                  setError("");
+                }}
+              />
+            ))}
+          </View>,
+        )}
+        {step(
+          4,
+          t(brass ? `units.${unit}` : "cabin.gross"),
+          Boolean(brass ? reading.brass : reading.net),
+          <>
+            <View style={styles.readouts}>
+              <View style={styles.readout}>
+                <CabinText style={styles.readLabel}>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
+                <CabinText strong numberOfLines={1} adjustsFontSizeToFit style={styles.bigNumber}>
+                  {(brass ? draft.brass : draft.gross) || "0"}
+                </CabinText>
+              </View>
+              {!brass && (
+                <CabinButton
+                  title={draft.tare || "—"}
+                  hint={t("cabin.tare")}
+                  label={t("cabin.editTare")}
+                  onPress={() => open("tare")}
+                  style={styles.tare}
+                />
+              )}
+              <View style={styles.readout}>
+                <CabinText style={styles.readLabel}>
+                  {brass ? t("cabin.ton") : net !== null ? t(`units.${unit}`) : t("cabin.net")}
+                </CabinText>
+                <CabinText
+                  strong
+                  accessibilityLabel={t(brass ? "cabin.ton" : "cabin.net")}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.55}
+                  style={[styles.bigNumber, brass && styles.smallNumber]}
+                >
+                  {brass
+                    ? reading.brass && draft.material
+                      ? formatQuantity(convertQty(reading.brass, unit, "ton", draft.material.factor))
+                      : "—"
+                    : net !== null
+                      ? formatQuantity(net)
+                      : (reading.net ?? "—")}
+                </CabinText>
+              </View>
+            </View>
+            <BigNumericPad t={t} decimal={brass} onKey={enter} />
+          </>,
+        )}
+        <View style={styles.wrap}>
+          {money && (
+            <>
+              <CabinButton
+                title={t("cabin.chip.freight")}
+                selected={Boolean(draft.freight)}
+                onPress={() => open("freight")}
+                style={styles.chip}
+              />
+              {canDiscount && (
+                <CabinButton
+                  title={t("cabin.chip.discount")}
+                  selected={Boolean(draft.discount)}
+                  onPress={() => open("discount")}
+                  style={styles.chip}
+                />
+              )}
+            </>
           )}
-        </CabinText>
-      )}
+          <CabinButton
+            title={t("cabin.chip.moreMaterial")}
+            selected={draft.extras.length > 0}
+            onPress={() => open("extras")}
+            style={styles.chip}
+          />
+          <CabinButton
+            title={t("cabin.chip.cashReceived")}
+            selected={Boolean(draft.gate)}
+            onPress={() => open("gate")}
+            style={styles.chip}
+          />
+          {plant.royaltyMode === "per_trip" && (
+            <CabinButton
+              title={t("cabin.chip.pass")}
+              selected={Boolean(draft.pass)}
+              onPress={() => open("pass")}
+              style={styles.chip}
+            />
+          )}
+          {draft.party && (
+            <CabinButton
+              title={`+ ${t("trip.site")}`}
+              selected={Boolean(draft.site)}
+              onPress={() => open("site")}
+              style={styles.chip}
+            />
+          )}
+          <CabinButton
+            title={t(photo ? "trip.retake" : "cabin.scanSlip")}
+            disabled={!photosAllowed}
+            onPress={() => scanSlip()}
+            style={styles.chip}
+          />
+        </View>
+      </ScrollView>
       <View style={styles.footer}>
+        {!!error && (
+          <CabinText strong accessibilityRole="alert" style={styles.warningText}>
+            {t(error)}
+          </CabinText>
+        )}
+        {!error && clockUnknown && (
+          <CabinText testID="cabin-clock-unknown" style={styles.note}>
+            {t("cabin.clockUnknown")}
+          </CabinText>
+        )}
+        {!error && (storageWarning || (enough && !numbered)) && (
+          <CabinText style={styles.note}>
+            {t(
+              storageWarning
+                ? photosAllowed
+                  ? "cabin.storageWarning"
+                  : "cabin.photosPaused"
+                : "cabin.numberPending",
+            )}
+          </CabinText>
+        )}
+        {!error && !enough && <CabinText style={styles.note}>{t(missing)}</CabinText>}
         <CabinButton
-          height={64}
+          height={60}
           tone="primary"
           title={t(busy ? "cabin.working" : printOnline && numbered ? "cabin.print" : "cabin.save")}
           testID="cabin-trip-submit"
@@ -588,7 +653,7 @@ function NumberSheet({
   canPhoto: boolean;
   photo: boolean;
   onPhoto: () => void;
-  freightFields?: React.ReactNode;
+  freightFields?: ReactNode;
 }) {
   const [number, setNumber] = useState(value);
   const [replace, setReplace] = useState(true);
@@ -714,36 +779,55 @@ function Extras({
 const displayPlate = (plate: string) =>
   plate.replace(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{1,4})$/, "$1 $2 $3 $4");
 const styles = StyleSheet.create({
-  body: { flex: 1, paddingHorizontal: 6, paddingTop: 3, gap: 4 },
-  row: { flexDirection: "row", gap: 4 },
-  vehicle: { minWidth: 120 },
-  summary: { flex: 1 },
-  readout: { flex: 1, minHeight: 56, paddingHorizontal: 4, justifyContent: "center", alignItems: "center" },
-  inputNumber: { fontSize: 21, lineHeight: 24 },
-  net: { fontSize: 32, lineHeight: 35 },
-  warning: {
-    position: "absolute",
-    left: 6,
-    right: 6,
-    bottom: 68,
-    zIndex: 1,
-    padding: 4,
-    borderRadius: 7,
-    borderWidth: 1.5,
-    borderColor: palette.red,
-    backgroundColor: palette.card,
+  body: { flex: 1 },
+  steps: { padding: 12, gap: 10 },
+  step: { padding: 12, gap: 10 },
+  stepHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+  badge: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    borderColor: palette.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  warningText: { color: palette.red },
-  note: {
-    position: "absolute",
-    left: 6,
-    right: 6,
-    bottom: 65,
-    color: palette.secondary,
+  badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
+  badgeText: { fontSize: 15, color: palette.secondary },
+  badgeTextDone: { color: "#FFFFFF" },
+  stepTitle: { fontSize: 18 },
+  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  plate: { flexGrow: 1, flexBasis: "45%" },
+  material: { flexGrow: 1, flexBasis: "30%" },
+  picker: { alignItems: "flex-start" },
+  chip: { flexGrow: 1 },
+  readouts: { flexDirection: "row", gap: 8 },
+  readout: {
+    flex: 1,
+    minHeight: 72,
+    borderRadius: 12,
     backgroundColor: palette.background,
-    textAlign: "center",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 6,
   },
-  footer: { marginTop: "auto" },
+  readLabel: { fontSize: 13, color: palette.secondary },
+  bigNumber: { fontSize: 34, lineHeight: 42 },
+  smallNumber: { fontSize: 24, lineHeight: 32, color: palette.secondary },
+  tare: { flex: 1, minHeight: 72 },
+  warningText: { color: palette.red, textAlign: "center" },
+  note: { color: palette.secondary, textAlign: "center" },
+  row: { flexDirection: "row", gap: 8 },
+  summary: { flex: 1 },
+  footer: {
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 10,
+    backgroundColor: palette.card,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+  },
   textInput: {
     minHeight: 56,
     borderWidth: 1.5,

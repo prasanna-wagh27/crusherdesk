@@ -8,7 +8,7 @@ import { twMerge } from "tailwind-merge";
 const cn = (...values: ClassValue[]) => twMerge(clsx(values));
 
 const buttonVariants = cva(
-  "min-h-14 items-center justify-center rounded-lg border-[1.5px] border-border px-2 active:opacity-85",
+  "min-h-14 items-center justify-center rounded-xl border border-border px-3 active:opacity-80",
   {
     variants: {
       variant: {
@@ -31,14 +31,18 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
-      className={cn(buttonVariants({ variant }), props.disabled && "border-border bg-background", className)}
+      className={cn(
+        buttonVariants({ variant }),
+        props.disabled && "border-border bg-background opacity-60",
+        className,
+      )}
       {...props}
     />
   );
 }
 
 export function Card({ className, ...props }: ComponentProps<typeof View>) {
-  return <View className={cn("rounded-lg border-[1.5px] border-border bg-card", className)} {...props} />;
+  return <View className={cn("rounded-2xl border border-border bg-card", className)} {...props} />;
 }
 
 export function Text({ className, ...props }: ComponentProps<typeof NativeText>) {

@@ -1720,5 +1720,9 @@
   "web.cash.confirmCloseYes": "हो, दिवस बंद करा",
   "web.trips.draftRestored": "ही तुम्ही जतन न करता सोडलेली ट्रिप आहे.",
   "web.trips.clearDraft": "नवीन रिकामी ट्रिप सुरू करा",
-  "web.stock.notShown": "स्टॉक बुक फक्त रकमेसह अहवाल पाहू शकणाऱ्यांना दिसते. गरज असल्यास मालकाला विचारा."
+  "web.stock.notShown": "स्टॉक बुक फक्त रकमेसह अहवाल पाहू शकणाऱ्यांना दिसते. गरज असल्यास मालकाला विचारा.",
+  "cabin.tab.home": "होम",
+  "cabin.tab.trips": "ट्रिप्स",
+  "cabin.tab.slips": "चलने",
+  "cabin.seeAll": "सर्व पहा"
 }

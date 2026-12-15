@@ -1720,5 +1720,9 @@
   "web.cash.confirmCloseYes": "Yes, close the day",
   "web.trips.draftRestored": "This is the trip you left unsaved.",
   "web.trips.clearDraft": "Start a blank trip",
-  "web.stock.notShown": "The stock book is shown only to people who can see reports with amounts. Ask the owner if you need it."
+  "web.stock.notShown": "The stock book is shown only to people who can see reports with amounts. Ask the owner if you need it.",
+  "cabin.tab.home": "Home",
+  "cabin.tab.trips": "Trips",
+  "cabin.tab.slips": "Slips",
+  "cabin.seeAll": "See all"
 }

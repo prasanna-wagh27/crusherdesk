@@ -142,8 +142,9 @@ describe("expense typed as Diesel", () => {
 });
 
 describe("Android back button", () => {
-  it("returns to Trip from every other page", () => {
+  it("returns to Home from every other page", () => {
     for (const page of [
+      "trip",
       "today",
       "sign",
       "cash",
@@ -154,10 +155,10 @@ describe("Android back button", () => {
       "support",
       "customers",
     ])
-      expect(backTarget(page), page).toBe("trip");
+      expect(backTarget(page), page).toBe("home");
   });
-  it("leaves Trip to Android's default (close the app)", () => {
-    expect(backTarget("trip")).toBeNull();
+  it("leaves Home to Android's default (close the app)", () => {
+    expect(backTarget("home")).toBeNull();
   });
 });
 

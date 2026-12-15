@@ -12,9 +12,9 @@ export function cameraStep(
   return permission.canAskAgain ? "ask" : "settings";
 }
 
-/** Android back: every page but Trip goes back to Trip; on Trip the system default (leave the app) applies. */
-export function backTarget(page: string): "trip" | null {
-  return page === "trip" ? null : "trip";
+/** Android back: every page but Home goes back to Home; on Home the system default (leave the app) applies. */
+export function backTarget(page: string): "home" | null {
+  return page === "home" ? null : "home";
 }
 
 /**

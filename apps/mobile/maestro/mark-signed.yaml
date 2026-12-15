@@ -4,6 +4,8 @@ name: Find an older unsigned challan and mark it signed
 - runFlow: login.yaml
 - assertTrue: ${typeof MAESTRO_CABIN_UNSIGNED_CHALLAN !== 'undefined'}
 - tapOn:
+    id: cabin-more
+- tapOn:
     id: cabin-nav-sign
 - tapOn:
     id: cabin-challan-lookup

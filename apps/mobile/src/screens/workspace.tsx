@@ -2,8 +2,7 @@ import { formatISTTime, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { can, newId } from "@crusherdesk/shared";
 import { useEffect, useRef, useState } from "react";
-import { AppState, BackHandler, Modal, ScrollView, TextInput, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AppState, BackHandler, Modal, ScrollView, TextInput, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
   bluetoothEvents,
@@ -24,17 +23,19 @@ import {
   palette,
   ScreenShell,
   type T,
+  TabBar,
 } from "../components/cabin.tsx";
 import { supportWhen } from "../core/background.ts";
 import { backTarget, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
-import type { FuelDraft } from "../core/operations.ts";
+import { type FuelDraft, todayTrips } from "../core/operations.ts";
 import { checkPin, createPin, mustLock, type Pin } from "../core/pin.ts";
 import { printBoulderSlip, printerController, printReceipt } from "../core/printer.ts";
 import { type CabinSession, PIN_KEY, readPin, type SupportCase, writePin } from "../core/session.ts";
 import { type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
+import { HomeScreen } from "./home.tsx";
 import {
   BoulderScreen,
   CashScreen,
@@ -48,6 +49,7 @@ import {
 import { TripScreen } from "./trip-screen.tsx";
 
 type Page =
+  | "home"
   | "trip"
   | "today"
   | "sign"
@@ -88,7 +90,7 @@ export function Workspace({
   const [closing, setClosing] = useState(false);
   const [state, setState] = useState(initialState);
   const [printOnline, setPrintOnline] = useState(false);
-  const [page, setPage] = useState<Page>("trip");
+  const [page, setPage] = useState<Page>("home");
   const [cashEntry, setCashEntry] = useState<"expense" | "in" | "handover">();
   const [dieselFill, setDieselFill] = useState<Pick<FuelDraft, "amount" | "payMethod">>();
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
@@ -122,9 +124,6 @@ export function Workspace({
   const [checkPaper, setCheckPaper] = useState(false);
   const sending = useRef(false);
   const { capture, document } = useSlipCapture();
-  const { height } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  const compact = height - insets.top - insets.bottom < 640;
 
   useEffect(() => {
     let relevant = true;
@@ -181,7 +180,7 @@ export function Workspace({
     };
   }, [leave, lockedRole, printer, session, vault]);
 
-  // Android back: any page but Trip returns to Trip instead of closing the app. Sheets and the PIN
+  // Android back: any page but Home returns to Home instead of closing the app. Sheets and the PIN
   // screen are Modals and handle back themselves (onRequestClose).
   const back = useRef<() => boolean>(() => false);
   back.current = () => {
@@ -353,6 +352,49 @@ export function Workspace({
         state={state}
         onPrinter={showPrinter}
         onSupport={() => go("support")}
+        tabs={
+          !locked && (
+            <TabBar
+              main={{
+                id: "trip",
+                testID: "cabin-nav-trip",
+                title: t("trip.title"),
+                selected: page === "trip",
+                onPress: () => go("trip"),
+              }}
+              tabs={[
+                {
+                  id: "home",
+                  testID: "cabin-nav-home",
+                  title: t("cabin.tab.home"),
+                  selected: page === "home",
+                  onPress: () => go("home"),
+                },
+                {
+                  id: "today",
+                  testID: "cabin-nav-today",
+                  title: t("cabin.tab.trips"),
+                  selected: page === "today",
+                  onPress: () => go("today"),
+                },
+                {
+                  id: "slips",
+                  testID: "cabin-slips",
+                  title: t("cabin.tab.slips"),
+                  selected: slips,
+                  onPress: () => setSlips(true),
+                },
+                {
+                  id: "more",
+                  testID: "cabin-more",
+                  title: t("nav.more"),
+                  selected: pages,
+                  onPress: openPages,
+                },
+              ]}
+            />
+          )
+        }
         place={
           plant && {
             company: session.me.company?.name ?? "",
@@ -365,6 +407,20 @@ export function Workspace({
           <CabinButton
             title={t("web.trips.flag.oversell_warning")}
             onPress={() => engine?.dismissStockWarning()}
+          />
+        )}
+        {!locked && page === "home" && plant && (
+          <HomeScreen
+            t={t}
+            entries={todayTrips(db, plant.id)}
+            canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
+            printing={job}
+            onNewTrip={() => go("trip")}
+            onToday={() => go("today")}
+            onPrint={(receipt) => {
+              setReceiptId(receipt.id);
+              makePrint(receipt);
+            }}
           />
         )}
         {locked ? (
@@ -390,8 +446,6 @@ export function Workspace({
                   ) !== undefined
                 }
                 capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
-                onPages={compact ? openPages : undefined}
-                onSlips={() => setSlips(true)}
                 onSave={async (draft, photo, gatePhoto) => {
                   if (denying.current || !engine.active) throw new TripIssue("cabin.signIn");
                   return engine.create(draft, plant, photo, gatePhoto);
@@ -409,7 +463,6 @@ export function Workspace({
                   <CabinText>
                     {t(!engine ? "cabin.working" : plant ? "cabin.tripAccess" : "cabin.noPlant")}
                   </CabinText>
-                  {compact && <CabinButton title={t("nav.more")} onPress={openPages} />}
                 </View>
               )}
             {page === "settings" && (
@@ -542,7 +595,6 @@ export function Workspace({
                 <CabinText>{t("cabin.noPlant")}</CabinText>
               </View>
             )}
-            {(page !== "trip" || !compact) && <ChipRow>{nav}</ChipRow>}
           </>
         )}
       </ScreenShell>
