@@ -84,17 +84,27 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
 - [x] Customer statement: visible From/To labels with the YYYY-MM-DD format; a mistyped or impossible date (2026-02-30) and From after To show a message and keep the buttons off, and the server is never asked; "PDF shared." after the share sheet — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts` _(share sheet needs a phone)_
 - [x] Expense typed as "Diesel": the Diesel Log opens with the typed amount and cash/UPI method (cheque or bank keep only the amount); an empty amount still saves nothing — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/remaining.test.ts`
-- [x] Android back: every page but Trip returns to Trip instead of closing the app; Trip keeps the default; sheets and the PIN screen handle back as Modals — `apps/mobile/test/screens.test.ts` _(hardware back needs a phone)_
+- [x] Android back: every page but Home (Trip included) returns to Home instead of closing the app; Home keeps the default; sheets and the PIN screen handle back as Modals — `apps/mobile/test/screens.test.ts` _(hardware back needs a phone)_
 - [x] Sync pill says "Uploading (N)" when online with pending work, "Waiting for internet (N)" only when offline, "All saved" when online and empty, in mr/hi/en — `apps/mobile/test/screens.test.ts`
 - [x] Every role can sign out from Settings once everything is uploaded; sign-out clears the phone so another account can sign in, and while entries (pending, turned down or photos) are left it shows "Sync first" with no sign-out button — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/cabin.test.ts`, `packages/sync/test/sync.test.ts`
 - [x] Only the person who entered a payment, the owner or the accountant changes it; its direction never changes — `apps/api/test/cashbook.test.ts`
 - [x] Operators trip at the per-material rates the owner or accountant set: a typed rate or a discount is refused, and the app hides both; the accountant reaches the sale rates list in Masters — `apps/api/test/trips.test.ts`, `apps/web/test/web.test.ts`
 - [x] A phone with a wrong clock dates entries from the server time (monotonic timer while running, stored offset after a restart); a never-synced phone shows a note — `packages/sync/test/clock.test.ts`
 - [x] Marathi gate amount reads "रक्कम जमा" (Cash and UPI are both offered) — `packages/i18n/test/i18n.test.ts`
-- [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the 4-digit minimum and 5-try lockout are unchanged — `apps/mobile/test/screens.test.ts`
+- [x] PIN setup asks for the PIN twice: a match saves it, a mismatch saves nothing and starts over with a message; the PIN is exactly 4 digits (a 5- or 6-digit entry is refused with `cabin.pinLength`) and the 5-try lockout is unchanged — `apps/mobile/test/screens.test.ts`
 - [x] PIN pad never freezes: new PINs hash with `PIN_ROUNDS` (1,000) instead of 120,000 JS rounds (~10 s without JIT, far longer on budget phones); old PINs still unlock and are re-saved fast; Confirm shows "working" while checking — `apps/mobile/test/cabin.test.ts`
 - [x] A printer that is off or stops answering fails the print within 8 s per Bluetooth call (connect or write) instead of leaving the slip "printing" forever; the next print still goes out — `apps/mobile/test/printer.test.ts` _(real printer pull-the-plug check needs a phone)_
 - [x] Login screen offers मराठी / हिंदी / English before sign-in; the choice switches the sign-in screens at once and is kept in secure storage across restarts and sign-outs; an unknown or unreadable saved value falls back to Marathi, a failed write still switches for this run, and a slow read never overrides a fresh choice — `apps/mobile/test/screens.test.ts`
+
+## Cabin home redesign
+
+The Android cabin now matches the web demo look: a home page, bottom tabs, a full-screen trip entry and a first-launch language chooser. The screens are covered by typecheck and need a pass on a real phone (noted in italics).
+
+- [x] Home is the landing page (today's trip count, not-printed count, one New trip button, latest trips with reprint); Android back from any other page, Trip included, returns to Home — `apps/mobile/test/screens.test.ts` _(layout needs a phone)_
+- [x] First launch shows a full मराठी / हिंदी / English chooser before sign-in; the choice is kept and the login screen can reopen it — `apps/mobile/test/screens.test.ts` (login language store) _(chooser screen needs a phone)_
+- [x] PIN is exactly 4 digits and submits on the 4th tap; an older PBKDF2 record still unlocks with a 4-digit PIN and is re-saved fast — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/cabin.test.ts`. A phone that kept a 5- or 6-digit PIN from before cannot enter it: after 5 tries it asks for a full sign-in, which drops the old PIN and asks for a new 4-digit one
+- [ ] Trip entry: full-screen with close button and no tab bar, vehicle and customer pickers with recent plates, two-column material grid, numbered steps with Print pinned at the bottom — _no automated test; typecheck only, needs a phone_
+- [x] Maestro `mark-signed.yaml` opens the More menu (`cabin-more`) before Sign, since navigation moved to bottom tabs — `apps/mobile/maestro/mark-signed.yaml` _(runs on a device)_
 
 ## Coverage gates
 
