@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Modal,
   Pressable,
@@ -109,7 +110,7 @@ export function ChipRow({ children }: { children: ReactNode }) {
 }
 
 const PLUS = "+";
-const LOGO = "C";
+const LOGO_IMAGE = require("../../assets/icon.png") as number;
 const CRUSHER = "Crusher";
 const DESK = "Desk";
 const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "⌫"];
@@ -163,11 +164,7 @@ const pillColors = {
 export function BrandMark({ size = 22 }: { size?: number }) {
   return (
     <View style={styles.brand}>
-      <View style={[styles.logo, { width: size * 1.4, height: size * 1.4 }]}>
-        <CabinText strong style={[styles.logoText, { fontSize: size * 0.8, lineHeight: size * 1.1 }]}>
-          {LOGO}
-        </CabinText>
-      </View>
+      <Image source={LOGO_IMAGE} style={[styles.logo, { width: size * 1.5, height: size * 1.5 }]} />
       <CabinText strong style={{ fontSize: size, lineHeight: size * 1.35 }}>
         {CRUSHER}
         <CabinText strong style={{ fontSize: size, color: palette.brand }}>
@@ -284,11 +281,7 @@ export function ScreenShell({
           onPress={place?.onSwitch}
           style={styles.place}
         >
-          <View style={styles.logo}>
-            <CabinText strong style={styles.logoText}>
-              {LOGO}
-            </CabinText>
-          </View>
+          <Image source={LOGO_IMAGE} style={styles.logo} />
           <View style={styles.flex}>
             <CabinText strong numberOfLines={1} style={styles.plantName}>
               {place ? `${place.plant}${place.onSwitch ? " ▾" : ""}` : "CrusherDesk"}
@@ -395,7 +388,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  logoText: { color: "#FFFFFF", fontSize: 18, lineHeight: 22 },
   plantName: { fontSize: 16 },
   company: { fontSize: 12, color: palette.secondary },
   tabBar: {

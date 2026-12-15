@@ -222,16 +222,17 @@ describe("PIN setup asks twice", () => {
   it("saves the PIN only after the same digits are entered twice", async () => {
     expect(pinSetupStep(null, "1234")).toEqual({ first: "1234" });
     expect(pinSetupStep("1234", "1234")).toEqual({ first: null, pin: "1234" });
-    const run = await setUp(["482915", "482915"]);
+    const run = await setUp(["4829", "4829"]);
     expect(run.saved).toEqual([
-      JSON.stringify({ salt: "salt", digest: "salt:482915", failures: 0, rounds: PIN_ROUNDS }),
+      JSON.stringify({ salt: "salt", digest: "salt:4829", failures: 0, rounds: PIN_ROUNDS }),
     ]);
     expect(run.errors).toEqual([undefined, undefined]);
   });
 
   it("saves nothing on a mismatch and starts over with a clear message", async () => {
     expect(pinSetupStep("1234", "4321")).toEqual({ first: null, error: "cabin.pinMismatch" });
-    expect(pinSetupStep("1234", "12345")).toEqual({ first: null, error: "cabin.pinMismatch" });
+    expect(pinSetupStep("1234", "12345")).toEqual({ first: "1234", error: "cabin.pinLength" });
+    expect(pinSetupStep(null, "123456")).toEqual({ first: null, error: "cabin.pinLength" });
     const run = await setUp(["1234", "1243", "5678", "5678"]);
     expect(run.errors).toEqual([undefined, "cabin.pinMismatch", undefined, undefined]);
     expect(run.saved).toHaveLength(1);

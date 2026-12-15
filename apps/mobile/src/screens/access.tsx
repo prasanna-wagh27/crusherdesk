@@ -1,6 +1,7 @@
+import type { Language } from "@crusherdesk/i18n";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { vault } from "../adapters/platform.android.ts";
 import {
@@ -20,6 +21,73 @@ export const loginLanguage = loginLanguageStore(vault);
 /** Re-renders a sign-in screen when the language is loaded or changed; returns the language in use. */
 const useLoginLanguage = () =>
   useSyncExternalStore(loginLanguage.subscribe, loginLanguage.current) ?? operatorLanguage;
+
+const LANGUAGES: { id: Language; name: string; sub: string }[] = [
+  { id: "en", name: "English", sub: "Continue in English" },
+  { id: "mr", name: "मराठी", sub: "मराठीत सुरू ठेवा" },
+  { id: "hi", name: "हिंदी", sub: "हिंदी में जारी रखें" },
+];
+const LANGUAGE_TITLE = "Choose your language · भाषा निवडा";
+const LANGUAGE_BODY = "You can change this any time from Settings.\nहे तुम्ही सेटिंगमधून केव्हाही बदलू शकता.";
+const TRANSLATE = "文A";
+const CHECK = "✓";
+
+/** First screen after install (and from the Language link on login): one tap picks the language. */
+export function LanguageScreen({
+  current,
+  choose,
+}: {
+  current: Language | null;
+  choose: (id: Language) => void;
+}) {
+  return (
+    <SafeAreaView style={styles.background}>
+      <ScrollView contentContainerStyle={styles.scroll}>
+        <CabinCard style={styles.form}>
+          <View style={styles.pinHead}>
+            <BrandMark size={20} />
+            <CabinText strong accessibilityRole="header" style={[styles.langTitle, styles.center]}>
+              {LANGUAGE_TITLE}
+            </CabinText>
+            <CabinText style={[styles.muted, styles.center]}>{LANGUAGE_BODY}</CabinText>
+          </View>
+          {LANGUAGES.map((lang) => {
+            const on = current === lang.id;
+            return (
+              <Pressable
+                key={lang.id}
+                testID={`cabin-login-lang-${lang.id}`}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => choose(lang.id)}
+                style={[styles.langRow, on && styles.langRowOn]}
+              >
+                <View style={[styles.langMark, on && styles.langMarkOn]}>
+                  <CabinText strong style={{ color: on ? "#FFFFFF" : palette.secondary, fontSize: 18 }}>
+                    {TRANSLATE}
+                  </CabinText>
+                </View>
+                <View style={styles.flex}>
+                  <CabinText strong style={styles.langName}>
+                    {lang.name}
+                  </CabinText>
+                  <CabinText style={styles.muted}>{lang.sub}</CabinText>
+                </View>
+                {on && (
+                  <View style={styles.check}>
+                    <CabinText strong style={styles.checkText}>
+                      {CHECK}
+                    </CabinText>
+                  </View>
+                )}
+              </Pressable>
+            );
+          })}
+        </CabinCard>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
 
 /** +919822012345 → +91 98220 12345 */
 const showPhone = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
@@ -55,6 +123,12 @@ export function LoginScreen({
   cancel: () => void;
 }) {
   const language = useLoginLanguage();
+  const picked = useSyncExternalStore(loginLanguage.subscribe, loginLanguage.current);
+  const [loaded, setLoaded] = useState(false);
+  const [picking, setPicking] = useState(false);
+  useEffect(() => {
+    void loginLanguage.ready.then(() => setLoaded(true));
+  }, []);
   const [mode, setMode] = useState<"otp" | "password">("otp");
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -78,27 +152,30 @@ export function LoginScreen({
       : sent
         ? { title: "login.verifyOtp", press: () => verifyOtp(otpCode), off: otpCode.length !== 6 }
         : { title: "login.sendOtp", press: () => sendOtp(id), off: !id.trim() };
+  if (!loaded) return <SafeAreaView style={styles.background} />;
+  if (picking || picked === null)
+    return (
+      <LanguageScreen
+        current={picked}
+        choose={(id) => {
+          setPicking(false);
+          void loginLanguage.choose(id);
+        }}
+      />
+    );
   return (
     <SafeAreaView style={styles.background}>
       <KeyboardAvoidingView style={styles.flex} behavior="height">
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
           <View style={styles.top}>
             <BrandMark />
-            <View style={styles.segment}>
-              {(["mr", "hi", "en"] as const).map((id) => (
-                <CabinButton
-                  key={id}
-                  testID={`cabin-login-lang-${id}`}
-                  title={translator(id)(`lang.${id}`)}
-                  label={`${t("lang.label")}: ${translator(id)(`lang.${id}`)}`}
-                  selected={language === id}
-                  ghost={language !== id}
-                  height={44}
-                  onPress={() => void loginLanguage.choose(id)}
-                  style={styles.segmentItem}
-                />
-              ))}
-            </View>
+            <CabinButton
+              ghost
+              testID="cabin-login-language"
+              height={44}
+              title={`${t("lang.label")}: ${LANGUAGES.find((l) => l.id === language)?.name ?? ""}  ▾`}
+              onPress={() => setPicking(true)}
+            />
           </View>
           <CabinCard style={styles.form}>
             <CabinText strong accessibilityRole="header" style={styles.title}>
@@ -370,7 +447,7 @@ export function PinScreen({
           <CabinText style={[styles.muted, styles.center]}>{t("cabin.pinLength")}</CabinText>
         </View>
         <View accessibilityLabel={t("cabin.pinLength")} style={styles.dots}>
-          {[0, 1, 2, 3, 4, 5].map((i) => (
+          {[0, 1, 2, 3].map((i) => (
             <View key={i} style={[styles.pinDot, i < entry.length && styles.pinDotOn]} />
           ))}
         </View>
@@ -385,24 +462,20 @@ export function PinScreen({
           t={t}
           decimal={false}
           onKey={(key) => {
-            if (busy || key === ".") return;
-            setEntry((old) => (key === "⌫" ? old.slice(0, -1) : old.length < 6 ? old + key : old));
-          }}
-        />
-        <CabinButton
-          title={t(busy ? "cabin.working" : "cabin.confirm")}
-          tone="primary"
-          height={60}
-          disabled={entry.length < 4 || busy}
-          onPress={() => {
+            if (busy) return;
+            if (key === "⌫") return setEntry((old) => old.slice(0, -1));
+            const next = entry + key;
+            if (next.length < 4) return setEntry(next);
+            // The 4th digit submits at once: no extra Confirm tap.
             setEntry("");
-            if (!setup) return submit(entry);
-            const step = pinSetupStep(first, entry);
+            if (!setup) return submit(next);
+            const step = pinSetupStep(first, next);
             setFirst(step.first);
             setMismatch(step.error ? t(step.error) : "");
             if (step.pin) submit(step.pin);
           }}
         />
+        {busy && <CabinText style={[styles.muted, styles.center]}>{t("cabin.working")}</CabinText>}
       </View>
     </SafeAreaView>
   );
@@ -414,17 +487,38 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   scroll: { flexGrow: 1, padding: 16, gap: 16, justifyContent: "center" },
   top: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 16, alignItems: "center" },
-  segment: {
+  langTitle: { fontSize: 20, lineHeight: 30 },
+  langRow: {
     flexDirection: "row",
-    alignSelf: "stretch",
-    padding: 4,
-    gap: 4,
+    alignItems: "center",
+    gap: 12,
+    minHeight: 72,
+    padding: 12,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: palette.border,
     backgroundColor: palette.card,
   },
-  segmentItem: { flex: 1, borderRadius: 10 },
+  langRowOn: { borderColor: palette.brand, borderWidth: 2, backgroundColor: palette.brandSoft },
+  langMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: palette.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  langMarkOn: { backgroundColor: palette.brand },
+  langName: { fontSize: 18 },
+  check: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: palette.brand,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkText: { color: "#FFFFFF", fontSize: 14, lineHeight: 18 },
   form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 12, padding: 18 },
   title: { fontSize: 24, lineHeight: 34 },
   muted: { color: palette.secondary },

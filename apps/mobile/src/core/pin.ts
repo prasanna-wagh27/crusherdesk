@@ -21,13 +21,13 @@ export function mustLock(backgroundAt: number | null, now: number) {
 }
 
 export async function createPin(pin: string, salt: string, hash: PinHash): Promise<Pin> {
-  if (!/^\d{4,6}$/.test(pin)) throw new Error("cabin.pinLength");
+  if (!/^\d{4}$/.test(pin)) throw new Error("cabin.pinLength");
   return { salt, digest: await hash(pin, salt, PIN_ROUNDS), failures: 0, rounds: PIN_ROUNDS };
 }
 
 export async function checkPin(pin: string, record: Pin, hash: PinHash) {
   const rounds = record.rounds ?? LEGACY_ROUNDS;
-  const trial = /^\d{4,6}$/.test(pin) ? await hash(pin, record.salt, rounds) : "";
+  const trial = /^\d{4}$/.test(pin) ? await hash(pin, record.salt, rounds) : "";
   let different = trial.length ^ record.digest.length;
   for (let i = 0; i < record.digest.length; i++)
     different |= (trial.charCodeAt(i) || 0) ^ record.digest.charCodeAt(i);
@@ -46,7 +46,7 @@ export function pinSetupStep(
   first: string | null,
   entry: string,
 ): { first: string | null; pin?: string; error?: "cabin.pinLength" | "cabin.pinMismatch" } {
-  if (!/^\d{4,6}$/.test(entry)) return { first, error: "cabin.pinLength" };
+  if (!/^\d{4}$/.test(entry)) return { first, error: "cabin.pinLength" };
   if (first === null) return { first: entry };
   return entry === first ? { first: null, pin: entry } : { first: null, error: "cabin.pinMismatch" };
 }

@@ -708,17 +708,17 @@ it("keeps unbilled ton-kilometre freight out of the customer total and queues th
 
 it("unlocks a PIN saved with the old 120k rounds and re-saves it with the fast rounds", async () => {
   const hash = async (pin: string, salt: string, rounds: number) => `${salt}:${rounds}:${pin}`;
-  const legacy = { salt: "s", digest: "s:120000:123456", failures: 2 };
-  const result = await checkPin("123456", legacy, hash);
+  const legacy = { salt: "s", digest: "s:120000:1234", failures: 2 };
+  const result = await checkPin("1234", legacy, hash);
   expect(result).toMatchObject({
     unlocked: true,
-    record: { digest: `s:${PIN_ROUNDS}:123456`, rounds: PIN_ROUNDS, failures: 0 },
+    record: { digest: `s:${PIN_ROUNDS}:1234`, rounds: PIN_ROUNDS, failures: 0 },
   });
-  expect(await checkPin("654321", legacy, hash)).toMatchObject({
+  expect(await checkPin("4321", legacy, hash)).toMatchObject({
     unlocked: false,
     record: { digest: legacy.digest, failures: 3 },
   });
-  expect((await checkPin("123456", result.record, hash)).unlocked).toBe(true);
+  expect((await checkPin("1234", result.record, hash)).unlocked).toBe(true);
 });
 
 it("hashes a PIN with the phone's real PBKDF2 in a fraction of the old cost", async () => {
@@ -727,10 +727,10 @@ it("hashes a PIN with the phone's real PBKDF2 in a fraction of the old cost", as
   const { bytesToHex } = await import("@noble/hashes/utils.js");
   const hash = async (pin: string, salt: string, c: number) =>
     bytesToHex(await pbkdf2Async(sha256, pin, salt, { c, dkLen: 32 }));
-  const record = await createPin("123456", "00ff", hash);
+  const record = await createPin("4821", "00ff", hash);
   expect(PIN_ROUNDS).toBeLessThanOrEqual(120_000 / 100);
-  expect((await checkPin("123456", record, hash)).unlocked).toBe(true);
-  expect((await checkPin("123455", record, hash)).unlocked).toBe(false);
+  expect((await checkPin("4821", record, hash)).unlocked).toBe(true);
+  expect((await checkPin("4822", record, hash)).unlocked).toBe(false);
 });
 
 it("sends a typed email in lowercase without stray spaces", () => {
