@@ -122,6 +122,7 @@ export function LoginScreen({
                   keyboardType={mode === "otp" ? "phone-pad" : "default"}
                   autoComplete={mode === "otp" ? "tel" : "username"}
                   autoCapitalize="none"
+                  autoCorrect={false}
                   style={styles.input}
                 />
                 {mode === "password" && (

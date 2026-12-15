@@ -15,6 +15,7 @@ import { cabinEngine, type Files } from "../src/core/engine.ts";
 import { checkPin, createPin, mustLock, PIN_ROUNDS } from "../src/core/pin.ts";
 import { type PrinterPort, printerController, printReceipt } from "../src/core/printer.ts";
 import {
+  authCredentials,
   type CabinSession,
   CompanyRequired,
   loginPhone,
@@ -730,4 +731,11 @@ it("hashes a PIN with the phone's real PBKDF2 in a fraction of the old cost", as
   expect(PIN_ROUNDS).toBeLessThanOrEqual(120_000 / 100);
   expect((await checkPin("123456", record, hash)).unlocked).toBe(true);
   expect((await checkPin("123455", record, hash)).unlocked).toBe(false);
+});
+
+it("sends a typed email in lowercase without stray spaces", () => {
+  expect(authCredentials(" Owner@Plant.IN ", "secret123")).toEqual({
+    path: "sign-in/email",
+    body: { email: "owner@plant.in", password: "secret123" },
+  });
 });

@@ -133,7 +133,7 @@ export function loginPhone(value: string) {
 export function authCredentials(id: string, password: string) {
   if (!/^\d{6}$/.test(password) && (password.length < 8 || password.length > 128))
     throw new Error("cabin.authInput");
-  if (id.includes("@")) return { path: "sign-in/email", body: { email: id.trim(), password } };
+  if (id.includes("@")) return { path: "sign-in/email", body: { email: id.trim().toLowerCase(), password } };
   const phone = loginPhone(id);
   if (!phone) throw new Error("cabin.authInput");
   return { path: "sign-in/phone-number", body: { phoneNumber: phone, password } };
