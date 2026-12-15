@@ -60,7 +60,8 @@ export function CabinButton({
   /** Text-only secondary action (Resend, Change number, Login with password). */
   ghost?: boolean;
 }) {
-  const colored = Boolean((selected || tone !== "secondary") && !disabled);
+  // Primary/coloured buttons keep their colour when disabled (faded), so they never look like a key.
+  const colored = Boolean(tone !== "secondary" || (selected && !disabled));
   return (
     <Button
       testID={testID}
