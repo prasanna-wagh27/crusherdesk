@@ -2,7 +2,7 @@ import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
-import { type KeyboardTypeOptions, ScrollView, TextInput } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import {
@@ -11,10 +11,23 @@ import {
   CabinCard,
   CabinSheet,
   CabinText,
-  ChipRow,
   palette,
   type T,
 } from "../components/cabin.tsx";
+import {
+  Badge,
+  Choices,
+  FormField,
+  kit,
+  Notice,
+  type NoticeTone,
+  Page,
+  Row,
+  Section,
+  Segmented,
+  Stat,
+  StatGrid,
+} from "../components/kit.tsx";
 import type { Engine } from "../core/engine.ts";
 import {
   type BoulderDraft,
@@ -56,45 +69,12 @@ interface Props {
   plant: Plant;
   engine: Engine;
 }
-const fieldStyle = "min-h-14 rounded-lg border-[1.5px] border-border bg-card px-2 text-base text-foreground";
-
-function Field({
-  label,
-  value,
-  set,
-  max = 200,
-  caps = false,
-  keyboard,
-  testID,
-}: {
-  label: string;
-  value: string;
-  set: (value: string) => void;
-  max?: number;
-  caps?: boolean;
-  keyboard?: KeyboardTypeOptions;
-  testID?: string;
-}) {
-  return (
-    <TextInput
-      testID={testID}
-      className={fieldStyle}
-      value={value}
-      onChangeText={set}
-      accessibilityLabel={label}
-      placeholder={label}
-      placeholderTextColor={palette.secondary}
-      maxLength={max}
-      keyboardType={keyboard}
-      autoCapitalize={caps ? "characters" : "sentences"}
-    />
-  );
-}
 
 function useOperation(t: T) {
   const running = useRef(false);
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const [message, setMessage] = useState<{ text: string; tone: NoticeTone }>({ text: "", tone: "success" });
+  const setFeedback = (text: string, tone: NoticeTone = "success") => setMessage({ text, tone });
   function run(action: () => void | Promise<void>) {
     if (running.current) return;
     running.current = true;
@@ -102,13 +82,42 @@ function useOperation(t: T) {
     setBusy(true);
     void Promise.resolve()
       .then(action)
-      .catch((error: unknown) => setFeedback(t(operationMessage(error))))
+      .catch((error: unknown) => setFeedback(t(operationMessage(error)), "danger"))
       .finally(() => {
         running.current = false;
         setBusy(false);
       });
   }
-  return { busy, feedback, setFeedback, run };
+  const notice = <Notice text={message.text} tone={message.tone} />;
+  return { busy, feedback: message.text, notice, setFeedback, run };
+}
+
+/** "Add photo" / "Retake" with a tick once a photo is taken. */
+function PhotoButton({
+  t,
+  photo,
+  disabled,
+  onPress,
+}: {
+  t: T;
+  photo: string | undefined;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <CabinButton
+      title={photo ? `✓ ${t("trip.photoAdded")} · ${t("trip.retake")}` : `📷 ${t("trip.addPhoto")}`}
+      disabled={disabled}
+      onPress={onPress}
+    />
+  );
+}
+
+function tripStatus(status: unknown): { key: string; tone: "success" | "warning" | "danger" | "secondary" } {
+  if (status === "cancelled") return { key: "cabin.cancelledTrip", tone: "secondary" };
+  if (status === "rejected") return { key: "cabin.loadReturned", tone: "danger" };
+  if (status === "entered") return { key: "cabin.notPrinted", tone: "warning" };
+  return { key: "cabin.printed", tone: "success" };
 }
 
 export function TodayScreen({
@@ -120,96 +129,133 @@ export function TodayScreen({
   printing,
 }: Props & { onPrint: (r: Receipt) => void; printing: boolean }) {
   const entries = todayTrips(session.db, plant.id);
+  const [menu, setMenu] = useState<string>();
   const [target, setTarget] = useState<{ id: string; kind: "cancel" | "reject" }>();
   const [reason, setReason] = useState("");
   const [editing, setEditing] = useState<string>();
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const editItems = editing ? cabinEditItems(session.db, editing) : [];
-  const { busy, feedback, run } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
+  const live = entries.filter((e) => !["cancelled", "rejected"].includes(String(e.row.status)));
+  const unprinted = entries.filter((e) => e.row.status === "entered").length;
   function open(id: string, kind: "cancel" | "reject") {
+    setMenu(undefined);
     setReason("");
     setTarget({ id, kind });
   }
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
-      <CabinText strong>{t("cabin.page.today")}</CabinText>
-      {entries.length === 0 && <CabinText>{t("cabin.noTripsToday")}</CabinText>}
+    <Page
+      title={t("cabin.page.today")}
+      subtitle={[
+        t("common.trips", { n: live.length }),
+        unprinted > 0 ? `${t("cabin.notPrinted")}: ${unprinted}` : "",
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    >
+      {entries.length === 0 && (
+        <Section>
+          <CabinText style={kit.muted}>{t("cabin.noTripsToday")}</CabinText>
+        </Section>
+      )}
       {entries.map(({ id, row, receipt, mismatch }) => {
         const ref = row.challanNo ?? receipt?.slip.challanNo;
         const detail = [row.vehicleReg, row.partyName].filter(Boolean).join(" · ");
+        const status = tripStatus(row.status);
+        const items = (receipt?.slip.items ?? []).map((item) =>
+          [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(" · "),
+        );
+        const canPrint = Boolean(
+          receipt?.slip.challanNo &&
+            !["cancelled", "rejected"].includes(String(row.status)) &&
+            !session.db.one(
+              "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
+              id,
+            ),
+        );
+        const ended = ["cancelled", "rejected"].includes(String(row.status));
         return (
-          <CabinCard key={id} className="gap-2 p-3">
-            {typeof ref === "string" ? (
-              <CabinText strong>{ref}</CabinText>
-            ) : (
-              <CabinCard className="self-start px-3 py-2">
-                <CabinText strong>{t("cabin.numberPending")}</CabinText>
-              </CabinCard>
-            )}
-            <CabinText>{detail}</CabinText>
-            <CabinCard className="self-start px-3 py-2">
-              <CabinText strong>
-                {t(
-                  row.status === "cancelled"
-                    ? "cabin.cancelledTrip"
-                    : row.status === "rejected"
-                      ? "cabin.loadReturned"
-                      : row.status === "entered"
-                        ? "cabin.notPrinted"
-                        : "cabin.printed",
+          <CabinCard key={id} style={[styles.trip, ended && styles.ended]}>
+            <View style={styles.tripHead}>
+              <View style={styles.flex}>
+                {typeof ref === "string" ? (
+                  <CabinText strong style={styles.challan}>
+                    {ref}
+                  </CabinText>
+                ) : (
+                  <Badge title={t("cabin.numberPending")} tone="secondary" />
                 )}
-              </CabinText>
-            </CabinCard>
-            {mismatch && (
-              <CabinText strong accessibilityRole="alert">
-                {t("cabin.ocrMismatch")}
+              </View>
+              <Badge title={t(status.key)} tone={status.tone} />
+            </View>
+            {!!detail && (
+              <CabinText strong numberOfLines={1} style={styles.detail}>
+                {detail}
               </CabinText>
             )}
-            {receipt?.slip.challanNo &&
-              !["cancelled", "rejected"].includes(String(row.status)) &&
-              !session.db.one(
-                "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
-                id,
-              ) && (
-                <CabinButton
-                  disabled={printing}
-                  title={t(receipt.status === "entered" ? "cabin.retryPrint" : "cabin.reprint")}
-                  onPress={() => onPrint(receipt)}
-                />
-              )}
-            {canEndTrip(session, row) && (
-              <ChipRow>
-                {cabinEditItems(session.db, id).length > 0 && (
+            {items.map((line) => (
+              <CabinText key={line} numberOfLines={1} style={kit.muted}>
+                {line}
+              </CabinText>
+            ))}
+            {mismatch && <Notice tone="warning" text={t("cabin.ocrMismatch")} />}
+            {(canPrint || canEndTrip(session, row)) && (
+              <View style={kit.pair}>
+                {canPrint && receipt && (
                   <CabinButton
-                    title={t("web.work.edit")}
-                    onPress={() => {
-                      setQuantities({});
-                      setEditing(id);
-                    }}
+                    tone={receipt.status === "entered" ? "primary" : "secondary"}
+                    disabled={printing}
+                    title={t(receipt.status === "entered" ? "cabin.retryPrint" : "cabin.reprint")}
+                    onPress={() => onPrint(receipt)}
+                    style={kit.grow}
                   />
                 )}
-                <CabinButton title={t("cabin.cancelTrip")} onPress={() => open(id, "cancel")} />
-                {plant.rejectedLoadTracking && (
-                  <CabinButton title={t("cabin.returnLoad")} onPress={() => open(id, "reject")} />
+                {canEndTrip(session, row) && (
+                  <CabinButton
+                    title={`⋯ ${t("nav.more")}`}
+                    label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
+                    onPress={() => setMenu(id)}
+                    style={canPrint ? styles.more : kit.grow}
+                  />
                 )}
-              </ChipRow>
+              </View>
             )}
           </CabinCard>
         );
       })}
+      {menu && (
+        <CabinSheet t={t} title={t("nav.more")} onClose={() => setMenu(undefined)}>
+          {cabinEditItems(session.db, menu).length > 0 && (
+            <CabinButton
+              title={t("web.work.edit")}
+              onPress={() => {
+                setQuantities({});
+                setEditing(menu);
+                setMenu(undefined);
+              }}
+            />
+          )}
+          <CabinButton title={t("cabin.cancelTrip")} onPress={() => open(menu, "cancel")} />
+          {plant.rejectedLoadTracking && (
+            <CabinButton title={t("cabin.returnLoad")} onPress={() => open(menu, "reject")} />
+          )}
+        </CabinSheet>
+      )}
       {editing && (
         <CabinSheet t={t} title={t("web.work.edit")} onClose={() => setEditing(undefined)}>
           {editItems.map((line) => (
-            <Field
+            <FormField
               key={line.id}
               label={`${line.name} · ${t(`units.${line.unit}`)}`}
               value={quantities[line.id] ?? String(line.quantity / 1000)}
               set={(value) => setQuantities((current) => ({ ...current, [line.id]: value }))}
               keyboard={numberKeyboard(3)}
+              big
             />
           ))}
-          {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+          {notice}
           <CabinButton
+            tone="primary"
             title={t("cabin.save")}
             disabled={busy}
             onPress={() =>
@@ -231,8 +277,8 @@ export function TodayScreen({
             if (!busy) setTarget(undefined);
           }}
         >
-          <Field label={t("cabin.reason")} value={reason} set={setReason} />
-          {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+          <FormField label={t("cabin.reason")} value={reason} set={setReason} />
+          {notice}
           <CabinButton
             tone="danger"
             title={t("cabin.confirm")}
@@ -248,7 +294,7 @@ export function TodayScreen({
           />
         </CabinSheet>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -258,59 +304,67 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
   const [photo, setPhoto] = useState<string>();
   const [camera, setCamera] = useState(false);
   const [job, setJob] = useState<string>();
-  const { busy, feedback, run } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
   const canSign = session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.sign", id));
   const state = job ? engine.mediaState(job) : undefined;
   const vehicle = trip ? [trip.vehicle_reg, trip.party_name, trip.business_date].join(" · ") : "";
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
-      <CabinText strong>{t("cabin.page.sign")}</CabinText>
+    <Page title={t("cabin.page.sign")}>
       {!canSign ? (
-        <CabinText>{t("cabin.forbidden")}</CabinText>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
       ) : (
         <>
-          <Field
-            testID="cabin-challan-lookup"
-            label={t("cabin.lookupNumber")}
-            value={number}
-            set={(text) => {
-              setNumber(text);
-              setTrip(undefined);
-              setPhoto(undefined);
-              setJob(undefined);
-            }}
-            max={20}
-            caps
-          />
-          <CabinButton
-            title={t("cabin.findSlip")}
-            disabled={busy || !number.trim()}
-            onPress={() =>
-              run(async () => {
-                setTrip(await findUnsigned(session, number));
+          <Section>
+            <FormField
+              testID="cabin-challan-lookup"
+              label={t("cabin.lookupNumber")}
+              value={number}
+              set={(text) => {
+                setNumber(text);
+                setTrip(undefined);
                 setPhoto(undefined);
                 setJob(undefined);
-              })
-            }
-          />
+              }}
+              max={20}
+              caps
+              big
+            />
+            <CabinButton
+              title={t("cabin.findSlip")}
+              disabled={busy || !number.trim()}
+              onPress={() =>
+                run(async () => {
+                  setTrip(await findUnsigned(session, number));
+                  setPhoto(undefined);
+                  setJob(undefined);
+                })
+              }
+            />
+          </Section>
           {trip && (
-            <CabinCard className="gap-2 p-3">
-              <CabinText strong>{trip.challan_no}</CabinText>
-              <CabinText>{vehicle}</CabinText>
+            <Section title={trip.challan_no ?? undefined} hint={vehicle}>
               {trip.items.map((item) => (
-                <CabinText key={JSON.stringify(item)}>
-                  {[item.material_name, formatQuantity(item.qty_milli), t(`units.${item.unit}`)].join(" · ")}
-                </CabinText>
+                <Row
+                  key={JSON.stringify(item)}
+                  title={String(item.material_name)}
+                  right={
+                    <CabinText strong>
+                      {[formatQuantity(item.qty_milli), t(`units.${item.unit}`)].join(" ")}
+                    </CabinText>
+                  }
+                />
               ))}
               {!job && (
                 <>
-                  <CabinButton
-                    title={t(photo ? "trip.retake" : "trip.addPhoto")}
+                  <PhotoButton
+                    t={t}
+                    photo={photo}
                     disabled={!photos || busy}
                     onPress={() => setCamera(true)}
                   />
                   <CabinButton
                     tone="primary"
+                    height={60}
                     testID="cabin-sign-challan"
                     title={t("cabin.page.sign")}
                     disabled={busy}
@@ -323,21 +377,22 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
                 </>
               )}
               {job && (
-                <CabinText accessibilityRole="alert">
-                  {t(
+                <Notice
+                  tone={state === "done" ? "success" : state === "failed" ? "danger" : "warning"}
+                  text={t(
                     state === "done"
                       ? "cabin.slipSigned"
                       : state === "failed"
                         ? "cabin.operationFailed"
                         : "cabin.sendPending",
                   )}
-                </CabinText>
+                />
               )}
-            </CabinCard>
+            </Section>
           )}
         </>
       )}
-      {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+      {notice}
       {camera && (
         <CabinCamera
           t={t}
@@ -347,7 +402,7 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
           result={setPhoto}
         />
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -388,150 +443,150 @@ export function CashScreen({
   const [search, setSearch] = useState("");
   const [camera, setCamera] = useState(false);
   const [photo, setPhoto] = useState<string>();
-  const { busy, feedback, setFeedback, run } = useOperation(t);
+  const { busy, notice, setFeedback, run } = useOperation(t);
   const parties = kind === "in" || kind === "out" ? operationParties(session.db, null, search) : [];
+  const recipients = session.me.plants.find((p) => p.id === plant.id)?.handoverRecipients ?? [];
+  const save = () =>
+    run(async () => {
+      if (!kind) return;
+      // "Diesel" is not a plain expense any more: it opens the Diesel Log.
+      if (
+        kind === "expense" &&
+        openDiesel &&
+        isDieselCategory(extra) &&
+        can(member, "fuel.create", plant.id)
+      ) {
+        // Carry what was typed: the Diesel Log opens with the amount and method filled in.
+        setExtra("");
+        openDiesel(dieselPrefill(amount, method));
+        return;
+      }
+      const id = newId();
+      const owner = kind === "expense" ? "expense" : "payment";
+      const { attachment, dropped } = await proofPhoto(
+        kind !== "handover" ? photo : undefined,
+        photoRequired(session, plant.id, owner),
+        (image) =>
+          engine.preparePhoto(
+            image,
+            { owner_type: owner, owner_id: id, plant_id: plant.id, kind: "proof" },
+            newId(),
+          ),
+      );
+      saveCash(
+        session,
+        plant.id,
+        kind === "expense"
+          ? { kind, amount, method, category: extra }
+          : kind === "handover"
+            ? { kind, amount, note: extra, recipient: party }
+            : { kind, amount, method, party },
+        new Date(trustedNow(session.db)),
+        { id, attachment },
+      );
+      setAmount("");
+      setExtra("");
+      setPhoto(undefined);
+      engine.update();
+      void engine.tick();
+      setFeedback(
+        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
+        dropped ? "warning" : "success",
+      );
+    });
+  if (!kind)
+    return (
+      <Page title={t("cabin.page.cash")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
-      <CabinText strong>{t("cabin.page.cash")}</CabinText>
-      {!kind ? (
-        <CabinText>{t("cabin.forbidden")}</CabinText>
-      ) : (
+    <Page
+      title={t("cabin.page.cash")}
+      footer={
         <>
-          <ChipRow>
-            {actions.map((key) => (
-              <CabinButton
-                key={key}
-                selected={kind === key}
-                title={t(`cabin.cash.${key}`)}
-                onPress={() => {
-                  setChoice(key);
-                  setExtra("");
-                  setPhoto(undefined);
-                  setAmount("");
-                  setParty("");
-                  setSearch("");
-                  setFeedback("");
-                }}
-              />
-            ))}
-          </ChipRow>
-          {kind === "expense" && (
-            <>
-              {!!openDiesel && can(member, "fuel.create", plant.id) && (
-                <CabinButton
-                  testID="cabin-expense-diesel"
-                  title={t("cabin.page.diesel")}
-                  onPress={() => openDiesel(dieselPrefill(amount, method))}
-                />
-              )}
-              <Field label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
-            </>
-          )}
-          {kind === "handover" && (
-            <>
-              <CabinText>{t("web.cash.recipient")}</CabinText>
-              <ChipRow>
-                {(session.me.plants.find((p) => p.id === plant.id)?.handoverRecipients ?? []).map((r) => (
-                  <CabinButton
-                    key={r.id}
-                    title={r.name}
-                    selected={party === r.id}
-                    onPress={() => setParty(r.id)}
-                  />
-                ))}
-              </ChipRow>
-              <Field label={t("cabin.handoverNote")} value={extra} set={setExtra} max={300} />
-            </>
-          )}
-          {(kind === "in" || kind === "out") && (
-            <>
-              <Field label={t("cabin.chooseParty")} value={search} set={setSearch} />
-              <ChipRow>
-                {parties.map((p) => (
-                  <CabinButton
-                    key={p.id}
-                    selected={party === p.id}
-                    title={p.name}
-                    onPress={() => setParty(p.id)}
-                  />
-                ))}
-              </ChipRow>
-            </>
-          )}
-          {kind !== "handover" && (
-            <ChipRow>
-              {PAY_METHODS.map((key) => (
-                <CabinButton
-                  key={key}
-                  selected={method === key}
-                  title={t(`payment.${key}`)}
-                  onPress={() => setMethod(key)}
-                />
-              ))}
-            </ChipRow>
-          )}
-          {kind !== "handover" && (
-            <CabinButton
-              title={t(photo ? "trip.retake" : "trip.addPhoto")}
-              disabled={!photos || busy}
-              onPress={() => setCamera(true)}
-            />
-          )}
-          <CabinText strong>{amount || t("cabin.positiveAmount")}</CabinText>
-          <BigNumericPad t={t} decimal onKey={(key) => setAmount((value) => appendDigit(value, key, 2))} />
+          {notice}
           <CabinButton
             tone="primary"
+            height={60}
             title={t("cabin.save")}
             disabled={busy || !amount}
-            onPress={() =>
-              run(async () => {
-                // "Diesel" is not a plain expense any more: it opens the Diesel Log.
-                if (
-                  kind === "expense" &&
-                  openDiesel &&
-                  isDieselCategory(extra) &&
-                  can(member, "fuel.create", plant.id)
-                ) {
-                  // Carry what was typed: the Diesel Log opens with the amount and method filled in.
-                  setExtra("");
-                  openDiesel(dieselPrefill(amount, method));
-                  return;
-                }
-                const id = newId();
-                const owner = kind === "expense" ? "expense" : "payment";
-                const { attachment, dropped } = await proofPhoto(
-                  kind !== "handover" ? photo : undefined,
-                  photoRequired(session, plant.id, owner),
-                  (image) =>
-                    engine.preparePhoto(
-                      image,
-                      { owner_type: owner, owner_id: id, plant_id: plant.id, kind: "proof" },
-                      newId(),
-                    ),
-                );
-                saveCash(
-                  session,
-                  plant.id,
-                  kind === "expense"
-                    ? { kind, amount, method, category: extra }
-                    : kind === "handover"
-                      ? { kind, amount, note: extra, recipient: party }
-                      : { kind, amount, method, party },
-                  new Date(trustedNow(session.db)),
-                  { id, attachment },
-                );
-                setAmount("");
-                setExtra("");
-                setPhoto(undefined);
-                engine.update();
-                void engine.tick();
-                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
-              })
-            }
+            onPress={save}
           />
         </>
+      }
+    >
+      {actions.length > 1 && (
+        <Choices
+          t={t}
+          options={actions.map((key) => ({ id: key, title: t(`cabin.cash.${key}`) }))}
+          value={kind}
+          onChange={(key) => {
+            setChoice(key as typeof kind);
+            setExtra("");
+            setPhoto(undefined);
+            setAmount("");
+            setParty("");
+            setSearch("");
+            setFeedback("");
+          }}
+        />
       )}
-      {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+      {kind === "expense" && (
+        <Section title={t("cabin.expenseCategory")}>
+          <FormField label={t("cabin.expenseCategory")} value={extra} set={setExtra} max={60} />
+          {!!openDiesel && can(member, "fuel.create", plant.id) && (
+            <CabinButton
+              testID="cabin-expense-diesel"
+              title={`⛽ ${t("cabin.page.diesel")}`}
+              onPress={() => openDiesel(dieselPrefill(amount, method))}
+            />
+          )}
+        </Section>
+      )}
+      {kind === "handover" && (
+        <Section title={t("web.cash.recipient")}>
+          <Choices
+            t={t}
+            options={recipients.map((r) => ({ id: r.id, title: r.name }))}
+            value={party}
+            onChange={setParty}
+          />
+          <FormField label={t("cabin.handoverNote")} value={extra} set={setExtra} max={300} />
+        </Section>
+      )}
+      {(kind === "in" || kind === "out") && (
+        <Section title={t("cabin.chooseParty")}>
+          <FormField label={t("common.search")} value={search} set={setSearch} />
+          <Choices
+            t={t}
+            options={parties.map((p) => ({ id: p.id, title: p.name }))}
+            value={party}
+            onChange={setParty}
+          />
+        </Section>
+      )}
+      <Section title={t("common.amount")}>
+        <View style={styles.readout}>
+          <CabinText strong style={[styles.amount, !amount && kit.muted]}>
+            {["₹", amount || "0"].join(" ")}
+          </CabinText>
+          {!amount && <CabinText style={[styles.small, kit.muted]}>{t("cabin.positiveAmount")}</CabinText>}
+        </View>
+        <BigNumericPad t={t} decimal onKey={(key) => setAmount((value) => appendDigit(value, key, 2))} />
+      </Section>
+      {kind !== "handover" && (
+        <Section title={t("trip.paidVia")}>
+          <Choices
+            t={t}
+            columns={3}
+            options={PAY_METHODS.map((key) => ({ id: key, title: t(`payment.${key}`) }))}
+            value={method}
+            onChange={(key) => setMethod(key as PayMethod)}
+          />
+          <PhotoButton t={t} photo={photo} disabled={!photos || busy} onPress={() => setCamera(true)} />
+        </Section>
+      )}
       {camera && (
         <CabinCamera
           t={t}
@@ -541,7 +596,7 @@ export function CashScreen({
           result={setPhoto}
         />
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -559,7 +614,7 @@ export function DieselScreen({
   const [open, setOpen] = useState<"" | "amount" | "more">(prefill?.amount ? "amount" : "");
   const [photo, setPhoto] = useState<string>();
   const [camera, setCamera] = useState(false);
-  const { busy, feedback, run, setFeedback } = useOperation(t);
+  const { busy, notice, run, setFeedback } = useOperation(t);
   const update = <K extends keyof FuelDraft>(field: K, value: FuelDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
   const typed = (draft.reg ?? "").replace(/\s|-/g, "").toLowerCase();
@@ -570,209 +625,228 @@ export function DieselScreen({
   const pumps = open === "amount" ? operationParties(session.db, "supplier") : [];
   const entries = todayFuel(session, plant.id);
   const litres = entries.filter((e) => !e.cancelled).reduce((n, e) => n + e.litresMilli, 0);
-  if (!can(member, "fuel.create", plant.id)) return <CabinText>{t("cabin.forbidden")}</CabinText>;
+  if (!can(member, "fuel.create", plant.id))
+    return (
+      <Page title={t("cabin.page.diesel")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
+  const save = () =>
+    run(async () => {
+      const id = newId();
+      const { attachment, dropped } = await proofPhoto(
+        photo,
+        photoRequired(session, plant.id, "fuel"),
+        (image) =>
+          engine.preparePhoto(
+            image,
+            { owner_type: "fuel", owner_id: id, plant_id: plant.id, kind: "proof" },
+            newId(),
+          ),
+      );
+      saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment });
+      setDraft((old) => ({
+        ...old,
+        vehicle: undefined,
+        reg: "",
+        machinery: undefined,
+        litres: "",
+        amount: "",
+        pump: undefined,
+        odometer: "",
+        hours: "",
+        meterChanged: false,
+        slip: "",
+      }));
+      setPhoto(undefined);
+      setOpen("");
+      setFeedback(
+        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
+        dropped ? "warning" : "success",
+      );
+      engine.update();
+      void engine.tick();
+    });
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
-      <CabinText strong>{t("cabin.page.diesel")}</CabinText>
-      <ChipRow>
-        {(["truck", "machine"] as const).map((kind) => (
-          <CabinButton
-            key={kind}
-            testID={`cabin-diesel-${kind}`}
-            title={t(`cabin.diesel.${kind}`)}
-            selected={target === kind}
-            onPress={() => {
-              setTarget(kind);
-              setDraft((old) => ({
-                ...old,
-                target: kind,
-                vehicle: undefined,
-                reg: "",
-                machinery: undefined,
-                odometer: "",
-                hours: "",
-                meterChanged: false,
-              }));
-            }}
-          />
-        ))}
-      </ChipRow>
-      {target === "truck" ? (
+    <Page
+      title={t("cabin.page.diesel")}
+      subtitle={`${t("cabin.diesel.today")}: ${formatQuantity(litres)} L`}
+      footer={
         <>
-          <Field
+          {notice}
+          <CabinButton
+            testID="cabin-diesel-save"
+            tone="primary"
+            height={60}
+            title={t("cabin.save")}
+            disabled={busy || !draft.litres}
+            onPress={save}
+          />
+        </>
+      }
+    >
+      <Segmented
+        options={(["truck", "machine"] as const).map((kind) => ({
+          id: kind,
+          testID: `cabin-diesel-${kind}`,
+          title: t(`cabin.diesel.${kind}`),
+        }))}
+        value={target}
+        onChange={(id) => {
+          const kind = id as "truck" | "machine";
+          setTarget(kind);
+          setDraft((old) => ({
+            ...old,
+            target: kind,
+            vehicle: undefined,
+            reg: "",
+            machinery: undefined,
+            odometer: "",
+            hours: "",
+            meterChanged: false,
+          }));
+        }}
+      />
+      {target === "truck" ? (
+        <Section title={t("cabin.diesel.truckNo")}>
+          <FormField
             testID="cabin-diesel-reg"
-            label={t("cabin.diesel.truckNo")}
+            label={t("common.search")}
             value={draft.reg ?? ""}
             set={(v) => setDraft((old) => ({ ...old, reg: v, vehicle: undefined }))}
             max={20}
             caps
           />
-          <ChipRow>
-            {trucks.map((v) => (
-              <CabinButton
-                key={v.id}
-                title={v.reg_no}
-                selected={draft.vehicle === v.id}
-                onPress={() => setDraft((old) => ({ ...old, vehicle: v.id, reg: "" }))}
-              />
-            ))}
-          </ChipRow>
-        </>
+          <Choices
+            t={t}
+            options={trucks.map((v) => ({ id: v.id, title: v.reg_no }))}
+            value={draft.vehicle}
+            onChange={(id) => setDraft((old) => ({ ...old, vehicle: id, reg: "" }))}
+          />
+        </Section>
       ) : (
-        <ChipRow>
-          {machines.map((m) => (
-            <CabinButton
-              key={m.id}
-              title={m.name}
-              selected={draft.machinery === m.id}
-              onPress={() => update("machinery", m.id)}
-            />
-          ))}
-        </ChipRow>
+        <Section title={t("web.entity.machinery")}>
+          <Choices
+            t={t}
+            options={machines.map((m) => ({ id: m.id, title: m.name }))}
+            value={draft.machinery}
+            onChange={(id) => update("machinery", id)}
+          />
+        </Section>
       )}
-      <Field
-        testID="cabin-diesel-litres"
-        label={t("cabin.diesel.litres")}
-        value={draft.litres}
-        set={(v) => update("litres", v)}
-        max={10}
-        keyboard={numberKeyboard(3)}
-      />
-      <Field
-        testID="cabin-diesel-meter"
-        label={t(target === "truck" ? "cabin.diesel.odometer" : "cabin.diesel.hours")}
-        value={(target === "truck" ? draft.odometer : draft.hours) ?? ""}
-        set={(v) => update(target === "truck" ? "odometer" : "hours", v)}
-        max={10}
-        keyboard={numberKeyboard(target === "truck" ? 0 : 1)}
-      />
-      <ChipRow>
+      <Section>
+        <View style={kit.pair}>
+          <FormField
+            testID="cabin-diesel-litres"
+            label={t("cabin.diesel.litres")}
+            value={draft.litres}
+            set={(v) => update("litres", v)}
+            max={10}
+            keyboard={numberKeyboard(3)}
+            big
+            style={kit.grow}
+          />
+          <FormField
+            testID="cabin-diesel-meter"
+            label={t(target === "truck" ? "cabin.diesel.odometer" : "cabin.diesel.hours")}
+            value={(target === "truck" ? draft.odometer : draft.hours) ?? ""}
+            set={(v) => update(target === "truck" ? "odometer" : "hours", v)}
+            max={10}
+            keyboard={numberKeyboard(target === "truck" ? 0 : 1)}
+            big
+            style={kit.grow}
+          />
+        </View>
         <CabinButton
-          title={t("cabin.diesel.meterChanged")}
+          title={`${draft.meterChanged ? "✓ " : ""}${t("cabin.diesel.meterChanged")}`}
           selected={!!draft.meterChanged}
           onPress={() => update("meterChanged", !draft.meterChanged)}
         />
+      </Section>
+      <View style={kit.pair}>
         <CabinButton
           testID="cabin-diesel-amount-chip"
-          title={t("cabin.diesel.amount")}
+          title={`${open === "amount" ? "−" : "+"} ${t("cabin.diesel.amount")}`}
           selected={open === "amount"}
           onPress={() => setOpen(open === "amount" ? "" : "amount")}
+          style={kit.grow}
         />
         <CabinButton
-          title={t("cabin.diesel.more")}
+          title={`${open === "more" ? "−" : "+"} ${t("cabin.diesel.more")}`}
           selected={open === "more"}
           onPress={() => setOpen(open === "more" ? "" : "more")}
+          style={kit.grow}
         />
-      </ChipRow>
+      </View>
       {open === "amount" && (
-        <>
-          <Field
+        <Section title={t("cabin.diesel.amount")}>
+          <FormField
             testID="cabin-diesel-amount"
             label={t("cabin.diesel.amountPaid")}
             value={draft.amount ?? ""}
             set={(v) => update("amount", v)}
             max={12}
             keyboard={numberKeyboard(2)}
+            big
           />
-          <ChipRow>
-            {(["cash", "upi", "credit"] as const).map((method) => (
-              <CabinButton
-                key={method}
-                title={t(`cabin.diesel.pay.${method}`)}
-                selected={(draft.payMethod ?? "cash") === method}
-                onPress={() => update("payMethod", method)}
-              />
-            ))}
-          </ChipRow>
-          <ChipRow>
-            {pumps.map((p) => (
-              <CabinButton
-                key={p.id}
-                title={p.name}
-                selected={draft.pump === p.id}
-                onPress={() => update("pump", draft.pump === p.id ? undefined : p.id)}
-              />
-            ))}
-          </ChipRow>
-        </>
+          <Segmented
+            options={(["cash", "upi", "credit"] as const).map((method) => ({
+              id: method,
+              title: t(`cabin.diesel.pay.${method}`),
+            }))}
+            value={draft.payMethod ?? "cash"}
+            onChange={(id) => update("payMethod", id as "cash" | "upi" | "credit")}
+          />
+          <Choices
+            t={t}
+            options={pumps.map((p) => ({ id: p.id, title: p.name }))}
+            value={draft.pump}
+            onChange={(id) => update("pump", draft.pump === id ? undefined : id)}
+          />
+        </Section>
       )}
       {open === "more" && (
-        <>
-          <Field
+        <Section title={t("cabin.diesel.more")}>
+          <FormField
             label={t("cabin.diesel.driver")}
             value={draft.driver ?? ""}
             set={(v) => update("driver", v)}
             max={80}
           />
-          <Field
+          <FormField
             label={t("cabin.diesel.slip")}
             value={draft.slip ?? ""}
             set={(v) => update("slip", v)}
             max={40}
           />
-        </>
+        </Section>
       )}
-      <CabinButton
-        title={t(photo ? "trip.retake" : "trip.addPhoto")}
-        disabled={!photos || busy}
-        onPress={() => setCamera(true)}
-      />
-      <CabinButton
-        testID="cabin-diesel-save"
-        tone="primary"
-        title={t("cabin.save")}
-        disabled={busy || !draft.litres}
-        onPress={() =>
-          run(async () => {
-            const id = newId();
-            const { attachment, dropped } = await proofPhoto(
-              photo,
-              photoRequired(session, plant.id, "fuel"),
-              (image) =>
-                engine.preparePhoto(
-                  image,
-                  { owner_type: "fuel", owner_id: id, plant_id: plant.id, kind: "proof" },
-                  newId(),
-                ),
-            );
-            saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment });
-            setDraft((old) => ({
-              ...old,
-              vehicle: undefined,
-              reg: "",
-              machinery: undefined,
-              litres: "",
-              amount: "",
-              pump: undefined,
-              odometer: "",
-              hours: "",
-              meterChanged: false,
-              slip: "",
-            }));
-            setPhoto(undefined);
-            setOpen("");
-            setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
-            engine.update();
-            void engine.tick();
-          })
-        }
-      />
-      {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
-      <CabinText strong>{[t("cabin.diesel.today"), `${formatQuantity(litres)} L`].join(": ")}</CabinText>
-      {entries.map((e) => (
-        <CabinCard key={e.id}>
-          <CabinText strong>{e.name}</CabinText>
-          <CabinText>
-            {[
-              `${formatQuantity(e.litresMilli)} L`,
-              e.amountPaise === null ? "" : formatPaise(e.amountPaise),
-              e.cancelled ? t("web.boulder.status.cancelled") : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </CabinText>
-        </CabinCard>
-      ))}
+      <PhotoButton t={t} photo={photo} disabled={!photos || busy} onPress={() => setCamera(true)} />
+      {entries.length > 0 && (
+        <Section
+          title={t("cabin.diesel.today")}
+          right={<CabinText strong>{[formatQuantity(litres), "L"].join(" ")}</CabinText>}
+        >
+          {entries.map((e, i) => (
+            <Row
+              key={e.id}
+              first={i === 0}
+              title={e.name}
+              detail={[
+                e.amountPaise === null ? "" : formatPaise(e.amountPaise),
+                e.cancelled ? t("web.boulder.status.cancelled") : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              right={
+                <CabinText strong style={e.cancelled && styles.struck}>
+                  {[formatQuantity(e.litresMilli), "L"].join(" ")}
+                </CabinText>
+              }
+            />
+          ))}
+        </Section>
+      )}
       {camera && (
         <CabinCamera
           t={t}
@@ -782,7 +856,7 @@ export function DieselScreen({
           result={setPhoto}
         />
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -826,7 +900,7 @@ export function BoulderScreen({
   const [pass, setPass] = useState("");
   const [brass, setBrass] = useState("");
   const [camera, setCamera] = useState(false);
-  const { busy, feedback, run, setFeedback } = useOperation(t);
+  const { busy, notice, run, setFeedback } = useOperation(t);
   const update = <K extends keyof BoulderDraft>(field: K, value: BoulderDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
   const suppliers = operationParties(session.db, "supplier");
@@ -837,105 +911,190 @@ export function BoulderScreen({
   const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
   const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
   const toggle = (what: "weigh" | "transport") => setOpen((old) => (old === what ? "" : what));
-  if (!boulder && !digiTp) return <CabinText>{t("cabin.forbidden")}</CabinText>;
+  if (!boulder && !digiTp)
+    return (
+      <Page title={t("cabin.page.royalty")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
+  const saveIntake = () =>
+    run(async () => {
+      const id = newId();
+      const { attachment, dropped } = await proofPhoto(
+        photo,
+        photoRequired(session, plant.id, "boulder"),
+        (image) =>
+          engine.preparePhoto(
+            image,
+            { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
+            newId(),
+          ),
+      );
+      saveBoulder(session, plant.id, { ...draft, tare }, new Date(trustedNow(session.db)), {
+        id,
+        attachment,
+      });
+      setLastSaved(draft.mode === "bulk" ? undefined : id);
+      setPhoto(undefined);
+      update("reg", "");
+      update("trips", "");
+      update("tons", "");
+      update("gross", "");
+      update("tare", "");
+      update("transport", "");
+      setOpen("");
+      setFeedback(
+        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
+        dropped ? "warning" : "success",
+      );
+      engine.update();
+      void engine.tick();
+    });
+  const savePassEntry = () =>
+    run(() => {
+      savePass(session, plant.id, raw, pass, brass, new Date(trustedNow(session.db)), {
+        id: scan?.id,
+        type: kind,
+        fromOcr: readApplied,
+      });
+      session.db.setState(`cabin.digitp:${plant.id}`, "");
+      setScan(undefined);
+      setReadApplied(false);
+      setRaw("");
+      setPass("");
+      setBrass("");
+      setFeedback(t("cabin.recordSaved"));
+      engine.update();
+      void engine.tick();
+    });
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
-      <ChipRow>
-        <CabinButton
-          title={t("cabin.boulderIntake")}
-          disabled={!boulder}
-          selected={mode === "intake"}
-          onPress={() => setMode("intake")}
+    <Page
+      title={t(mode === "intake" ? "cabin.boulderIntake" : "cabin.digiQr")}
+      footer={
+        <>
+          {notice}
+          {mode === "intake" && !!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
+            <CabinButton
+              title={`${t("cabin.print")} · ${t("cabin.boulder.entryNo")} ${String(slipNo)}`}
+              onPress={() => printSlip(lastSaved)}
+            />
+          )}
+          {mode === "intake" ? (
+            <CabinButton
+              tone="primary"
+              height={60}
+              title={t("cabin.save")}
+              disabled={busy}
+              onPress={saveIntake}
+            />
+          ) : (
+            <CabinButton
+              tone="primary"
+              height={60}
+              title={t("cabin.save")}
+              disabled={busy || !pass || !brass}
+              onPress={savePassEntry}
+            />
+          )}
+        </>
+      }
+    >
+      {digiTp && (
+        <Segmented
+          options={[
+            { id: "intake", title: t("cabin.boulderIntake"), disabled: !boulder },
+            { id: "qr", title: t("cabin.digiQr") },
+          ]}
+          value={mode}
+          onChange={(id) => setMode(id as "intake" | "qr")}
         />
-        {digiTp && (
-          <CabinButton title={t("cabin.digiQr")} selected={mode === "qr"} onPress={() => setMode("qr")} />
-        )}
-      </ChipRow>
+      )}
       {mode === "intake" ? (
         <>
-          <ChipRow>
-            {(["per_ton", "per_trip", "bulk"] as const).map((kind) => (
-              <CabinButton
-                key={kind}
-                selected={draft.mode === kind}
-                title={t(`cabin.boulder.${kind}`)}
-                onPress={() => update("mode", kind)}
-              />
-            ))}
-          </ChipRow>
-          <Field
-            label={t("web.trips.newPlate")}
-            value={draft.reg}
-            set={(v) => update("reg", v)}
-            max={20}
-            caps
+          <Segmented
+            options={(["per_ton", "per_trip", "bulk"] as const).map((k) => ({
+              id: k,
+              title: t(`cabin.boulder.${k}`),
+            }))}
+            value={draft.mode}
+            onChange={(id) => update("mode", id as BoulderDraft["mode"])}
           />
-          <ChipRow>
-            <CabinButton
-              title={t("cabin.ownQuarry")}
-              selected={!draft.supplier}
-              onPress={() => update("supplier", "")}
+          <Section title={t("common.vehicle")}>
+            <FormField
+              label={t("web.trips.newPlate")}
+              value={draft.reg}
+              set={(v) => update("reg", v)}
+              max={20}
+              caps
+              big
             />
-            {suppliers.map((p) => (
-              <CabinButton
-                key={p.id}
-                title={p.name}
-                selected={draft.supplier === p.id}
-                onPress={() => update("supplier", p.id)}
-              />
-            ))}
-          </ChipRow>
-          {draft.mode === "bulk" && (
-            <Field
-              label={t("cabin.tripQuantity")}
-              value={draft.trips}
-              set={(v) => update("trips", v)}
-              max={3}
-              keyboard={numberKeyboard(0)}
+          </Section>
+          <Section title={t("web.master.field.supplier_id")}>
+            <Choices
+              t={t}
+              options={[
+                { id: "", title: t("cabin.ownQuarry") },
+                ...suppliers.map((p) => ({ id: p.id, title: p.name })),
+              ]}
+              value={draft.supplier}
+              onChange={(id) => update("supplier", id)}
             />
-          )}
-          {open !== "weigh" && (
-            <Field
-              label={t("cabin.ton")}
-              value={draft.tons}
-              set={(v) => update("tons", v)}
-              max={10}
-              keyboard={numberKeyboard(3)}
-            />
-          )}
-          {open === "weigh" && draft.mode !== "bulk" && (
-            <>
-              <Field
-                label={t("cabin.boulder.gross")}
-                value={draft.gross ?? ""}
-                set={(v) => update("gross", v)}
-                max={7}
+          </Section>
+          <Section title={t("common.qty")}>
+            {draft.mode === "bulk" && (
+              <FormField
+                label={t("cabin.tripQuantity")}
+                value={draft.trips}
+                set={(v) => update("trips", v)}
+                max={3}
                 keyboard={numberKeyboard(0)}
+                big
               />
-              <Field
-                label={t("cabin.boulder.tare")}
-                value={tare}
-                set={(v) => update("tare", v)}
-                max={7}
-                keyboard={numberKeyboard(0)}
+            )}
+            {open !== "weigh" && (
+              <FormField
+                label={t("cabin.ton")}
+                value={draft.tons}
+                set={(v) => update("tons", v)}
+                max={10}
+                keyboard={numberKeyboard(3)}
+                big
               />
-              {netLabel !== "" && <CabinText>{netLabel}</CabinText>}
-            </>
-          )}
-          {!hideMoney && (
-            <Field
-              label={t("cabin.rate")}
-              value={draft.rate}
-              set={(v) => update("rate", v)}
-              max={12}
-              keyboard={numberKeyboard(2)}
-            />
-          )}
-          {hideMoney && <CabinText>{t("cabin.boulder.priceLater")}</CabinText>}
-          <ChipRow>
+            )}
+            {open === "weigh" && draft.mode !== "bulk" && (
+              <>
+                <View style={kit.pair}>
+                  <FormField
+                    label={t("cabin.boulder.gross")}
+                    value={draft.gross ?? ""}
+                    set={(v) => update("gross", v)}
+                    max={7}
+                    keyboard={numberKeyboard(0)}
+                    big
+                    style={kit.grow}
+                  />
+                  <FormField
+                    label={t("cabin.boulder.tare")}
+                    value={tare}
+                    set={(v) => update("tare", v)}
+                    max={7}
+                    keyboard={numberKeyboard(0)}
+                    big
+                    style={kit.grow}
+                  />
+                </View>
+                {netLabel !== "" && (
+                  <View style={styles.readout}>
+                    <CabinText strong style={styles.net}>
+                      {netLabel}
+                    </CabinText>
+                  </View>
+                )}
+              </>
+            )}
             {draft.mode !== "bulk" && (
               <CabinButton
-                title={t("cabin.boulder.weighed")}
+                title={`${open === "weigh" ? "−" : "+"} ${t("cabin.boulder.weighed")}`}
                 selected={open === "weigh"}
                 onPress={() => {
                   toggle("weigh");
@@ -944,31 +1103,38 @@ export function BoulderScreen({
                 }}
               />
             )}
-            <CabinButton
-              title={t("cabin.boulder.transport")}
-              selected={open === "transport"}
-              onPress={() => toggle("transport")}
-            />
-          </ChipRow>
+          </Section>
+          <Section title={t("cabin.rate")}>
+            {!hideMoney ? (
+              <FormField
+                label={t("cabin.rate")}
+                value={draft.rate}
+                set={(v) => update("rate", v)}
+                max={12}
+                keyboard={numberKeyboard(2)}
+              />
+            ) : (
+              <CabinText style={kit.muted}>{t("cabin.boulder.priceLater")}</CabinText>
+            )}
+          </Section>
+          <CabinButton
+            title={`${open === "transport" ? "−" : "+"} ${t("cabin.boulder.transport")}`}
+            selected={open === "transport"}
+            onPress={() => toggle("transport")}
+          />
           {open === "transport" && (
-            <>
-              <ChipRow>
-                <CabinButton
-                  title={t("cabin.boulder.sameAsSupplier")}
-                  selected={!draft.transporter}
-                  onPress={() => update("transporter", "")}
-                />
-                {transporters.map((p) => (
-                  <CabinButton
-                    key={p.id}
-                    title={p.name}
-                    selected={draft.transporter === p.id}
-                    onPress={() => update("transporter", p.id)}
-                  />
-                ))}
-              </ChipRow>
+            <Section title={t("cabin.boulder.transporter")}>
+              <Choices
+                t={t}
+                options={[
+                  { id: "", title: t("cabin.boulder.sameAsSupplier") },
+                  ...transporters.map((p) => ({ id: p.id, title: p.name })),
+                ]}
+                value={draft.transporter}
+                onChange={(id) => update("transporter", id)}
+              />
               {!hideMoney && (
-                <Field
+                <FormField
                   label={t("cabin.boulder.transportAmount")}
                   value={draft.transport ?? ""}
                   set={(v) => update("transport", v)}
@@ -976,118 +1142,67 @@ export function BoulderScreen({
                   keyboard={numberKeyboard(2)}
                 />
               )}
-            </>
+            </Section>
           )}
-          <CabinButton
-            title={t(photo ? "trip.retake" : "trip.addPhoto")}
-            disabled={!photos || busy}
-            onPress={() => setCamera(true)}
-          />
-          {!!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
-            <CabinButton title={t("cabin.print")} onPress={() => printSlip(lastSaved)} />
-          )}
-          <CabinButton
-            tone="primary"
-            title={t("cabin.save")}
-            disabled={busy}
-            onPress={() =>
-              run(async () => {
-                const id = newId();
-                const { attachment, dropped } = await proofPhoto(
-                  photo,
-                  photoRequired(session, plant.id, "boulder"),
-                  (image) =>
-                    engine.preparePhoto(
-                      image,
-                      { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
-                      newId(),
-                    ),
-                );
-                saveBoulder(session, plant.id, { ...draft, tare }, new Date(trustedNow(session.db)), {
-                  id,
-                  attachment,
-                });
-                setLastSaved(draft.mode === "bulk" ? undefined : id);
-                setPhoto(undefined);
-                update("reg", "");
-                update("trips", "");
-                update("tons", "");
-                update("gross", "");
-                update("tare", "");
-                update("transport", "");
-                setOpen("");
-                setFeedback(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
-                engine.update();
-                void engine.tick();
-              })
-            }
-          />
+          <PhotoButton t={t} photo={photo} disabled={!photos || busy} onPress={() => setCamera(true)} />
         </>
       ) : (
         <>
-          <CabinButton title={t(raw ? "cabin.qrCaptured" : "cabin.scanQr")} onPress={() => setCamera(true)} />
-          <CabinButton title={t("cabin.passPhoto")} onPress={() => setPassCamera(true)} />
-          {suggested && !readApplied && (
-            <CabinButton
-              title={t("cabin.usePassRead")}
-              onPress={() => {
-                if (suggested.pass_no) setPass(suggested.pass_no);
-                if (typeof suggested.brass === "number") setBrass(String(suggested.brass));
-                const suggestedType = suggested.pass_type?.toLowerCase();
-                if (suggestedType === "tp" || suggestedType === "zrtp") setKind(suggestedType);
-                setReadApplied(true);
-              }}
-            />
-          )}
-          {scanState && !suggested && (
-            <CabinText>
-              {t(scanState === "failed" || scanState === "unclear" ? "cabin.passFields" : "web.working")}
-            </CabinText>
-          )}
-          <ChipRow>
-            {(["tp", "zrtp"] as const).map((type) => (
+          <Section title={t("trip.scanPass")}>
+            <View style={kit.pair}>
               <CabinButton
-                key={type}
-                title={type.toUpperCase()}
-                selected={type === kind}
-                onPress={() => setKind(type)}
+                title={raw ? `✓ ${t("cabin.qrCaptured")}` : t("cabin.scanQr")}
+                selected={!!raw}
+                onPress={() => setCamera(true)}
+                style={kit.grow}
               />
-            ))}
-          </ChipRow>
-          <Field label={t("cabin.passNumber")} value={pass} set={setPass} max={40} />
-          <Field
-            label={t("units.brass")}
-            value={brass}
-            set={setBrass}
-            max={10}
-            keyboard={numberKeyboard(3)}
-          />
-          <CabinButton
-            tone="primary"
-            title={t("cabin.save")}
-            disabled={busy || !pass || !brass}
-            onPress={() =>
-              run(() => {
-                savePass(session, plant.id, raw, pass, brass, new Date(trustedNow(session.db)), {
-                  id: scan?.id,
-                  type: kind,
-                  fromOcr: readApplied,
-                });
-                session.db.setState(`cabin.digitp:${plant.id}`, "");
-                setScan(undefined);
-                setReadApplied(false);
-                setRaw("");
-                setPass("");
-                setBrass("");
-                setFeedback(t("cabin.recordSaved"));
-                engine.update();
-                void engine.tick();
-              })
-            }
-          />
+              <CabinButton
+                title={t("cabin.passPhoto")}
+                lines={2}
+                onPress={() => setPassCamera(true)}
+                style={kit.grow}
+              />
+            </View>
+            {suggested && !readApplied && (
+              <CabinButton
+                tone="primary"
+                title={t("cabin.usePassRead")}
+                onPress={() => {
+                  if (suggested.pass_no) setPass(suggested.pass_no);
+                  if (typeof suggested.brass === "number") setBrass(String(suggested.brass));
+                  const suggestedType = suggested.pass_type?.toLowerCase();
+                  if (suggestedType === "tp" || suggestedType === "zrtp") setKind(suggestedType);
+                  setReadApplied(true);
+                }}
+              />
+            )}
+            {scanState && !suggested && (
+              <Notice
+                tone={scanState === "failed" || scanState === "unclear" ? "warning" : "secondary"}
+                text={t(
+                  scanState === "failed" || scanState === "unclear" ? "cabin.passFields" : "web.working",
+                )}
+              />
+            )}
+          </Section>
+          <Section title={t("trip.passNo")}>
+            <Segmented
+              options={(["tp", "zrtp"] as const).map((type) => ({ id: type, title: type.toUpperCase() }))}
+              value={kind}
+              onChange={(id) => setKind(id as "tp" | "zrtp")}
+            />
+            <FormField label={t("cabin.passNumber")} value={pass} set={setPass} max={40} caps />
+            <FormField
+              label={t("units.brass")}
+              value={brass}
+              set={setBrass}
+              max={10}
+              keyboard={numberKeyboard(3)}
+              big
+            />
+          </Section>
         </>
       )}
-      {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
       {passCamera && (
         <CabinCamera
           t={t}
@@ -1111,7 +1226,7 @@ export function BoulderScreen({
           result={mode === "intake" ? setPhoto : setRaw}
         />
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -1139,7 +1254,7 @@ export function OwnerScreen({
   const [data, setData] = useState<Data>();
   const [target, setTarget] = useState<Data["operators"][number]>();
   const [password, setPassword] = useState<string>();
-  const { busy, feedback, run } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
   const loader = useRef((_plant: string) => {});
   loader.current = (id) =>
     run(async () => {
@@ -1151,96 +1266,116 @@ export function OwnerScreen({
     loader.current(selectedPlant);
   }, [selectedPlant]);
   const sections = data ? ownerSections(data) : undefined;
-  const metrics = data
-    ? ([
-        ["cabin.page.today", data.dashboard.trips],
-        ["cabin.todaySales", formatPaise(data.dashboard.sales_paise)],
-        ["cabin.cashInHand", formatPaise(data.cash.cash_in_hand_paise)],
-        ["cabin.cash.expense", formatPaise(data.dashboard.expenses_paise)],
-        ["units.brass", formatQuantity(data.dashboard.qty_brass_milli)],
-        ["units.ton", formatQuantity(data.dashboard.qty_ton_milli)],
-        ["web.dash.cashVsUpi", formatPaise(data.dashboard.upi_paise + data.dashboard.other_paise)],
-        ["web.dash.udhari", formatPaise(data.dashboard.udhari_paise)],
-      ] as const)
-    : [];
+  const d = data?.dashboard;
+  const lowRoyalty = !!d?.alerts.some((alert) => alert.type === "low_royalty");
+  const lowStock = !!d?.alerts.some((alert) => alert.type === "low_stock");
+  const plants = [{ id: "all", name: t("plant.all") }, ...session.me.plants];
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3">
-      <CabinText strong>{t("cabin.page.owner")}</CabinText>
-      <ChipRow>
-        {quick
-          .filter(([, , show]) => show)
-          .map(([action, label]) => (
-            <CabinButton key={action} title={t(label)} onPress={() => open(action)} />
-          ))}
-      </ChipRow>
-      <ChipRow>
-        {[{ id: "all", name: t("plant.all") }, ...session.me.plants].map((p) => (
-          <CabinButton
-            key={p.id}
-            title={p.name}
-            selected={p.id === selectedPlant}
-            disabled={busy}
-            onPress={() => {
-              if (p.id === selectedPlant) return;
-              setData(undefined);
-              setPlant(p.id);
-            }}
-          />
-        ))}
-      </ChipRow>
-      <CabinButton title={t("cabin.refresh")} disabled={busy} onPress={() => loader.current(selectedPlant)} />
-      {metrics.map(([name, value]) => (
-        <CabinCard key={name} className="p-3">
-          <CabinText>{t(name)}</CabinText>
-          <CabinText strong>{value}</CabinText>
-        </CabinCard>
-      ))}
-      {data && (
+    <Page
+      title={t("cabin.page.owner")}
+      right={
+        <CabinButton
+          ghost
+          title={`↻ ${t("cabin.refresh")}`}
+          disabled={busy}
+          onPress={() => loader.current(selectedPlant)}
+        />
+      }
+    >
+      {plants.length > 2 && (
+        <Choices
+          t={t}
+          options={plants.map((p) => ({ id: p.id, title: p.name, disabled: busy && p.id !== selectedPlant }))}
+          value={selectedPlant}
+          onChange={(id) => {
+            if (id === selectedPlant) return;
+            setData(undefined);
+            setPlant(id);
+          }}
+        />
+      )}
+      {!data && busy && <Notice tone="secondary" text={t("cabin.working")} />}
+      {notice}
+      {d && data && (
         <>
-          {sections?.overdue && <CabinText strong>{t("dashboard.overdueTitle")}</CabinText>}
-          {data.dashboard.top_overdue.map((row) => {
-            const detail = [
-              row.party_name,
-              formatPaise(row.balance_paise),
-              t("dashboard.overdueDays", { n: row.overdue_days }),
-            ].join(" · ");
-            return <CabinText key={row.party_id}>{detail}</CabinText>;
-          })}
-          {sections?.attention && <CabinText strong>{t("cabin.needsAttention")}</CabinText>}
-          {data.dashboard.alerts.some((alert) => alert.type === "low_royalty") && (
-            <CabinText>{t("cabin.lowRoyalty")}</CabinText>
-          )}
-          {data.dashboard.alerts.some((alert) => alert.type === "low_stock") && (
-            <CabinText>{t("cabin.lowStock")}</CabinText>
-          )}
-          {data.items.map((item) => {
-            const key = `cabin.attention.${item.category}`;
-            const translated = t(key);
-            const label = translated === key ? t("cabin.needsAttention") : translated;
-            return (
-              <CabinCard
-                key={JSON.stringify([item.entity, item.entity_id, item.code, item.at])}
-                className="p-3"
-              >
-                <CabinText strong>{label}</CabinText>
-                {item.ref && <CabinText>{item.ref}</CabinText>}
-              </CabinCard>
-            );
-          })}
-          <CabinText strong>{t("web.admin.resetPassword")}</CabinText>
-          {data.operators.map((operator) => (
-            <CabinButton
-              key={operator.id}
-              title={operator.name}
-              onPress={() => {
-                setTarget(operator);
-                setPassword(undefined);
-              }}
+          <StatGrid>
+            <Stat label={t("cabin.page.today")} value={d.trips} />
+            <Stat label={t("cabin.todaySales")} value={formatPaise(d.sales_paise)} />
+            <Stat
+              label={t("cabin.cashInHand")}
+              value={formatPaise(data.cash.cash_in_hand_paise)}
+              tone="success"
             />
-          ))}
+            <Stat label={t("cabin.cash.expense")} value={formatPaise(d.expenses_paise)} />
+            <Stat label={t("units.brass")} value={formatQuantity(d.qty_brass_milli)} />
+            <Stat label={t("units.ton")} value={formatQuantity(d.qty_ton_milli)} />
+            <Stat label={t("web.dash.cashVsUpi")} value={formatPaise(d.upi_paise + d.other_paise)} />
+            <Stat
+              label={t("web.dash.udhari")}
+              value={formatPaise(d.udhari_paise)}
+              tone={d.udhari_paise > 0 ? "danger" : undefined}
+            />
+          </StatGrid>
+          {sections?.attention && (
+            <Section title={t("cabin.needsAttention")}>
+              {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
+              {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
+              {data.items.map((item, i) => {
+                const key = `cabin.attention.${item.category}`;
+                const translated = t(key);
+                return (
+                  <Row
+                    key={JSON.stringify([item.entity, item.entity_id, item.code, item.at])}
+                    first={i === 0 && !lowRoyalty && !lowStock}
+                    title={translated === key ? t("cabin.needsAttention") : translated}
+                    detail={item.ref ?? undefined}
+                  />
+                );
+              })}
+            </Section>
+          )}
+          {sections?.overdue && (
+            <Section title={t("dashboard.overdueTitle")}>
+              {d.top_overdue.map((row, i) => (
+                <Row
+                  key={row.party_id}
+                  first={i === 0}
+                  title={row.party_name}
+                  detail={t("dashboard.overdueDays", { n: row.overdue_days })}
+                  right={
+                    <CabinText strong style={styles.owed}>
+                      {formatPaise(row.balance_paise)}
+                    </CabinText>
+                  }
+                />
+              ))}
+            </Section>
+          )}
         </>
       )}
-      {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+      <Choices
+        t={t}
+        limit={20}
+        options={quick
+          .filter(([, , show]) => show)
+          .map(([action, label]) => ({ id: action, title: t(label) }))}
+        value={undefined}
+        onChange={(action) => open(action as QuickAction)}
+      />
+      {data && data.operators.length > 0 && (
+        <Section title={t("web.admin.resetPassword")}>
+          <Choices
+            t={t}
+            limit={20}
+            options={data.operators.map((o) => ({ id: o.id, title: o.name }))}
+            value={undefined}
+            onChange={(id) => {
+              setTarget(data.operators.find((o) => o.id === id));
+              setPassword(undefined);
+            }}
+          />
+        </Section>
+      )}
       {target && (
         <CabinSheet
           t={t}
@@ -1252,10 +1387,16 @@ export function OwnerScreen({
             }
           }}
         >
-          <CabinText>{target.name}</CabinText>
-          {!!feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
+          <CabinText strong style={styles.detail}>
+            {target.name}
+          </CabinText>
+          {notice}
           {password ? (
-            <CabinText strong>{password}</CabinText>
+            <View style={styles.readout}>
+              <CabinText strong selectable style={styles.amount}>
+                {password}
+              </CabinText>
+            </View>
           ) : (
             <CabinButton
               tone="primary"
@@ -1270,7 +1411,7 @@ export function OwnerScreen({
           )}
         </CabinSheet>
       )}
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -1288,47 +1429,87 @@ export function CustomerShare({
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -29));
   const [to, setTo] = useState(today);
-  const { busy, feedback, setFeedback, run } = useOperation(t);
+  const { busy, notice, setFeedback, run } = useOperation(t);
   const customers = operationParties(session.db, "customer", search);
   const rangeError = statementRange(from, to);
   return (
-    <ScrollView className="flex-1" contentContainerClassName="gap-2 p-3" keyboardShouldPersistTaps="handled">
-      <CabinText strong>{t("nav.customers")}</CabinText>
-      <Field label={t("cabin.chooseParty")} value={search} set={setSearch} />
-      <ChipRow>
-        {customers.map((p) => (
-          <CabinButton key={p.id} title={p.name} selected={party === p.id} onPress={() => setParty(p.id)} />
-        ))}
-      </ChipRow>
-      <CabinText>{t("cabin.dateFrom")}</CabinText>
-      <Field label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} />
-      <CabinText>{t("cabin.dateTo")}</CabinText>
-      <Field label={t("cabin.dateTo")} value={to} set={setTo} max={10} />
-      {rangeError && <CabinText accessibilityRole="alert">{t(rangeError)}</CabinText>}
-      {(["statement", "trips"] as const).map((kind) => (
-        <CabinButton
-          key={kind}
-          title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
-          disabled={!party || busy || rangeError !== null}
-          onPress={() =>
-            run(async () => {
-              const bytes = await customerPdf(
-                session,
-                party!,
-                from,
-                to,
-                kind,
-                active,
-                (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-              );
-              if (!active()) return;
-              await shareCustomerPdf(session.device.id, kind, bytes);
-              if (active()) setFeedback(t("cabin.pdfShared"));
-            })
-          }
+    <Page
+      title={t("nav.customers")}
+      footer={
+        <>
+          {notice}
+          <View style={kit.pair}>
+            {(["statement", "trips"] as const).map((kind) => (
+              <CabinButton
+                key={kind}
+                tone={kind === "statement" ? "primary" : "secondary"}
+                lines={2}
+                title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
+                disabled={!party || busy || rangeError !== null}
+                style={kit.grow}
+                onPress={() =>
+                  run(async () => {
+                    const bytes = await customerPdf(
+                      session,
+                      party!,
+                      from,
+                      to,
+                      kind,
+                      active,
+                      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+                    );
+                    if (!active()) return;
+                    await shareCustomerPdf(session.device.id, kind, bytes);
+                    if (active()) setFeedback(t("cabin.pdfShared"));
+                  })
+                }
+              />
+            ))}
+          </View>
+        </>
+      }
+    >
+      <Section title={t("trip.customer")}>
+        <FormField label={t("common.search")} value={search} set={setSearch} />
+        <Choices
+          t={t}
+          options={customers.map((p) => ({ id: p.id, title: p.name }))}
+          value={party}
+          onChange={setParty}
         />
-      ))}
-      {feedback && <CabinText accessibilityRole="alert">{feedback}</CabinText>}
-    </ScrollView>
+        {customers.length === 0 && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
+      </Section>
+      <Section>
+        <View style={kit.pair}>
+          <FormField label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} style={kit.grow} />
+          <FormField label={t("cabin.dateTo")} value={to} set={setTo} max={10} style={kit.grow} />
+        </View>
+        {rangeError && <Notice tone="danger" text={t(rangeError)} />}
+      </Section>
+    </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1, minWidth: 0 },
+  trip: { padding: 14, gap: 6 },
+  ended: { opacity: 0.7 },
+  tripHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  challan: { fontSize: 18 },
+  detail: { fontSize: 17 },
+  more: { minWidth: 110 },
+  readout: {
+    minHeight: 72,
+    borderRadius: 12,
+    backgroundColor: palette.background,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+  },
+  amount: { fontSize: 34, lineHeight: 42 },
+  small: { fontSize: 13, textAlign: "center" },
+  net: { fontSize: 22, lineHeight: 30 },
+  owed: { color: palette.red },
+  struck: { textDecorationLine: "line-through", color: palette.secondary },
+});

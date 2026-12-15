@@ -152,7 +152,7 @@ export function BigNumericPad({
   );
 }
 
-const pillColors = {
+export const pillColors = {
   success: { bg: "#EDFAF3", border: "#B4E5CB", fg: palette.green },
   danger: { bg: "#FFF0F0", border: "#FFCDCE", fg: palette.red },
   warning: { bg: "#FFF9E6", border: "#F5D98B", fg: palette.amber },
