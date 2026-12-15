@@ -33,7 +33,8 @@ export function Button({
       accessibilityRole="button"
       className={cn(
         buttonVariants({ variant }),
-        props.disabled && (variant && variant !== "secondary" ? "opacity-40" : "border-border bg-background opacity-60"),
+        props.disabled &&
+          (variant && variant !== "secondary" ? "opacity-40" : "border-border bg-background opacity-60"),
         className,
       )}
       {...props}
