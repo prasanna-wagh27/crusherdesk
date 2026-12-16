@@ -10,7 +10,7 @@ import {
   showFinancialCards,
 } from "../src/core/activity.ts";
 import { installCabinTables } from "../src/core/catalog.ts";
-import { todayTrips, tripList } from "../src/core/operations.ts";
+import { customerTab, todayTrips, tripList } from "../src/core/operations.ts";
 import { emptyDraft, type Plant, prepareTrip, quoteTrip, saveTrip } from "../src/core/trip.ts";
 
 const date = "2026-12-16";
@@ -147,6 +147,7 @@ describe("quantity-only dispatch and current pricing", () => {
     expect(list.options.payment).toBeUndefined();
     expect(list.totals.complete).toBe(false);
     const summary = activity(dispatches(db(), ["p"], date, date, "buyer"), date);
+    expect(summary.trips.get(entries[0]!.id)?.rows[0]?.vehicle).toBe(input.draft.reg);
     expect(summary.materials[0]?.qty).toBe(2500);
     expect(summary.trips.size).toBe(1);
     expect(receipt.slip.totalPaise).toBe(0);
@@ -225,4 +226,32 @@ it("counts each dispatch once per customer and keeps unpriced quantities in thei
   expect(Object.fromEntries(result.customerQty.get("p")!)).toEqual({ brass: 3000, ton: 2200 });
   expect(result.customerQty.get("b")?.get("cft")).toBe(1500);
   expect(result.trips.get("one")?.value).toBeNull();
+});
+
+it("keeps filters removable across empty dates without showing hidden payments", () => {
+  const filters = { customer: "a", material: "Sand", payment: "cash" };
+  const result = tripList([], "", filters, false, false, (k) => k, {
+    customer: "Pune",
+    material: "Sand",
+    payment: "Cash",
+  });
+  expect(result.entries).toHaveLength(0);
+  expect(result.options.customer?.get("a")).toBe("Pune");
+  expect(result.options.material?.get("Sand")).toBe("Sand");
+  expect(result.options.payment).toBeUndefined();
+});
+it("prioritizes quantities but keeps advances and priced statements reachable", () => {
+  expect(customerTab(false, 2, 0, "Statement")).toBe("nav.trips");
+  expect(customerTab(true, 2, 0)).toBe("nav.trips");
+  expect(customerTab(true, 2, 0, "web.entity.payments")).toBe("web.entity.payments");
+  expect(customerTab(true, 2, 1)).toBe("Statement");
+  expect(customerTab(true, 0, 0)).toBe("Statement");
+});
+it("rejects a discount on an unpriced load but accepts it against a valid price", () => {
+  const draft = { ...input.draft, discount: "1" };
+  expect(() => quoteTrip({ ...input, draft })).toThrow("cabin.discountTooBig");
+  expect(
+    quoteTrip({ ...input, draft: { ...draft, material: { ...draft.material, rate: 1000 } } }).price
+      ?.totalPaise,
+  ).toBe(2400);
 });

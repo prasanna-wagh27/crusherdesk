@@ -74,12 +74,13 @@ export type Dispatch = {
   rate: number | null;
   total: number | null;
   ref: string;
+  vehicle?: string | null;
 };
 export function dispatches(db: LocalDatabase, plants: string[], from: string, to: string, party?: string) {
   if (!plants.length || from > to) return [];
   const marks = plants.map(() => "?").join(",");
   const rows = db.all<Dispatch>(
-    `SELECT t.id,t.business_date AS date,t.party_id AS party,t.party_name AS name,
+    `SELECT t.id,t.business_date AS date,t.party_id AS party,t.party_name AS name,t.vehicle_reg AS vehicle,
  i.material_name AS material,i.unit,i.qty_milli AS qty,i.rate_paise AS rate,t.total_paise AS total,t.challan_no AS ref
  FROM trips t JOIN trip_items i ON i.trip_id=t.id AND i.deleted_at IS NULL
  WHERE t.plant_id IN (${marks}) AND t.business_date BETWEEN ? AND ? AND t.deleted_at IS NULL
@@ -114,6 +115,7 @@ export function dispatches(db: LocalDatabase, plants: string[], from: string, to
         date: r.businessDate,
         party: String(r.partyId),
         name: slip.partyName,
+        vehicle: slip.vehicleReg,
         material: item.materialName,
         unit: item.unit,
         qty: item.qtyMilli,

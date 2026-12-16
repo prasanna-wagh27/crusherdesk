@@ -1,4 +1,6 @@
 {
+  "mobile.tripOptions": "और विकल्प",
+  "mobile.tripCharges": "भाड़ा या भुगतान",
   "mobile.noRate": "दर तय नहीं है · केवल मात्रा",
   "mobile.volume": "भेजी गई सामग्री",
   "mobile.customers": "{n} ग्राहक",

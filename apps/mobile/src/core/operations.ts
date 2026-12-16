@@ -932,6 +932,10 @@ export async function customerPdf(
 export function canReadBalances(member: CabinSession["me"]["membership"]) {
   return !member.hideMoney && can(member, "reports.view");
 }
+export function customerTab(hasMoney: boolean, trips: number, priced: number, selected?: string) {
+  if (!hasMoney) return "nav.trips";
+  return selected ?? (trips && !priced ? "nav.trips" : "Statement");
+}
 export function matchesLedgerTab(tab: string, row: { source_type: string; credit_paise: number }) {
   switch (tab) {
     case "nav.trips":
@@ -966,6 +970,7 @@ export function tripList(
   printer: boolean,
   showMoney: boolean,
   t: (key: string) => string,
+  filterNames: Record<string, string> = {},
 ) {
   const options: Record<string, Map<string, string>> = {
     customer: new Map(),
@@ -1017,6 +1022,13 @@ export function tripList(
     },
     { brass: 0, ton: 0, cft: 0, sales: 0, complete: true },
   );
+  // Retain active choices even when a date range has no matching rows.
+  for (const [key, id] of Object.entries(filters)) {
+    if (!id || !filterNames[key] || (key === "payment" && !showMoney)) continue;
+    options[key] ??= new Map<string, string>();
+    const choices = options[key];
+    if (!choices.has(id)) choices.set(id, filterNames[key]);
+  }
   // A filter with nothing to choose (e.g. payment on a quantity-only plant) is not shown at all.
   const shown = Object.fromEntries(Object.entries(options).filter(([, items]) => items.size > 0));
   return { entries, options: shown, totals };

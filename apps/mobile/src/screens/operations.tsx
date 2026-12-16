@@ -48,6 +48,7 @@ import {
   canEndTrip,
   canReadBalances,
   customerPdf,
+  customerTab,
   dieselPrefill,
   editCabinTrip,
   endedTrip,
@@ -152,6 +153,7 @@ export function TodayScreen({
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<string>();
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [filterNames, setFilterNames] = useState<Record<string, string>>({});
   const [picker, setPicker] = useState<string>();
   const [limit, setLimit] = useState(40);
   const today = businessDateIST(new Date());
@@ -165,7 +167,7 @@ export function TodayScreen({
     () => tripsInRange(session.db, plant.id, from, to),
     [session.db, plant.id, from, to, revision],
   );
-  const { entries, options, totals } = tripList(all, query, filters, printer, showMoney, t);
+  const { entries, options, totals } = tripList(all, query, filters, printer, showMoney, t, filterNames);
   const [menu, setMenu] = useState<string>();
   const [target, setTarget] = useState<{ id: string; kind: "cancel" | "reject" }>();
   const [reason, setReason] = useState("");
@@ -203,7 +205,6 @@ export function TodayScreen({
         options={["today", "yesterday", "week"].map((id) => ({ id, title: t(`trips.${id}`) }))}
         onChange={(id) => {
           setRange(id);
-          setFilters({});
           setExpanded(undefined);
           setLimit(40);
         }}
@@ -227,7 +228,10 @@ export function TodayScreen({
               selected={id === (filters[picker] ?? "")}
               title={title}
               onPress={() => {
+                setFilterNames({ ...filterNames, [picker]: title });
                 setFilters({ ...filters, [picker]: id });
+                setExpanded(undefined);
+                setLimit(40);
                 setPicker(undefined);
               }}
             />
@@ -1852,7 +1856,7 @@ export function CustomerShare({
   const [party, setParty] = useState<string>();
   const [group, setGroup] = useState("common.all");
   const [limit, setLimit] = useState(40);
-  const [tab, setTab] = useState("Statement");
+  const [selectedTab, setTab] = useState<string>();
   const today = businessDateIST(new Date());
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
@@ -2033,7 +2037,7 @@ export function CustomerShare({
               onPress={() => {
                 setParty(c.id);
                 setContactError(false);
-                setTab("Statement");
+                setTab(undefined);
                 setFeedback("");
                 setFailure("");
                 setLedger(undefined);
@@ -2078,7 +2082,7 @@ export function CustomerShare({
     );
   const presets = [{ id: "week", from: addDays(today, -6), to: today }, ...statementPresets(today)];
   const report = money && ledger?.party.id === current.id && !rangeError ? ledger : undefined;
-  const rows = report?.rows.filter((r) => matchesLedgerTab(tab, r)).reverse() ?? [];
+
   const trips = report?.rows.filter((r) => r.source_type === "trip") ?? [];
   const currentBalance =
     report?.to === today ? report.closing_paise : available ? balance(current.id) : undefined;
@@ -2095,6 +2099,8 @@ export function CustomerShare({
       report?.closing_paise ||
       report?.rows.some((r) => r.credit_paise || r.debit_paise),
   );
+  const tab = customerTab(hasLedgerMoney, trips.length, pricedRows.length, selectedTab);
+  const rows = report?.rows.filter((r) => matchesLedgerTab(tab, r)).reverse() ?? [];
   const balanceText = (amount: number) => customerBalance(t, amount);
   return (
     <Page
@@ -2199,8 +2205,11 @@ export function CustomerShare({
               title={g.rows[0]?.ref || "—"}
               detail={[
                 g.rows[0]?.date,
+                g.rows[0]?.vehicle,
                 ...g.rows.map((l) => `${l.material} ${formatQuantity(l.qty)} ${t(`units.${l.unit}`)}`),
-              ].join(" · ")}
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             />
           ))}
         </Section>
@@ -2224,14 +2233,16 @@ export function CustomerShare({
                   ) : undefined
                 }
               />
-              <Segmented
-                options={["Statement", "nav.trips", "web.entity.payments", "cabin.credits"].map((id) => ({
-                  id,
-                  title: t(id),
-                }))}
-                value={tab}
-                onChange={setTab}
-              />
+              {hasLedgerMoney ? (
+                <Segmented
+                  options={["Statement", "nav.trips", "web.entity.payments", "cabin.credits"].map((id) => ({
+                    id,
+                    title: t(id),
+                  }))}
+                  value={tab}
+                  onChange={setTab}
+                />
+              ) : null}
               <Section>
                 {tab === "Statement" && hasLedgerMoney && (
                   <Row
@@ -2248,6 +2259,7 @@ export function CustomerShare({
                     title={r.challan_no ?? t(`web.ledger.source.${r.source_type}`)}
                     detail={[
                       r.business_date,
+                      summary.trips.get(r.source_id)?.rows[0]?.vehicle,
                       r.method && t(`payment.${r.method}`),
                       ...(summary.trips
                         .get(r.source_id)
@@ -2291,31 +2303,33 @@ export function CustomerShare({
       {statements && (
         <>
           {notice}
-          {(["statement", "trips"] as const).map((kind) => (
-            <CabinButton
-              key={kind}
-              icon="share-2"
-              lines={2}
-              title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
-              disabled={busy || !!rangeError}
-              onPress={() =>
-                run(async () => {
-                  const bytes = await customerPdf(
-                    session,
-                    current.id,
-                    from,
-                    to,
-                    kind,
-                    active,
-                    (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-                  );
-                  if (!active()) return;
-                  await shareCustomerPdf(session.device.id, kind, bytes);
-                  if (active()) setFeedback(t("cabin.pdfShared"));
-                })
-              }
-            />
-          ))}
+          {(["trips", "statement"] as const)
+            .filter((kind) => kind === "trips" || hasLedgerMoney)
+            .map((kind) => (
+              <CabinButton
+                key={kind}
+                icon="share-2"
+                lines={2}
+                title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
+                disabled={busy || !!rangeError}
+                onPress={() =>
+                  run(async () => {
+                    const bytes = await customerPdf(
+                      session,
+                      current.id,
+                      from,
+                      to,
+                      kind,
+                      active,
+                      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+                    );
+                    if (!active()) return;
+                    await shareCustomerPdf(session.device.id, kind, bytes);
+                    if (active()) setFeedback(t("cabin.pdfShared"));
+                  })
+                }
+              />
+            ))}
         </>
       )}
     </Page>

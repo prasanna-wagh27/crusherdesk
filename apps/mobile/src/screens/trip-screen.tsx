@@ -106,6 +106,7 @@ export function TripScreen({
   }, [draft, businessDate, keepDraft]);
   function startOver() {
     setDraft(emptyDraft());
+    setFinance(false);
     setPhoto(undefined);
     setGatePhoto(undefined);
     setReplaceNext(true);
@@ -120,13 +121,14 @@ export function TripScreen({
   const [busy, setBusy] = useState(false);
   const [replaceNext, setReplaceNext] = useState(true);
   const [more, setMore] = useState(false);
+  const [finance, setFinance] = useState(false);
   const reading = measured(draft, plant.mode);
   const unit = plant.defaultUnit ?? "brass";
   const net = netInUnit(reading.net, plant, draft.material);
   const brass = plant.mode === "brass_only";
   const money = !hideMoney;
   const enough = Boolean(draft.reg && draft.party && draft.material && (brass ? reading.brass : reading.net));
-  const preview = useMemo(() => {
+  const quote = useMemo(() => {
     if (!enough || hideMoney) return;
     try {
       const { price, details } = quoteTrip({
@@ -142,11 +144,17 @@ export function TripScreen({
         price?.totalPaise,
         details.map((l) => ({ ratePaise: l.rate })),
       );
-      return { value, lines: details };
-    } catch {
-      return undefined;
+      return { preview: { value, lines: details } };
+    } catch (cause) {
+      return {
+        issue: cause instanceof Error && cause.message.startsWith("cabin.") ? cause.message : "cabin.invalid",
+      };
     }
   }, [draft, plant, prices, enough, canDiscount, hideMoney]);
+  const preview = quote?.preview;
+  const hasRate = preview?.lines.some((line) => line.rate > 0) ?? false;
+  const showCharges = hasRate || finance || Boolean(draft.discount || draft.freight || draft.gate);
+  const canSave = enough && !quote?.issue;
   const prefix = challanSeriesPrefix(
     plant.code,
     plant.gst && draft.party?.gst === 1,
@@ -164,9 +172,9 @@ export function TripScreen({
   const ready = Boolean(draft.reg && draft.party && draft.material);
   useEffect(() => {
     if (!ready || restoredNote) return;
-    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: more }));
+    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: more || finance }));
     return () => cancelAnimationFrame(frame);
-  }, [ready, restoredNote, more]);
+  }, [ready, restoredNote, more, finance]);
   const recent = data.hints.length
     ? data.hints
     : data.vehicles.slice(0, 8).map((v) => ({
@@ -196,7 +204,7 @@ export function TripScreen({
       });
   }
   function submit() {
-    if (!enough || submitLock.current) return;
+    if (!canSave || submitLock.current) return;
     submitLock.current = true;
     setBusy(true);
     setError("");
@@ -269,6 +277,23 @@ export function TripScreen({
             <CabinText>
               {[draft.reg, draft.party?.name, draft.material?.name].filter(Boolean).join(" · ")}
             </CabinText>
+            {draft.material && (brass ? draft.brass : draft.gross) ? (
+              <CabinText strong>
+                {brass
+                  ? [draft.brass, t(`units.${unit}`)].join(" ")
+                  : [
+                      t("cabin.gross"),
+                      draft.gross,
+                      t("units.kg"),
+                      reading.net ? [t("cabin.net"), reading.net, t("units.kg")].join(" ") : "",
+                    ].join(" ")}
+              </CabinText>
+            ) : null}
+            {draft.extras.map((line) => (
+              <CabinText key={line.material.id}>
+                {[line.material.name, line.quantity, t(`units.${unit}`)].join(" · ")}
+              </CabinText>
+            ))}
             <View style={styles.wrap}>
               <CabinButton title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} height={56} />
               <CabinButton title={t("cabin.draftStartOver")} onPress={startOver} height={56} />
@@ -401,7 +426,7 @@ export function TripScreen({
         {ready &&
           step(
             4,
-            t(brass ? `units.${unit}` : "cabin.gross"),
+            t("trip.quantity"),
             Boolean(brass ? reading.brass : reading.net),
             <>
               <View style={styles.readouts}>
@@ -452,8 +477,8 @@ export function TripScreen({
         {ready && (
           <CabinButton
             icon={more ? "minus" : "plus"}
-            title={t("trip.extras")}
-            label={t("trip.extras")}
+            title={t("mobile.tripOptions")}
+            label={t("mobile.tripOptions")}
             onPress={() => setMore(!more)}
             style={styles.picker}
           />
@@ -461,7 +486,14 @@ export function TripScreen({
         {(more ||
           Boolean(draft.freight || draft.discount || draft.gate || draft.pass || draft.extras.length)) && (
           <View style={styles.wrap}>
-            {money && (
+            {money && !showCharges && (
+              <CabinButton
+                title={t("mobile.tripCharges")}
+                onPress={() => setFinance(true)}
+                style={styles.chip}
+              />
+            )}
+            {money && showCharges && (
               <>
                 <CabinButton
                   title={t("cabin.chip.freight")}
@@ -469,7 +501,7 @@ export function TripScreen({
                   onPress={() => open("freight")}
                   style={styles.chip}
                 />
-                {canDiscount && (
+                {canDiscount && (hasRate || Boolean(draft.discount)) && (
                   <CabinButton
                     title={t("cabin.chip.discount")}
                     selected={Boolean(draft.discount)}
@@ -485,12 +517,14 @@ export function TripScreen({
               onPress={() => open("extras")}
               style={styles.chip}
             />
-            <CabinButton
-              title={t("cabin.chip.cashReceived")}
-              selected={Boolean(draft.gate)}
-              onPress={() => open("gate")}
-              style={styles.chip}
-            />
+            {(!money || showCharges) && (
+              <CabinButton
+                title={t("cabin.chip.cashReceived")}
+                selected={Boolean(draft.gate)}
+                onPress={() => open("gate")}
+                style={styles.chip}
+              />
+            )}
             {plant.royaltyMode === "per_trip" && (
               <CabinButton
                 title={t("cabin.chip.pass")}
@@ -540,9 +574,9 @@ export function TripScreen({
         )}
       </ScrollView>
       <View style={styles.footer}>
-        {!!error && (
+        {!!(quote?.issue || error) && (
           <CabinText strong accessibilityRole="alert" style={styles.warningText}>
-            {t(error)}
+            {t(quote?.issue || error)}
           </CabinText>
         )}
         {!error && clockUnknown && (
@@ -578,7 +612,7 @@ export function TripScreen({
           testID="cabin-trip-submit"
           onPress={submit}
           loading={busy}
-          disabled={!enough}
+          disabled={!canSave}
         />
       </View>
 

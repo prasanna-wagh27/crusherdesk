@@ -1,4 +1,6 @@
 {
+  "mobile.tripOptions": "More options",
+  "mobile.tripCharges": "Freight or payment",
   "mobile.noRate": "No rate set · Quantity only",
   "mobile.volume": "Material dispatched",
   "mobile.customers": "{n} customers",

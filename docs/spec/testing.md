@@ -523,3 +523,7 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 
 - `apps/mobile/test/activity.test.ts` checks one trip per dispatch, separate customer quantities per unit and absent prices. `packages/i18n/test/i18n.test.ts` checks singular and plural counts.
 - Android checks: one shortcut strip, review reason and reference, no price placeholders for unpriced loads, retained advances, and the draft decision before Save. Check that expanding extras reveals the controls. Include mixed units and a plant with boulder intake enabled.
+
+### Quantity-only trip follow-up
+
+`apps/mobile/test/activity.test.ts` checks empty-date filters, vehicle registration on local dispatches, tab defaults with and without advances, and discounts on priced and unpriced trips. Android checks cover draft quantity, unit labels, optional charges, and the invalid-discount Save guard.
