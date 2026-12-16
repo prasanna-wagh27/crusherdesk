@@ -13,6 +13,7 @@ import {
 export { isDieselCategory };
 
 import { readLocalRow, stageBoulderInTransaction, stageOperation } from "@crusherdesk/sync";
+import { entryValue } from "./activity.ts";
 import type { CabinSession } from "./session.ts";
 import { decimal, receiptOf, TripIssue } from "./trip.ts";
 
@@ -949,7 +950,10 @@ export function tripList(
   const entries = all.filter(({ row, receipt }) => {
     const customer = String(row.partyName ?? receipt?.slip.partyName ?? "");
     const material = receipt?.slip.items.map((i) => i.materialName) ?? [];
-    const payment = String(row.payMode ?? receipt?.slip.payMode ?? "");
+    const payment =
+      showMoney && entryValue(row, receipt) !== null
+        ? String(row.payMode ?? receipt?.slip.payMode ?? "")
+        : "";
     const status = tripStatus(row.status, printer).key;
     const customerId = String(row.partyId ?? customer);
     if (customer) options.customer!.set(customerId, customer);
@@ -979,7 +983,7 @@ export function tripList(
     (acc, { row, receipt }) => {
       if (!endedTrip(row.status)) {
         acc.brass += receipt?.slip.items.reduce((n, i) => n + (i.unit === "brass" ? i.qtyMilli : 0), 0) ?? 0;
-        const amount = row.totalPaise ?? receipt?.slip.totalPaise;
+        const amount = entryValue(row, receipt);
         if (typeof amount === "number") acc.sales += amount;
         else acc.complete = false;
       }

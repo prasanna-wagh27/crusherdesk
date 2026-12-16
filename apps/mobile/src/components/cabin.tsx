@@ -21,9 +21,9 @@ import { Button, Card, Text } from "./ui/primitives.tsx";
 export const palette = {
   background: "#F5F5F5",
   card: "#FFFFFF",
-  border: "#EBEBEB",
+  border: "#E5E5E5",
   text: "#161616",
-  secondary: "#6F6F6F",
+  secondary: "#626262",
   brand: "#F76B15",
   brandSoft: "#FFF4E8",
   green: "#218358",
@@ -112,7 +112,7 @@ export function CabinButton({
         <CabinText
           strong
           numberOfLines={lines}
-          style={styles.shrink}
+          style={[styles.shrink, { fontSize: 15 }]}
           className={
             colored
               ? "text-center text-white"
@@ -479,7 +479,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     minHeight: 60,
-    paddingHorizontal: 10,
+    paddingHorizontal: 14,
     backgroundColor: palette.card,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
@@ -560,6 +560,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
     maxWidth: "100%",
+    flexShrink: 0,
   },
   shrink: { flexShrink: 1 },
   sheetBody: { padding: 12, gap: 8 },

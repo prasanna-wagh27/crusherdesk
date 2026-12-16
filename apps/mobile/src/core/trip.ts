@@ -297,7 +297,7 @@ export interface Receipt {
 }
 type Candidate = RateCandidate & { materialId: string };
 
-export function prepareTrip(input: {
+type TripInput = {
   draft: Draft;
   plant: Plant;
   hideMoney: boolean;
@@ -308,7 +308,9 @@ export function prepareTrip(input: {
   now: Date;
   id?: string;
   traceId?: string;
-}) {
+};
+/** The preview shares the save calculation but allocates no IDs or records. */
+export function quoteTrip(input: TripInput) {
   const { draft, plant, hideMoney, now } = input;
   const { party, material, vehicle } = draft;
   const reg = normalizeReg(draft.reg);
@@ -317,8 +319,6 @@ export function prepareTrip(input: {
   const quantity = measured(draft, plant.mode);
   const mainQuantity = plant.mode === "weighbridge" ? quantity.net : quantity.brass;
   if (!mainQuantity) throw new TripIssue("cabin.invalidWeight");
-  const id = input.id ?? newId();
-  const traceId = input.traceId ?? newId();
   const deviceAt = now.toISOString();
   const businessDate = businessDateIST(now);
   const gst = plant.gst && party.gst === 1;
@@ -347,7 +347,7 @@ export function prepareTrip(input: {
           },
         );
     const rate = match?.ratePaise ?? thisMaterial.rate ?? 0;
-    return { ...line, qty, rate, rateType: match?.type ?? ("ex_plant" as const), id: newId() };
+    return { ...line, qty, rate, rateType: match?.type ?? ("ex_plant" as const) };
   });
   const discount = hideMoney || input.canDiscount === false ? 0 : checkedAmount(draft.discount);
   const freight = hideMoney ? 0 : checkedAmount(draft.freight);
@@ -385,7 +385,56 @@ export function prepareTrip(input: {
         },
         royaltyAsBillLine: plant.billRoyalty,
       });
-  const payMode = !paid ? "credit" : price && paid < price.totalPaise ? "partial" : draft.method;
+  const payMode: NonNullable<SlipTrip["payMode"]> = !paid
+    ? "credit"
+    : price && paid < price.totalPaise
+      ? "partial"
+      : draft.method;
+  return {
+    gst,
+    royalty,
+    price,
+    details,
+    party,
+    vehicle,
+    reg,
+    quantity,
+    discount,
+    freight,
+    basis,
+    km,
+    payee,
+    billed,
+    paid,
+    payMode,
+    deviceAt,
+    businessDate,
+  };
+}
+export function prepareTrip(input: TripInput) {
+  const { draft, plant, hideMoney } = input;
+  const {
+    gst,
+    royalty,
+    price,
+    details,
+    party,
+    vehicle,
+    reg,
+    quantity,
+    discount,
+    freight,
+    basis,
+    km,
+    payee,
+    billed,
+    paid,
+    payMode,
+    deviceAt,
+    businessDate,
+  } = quoteTrip(input);
+  const id = input.id ?? newId();
+  const traceId = input.traceId ?? newId();
   const payload: ClientRow = {
     plant_id: plant.id,
     vehicle_id: vehicle?.id,
@@ -394,7 +443,7 @@ export function prepareTrip(input: {
     site_id: draft.site?.id,
     gross_kg: quantity.gross ?? undefined,
     tare_kg: quantity.tare ?? undefined,
-    items: details.map((v) => ({ id: v.id, material_id: v.material.id, qty_milli: v.raw, unit: v.unit })),
+    items: details.map((v) => ({ id: newId(), material_id: v.material.id, qty_milli: v.raw, unit: v.unit })),
     discount_paise: discount,
     freight: freight
       ? {

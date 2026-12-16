@@ -1,7 +1,9 @@
 import { formatQuantity } from "@crusherdesk/i18n";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
+import { Trend, Volume } from "../components/dispatch.tsx";
 import { Stat, StatGrid } from "../components/kit.tsx";
+import type { activity } from "../core/activity.ts";
 import { type todayTrips, tripCounts } from "../core/operations.ts";
 import type { Receipt } from "../core/trip.ts";
 
@@ -12,6 +14,8 @@ export function HomeScreen({
   t,
   subtitle,
   entries,
+  week,
+  language,
   canTrip,
   printer,
   printing,
@@ -22,6 +26,8 @@ export function HomeScreen({
   t: T;
   subtitle: string;
   entries: Entry[];
+  week?: ReturnType<typeof activity>;
+  language: "en" | "hi" | "mr";
   canTrip: boolean;
   printer: boolean;
   printing: boolean;
@@ -42,7 +48,7 @@ export function HomeScreen({
         <CabinButton
           testID="cabin-home-new-trip"
           tone="primary"
-          height={72}
+          height={64}
           icon="plus"
           title={t("dashboard.startNewTrip")}
           onPress={onNewTrip}
@@ -72,6 +78,12 @@ export function HomeScreen({
           />
         )}
       </StatGrid>
+      {week && (
+        <>
+          <Trend summary={week} t={t} priced={false} language={language} />
+          <Volume summary={week} t={t} />
+        </>
+      )}
       <CabinCard style={styles.list}>
         <View style={styles.listHead}>
           <CabinText strong style={styles.listTitle}>

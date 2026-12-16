@@ -1,6 +1,6 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
-import { businessDateIST, can } from "@crusherdesk/shared";
+import { addDays, businessDateIST, can } from "@crusherdesk/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
@@ -21,8 +21,9 @@ import {
   TabBar,
 } from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
+import { activity, dispatches } from "../core/activity.ts";
 import { backTarget, forRole, royaltyPage, signOutPrompt } from "../core/cabin-ui.ts";
-import { catalog } from "../core/catalog.ts";
+import { catalog, rates } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { dashboardViewer, type FuelDraft, todayTrips } from "../core/operations.ts";
 import {
@@ -41,6 +42,7 @@ import { type CabinSession, PIN_KEY, readPin, writePin } from "../core/session.t
 import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { HomeScreen } from "./home.tsx";
+import { RateEditor } from "./masters.tsx";
 import {
   BoulderScreen,
   CashScreen,
@@ -250,11 +252,24 @@ export function Workspace({
     () => (plant ? todayTrips(db, plant.id) : []),
     [db, plant?.id, state, receiptId],
   );
+  const hideMoney = session.me.membership.hideMoney;
+  const date = businessDateIST(new Date());
+  // biome-ignore lint/correctness/useExhaustiveDependencies: state signals incoming rate and trip changes.
+  const local = useMemo(
+    () => ({
+      prices: plant && !hideMoney && page === "trip" ? rates(db, plant.id) : [],
+      week:
+        plant && page === "home" && !dashboardViewer(session.me.membership)
+          ? activity(dispatches(db, [plant.id], addDays(date, -6), date), date)
+          : undefined,
+    }),
+    [db, plant?.id, page, hideMoney, date, session.me.membership, state],
+  );
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const saved = savedId && !locked ? receiptOf(db, savedId) : undefined;
   // Owners and partners who see money get the dashboard as their home; everyone else the cabin home.
   const ownerHome = dashboardViewer(session.me.membership);
-  const hideMoney = session.me.membership.hideMoney;
+
   const signOutWarning = signOutPrompt(state.pending + state.rejected);
   const openPages = () => setPages(true);
 
@@ -439,7 +454,7 @@ export function Workspace({
     .map((route) => ({
       id: route,
       testID: `cabin-nav-${route}`,
-      title: t(`cabin.page.${route}`),
+      title: t(route === "settings" ? "nav.settings" : `cabin.page.${route}`),
       selected: page === route,
       onPress: () => go(route),
     }));
@@ -537,6 +552,7 @@ export function Workspace({
               plant={plant}
               engine={engine}
               recent={homeEntries}
+              revision={state}
               open={quick}
               unlocked={() => engine.active && !denying.current}
             />
@@ -546,6 +562,8 @@ export function Workspace({
               t={t}
               subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
               entries={homeEntries}
+              week={local.week}
+              language={language}
               canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
               printer={!!prefs.address}
               printing={job}
@@ -567,6 +585,7 @@ export function Workspace({
                   t={t}
                   plant={plant}
                   data={tripData!}
+                  prices={local.prices}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
                   printOnline={!!prefs.address && printOnline}
@@ -633,6 +652,12 @@ export function Workspace({
                   support={() => go("support")}
                   changePin={lockedRole && pin ? startChangePin : undefined}
                   signOut={engine ? () => setSigningOut(true) : undefined}
+                  rates={
+                    plant &&
+                    engine && (
+                      <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
+                    )
+                  }
                   printer={
                     <PrinterSetup
                       t={t}
@@ -721,6 +746,9 @@ export function Workspace({
               )}
               {page === "customers" && engine && (
                 <CustomerShare
+                  plant={plant}
+                  engine={engine}
+                  revision={state}
                   t={t}
                   session={session}
                   statements={!hideMoney && can(session.me.membership, "exports")}

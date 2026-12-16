@@ -494,3 +494,7 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 ### Android APK cache verification
 
 Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the release step and total duration, Gradle tasks restored from cache, and ccache hits in the job summary. Both attempts must run the mobile typecheck and tests, build the release bundle, verify the signature, package and API URL, check both ARM ABIs and upload the signed APK. A cache miss must still produce a complete APK.
+
+### Mobile dispatch and pricing
+
+`apps/mobile/test/activity.test.ts` covers quantity summaries, plant and customer scope, effective pricing, pending trips and the distinction between an absent rate and a priced zero total. On Android, check Home, Trips, Customers and New Trip in Marathi, Hindi and English. Verify that a plant without rates has no sales card, unpriced trips show a dash, and Hide Money still shows quantities without any amounts. Check that configuring a new rate leaves earlier slips unchanged. Use test data only.
