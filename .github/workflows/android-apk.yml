@@ -88,10 +88,47 @@ jobs:
           jq --argjson n "${{ github.run_number }}" '.expo.android.versionCode = $n' app.json > "$RUNNER_TEMP/app.json"
           cp "$RUNNER_TEMP/app.json" app.json
           pnpm exec expo prebuild --platform android --no-install --clean
+      # Gradle caches task outputs. CMake invokes Clang separately for each ABI.
+      - name: Set up native compiler cache
+        id: native
+        run: |
+          if ! command -v ccache >/dev/null; then
+            sudo apt-get install -y --no-install-recommends ccache ||
+              (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ccache) ||
+              { echo "::warning::Building without ccache"; exit 0; }
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/android-ccache"
+            echo "CCACHE_MAXSIZE=1G"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+      - uses: actions/cache@v4
+        if: steps.native.outputs.enabled == 'true'
+        with:
+          path: ${{ runner.temp }}/android-ccache
+          key: android-ccache-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/android/**/*.cpp', 'apps/mobile/android/**/*.h', 'apps/mobile/android/**/CMakeLists.txt') }}
+          restore-keys: |
+            android-ccache-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Build the release APK
         working-directory: apps/mobile/android
         # Phones only need the two ARM ABIs; skipping x86 halves the native build time and size.
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+        run: |
+          set -eo pipefail
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a \
+            --build-cache --parallel --no-daemon --console=plain | tee "$RUNNER_TEMP/gradle-build.log"
+          {
+            echo '### Release build'
+            grep -E '^BUILD SUCCESSFUL|actionable tasks:' "$RUNNER_TEMP/gradle-build.log" || true
+            if [ -n "${CCACHE_DIR:-}" ]; then
+              echo
+              echo '```'
+              ccache --show-stats
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Sign the APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -120,6 +157,9 @@ jobs:
           badging=$("$BT/aapt2" dump badging "$APK")
           echo "$badging" | grep -E "^package:|application-label:'|uses-permission: name='android.permission.(CAMERA|BLUETOOTH)"
           echo "$badging" | grep -q "package: name='in.crusherdesk.cabin'"
+          for abi in arm64-v8a armeabi-v7a; do
+            grep -Fq "'$abi'" <<< "$badging" || { echo "::error::Missing $abi"; exit 1; }
+          done
           hits=$(unzip -p "$APK" assets/index.android.bundle | grep -ac "https://app.crusherdesk.com" || true)
           [ "$hits" -gt 0 ] || { echo "::error::Production API URL is not in the bundle"; exit 1; }
           ls -lh "$APK"
