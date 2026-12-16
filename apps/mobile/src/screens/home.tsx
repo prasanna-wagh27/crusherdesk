@@ -9,17 +9,15 @@ import type { Receipt } from "../core/trip.ts";
 
 type Entry = ReturnType<typeof todayTrips>[number];
 
-/** Cabin home: today's count, one big New trip button, the latest trips with reprint. */
+/** Cabin home: today's count, the latest trips with reprint. */
 export function HomeScreen({
   t,
   subtitle,
   entries,
   week,
   language,
-  canTrip,
   printer,
   printing,
-  onNewTrip,
   onToday,
   onPrint,
 }: {
@@ -28,10 +26,8 @@ export function HomeScreen({
   entries: Entry[];
   week?: ReturnType<typeof activity>;
   language: "en" | "hi" | "mr";
-  canTrip: boolean;
   printer: boolean;
   printing: boolean;
-  onNewTrip: () => void;
   onToday: () => void;
   onPrint: (receipt: Receipt) => void;
 }) {
@@ -44,16 +40,6 @@ export function HomeScreen({
         </CabinText>
         <CabinText style={styles.sub}>{subtitle}</CabinText>
       </View>
-      {canTrip && (
-        <CabinButton
-          testID="cabin-home-new-trip"
-          tone="primary"
-          height={64}
-          icon="plus"
-          title={t("dashboard.startNewTrip")}
-          onPress={onNewTrip}
-        />
-      )}
       <StatGrid>
         <Stat icon="truck" testID="cabin-home-trips" label={t("cabin.page.today")} value={live} />
         {printer ? (

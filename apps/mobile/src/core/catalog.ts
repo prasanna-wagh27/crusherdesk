@@ -25,7 +25,7 @@ export function catalog(db: LocalDatabase, plant: Plant, language: string) {
     db.all<Vehicle>(`SELECT id, reg_no AS reg, tare_kg AS tare, capacity_brass_milli AS capacity FROM vehicles
     WHERE deleted_at IS NULL ORDER BY reg_no`);
   const parties =
-    db.all<Party>(`SELECT id, name, gst_enabled AS gst, state_code AS state, credit_state AS credit FROM parties
+    db.all<Party>(`SELECT id, name, phone, address, gst_enabled AS gst, state_code AS state, credit_state AS credit FROM parties
     WHERE deleted_at IS NULL AND type = 'customer' AND active = 1 ORDER BY name`);
   const materials = db.all<Material>(
     `SELECT id, CASE WHEN ? = 'en' THEN coalesce(name_en, name_mr) ELSE name_mr END AS name,

@@ -24,10 +24,10 @@ export function cameraStep(
 
 /**
  * The Boulder & royalty page is listed only where the plant uses it. Royalty and boulder intake are off
- * by default for a new plant; the page reads a missing boulder setting as on, so this does too.
+ * by default, including when older identity payloads omit the flag.
  */
 export const royaltyPage = (plant: { royaltyMode: string; boulderIntake?: boolean }) =>
-  plant.royaltyMode !== "off" || plant.boulderIntake !== false;
+  plant.royaltyMode !== "off" || plant.boulderIntake === true;
 
 /** Android back: every page but Home goes back to Home; on Home the system default (leave the app) applies. */
 export function backTarget(page: string): "home" | null {
@@ -71,4 +71,12 @@ export function forRole<F extends (key: string, vars?: Record<string, string | n
 ): F {
   if (role !== "owner") return t;
   return ((key: string, vars?: Record<string, string | number>) => t(OWNER_WORDING[key] ?? key, vars)) as F;
+}
+
+export function shouldAutoPrint(
+  prefs: { autoPrint?: boolean; address: string | null },
+  online: boolean,
+  numbered: boolean,
+) {
+  return prefs.autoPrint === true && !!prefs.address && online && numbered;
 }

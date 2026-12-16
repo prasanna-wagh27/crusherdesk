@@ -1,7 +1,7 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
 import { newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Switch, View } from "react-native";
 import {
   bluetoothSettings,
   discoverPrinters,
@@ -38,7 +38,7 @@ import type { Receipt } from "../core/trip.ts";
 
 /** Settings, the More menu, printer setup, the saved-trip note, "Not saved" entries and Report a problem. */
 
-export type Pref = { address: string | null; profile: "58mm" | "80mm" };
+export type Pref = { autoPrint?: boolean; address: string | null; profile: "58mm" | "80mm" };
 type Plants = ReturnType<typeof plantsFrom>;
 type Language = "mr" | "hi" | "en";
 
@@ -53,6 +53,7 @@ export function SettingsScreen({
   selectedPlant,
   selectPlant,
   printer,
+  features,
   rates,
   support,
   changePin,
@@ -68,6 +69,7 @@ export function SettingsScreen({
   selectedPlant: string | undefined;
   selectPlant: (id: string) => void;
   printer: ReactNode;
+  features: ReactNode;
   rates?: ReactNode;
   support: () => void;
   changePin?: () => void;
@@ -100,6 +102,7 @@ export function SettingsScreen({
         />
         {languageError && <Notice tone="danger" text={t("web.loadFailed")} />}
       </Section>
+      {features}
       {rates}
       <CabinButton
         icon="printer"
@@ -180,7 +183,7 @@ export function PrinterSetup({
             title={t("cabin.noPrint")}
             onPress={() => {
               setMessage("");
-              save({ ...prefs, address: null });
+              save({ ...prefs, address: null, autoPrint: false });
             }}
           />
         </>
@@ -291,29 +294,6 @@ export function MorePages({ items, settings }: { items: MoreItem[]; settings?: M
           <Icon name="chevron-right" color={palette.secondary} size={19} />
         </Pressable>
       ))}
-    </View>
-  );
-}
-
-/**
- * Right after a trip is saved: its challan number, vehicle and customer, and one Close. Printing
- * happens by itself when the printer is on; a slip still to print waits on the Trips tab.
- */
-export function TripSaved({ t, receipt, close }: { t: T; receipt: Receipt; close: () => void }) {
-  return (
-    <View style={styles.receipt}>
-      <CabinCard style={styles.receiptCard}>
-        <View style={styles.tick}>
-          <Icon name="check" size={30} color="#FFFFFF" />
-        </View>
-        <CabinText strong testID="cabin-saved-number" style={styles.challan}>
-          {receipt.slip.challanNo ?? t("cabin.numberPending")}
-        </CabinText>
-        <CabinText style={kit.muted}>
-          {[receipt.slip.vehicleReg, receipt.slip.partyName].filter(Boolean).join(" · ")}
-        </CabinText>
-      </CabinCard>
-      <CabinButton tone="primary" testID="cabin-saved-close" title={t("common.close")} onPress={close} />
     </View>
   );
 }
@@ -532,15 +512,6 @@ const styles = StyleSheet.create({
   receipt: { gap: 10 },
   receiptCard: { padding: 16, gap: 4, alignItems: "center" },
   challan: { fontSize: 28, lineHeight: 38 },
-  tick: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    backgroundColor: palette.green,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 6,
-  },
   alert: { borderColor: pillColors.danger.border, backgroundColor: pillColors.danger.bg },
   entry: {
     gap: 6,
@@ -552,3 +523,65 @@ const styles = StyleSheet.create({
   },
   reason: { color: palette.red },
 });
+
+export function FeatureSettings({
+  t,
+  plantName,
+  boulder,
+  changeBoulder,
+  prefs,
+  save,
+}: {
+  t: T;
+  plantName?: string;
+  boulder: boolean;
+  changeBoulder?: (next: boolean) => Promise<void>;
+  prefs: Pref;
+  save: (next: Pref) => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Section title={plantName}>
+      {changeBoulder && (
+        <Row
+          first
+          title={<CabinText strong>{t("cabin.boulderIntake")}</CabinText>}
+          right={
+            <Switch
+              testID="cabin-intake-toggle"
+              accessibilityLabel={t("cabin.boulderIntake")}
+              thumbColor={palette.card}
+              trackColor={{ true: palette.brand }}
+              disabled={saving}
+              value={boulder}
+              onValueChange={(next) => {
+                setFailed(false);
+                setSaving(true);
+                void changeBoulder(next)
+                  .catch(() => setFailed(true))
+                  .finally(() => setSaving(false));
+              }}
+            />
+          }
+        />
+      )}
+      {failed && <Notice tone="danger" text={t("web.error.network")} />}
+      <Row
+        first={!changeBoulder}
+        title={<CabinText strong>{t("mobile.cabin.autoPrint")}</CabinText>}
+        detail={t("mobile.cabin.autoHint")}
+        right={
+          <Switch
+            testID="cabin-auto-print"
+            accessibilityLabel={t("mobile.cabin.autoPrint")}
+            thumbColor={palette.card}
+            trackColor={{ true: palette.brand }}
+            value={prefs.autoPrint === true}
+            onValueChange={(next) => save({ ...prefs, autoPrint: next })}
+          />
+        }
+      />
+    </Section>
+  );
+}

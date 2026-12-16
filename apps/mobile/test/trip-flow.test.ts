@@ -64,6 +64,6 @@ describe("Boulder & royalty in More", () => {
     expect(royaltyPage({ royaltyMode: "per_trip", boulderIntake: false })).toBe(true);
     expect(royaltyPage({ royaltyMode: "bulk", boulderIntake: false })).toBe(true);
     expect(royaltyPage({ royaltyMode: "off", boulderIntake: true })).toBe(true);
-    expect(royaltyPage({ royaltyMode: "off" })).toBe(true);
+    expect(royaltyPage({ royaltyMode: "off" })).toBe(false);
   });
 });

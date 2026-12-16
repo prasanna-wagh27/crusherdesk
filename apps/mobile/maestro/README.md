@@ -39,10 +39,10 @@ maestro test apps/mobile/maestro/mark-signed.yaml
 maestro test apps/mobile/maestro/report-problem.yaml
 ```
 
-Pair a physical 80 mm Bluetooth Classic printer in the app before running
+Pair a physical 80 mm Bluetooth Classic printer and enable automatic printing in Settings before running
 `trip-print.yaml`. That flow measures from vehicle selection to the **printed**
-receipt and fails at 30 seconds. The customer and material steps confirm the
-vehicle's prefills. For the offline flows, check that Wi-Fi turns off with
+receipt and fails at 30 seconds. The customer and material steps require
+explicit choices for each trip. For the offline flows, check that Wi-Fi turns off with
 airplane mode. The flows restore connectivity when they finish.
 
 The release timing check still needs three trained operators on the target
