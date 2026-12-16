@@ -15,6 +15,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
+import { SelectionSheet as Picker, SelectField } from "../components/selection.tsx";
 import { saleValue } from "../core/activity.ts";
 import type { catalog } from "../core/catalog.ts";
 import {
@@ -56,7 +57,7 @@ export function TripScreen({
   prices,
   hideMoney,
   canDiscount = true,
-  printOnline,
+  customerEditor,
   numberAvailable,
   photosAllowed,
   storageWarning,
@@ -76,7 +77,7 @@ export function TripScreen({
   hideMoney: boolean;
   /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
   canDiscount?: boolean;
-  printOnline: boolean;
+  customerEditor?: (name: string, close: () => void) => ReactNode;
   numberAvailable: (prefix: string) => boolean;
   photosAllowed: boolean;
   storageWarning: boolean;
@@ -114,7 +115,7 @@ export function TripScreen({
     setError("");
   }
   const [sheet, setSheet] = useState<Sheet>();
-  const [plate, setPlate] = useState("");
+  const [creating, setCreating] = useState<string>();
   const [photo, setPhoto] = useState<string>();
   const [gatePhoto, setGatePhoto] = useState<string>();
   const [error, setError] = useState("");
@@ -319,7 +320,6 @@ export function TripScreen({
             value={displayPlate(draft.reg)}
             testID="cabin-picked-vehicle"
             onPress={() => {
-              setPlate("");
               open("vehicle");
             }}
           />
@@ -329,14 +329,11 @@ export function TripScreen({
             t("trip.vehicle"),
             Boolean(draft.reg),
             <>
-              <CabinButton
-                title={draft.reg ? displayPlate(draft.reg) : t("trip.selectVehicle")}
-                selected={Boolean(draft.reg)}
-                onPress={() => {
-                  setPlate("");
-                  open("vehicle");
-                }}
-                style={[styles.picker, !draft.reg && styles.dashed]}
+              <SelectField
+                title={t("trip.selectVehicle")}
+                icon="truck"
+                empty
+                onPress={() => open("vehicle")}
               />
               {!!recent.length && <CabinText style={styles.hint}>{t("trip.recentTap")}</CabinText>}
               <View style={styles.wrap}>
@@ -375,12 +372,12 @@ export function TripScreen({
             2,
             t("trip.customer"),
             Boolean(draft.party),
-            <CabinButton
+            <SelectField
               title={t("trip.selectCustomer")}
               icon="user"
-              onPress={() => open("party")}
+              empty
               disabled={!draft.reg}
-              style={[styles.picker, !draft.party && styles.dashed]}
+              onPress={() => open("party")}
             />,
           )
         )}
@@ -426,7 +423,7 @@ export function TripScreen({
         {ready &&
           step(
             4,
-            t("trip.quantity"),
+            brass ? t(`units.${unit}`) : t("cabin.gross"),
             Boolean(brass ? reading.brass : reading.net),
             <>
               <View style={styles.readouts}>
@@ -477,8 +474,8 @@ export function TripScreen({
         {ready && (
           <CabinButton
             icon={more ? "minus" : "plus"}
-            title={t("mobile.tripOptions")}
-            label={t("mobile.tripOptions")}
+            title={t(money && showCharges ? "mobile.cabin.optional" : "mobile.tripOptions")}
+            label={t(money && showCharges ? "mobile.cabin.optional" : "mobile.tripOptions")}
             onPress={() => setMore(!more)}
             style={styles.picker}
           />
@@ -608,7 +605,7 @@ export function TripScreen({
         <CabinButton
           height={60}
           tone="primary"
-          title={t(busy ? "cabin.working" : printOnline && numbered ? "trip.saveAndPrint" : "cabin.save")}
+          title={t(busy ? "cabin.working" : "cabin.save")}
           testID="cabin-trip-submit"
           onPress={submit}
           loading={busy}
@@ -617,55 +614,60 @@ export function TripScreen({
       </View>
 
       {sheet === "vehicle" && (
-        <CabinSheet t={t} title={t("cabin.addVehicle")} onClose={() => setSheet(undefined)}>
-          <TextInput
-            style={styles.textInput}
-            autoCapitalize="characters"
-            maxLength={20}
-            value={plate}
-            onChangeText={setPlate}
-            accessibilityLabel={t("web.trips.newPlate")}
-            placeholder={t("web.trips.newPlate")}
-            placeholderTextColor={palette.secondary}
-          />
-          {normalizeReg(plate) && (
-            <CabinButton
-              tone="primary"
-              title={t("web.trips.usePlate")}
-              onPress={() => choose(normalizeReg(plate))}
-            />
-          )}
-          {data.vehicles
-            .filter((v) => !normalizeReg(plate) || v.reg.includes(normalizeReg(plate)))
-            .slice(0, 24)
-            .map((v) => (
-              <CabinButton key={v.id} title={displayPlate(v.reg)} onPress={() => choose(v.reg)} />
-            ))}
-        </CabinSheet>
-      )}
-      {sheet === "party" && (
         <Picker
-          title={t("trip.selectCustomer")}
           t={t}
+          title={t("trip.selectVehicle")}
+          placeholder={t("mobile.cabin.plateSearch")}
           close={() => setSheet(undefined)}
-          options={data.parties.map((party) => ({
-            id: party.id,
-            title: party.name,
-            // Say up front that trips are paused, instead of only when Save is pressed.
-            hint:
-              party.credit === "block"
-                ? t("cabin.creditBlockShort")
-                : party.credit === "warn"
-                  ? t("cabin.creditWarn")
-                  : undefined,
-          }))}
-          choose={(id) => {
-            const party = data.parties.find((p) => p.id === id)!;
-            setDraft((old) => selectParty(old, party, old.material));
-            setSheet(undefined);
-          }}
+          plate
+          current={draft.reg}
+          options={data.vehicles.map((v) => {
+            const last = recent.find((r) => r.reg === v.reg)?.partyName;
+            return {
+              id: v.reg,
+              title: displayPlate(v.reg),
+              hint: last ? `${t("mobile.cabin.lastTrip")} · ${last}` : undefined,
+            };
+          })}
+          add={(reg) => choose(normalizeReg(reg))}
+          choose={choose}
         />
       )}
+      {sheet === "party" &&
+        (creating !== undefined && customerEditor ? (
+          customerEditor(creating, () => setCreating(undefined))
+        ) : (
+          <Picker
+            title={t("trip.selectCustomer")}
+            placeholder={t("trip.searchCustomer")}
+            current={draft.party?.id}
+            t={t}
+            addLabel={t("Add customer")}
+            add={customerEditor ? setCreating : undefined}
+            close={() => setSheet(undefined)}
+            options={data.parties.map((p) => ({
+              id: p.id,
+              title: p.name,
+              hint: [
+                p.credit === "block"
+                  ? t("cabin.creditBlockShort")
+                  : p.credit === "warn"
+                    ? t("cabin.creditWarn")
+                    : "",
+                p.address,
+                p.phone,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            }))}
+            choose={(id) => {
+              const party = data.parties.find((p) => p.id === id);
+              if (!party) return;
+              setDraft((old) => selectParty(old, party, old.material));
+              setSheet(undefined);
+            }}
+          />
+        ))}
       {sheet === "material" && (
         <Picker
           title={t("trip.material")}
@@ -806,42 +808,6 @@ export function TripScreen({
         />
       )}
     </View>
-  );
-}
-
-function Picker({
-  title,
-  t,
-  options,
-  choose,
-  close,
-}: {
-  title: string;
-  t: T;
-  options: { id: string; title: string; hint?: string }[];
-  choose: (id: string) => void;
-  close: () => void;
-}) {
-  const [search, setSearch] = useState("");
-  const matches = options.filter((item) => item.title.toLowerCase().includes(search.trim().toLowerCase()));
-  return (
-    <CabinSheet title={title} t={t} onClose={close}>
-      <TextInput
-        value={search}
-        onChangeText={setSearch}
-        style={styles.textInput}
-        accessibilityLabel={t("web.ops.find")}
-        placeholder={t("web.ops.find")}
-        placeholderTextColor={palette.secondary}
-      />
-      {matches.slice(0, 60).map((item) => (
-        <CabinButton key={item.id} title={item.title} hint={item.hint} onPress={() => choose(item.id)} />
-      ))}
-      {matches.length > 60 && (
-        <CabinText>{t("cabin.morePartiesSearch", { n: matches.length - 60 })}</CabinText>
-      )}
-      {matches.length === 0 && <CabinText>{t("web.ops.noMatches")}</CabinText>}
-    </CabinSheet>
   );
 }
 
@@ -993,7 +959,7 @@ function Extras({
 
 /**
  * A choice already made (vehicle, customer, material): label, the picked value and "Change". Shown as a
- * filled green card, so it never looks like an empty search box still waiting for input.
+ * compact summary card, so it never looks like an empty search box still waiting for input.
  */
 function Picked({
   t,
@@ -1022,7 +988,7 @@ function Picked({
       style={styles.pickedRow}
     >
       <View style={styles.pickedIcon}>
-        <Icon name={icon} size={20} color={palette.green} />
+        <Icon name={icon} size={20} color={palette.brand} />
       </View>
       <View style={styles.pickedText}>
         <CabinText style={styles.pickedLabel}>{label}</CabinText>
@@ -1062,7 +1028,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeDone: { backgroundColor: palette.green, borderColor: palette.green },
+  badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
   badgeText: { fontSize: 15, color: palette.secondary },
   badgeTextDone: { color: "#FFFFFF" },
   stepTitle: { fontSize: 16 },
@@ -1077,8 +1043,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: "#B4E5CB",
-    backgroundColor: "#F3FBF6",
+    borderColor: palette.border,
+    backgroundColor: palette.card,
   },
   pickedIcon: {
     width: 40,
@@ -1086,7 +1052,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#DDF3E6",
+    backgroundColor: palette.brandSoft,
   },
   pickedText: { flex: 1 },
   pickedLabel: { fontSize: 13, color: palette.secondary },
@@ -1095,7 +1061,6 @@ const styles = StyleSheet.create({
   pickedChangeText: { color: palette.brand, fontSize: 14 },
   material: { flexGrow: 1, flexBasis: "45%" },
   picker: { alignItems: "flex-start", minHeight: 60 },
-  dashed: { borderStyle: "dashed", borderWidth: 1.5, borderColor: "#C8C8C8" },
   hint: { fontSize: 14, color: palette.secondary },
   top: {
     flexDirection: "row",

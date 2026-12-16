@@ -186,7 +186,7 @@ export function ActionGrid({
   actions: { id: string; title: string; icon: IconName; onPress: () => void; testID?: string }[];
 }) {
   if (actions.length === 0) return null;
-  const strip = (
+  return (
     <View style={styles.tiles}>
       {actions.map((a) => (
         <Pressable
@@ -196,20 +196,15 @@ export function ActionGrid({
           accessibilityLabel={a.title}
           onPress={a.onPress}
           android_ripple={{ color: palette.border }}
-          style={styles.tile}
+          style={[styles.tile, actions.length > 4 && { flexBasis: "30%" }]}
         >
-          <Icon name={a.icon} size={22} color="#B74406" />
+          <Icon name={a.icon} size={22} color={palette.brand} />
           <CabinText strong style={styles.tileText}>
             {a.title}
           </CabinText>
         </Pressable>
       ))}
     </View>
-  );
-  return (
-    <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
-      {strip}
-    </ScrollView>
   );
 }
 
@@ -417,15 +412,17 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tiles: {
     flexDirection: "row",
-    flexGrow: 1,
-    backgroundColor: palette.brandSoft,
+    flexWrap: "wrap",
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
     borderRadius: 14,
     overflow: "hidden",
   },
   tile: {
     flex: 1,
-    minWidth: 78,
-    minHeight: 78,
+    minWidth: 0,
+    minHeight: 76,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 3,

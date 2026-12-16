@@ -25,6 +25,8 @@ export interface Vehicle {
   capacity: number | null;
 }
 export interface Party {
+  phone?: string | null;
+  address?: string | null;
   id: string;
   name: string;
   gst: number;

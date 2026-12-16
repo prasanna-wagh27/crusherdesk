@@ -45,9 +45,9 @@ function useMasterSave({ session, engine, t }: Props, close: () => void) {
   }
   return { busy, save, feedback: <Notice tone="danger" text={failure} />, retry: !!pending.current };
 }
-export function CustomerEditor(props: Props & { close: () => void }) {
+export function CustomerEditor(props: Props & { initialName?: string; close: () => void }) {
   const { t, session, customer, close } = props;
-  const [name, setName] = useState(customer?.name ?? "");
+  const [name, setName] = useState(customer?.name ?? props.initialName ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const [address, setAddress] = useState(customer?.address ?? "");
   const { busy, save, feedback, retry } = useMasterSave(props, close);

@@ -24,6 +24,7 @@ import {
   ownerDashboard,
   ownerSections,
   plantOperators,
+  recentIntake,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -431,6 +432,14 @@ it("boulder: weighed entry, transport, bulk batch on credit, never a payment fro
     },
     now,
   );
+  expect(recentIntake(sess, plantId)).toEqual([]);
+  const configured = session("owner");
+  configured.me.plants[0]!.settings = { boulderIntake: true } as NonNullable<
+    (typeof configured.me.plants)[number]["settings"]
+  >;
+  expect(recentIntake(configured, plantId)).toMatchObject([
+    { reg: "MH12TT0002", tons: 19250, status: "pending" },
+  ]);
   const [entry, ...rest] = sent();
   expect(rest).toEqual([]); // the industry runs on credit: no payment is created on the phone
   expect(entry!.body).toMatchObject({
@@ -703,7 +712,16 @@ it("diesel log: Hide Money devices send the amount but keep none locally, and to
     deviceAt: now.toISOString(),
   });
   expect(todayFuel(sess, plantId, now)).toEqual([
-    { id, name: "MH12FU0001", litresMilli: 40_000, amountPaise: null, payMethod: null, cancelled: false },
+    {
+      id,
+      name: "MH12FU0001",
+      litresMilli: 40_000,
+      amountPaise: null,
+      payMethod: null,
+      cancelled: false,
+      odometer: null,
+      hoursTenth: null,
+    },
   ]);
   expect(todayFuel(session("operator"), plantId, now)[0]).toMatchObject({
     amountPaise: 360_000,

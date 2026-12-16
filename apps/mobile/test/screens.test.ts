@@ -1,6 +1,6 @@
 import { translate } from "@crusherdesk/i18n";
 import { describe, expect, it, vi } from "vitest";
-import { backTarget, cameraStep, signOutPrompt, syncPill } from "../src/core/cabin-ui.ts";
+import { backTarget, cameraStep, shouldAutoPrint, signOutPrompt, syncPill } from "../src/core/cabin-ui.ts";
 import {
   dieselPrefill,
   ownerSections,
@@ -355,4 +355,15 @@ describe("login language", () => {
       "English",
     ]);
   });
+});
+
+it("does not auto-print on legacy paired phones or without opt-in, a printer, connection and number", () => {
+  const paired = { address: "paired" };
+  expect(shouldAutoPrint(paired, true, true)).toBe(false);
+  const enabled = { ...paired, autoPrint: true };
+  expect(shouldAutoPrint({ ...paired, autoPrint: false }, true, true)).toBe(false);
+  expect(shouldAutoPrint({ ...enabled, address: null }, true, true)).toBe(false);
+  expect(shouldAutoPrint(enabled, false, true)).toBe(false);
+  expect(shouldAutoPrint(enabled, true, false)).toBe(false);
+  expect(shouldAutoPrint(enabled, true, true)).toBe(true);
 });

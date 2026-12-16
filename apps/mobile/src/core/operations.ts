@@ -560,7 +560,7 @@ export type FuelDraft = {
 /** Trucks to choose from, in plate order. */
 export function fuelVehicles(db: LocalDatabase) {
   return db.all<{ id: string; reg_no: string }>(
-    "SELECT id, reg_no FROM vehicles WHERE deleted_at IS NULL ORDER BY reg_no LIMIT 80",
+    "SELECT id, reg_no FROM vehicles WHERE deleted_at IS NULL ORDER BY reg_no",
   );
 }
 
@@ -568,7 +568,7 @@ export function fuelVehicles(db: LocalDatabase) {
 export function fuelMachinery(db: LocalDatabase, plant: string) {
   return db.all<{ id: string; name: string }>(
     `SELECT id, name FROM machinery WHERE deleted_at IS NULL AND COALESCE(active, 1) = 1
-     AND (plant_id IS NULL OR plant_id = ?) ORDER BY name LIMIT 100`,
+     AND (plant_id IS NULL OR plant_id = ?) ORDER BY name`,
     plant,
   );
 }
@@ -585,7 +585,7 @@ export function todayFuel(session: CabinSession, plant: string, now = new Date()
        LEFT JOIN vehicles v ON v.id = f.vehicle_id
        LEFT JOIN machinery m ON m.id = f.machinery_id
        WHERE f.plant_id = ? AND f.business_date = ? AND f.deleted_at IS NULL
-       ORDER BY f.device_at DESC, f.id DESC LIMIT 50`,
+       ORDER BY f.device_at DESC, f.id DESC`,
       plant,
       date,
     )
@@ -593,6 +593,8 @@ export function todayFuel(session: CabinSession, plant: string, now = new Date()
       id: String(row.id),
       name: String(row.name ?? ""),
       litresMilli: Number(row.litres_milli),
+      odometer: row.odometer_km == null ? null : Number(row.odometer_km),
+      hoursTenth: row.hour_meter_tenth == null ? null : Number(row.hour_meter_tenth),
       amountPaise: hide || row.amount_paise === null ? null : Number(row.amount_paise),
       payMethod: hide ? null : ((row.pay_method as string | null) ?? null),
       cancelled: row.status === "cancelled",
@@ -1032,4 +1034,36 @@ export function tripList(
   // A filter with nothing to choose (e.g. payment on a quantity-only plant) is not shown at all.
   const shown = Object.fromEntries(Object.entries(options).filter(([, items]) => items.size > 0));
   return { entries, options: shown, totals };
+}
+
+/** Scope recent loads to the selected plant. Pending loads use the same IDs as pulled rows. */
+export function recentIntake(session: CabinSession, plant: string) {
+  checkPlant(session, plant);
+  if (
+    !session.me.plants.find((p) => p.id === plant)?.settings?.boulderIntake ||
+    !can(session.me.membership, "boulder.create", plant)
+  )
+    return [];
+  return session.db.all<{
+    id: string;
+    reg: string;
+    stamp: string;
+    tons: number | null;
+    gross: number | null;
+    tare: number | null;
+    status: string;
+    entry: string | null;
+  }>(
+    `
+ SELECT id,vehicle_reg AS reg,device_at AS stamp,coalesce(tons_milli,net_kg) AS tons,gross_kg AS gross,tare_kg AS tare,status,entry_no AS entry
+ FROM boulder_entries WHERE plant_id=? AND deleted_at IS NULL
+ UNION ALL
+ SELECT entity_id,json_extract(payload,'$.vehicle_reg'),json_extract(payload,'$.device_at'),
+ coalesce(json_extract(payload,'$.tons_milli'),json_extract(payload,'$.gross_kg')-json_extract(payload,'$.tare_kg')),
+ json_extract(payload,'$.gross_kg'),json_extract(payload,'$.tare_kg'),'pending',json_extract(payload,'$.entry_no')
+ FROM outbox WHERE entity='boulder_entries' AND json_extract(payload,'$.plant_id')=? AND entity_id NOT IN (SELECT id FROM boulder_entries)
+ ORDER BY stamp DESC,id DESC LIMIT 50`,
+    plant,
+    plant,
+  );
 }

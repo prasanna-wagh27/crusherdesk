@@ -13,15 +13,19 @@ name: Four-step Marathi trip and print under 30 seconds
 - tapOn: ${MAESTRO_CABIN_MATERIAL}
 - tapOn:
     id: cabin-key-3
-- assertVisible: "प्रिंट करा"
+- assertVisible: "सेव्ह करा"
 - tapOn:
     id: cabin-trip-submit
-# Saved goes straight to the Trips tab with a "Trip saved" sheet; the slip prints by itself.
+# This test uses a paired printer with automatic printing explicitly enabled.
 - assertVisible: "ट्रिप सेव्ह झाली"
 - assertVisible:
     id: cabin-saved-number
+- assertVisible:
+    id: cabin-home-confirmation
+- assertVisible:
+    id: cabin-nav-trip
 - tapOn:
-    id: cabin-saved-close
+    id: cabin-nav-today
 - extendedWaitUntil:
     visible: "प्रिंट झाली"
     timeout: 30000

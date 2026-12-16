@@ -66,7 +66,7 @@ export function CabinButton({
   style,
   label,
   height = 56,
-  lines = 1,
+  lines = 2,
   testID,
   ghost,
   loading,
@@ -112,7 +112,8 @@ export function CabinButton({
         <CabinText
           strong
           numberOfLines={lines}
-          style={[styles.shrink, { fontSize: 15 }]}
+          textBreakStrategy="simple"
+          style={[styles.shrink, { fontSize: 15, paddingHorizontal: 3 }]}
           className={
             colored
               ? "text-center text-white"
@@ -422,6 +423,8 @@ export function Loading({ text }: { text?: string }) {
 }
 
 export function CabinSheet({
+  search,
+  footer,
   title,
   t,
   onClose,
@@ -430,22 +433,32 @@ export function CabinSheet({
   title: string;
   t: T;
   onClose: () => void;
+  search?: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
       <SafeAreaView style={styles.overlay}>
         <KeyboardAvoidingView behavior="padding" style={styles.lift}>
-          <View style={styles.sheet} accessibilityViewIsModal>
+          <View
+            style={[
+              styles.sheet,
+              !!search && { height: "88%", borderTopLeftRadius: 24, borderTopRightRadius: 24 },
+            ]}
+            accessibilityViewIsModal
+          >
             <View style={styles.sheetHead}>
               <CabinText strong accessibilityRole="header" style={styles.heading}>
                 {title}
               </CabinText>
               <CloseButton label={t("common.close")} onPress={onClose} />
             </View>
+            {search}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
               {children}
             </ScrollView>
+            {footer}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -563,6 +576,6 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     flexShrink: 0,
   },
-  shrink: { flexShrink: 1 },
+  shrink: { flexShrink: 1, minWidth: "35%" },
   sheetBody: { padding: 12, gap: 8 },
 });

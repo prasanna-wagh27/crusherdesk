@@ -1,6 +1,6 @@
 import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
-import { readLocalRow, trustedNow } from "@crusherdesk/sync";
+import { trustedNow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -11,6 +11,7 @@ import {
   CabinCard,
   CabinSheet,
   CabinText,
+  Icon,
   Loading,
   palette,
   type T,
@@ -31,6 +32,7 @@ import {
   Stat,
   StatGrid,
 } from "../components/kit.tsx";
+import { SelectField, SelectionSheet } from "../components/selection.tsx";
 import {
   activity,
   dispatches,
@@ -71,6 +73,7 @@ import {
   photoRequired,
   plantOperators,
   proofPhoto,
+  recentIntake,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -89,6 +92,7 @@ import type { CabinSession } from "../core/session.ts";
 import { appendDigit, type Plant, type Receipt } from "../core/trip.ts";
 import { CustomerEditor, RateEditor } from "./masters.tsx";
 
+type EntryProps = Props & { photos: boolean; onSaved: (message: string, boulderId?: string) => void };
 interface Props {
   t: T;
   session: CabinSession;
@@ -132,7 +136,8 @@ function PhotoButton({
 }) {
   return (
     <CabinButton
-      title={photo ? `✓ ${t("trip.photoAdded")} · ${t("trip.retake")}` : `📷 ${t("trip.addPhoto")}`}
+      icon={photo ? "check-circle" : "camera"}
+      title={photo ? `${t("trip.photoAdded")} · ${t("trip.retake")}` : t("trip.addPhoto")}
       disabled={disabled}
       onPress={onPress}
     />
@@ -183,7 +188,7 @@ export function TodayScreen({
   }
   return (
     <Page
-      title={t("nav.trips")}
+      title={t("mobile.cabin.history")}
       subtitle={[
         t("common.trips", { n: live }),
         ...(["brass", "ton", "cft"] as const)
@@ -562,8 +567,8 @@ export function CashScreen({
   photos,
   entry,
   openDiesel,
-}: Props & {
-  photos: boolean;
+  onSaved,
+}: EntryProps & {
   entry?: "expense" | "in" | "handover";
   openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
 }) {
@@ -583,11 +588,13 @@ export function CashScreen({
       : []),
   ];
   const [choice, setChoice] = useState<(typeof actions)[number] | undefined>(entry);
+  const [selecting, setSelecting] = useState<"type" | "party">();
   const kind = choice && actions.includes(choice) ? choice : actions[0];
   const [amount, setAmount] = useState("");
   const [extra, setExtra] = useState("");
   const [method, setMethod] = useState<PayMethod>("cash");
   const [party, setParty] = useState("");
+  const [partyLabel, setPartyLabel] = useState("");
   const [search, setSearch] = useState("");
   const [camera, setCamera] = useState(false);
   const [photo, setPhoto] = useState<string>();
@@ -634,15 +641,9 @@ export function CashScreen({
         new Date(trustedNow(session.db)),
         { id, attachment },
       );
-      setAmount("");
-      setExtra("");
-      setPhoto(undefined);
       engine.update();
       void engine.tick();
-      setFeedback(
-        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
-        dropped ? "warning" : "success",
-      );
+      onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
     });
   if (!kind)
     return (
@@ -666,22 +667,44 @@ export function CashScreen({
         </>
       }
     >
+      {actions.length === 1 && <CabinText strong>{t(`cabin.cash.${kind}`)}</CabinText>}
       {actions.length > 1 && (
-        <Choices
-          t={t}
-          options={actions.map((key) => ({ id: key, title: t(`cabin.cash.${key}`) }))}
-          columns={1}
-          value={kind}
-          onChange={(key) => {
-            setChoice(key as typeof kind);
-            setExtra("");
-            setPhoto(undefined);
-            setAmount("");
-            setParty("");
-            setSearch("");
-            setFeedback("");
-          }}
+        <SelectField
+          title={t(`cabin.cash.${kind}`)}
+          icon="credit-card"
+          onPress={() => setSelecting("type")}
         />
+      )}
+      {selecting === "type" && (
+        <CabinSheet title={t("mobile.cabin.type")} t={t} onClose={() => setSelecting(undefined)}>
+          {actions.map((key) => (
+            <Pressable
+              key={key}
+              accessibilityRole="button"
+              onPress={() => {
+                setSelecting(undefined);
+                if (key === kind) return;
+                setChoice(key);
+                setExtra("");
+                setPhoto(undefined);
+                setAmount("");
+                setParty("");
+                setSearch("");
+                setFeedback("");
+              }}
+            >
+              <Row
+                first={key === actions[0]}
+                title={
+                  <CabinText strong style={{ color: key === kind ? palette.brand : palette.text }}>
+                    {t(`cabin.cash.${key}`)}
+                  </CabinText>
+                }
+                right={key === kind ? <Icon name="check" color={palette.brand} /> : undefined}
+              />
+            </Pressable>
+          ))}
+        </CabinSheet>
       )}
       {kind === "expense" && (
         <Section title={t("cabin.expenseCategory")}>
@@ -697,7 +720,8 @@ export function CashScreen({
           {!!openDiesel && can(member, "fuel.create", plant.id) && (
             <CabinButton
               testID="cabin-expense-diesel"
-              title={`⛽ ${t("cabin.page.diesel")}`}
+              icon="droplet"
+              title={t("mobile.cabin.fuel")}
               onPress={() => openDiesel(dieselPrefill(amount, method))}
             />
           )}
@@ -715,21 +739,49 @@ export function CashScreen({
         </Section>
       )}
       {(kind === "in" || kind === "out") && (
-        <Section title={t("cabin.chooseParty")}>
-          <FormField label={t("common.search")} value={search} set={setSearch} />
-          <Choices
-            t={t}
-            options={parties.rows.map((p) => ({
-              id: p.id,
-              title: p.type ? `${p.name} · ${t(`cabin.partyType.${p.type}`)}` : p.name,
-            }))}
-            value={party}
-            onChange={setParty}
+        <>
+          <SelectField
+            title={party ? partyLabel : t("cabin.chooseParty")}
+            icon="user"
+            onPress={() => {
+              setSearch("");
+              setSelecting("party");
+            }}
           />
-          {parties.more > 0 && (
-            <CabinText style={kit.muted}>{t("cabin.morePartiesSearch", { n: parties.more })}</CabinText>
+          {selecting === "party" && (
+            <CabinSheet
+              t={t}
+              title={t("cabin.chooseParty")}
+              onClose={() => setSelecting(undefined)}
+              search={
+                <View style={{ paddingHorizontal: 14 }}>
+                  <Search label={t("common.search")} value={search} set={setSearch} />
+                </View>
+              }
+            >
+              {parties.rows.map((p, i) => (
+                <Pressable
+                  key={p.id}
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setParty(p.id);
+                    setPartyLabel(p.name);
+                    setSelecting(undefined);
+                  }}
+                >
+                  <Row
+                    first={i === 0}
+                    title={p.name}
+                    detail={p.type ? t(`cabin.partyType.${p.type}`) : undefined}
+                    right={<Icon name={party === p.id ? "check" : "chevron-right"} />}
+                  />
+                </Pressable>
+              ))}
+              {parties.more > 0 && <CabinText>{t("cabin.morePartiesSearch", { n: parties.more })}</CabinText>}
+              {!parties.rows.length && <CabinText>{t("web.ops.noMatches")}</CabinText>}
+            </CabinSheet>
           )}
-        </Section>
+        </>
       )}
       <Section title={t("common.amount")}>
         <View style={styles.readout}>
@@ -772,24 +824,21 @@ export function DieselScreen({
   engine,
   photos,
   prefill,
-}: Props & { photos: boolean; prefill?: Pick<FuelDraft, "amount" | "payMethod"> }) {
+  onSaved,
+}: EntryProps & { prefill?: Pick<FuelDraft, "amount" | "payMethod"> }) {
   const member = session.me.membership;
+  const [picking, setPicking] = useState(false);
+  const [log, setLog] = useState(false);
   const [target, setTarget] = useState<"truck" | "machine">("truck");
   const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "", ...prefill });
   const [open, setOpen] = useState<"" | "amount" | "more">(prefill?.amount ? "amount" : "");
   const [photo, setPhoto] = useState<string>();
   const [camera, setCamera] = useState(false);
-  const { busy, notice, run, setFeedback } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
   const update = <K extends keyof FuelDraft>(field: K, value: FuelDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
-  const typed = (draft.reg ?? "").replace(/\s|-/g, "").toLowerCase();
-  const allTrucks = fuelVehicles(session.db);
-  const picked = allTrucks.find((v) => v.id === draft.vehicle);
-  // Picking clears the search, so keep the picked truck first: it must not vanish from the list.
-  const trucks = [
-    ...(picked ? [picked] : []),
-    ...allTrucks.filter((v) => v !== picked && (!typed || v.reg_no.toLowerCase().includes(typed))),
-  ].slice(0, 12);
+  const trucks = fuelVehicles(session.db);
+  const picked = trucks.find((v) => v.id === draft.vehicle);
   const machines = fuelMachinery(session.db, plant.id);
   const pumps = open === "amount" ? operationParties(session.db, "supplier") : [];
   const entries = todayFuel(session, plant.id);
@@ -814,31 +863,16 @@ export function DieselScreen({
           ),
       );
       saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment });
-      setDraft((old) => ({
-        ...old,
-        vehicle: undefined,
-        reg: "",
-        machinery: undefined,
-        litres: "",
-        amount: "",
-        pump: undefined,
-        odometer: "",
-        hours: "",
-        meterChanged: false,
-        slip: "",
-      }));
-      setPhoto(undefined);
-      setOpen("");
-      setFeedback(
-        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
-        dropped ? "warning" : "success",
-      );
       engine.update();
       void engine.tick();
+      onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
     });
   return (
     <Page
-      title={t("cabin.page.diesel")}
+      title={t("mobile.cabin.fuel")}
+      right={
+        <CabinButton ghost icon="clock" title={t("mobile.cabin.todayFuel")} onPress={() => setLog(true)} />
+      }
       subtitle={`${t("cabin.diesel.today")}: ${formatQuantity(litres)} L`}
       footer={
         <>
@@ -858,11 +892,12 @@ export function DieselScreen({
         options={(["truck", "machine"] as const).map((kind) => ({
           id: kind,
           testID: `cabin-diesel-${kind}`,
-          title: t(`cabin.diesel.${kind}`),
+          title: t(kind === "truck" ? "common.vehicle" : "cabin.diesel.machine"),
         }))}
         value={target}
         onChange={(id) => {
           const kind = id as "truck" | "machine";
+          if (kind === target) return;
           setTarget(kind);
           setDraft((old) => ({
             ...old,
@@ -876,32 +911,49 @@ export function DieselScreen({
           }));
         }}
       />
-      {target === "truck" ? (
-        <Section title={t("cabin.diesel.truckNo")}>
-          <FormField
-            testID="cabin-diesel-reg"
-            label={t("common.search")}
-            value={draft.reg ?? ""}
-            set={(v) => setDraft((old) => ({ ...old, reg: v, vehicle: undefined }))}
-            max={20}
-            caps
-          />
-          <Choices
-            t={t}
-            options={trucks.map((v) => ({ id: v.id, title: v.reg_no }))}
-            value={draft.vehicle}
-            onChange={(id) => setDraft((old) => ({ ...old, vehicle: id, reg: "" }))}
-          />
-        </Section>
-      ) : (
-        <Section title={t("web.entity.machinery")}>
-          <Choices
-            t={t}
-            options={machines.map((m) => ({ id: m.id, title: m.name }))}
-            value={draft.machinery}
-            onChange={(id) => update("machinery", id)}
-          />
-        </Section>
+      <SelectField
+        icon={target === "truck" ? "truck" : "settings"}
+        title={
+          target === "truck"
+            ? picked?.reg_no || draft.reg || t("trip.selectVehicle")
+            : machines.find((m) => m.id === draft.machinery)?.name || t("mobile.cabin.machine")
+        }
+        onPress={() => setPicking(true)}
+      />
+      {picking && (
+        <SelectionSheet
+          t={t}
+          title={t(target === "truck" ? "trip.selectVehicle" : "mobile.cabin.machine")}
+          close={() => setPicking(false)}
+          plate={target === "truck"}
+          current={target === "truck" ? draft.vehicle : draft.machinery}
+          testID="cabin-diesel-reg"
+          options={
+            target === "truck"
+              ? trucks.map((v) => ({ id: v.id, title: v.reg_no }))
+              : machines.map((m) => ({ id: m.id, title: m.name }))
+          }
+          add={
+            target === "truck"
+              ? (reg) => {
+                  setDraft((old) => ({ ...old, vehicle: undefined, reg, odometer: "", meterChanged: false }));
+                  setPicking(false);
+                }
+              : undefined
+          }
+          choose={(id) => {
+            setPicking(false);
+            setDraft((old) =>
+              target === "truck"
+                ? old.vehicle === id
+                  ? old
+                  : { ...old, vehicle: id, reg: "", odometer: "", meterChanged: false }
+                : old.machinery === id
+                  ? old
+                  : { ...old, machinery: id, hours: "", meterChanged: false },
+            );
+          }}
+        />
       )}
       <Section>
         <View style={kit.pair}>
@@ -927,7 +979,9 @@ export function DieselScreen({
           />
         </View>
         <CabinButton
-          title={`${draft.meterChanged ? "✓ " : ""}${t("cabin.diesel.meterChanged")}`}
+          icon={draft.meterChanged ? "check-square" : "square"}
+          ghost
+          title={t("cabin.diesel.meterChanged")}
           selected={!!draft.meterChanged}
           onPress={() => update("meterChanged", !draft.meterChanged)}
         />
@@ -991,30 +1045,38 @@ export function DieselScreen({
         </Section>
       )}
       <PhotoButton t={t} photo={photo} disabled={!photos || busy} onPress={() => setCamera(true)} />
-      {entries.length > 0 && (
-        <Section
-          title={t("cabin.diesel.today")}
-          right={<CabinText strong>{[formatQuantity(litres), "L"].join(" ")}</CabinText>}
-        >
-          {entries.map((e, i) => (
-            <Row
-              key={e.id}
-              first={i === 0}
-              title={e.name}
-              detail={[
-                e.amountPaise === null ? "" : formatPaise(e.amountPaise),
-                e.cancelled ? t("web.boulder.status.cancelled") : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              right={
-                <CabinText strong style={e.cancelled && styles.struck}>
-                  {[formatQuantity(e.litresMilli), "L"].join(" ")}
-                </CabinText>
-              }
-            />
-          ))}
-        </Section>
+      {log && (
+        <CabinSheet t={t} title={t("mobile.cabin.todayFuel")} onClose={() => setLog(false)}>
+          <Section
+            title={t("cabin.diesel.today")}
+            right={<CabinText strong>{[formatQuantity(litres), "L"].join(" ")}</CabinText>}
+          >
+            {entries.length === 0 && <CabinText>{t("web.ops.noMatches")}</CabinText>}
+            {entries.map((e, i) => (
+              <Row
+                key={e.id}
+                first={i === 0}
+                title={e.name}
+                detail={[
+                  e.odometer !== null
+                    ? `${e.odometer} km`
+                    : e.hoursTenth !== null
+                      ? `${e.hoursTenth / 10} h`
+                      : "",
+                  e.amountPaise === null ? "" : formatPaise(e.amountPaise),
+                  e.cancelled ? t("web.boulder.status.cancelled") : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                right={
+                  <CabinText strong style={e.cancelled && styles.struck}>
+                    {[formatQuantity(e.litresMilli), "L"].join(" ")}
+                  </CabinText>
+                }
+              />
+            ))}
+          </Section>
+        </CabinSheet>
       )}
       {camera && (
         <CabinCamera
@@ -1029,15 +1091,10 @@ export function DieselScreen({
   );
 }
 
-export function BoulderScreen({
-  t,
-  session,
-  plant,
-  engine,
-  photos,
-  printSlip,
-}: Props & { photos: boolean; printSlip?: (id: string) => void }) {
-  const [lastSaved, setLastSaved] = useState<string>();
+export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: EntryProps) {
+  const [history, showHistory] = useState(false);
+  const [picking, setPicking] = useState(false);
+
   const [draft, setDraft] = useState<BoulderDraft>({
     reg: "",
     supplier: "",
@@ -1053,7 +1110,8 @@ export function BoulderScreen({
   const [open, setOpen] = useState<"" | "weigh" | "transport">("");
   const [photo, setPhoto] = useState<string>();
   const [activeMode, setMode] = useState<"intake" | "qr">("intake");
-  const boulder = plant.boulderIntake !== false && can(session.me.membership, "boulder.create", plant.id);
+  const boulder = plant.boulderIntake === true && can(session.me.membership, "boulder.create", plant.id);
+  const loads = history && boulder ? recentIntake(session, plant.id) : [];
   const digiTp = plant.royaltyMode === "per_trip" && can(session.me.membership, "trip.create", plant.id);
   const mode = !boulder ? "qr" : !digiTp ? "intake" : activeMode;
   const [raw, setRaw] = useState("");
@@ -1069,16 +1127,20 @@ export function BoulderScreen({
   const [pass, setPass] = useState("");
   const [brass, setBrass] = useState("");
   const [camera, setCamera] = useState(false);
-  const { busy, notice, run, setFeedback } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
   const update = <K extends keyof BoulderDraft>(field: K, value: BoulderDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
+  function choosePlate(reg: string) {
+    setDraft((old) => (reg === old.reg ? old : { ...old, reg, tare: "", gross: "" }));
+    setPicking(false);
+  }
   const suppliers = operationParties(session.db, "supplier");
   const hideMoney = session.me.membership.hideMoney;
   const transporters = open === "transport" ? operationParties(session.db, "transporter") : [];
   const tare = draft.tare || (boulderTare(session.db, draft.reg)?.toString() ?? "");
   const batch = boulderBatch(draft);
   const net = Number(draft.gross) > Number(tare) ? Number(draft.gross) - Number(tare) : null;
-  const slipNo = lastSaved ? readLocalRow(session.db, "boulder_entries", lastSaved)?.entryNo : null;
+
   const netLabel = net === null ? "" : `${t("cabin.boulder.net")}: ${net} kg`;
   const toggle = (what: "weigh" | "transport") => setOpen((old) => (old === what ? "" : what));
   if (!boulder && !digiTp)
@@ -1110,21 +1172,12 @@ export function BoulderScreen({
           attachment,
         },
       );
-      setLastSaved(draft.mode === "bulk" ? undefined : id);
-      setPhoto(undefined);
-      update("reg", "");
-      update("trips", "");
-      update("tons", "");
-      update("gross", "");
-      update("tare", "");
-      update("transport", "");
-      setOpen("");
-      setFeedback(
-        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
-        dropped ? "warning" : "success",
-      );
       engine.update();
       void engine.tick();
+      onSaved(
+        t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"),
+        draft.mode === "bulk" ? undefined : id,
+      );
     });
   const savePassEntry = () =>
     run(() => {
@@ -1134,27 +1187,26 @@ export function BoulderScreen({
         fromOcr: readApplied,
       });
       session.db.setState(`cabin.digitp:${plant.id}`, "");
-      setScan(undefined);
-      setReadApplied(false);
-      setRaw("");
-      setPass("");
-      setBrass("");
-      setFeedback(t("cabin.recordSaved"));
       engine.update();
       void engine.tick();
+      onSaved(t("cabin.recordSaved"));
     });
   return (
     <Page
       title={t(mode === "intake" ? "cabin.boulderIntake" : "cabin.digiQr")}
+      right={
+        mode === "intake" ? (
+          <CabinButton
+            ghost
+            icon="clock"
+            title={t("mobile.cabin.recent")}
+            onPress={() => showHistory(true)}
+          />
+        ) : undefined
+      }
       footer={
         <>
           {notice}
-          {mode === "intake" && !!lastSaved && !!printSlip && !!plant.boulderSlipPrint && !!slipNo && (
-            <CabinButton
-              title={`${t("cabin.print")} · ${t("cabin.boulder.entryNo")} ${String(slipNo)}`}
-              onPress={() => printSlip(lastSaved)}
-            />
-          )}
           {mode === "intake" ? (
             <CabinButton
               tone="primary"
@@ -1175,7 +1227,43 @@ export function BoulderScreen({
         </>
       }
     >
-      {digiTp && (
+      {history && boulder && (
+        <CabinSheet title={t("mobile.cabin.recent")} t={t} onClose={() => showHistory(false)}>
+          {!loads.length && <CabinText>{t("web.ops.noMatches")}</CabinText>}
+          {loads.map((load, i) => (
+            <Row
+              key={load.id}
+              first={i === 0}
+              title={load.reg || load.entry || "—"}
+              detail={[
+                load.stamp && Number.isFinite(Date.parse(load.stamp))
+                  ? formatIST(new Date(load.stamp), "en", {
+                      day: "numeric",
+                      month: "short",
+                      hour: "numeric",
+                      minute: "2-digit",
+                    })
+                  : "",
+                load.entry,
+                load.gross != null && load.tare != null ? `${load.gross} − ${load.tare} kg` : "",
+                load.status === "cancelled"
+                  ? t("web.boulder.status.cancelled")
+                  : load.status === "pending"
+                    ? t("mobile.cabin.pending")
+                    : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              right={
+                load.tons != null ? (
+                  <CabinText strong>{[formatQuantity(load.tons), t("cabin.ton")].join(" ")}</CabinText>
+                ) : undefined
+              }
+            />
+          ))}
+        </CabinSheet>
+      )}
+      {digiTp && boulder && (
         <Segmented
           options={[
             { id: "intake", title: t("cabin.boulderIntake"), disabled: !boulder },
@@ -1195,16 +1283,24 @@ export function BoulderScreen({
             value={draft.mode}
             onChange={(id) => update("mode", id as BoulderDraft["mode"])}
           />
-          <Section title={t("common.vehicle")}>
-            <FormField
-              label={t("web.trips.newPlate")}
-              value={draft.reg}
-              set={(v) => update("reg", v)}
-              max={20}
-              caps
-              big
+          <SelectField
+            icon="truck"
+            title={draft.reg || t("trip.selectVehicle")}
+            onPress={() => setPicking(true)}
+          />
+          {picking && (
+            <SelectionSheet
+              title={t("trip.selectVehicle")}
+              t={t}
+              plate
+              placeholder={t("mobile.cabin.plateSearch")}
+              options={fuelVehicles(session.db).map((v) => ({ id: v.reg_no, title: v.reg_no }))}
+              close={() => setPicking(false)}
+              current={draft.reg}
+              add={choosePlate}
+              choose={choosePlate}
             />
-          </Section>
+          )}
           <Section title={t("web.master.field.supplier_id")}>
             <Choices
               t={t}
@@ -1542,15 +1638,6 @@ export function OwnerScreen({
             setData(undefined);
             setPlant(id);
           }}
-        />
-      )}
-      {selectedPlant === plant.id && can(actor, "trip.create", plant.id) && (
-        <CabinButton
-          icon="plus"
-          tone="primary"
-          height={64}
-          title={t("dashboard.startNewTrip")}
-          onPress={() => open("trip")}
         />
       )}
       {!data && busy && <Loading text={t("cabin.working")} />}
@@ -1975,7 +2062,7 @@ export function CustomerShare({
     return (
       <Page
         key="customers"
-        title={t("nav.customers")}
+        title={t("mobile.cabin.details")}
         right={
           <CabinButton
             ghost

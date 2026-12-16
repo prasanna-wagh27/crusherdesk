@@ -1,6 +1,7 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import { printerProfile } from "@crusherdesk/print";
 import { addDays, businessDateIST, can } from "@crusherdesk/shared";
+import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
@@ -15,14 +16,16 @@ import {
   CabinButton,
   CabinSheet,
   CabinText,
+  CloseButton,
   Loading,
   PageGuard,
+  palette,
   ScreenShell,
   TabBar,
 } from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
 import { activity, dispatches } from "../core/activity.ts";
-import { backTarget, forRole, royaltyPage, signOutPrompt } from "../core/cabin-ui.ts";
+import { backTarget, forRole, royaltyPage, shouldAutoPrint, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog, rates } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { dashboardViewer, type FuelDraft, todayTrips } from "../core/operations.ts";
@@ -42,7 +45,7 @@ import { type CabinSession, PIN_KEY, readPin, writePin } from "../core/session.t
 import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { HomeScreen } from "./home.tsx";
-import { RateEditor } from "./masters.tsx";
+import { CustomerEditor, RateEditor } from "./masters.tsx";
 import {
   BoulderScreen,
   CashScreen,
@@ -55,6 +58,7 @@ import {
   TodayScreen,
 } from "./operations.tsx";
 import {
+  FeatureSettings,
   type MoreItem,
   MorePages,
   type Pref,
@@ -62,7 +66,6 @@ import {
   SavedReceipt,
   SettingsScreen,
   SupportScreen,
-  TripSaved,
 } from "./settings.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
@@ -145,8 +148,11 @@ export function Workspace({
   const [signingOut, setSigningOut] = useState(false);
   const [pickPlant, setPickPlant] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
-  /** The trip just saved: a short "Trip saved" note over the Trips tab, with only a Close button. */
-  const [savedId, setSavedId] = useState<string>();
+  const [confirmation, setConfirmation] = useState<{
+    message: string;
+    number?: string;
+    boulderId?: string;
+  }>();
   /** Bumped by the page guard's Home button so a page that failed to draw gets a fresh try. */
   const [guardTry, setGuardTry] = useState(0);
   const [job, setJob] = useState(false);
@@ -183,7 +189,7 @@ export function Workspace({
         // A real lock ends any Change PIN in progress, so Cancel can't skip it.
         setChangePin(undefined);
         setReceiptId(undefined);
-        setSavedId(undefined);
+        setConfirmation(undefined);
         setPages(false);
       }
       backgroundAt = null;
@@ -267,14 +273,24 @@ export function Workspace({
     [db, plant?.id, page, hideMoney, date, session.me.membership, state],
   );
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
-  const saved = savedId && !locked ? receiptOf(db, savedId) : undefined;
+  const slipNo =
+    confirmation?.boulderId && !locked && plant?.boulderSlipPrint && prefs.address
+      ? readLocalRow(db, "boulder_entries", confirmation.boulderId)?.entryNo
+      : null;
   // Owners and partners who see money get the dashboard as their home; everyone else the cabin home.
   const ownerHome = dashboardViewer(session.me.membership);
 
   const signOutWarning = signOutPrompt(state.pending + state.rejected);
   const openPages = () => setPages(true);
 
+  function finishEntry(message: string, boulderId?: string, number?: string) {
+    if (!engine?.active || denying.current) return;
+    go("home");
+    setConfirmation({ message, boulderId, number });
+  }
+
   function go(route: Page) {
+    setConfirmation(undefined);
     setPages(false);
     setCashEntry(undefined);
     setDieselFill(undefined);
@@ -455,7 +471,13 @@ export function Workspace({
     .map((route) => ({
       id: route,
       testID: `cabin-nav-${route}`,
-      title: t(route === "settings" ? "nav.settings" : `cabin.page.${route}`),
+      title: t(
+        route === "royalty" && plant?.boulderIntake && plant.royaltyMode === "off"
+          ? "cabin.boulderIntake"
+          : route === "settings"
+            ? "nav.settings"
+            : `cabin.page.${route}`,
+      ),
       selected: page === route,
       onPress: () => go(route),
     }));
@@ -533,7 +555,38 @@ export function Workspace({
             go("home");
           }}
         >
-          {state.stockWarning && !locked && (
+          {!locked && page === "home" && confirmation && (
+            <View
+              testID="cabin-home-confirmation"
+              style={{
+                backgroundColor: palette.brandSoft,
+                flexDirection: "row",
+                alignItems: "center",
+                paddingHorizontal: 14,
+                gap: 8,
+              }}
+            >
+              <View style={{ flex: 1, paddingVertical: 8 }} accessibilityLiveRegion="polite">
+                <CabinText strong>{confirmation.message}</CabinText>
+                {!!confirmation.number && (
+                  <CabinText testID="cabin-saved-number">{confirmation.number}</CabinText>
+                )}
+              </View>
+              {!!slipNo && confirmation.boulderId && (
+                <CabinButton
+                  ghost
+                  icon="printer"
+                  disabled={job}
+                  title={t("cabin.print")}
+                  onPress={() => {
+                    if (confirmation.boulderId) makeBoulderPrint(confirmation.boulderId);
+                  }}
+                />
+              )}
+              <CloseButton label={t("common.close")} onPress={() => setConfirmation(undefined)} />
+            </View>
+          )}
+          {state.stockWarning && !locked && (page === "home" || page === "trip" || page === "today") && (
             <CabinButton
               tone="warning"
               icon="alert-triangle"
@@ -565,10 +618,8 @@ export function Workspace({
               entries={homeEntries}
               week={local.week}
               language={language}
-              canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
               printer={!!prefs.address}
               printing={job}
-              onNewTrip={() => go("trip")}
               onToday={() => go("today")}
               onPrint={(receipt) => {
                 setReceiptId(receipt.id);
@@ -589,7 +640,19 @@ export function Workspace({
                   prices={local.prices}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
-                  printOnline={!!prefs.address && printOnline}
+                  customerEditor={
+                    can(session.me.membership, "settings")
+                      ? (name, close) => (
+                          <CustomerEditor
+                            session={session}
+                            engine={engine}
+                            t={t}
+                            initialName={name}
+                            close={close}
+                          />
+                        )
+                      : undefined
+                  }
                   storageWarning={state.storageWarning}
                   clockUnknown={state.clockUnknown}
                   photosAllowed={state.photosAllowed}
@@ -609,12 +672,15 @@ export function Workspace({
                     return engine.create(draft, plant, photo, gatePhoto);
                   }}
                   onReceipt={(receipt) => {
-                    // Saved is done: back to the Trips tab with a short note. With the printer on, the
-                    // slip prints by itself; a slip that didn't print waits on the Trips tab to print.
+                    // Saving always finishes the trip. Printing is a separate device opt-in.
                     setFailedPrint(false);
-                    setSavedId(receipt.id);
-                    go("today");
-                    if (prefs.address && printOnline) makePrint(receipt);
+                    finishEntry(
+                      t("cabin.saved"),
+                      undefined,
+                      receipt.slip.challanNo ?? t("cabin.numberPending"),
+                    );
+                    if (shouldAutoPrint(pref.current, printOnline, !!receipt.slip.challanNo))
+                      makePrint(receipt);
                   }}
                 />
               )}
@@ -669,6 +735,45 @@ export function Workspace({
                       <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
                     )
                   }
+                  features={
+                    <FeatureSettings
+                      key={plant?.id}
+                      t={t}
+                      plantName={plant?.name}
+                      prefs={prefs}
+                      save={(next) => {
+                        db.setState("cabin.printer", JSON.stringify(next));
+                        pref.current = next;
+                        setPrefs(next);
+                      }}
+                      boulder={plant?.boulderIntake === true}
+                      changeBoulder={
+                        plant &&
+                        engine &&
+                        session.me.membership.role === "owner" &&
+                        can(session.me.membership, "settings")
+                          ? async (next) => {
+                              if (!engine.active || denying.current) throw Error("inactive");
+                              await session.api.putPlantSettings(plant.id, { boulder_intake: next });
+                              if (!engine.active) return;
+                              await engine.tick();
+                              if (
+                                engine.active &&
+                                session.me.plants.find((p) => p.id === plant.id)?.settings?.boulderIntake !==
+                                  next
+                              )
+                                await engine.tick();
+                              if (
+                                engine.active &&
+                                session.me.plants.find((p) => p.id === plant.id)?.settings?.boulderIntake !==
+                                  next
+                              )
+                                throw Error("refresh");
+                            }
+                          : undefined
+                      }
+                    />
+                  }
                   printer={
                     <PrinterSetup
                       t={t}
@@ -720,6 +825,7 @@ export function Workspace({
               )}
               {page === "cash" && engine && plant && (
                 <CashScreen
+                  onSaved={finishEntry}
                   key={plant.id}
                   t={t}
                   session={session}
@@ -735,6 +841,7 @@ export function Workspace({
               )}
               {page === "diesel" && engine && plant && (
                 <DieselScreen
+                  onSaved={finishEntry}
                   key={plant.id}
                   t={t}
                   session={session}
@@ -746,13 +853,13 @@ export function Workspace({
               )}
               {page === "royalty" && engine && plant && (
                 <BoulderScreen
+                  onSaved={finishEntry}
                   key={plant.id}
                   t={t}
                   session={session}
                   plant={plant}
                   engine={engine}
                   photos={state.photosAllowed}
-                  printSlip={prefs.address ? makeBoulderPrint : undefined}
                 />
               )}
               {page === "customers" && engine && (
@@ -866,11 +973,6 @@ export function Workspace({
             items={more.filter((item) => item.id !== "settings")}
             settings={more.find((item) => item.id === "settings")}
           />
-        </CabinSheet>
-      )}
-      {saved && !current && (
-        <CabinSheet t={t} title={t("cabin.saved")} onClose={() => setSavedId(undefined)}>
-          <TripSaved t={t} receipt={saved} close={() => setSavedId(undefined)} />
         </CabinSheet>
       )}
       {current && !locked && (
