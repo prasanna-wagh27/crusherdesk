@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import Feather from "@expo/vector-icons/Feather";
+import { Component, type ComponentProps, type ReactNode } from "react";
 import {
+  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -7,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   type TextProps,
+  type TextStyle,
   View,
   type ViewProps,
 } from "react-native";
@@ -30,8 +33,28 @@ export const palette = {
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 type Tone = "primary" | "secondary" | "success" | "danger" | "warning";
 
+export type IconName = ComponentProps<typeof Feather>["name"];
+export function Icon({
+  name,
+  size = 22,
+  color = palette.text,
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+}) {
+  return <Feather name={name} size={size} color={color} />;
+}
+
+/**
+ * Devanagari marks (matras, reph) rise well above the font's ascent, so a tight line height cuts their
+ * tops off. Every cabin text gets at least 1.35x its size, 1.5x when no line height is set.
+ */
 export function CabinText({ strong, style, ...props }: TextProps & { strong?: boolean }) {
-  return <Text {...props} style={[styles.text, strong && styles.bold, style]} />;
+  const flat: TextStyle = StyleSheet.flatten([styles.text, strong && styles.bold, style]);
+  const size = flat.fontSize ?? 16;
+  const lineHeight = Math.max(flat.lineHeight ?? Math.ceil(size * 1.5), Math.ceil(size * 1.35));
+  return <Text {...props} style={[flat, { lineHeight }]} />;
 }
 export function CabinButton({
   title,
@@ -46,6 +69,8 @@ export function CabinButton({
   lines = 1,
   testID,
   ghost,
+  loading,
+  icon,
 }: {
   title: string;
   hint?: string;
@@ -60,6 +85,9 @@ export function CabinButton({
   testID?: string;
   /** Text-only secondary action (Resend, Change number, Login with password). */
   ghost?: boolean;
+  /** Shows a spinner next to the title while the action runs; the button stays disabled. */
+  loading?: boolean;
+  icon?: IconName;
 }) {
   // Primary/coloured buttons keep their colour when disabled (faded), so they never look like a key.
   const colored = Boolean(tone !== "secondary" || (selected && !disabled));
@@ -68,20 +96,34 @@ export function CabinButton({
       testID={testID}
       variant={selected ? "primary" : tone}
       accessibilityLabel={label}
-      accessibilityState={{ disabled, selected }}
+      accessibilityState={{ disabled: disabled || loading, selected, busy: loading }}
       onPress={onPress}
-      disabled={disabled}
+      disabled={disabled || loading}
       style={[{ minHeight: height }, ghost && styles.ghost, style]}
     >
-      <CabinText
-        strong
-        numberOfLines={lines}
-        className={
-          colored ? "text-center text-white" : ghost && !disabled ? "text-center text-primary" : "text-center"
-        }
-      >
-        {title}
-      </CabinText>
+      <View style={styles.buttonLine}>
+        {loading ? (
+          <ActivityIndicator color={colored ? "#FFFFFF" : palette.brand} />
+        ) : (
+          icon && (
+            <Icon name={icon} size={20} color={colored ? "#FFFFFF" : ghost ? palette.brand : palette.text} />
+          )
+        )}
+        <CabinText
+          strong
+          numberOfLines={lines}
+          style={styles.shrink}
+          className={
+            colored
+              ? "text-center text-white"
+              : ghost && !disabled
+                ? "text-center text-primary"
+                : "text-center"
+          }
+        >
+          {title}
+        </CabinText>
+      </View>
       {!!hint && (
         <CabinText numberOfLines={1} className={colored ? "text-white" : "text-secondary"}>
           {hint}
@@ -109,7 +151,6 @@ export function ChipRow({ children }: { children: ReactNode }) {
   );
 }
 
-const PLUS = "+";
 const LOGO_IMAGE = require("../../assets/icon.png") as number;
 const CRUSHER = "Crusher";
 const DESK = "Desk";
@@ -203,7 +244,14 @@ export function StatusPill({
   );
 }
 
-export type Tab = { id: string; title: string; testID: string; onPress: () => void; selected?: boolean };
+export type Tab = {
+  id: string;
+  title: string;
+  testID: string;
+  onPress: () => void;
+  selected?: boolean;
+  icon: IconName;
+};
 /** Bottom tabs like the web demo: the middle tab is the orange New trip button. */
 export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
   const half = Math.ceil(tabs.length / 2);
@@ -217,10 +265,11 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       style={styles.tab}
     >
       {tab.selected && <View style={styles.tabMark} />}
+      <Icon name={tab.icon} size={24} color={tab.selected ? palette.brand : palette.secondary} />
       <CabinText
         strong={tab.selected}
         numberOfLines={1}
-        style={{ fontSize: 14, color: tab.selected ? palette.brand : palette.secondary }}
+        style={{ fontSize: 13, color: tab.selected ? palette.brand : palette.secondary }}
       >
         {tab.title}
       </CabinText>
@@ -237,9 +286,7 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
         style={styles.tab}
       >
         <View style={styles.plus}>
-          <CabinText strong style={styles.plusText}>
-            {PLUS}
-          </CabinText>
+          <Icon name="plus" size={28} color="#FFFFFF" />
         </View>
         <CabinText strong numberOfLines={1} style={{ fontSize: 13, color: palette.brand }}>
           {main.title}
@@ -315,6 +362,62 @@ export function ScreenShell({
   );
 }
 
+/**
+ * Keeps a page that fails to draw from closing the whole app: it shows a short message and a Home
+ * button instead. Moving to another page (`resetKey`) draws normally again.
+ */
+export class PageGuard extends Component<
+  { t: T; resetKey: string; home: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidUpdate(previous: { resetKey: string }) {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) this.setState({ failed: false });
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    const { t, home } = this.props;
+    return (
+      <View style={styles.loading} accessibilityRole="alert">
+        <Icon name="alert-triangle" size={36} color={palette.amber} />
+        <CabinText strong style={styles.loadingText}>
+          {t("cabin.pageError")}
+        </CabinText>
+        <CabinButton tone="primary" icon="home" title={t("cabin.tab.home")} onPress={home} />
+      </View>
+    );
+  }
+}
+
+/** A big × (56 px target, 28 px glyph) for closing a sheet or the trip entry. */
+export function CloseButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      testID="cabin-close"
+      onPress={onPress}
+      hitSlop={4}
+      style={({ pressed }) => [styles.close, pressed && { backgroundColor: palette.background }]}
+    >
+      <Icon name="x" size={30} color={palette.text} />
+    </Pressable>
+  );
+}
+
+/** Full-area spinner with an optional line under it, for anything that loads in the background. */
+export function Loading({ text }: { text?: string }) {
+  return (
+    <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={text}>
+      <ActivityIndicator size="large" color={palette.brand} />
+      {!!text && <CabinText style={styles.loadingText}>{text}</CabinText>}
+    </View>
+  );
+}
+
 export function CabinSheet({
   title,
   t,
@@ -335,7 +438,7 @@ export function CabinSheet({
               <CabinText strong accessibilityRole="header" style={styles.heading}>
                 {title}
               </CabinText>
-              <CabinButton title="×" label={t("common.close")} onPress={onClose} style={styles.close} />
+              <CloseButton label={t("common.close")} onPress={onClose} />
             </View>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
               {children}
@@ -392,7 +495,7 @@ const styles = StyleSheet.create({
   company: { fontSize: 12, color: palette.secondary },
   tabBar: {
     flexDirection: "row",
-    height: 68,
+    height: 72,
     backgroundColor: palette.card,
     borderTopWidth: 1,
     borderTopColor: palette.border,
@@ -415,7 +518,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  plusText: { color: "#FFFFFF", fontSize: 26, lineHeight: 30 },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },
   lift: { flex: 1, justifyContent: "flex-end" },
   sheet: {
@@ -434,6 +536,29 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   heading: { flex: 1, fontSize: 20 },
-  close: { width: 56 },
+  close: {
+    width: 56,
+    height: 56,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  loading: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 14,
+    padding: 24,
+    backgroundColor: palette.card,
+  },
+  loadingText: { color: palette.secondary, textAlign: "center" },
+  buttonLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    maxWidth: "100%",
+  },
+  shrink: { flexShrink: 1 },
   sheetBody: { padding: 12, gap: 8 },
 });

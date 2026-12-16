@@ -11,6 +11,7 @@ import {
   CabinCard,
   CabinSheet,
   CabinText,
+  Loading,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -1327,7 +1328,7 @@ export function OwnerScreen({
     : [];
   return (
     <Page
-      title={t("cabin.page.owner")}
+      title={t("nav.dashboard")}
       subtitle={`${today} · ${placeName}`}
       right={
         <CabinButton
@@ -1350,7 +1351,7 @@ export function OwnerScreen({
           }}
         />
       )}
-      {!data && busy && <Notice tone="secondary" text={t("cabin.working")} />}
+      {!data && busy && <Loading text={t("cabin.working")} />}
       {notice}
       {d && data && (
         <>
@@ -1366,14 +1367,16 @@ export function OwnerScreen({
           {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
           {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
           <StatGrid>
-            <Stat label={t("dashboard.tripsToday")} value={d.trips} />
+            <Stat icon="truck" label={t("dashboard.tripsToday")} value={d.trips} />
             <Stat
+              icon="layers"
               label={t("dashboard.brassSold")}
               value={formatQuantity(d.qty_brass_milli)}
               sub={d.qty_ton_milli > 0 ? `${formatQuantity(d.qty_ton_milli)} ${t("units.ton")}` : undefined}
             />
-            <Stat label={t("cabin.todaySales")} value={formatPaise(d.sales_paise)} />
+            <Stat icon="trending-up" label={t("cabin.todaySales")} value={formatPaise(d.sales_paise)} />
             <Stat
+              icon="users"
               label={t("dashboard.totalUdhari")}
               value={formatPaise(d.udhari_paise)}
               tone={d.udhari_paise > 0 ? "danger" : undefined}
@@ -1527,13 +1530,17 @@ export function OwnerScreen({
   );
 }
 
+/** The Customers tab: every role can find a customer; statement and trip-list PDFs need `statements`. */
 export function CustomerShare({
   t,
   session,
+  statements,
   active,
 }: {
   t: T;
   session: CabinSession;
+  /** Money viewers with export access: date range and the two PDF buttons. */
+  statements: boolean;
   active: () => boolean;
 }) {
   const [search, setSearch] = useState("");
@@ -1549,37 +1556,39 @@ export function CustomerShare({
     <Page
       title={t("nav.customers")}
       footer={
-        <>
-          {notice}
-          <View style={kit.pair}>
-            {(["statement", "trips"] as const).map((kind) => (
-              <CabinButton
-                key={kind}
-                tone={kind === "statement" ? "primary" : "secondary"}
-                lines={2}
-                title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
-                disabled={!party || busy || rangeError !== null}
-                style={kit.grow}
-                onPress={() =>
-                  run(async () => {
-                    const bytes = await customerPdf(
-                      session,
-                      party!,
-                      from,
-                      to,
-                      kind,
-                      active,
-                      (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-                    );
-                    if (!active()) return;
-                    await shareCustomerPdf(session.device.id, kind, bytes);
-                    if (active()) setFeedback(t("cabin.pdfShared"));
-                  })
-                }
-              />
-            ))}
-          </View>
-        </>
+        statements && (
+          <>
+            {notice}
+            <View style={kit.pair}>
+              {(["statement", "trips"] as const).map((kind) => (
+                <CabinButton
+                  key={kind}
+                  tone={kind === "statement" ? "primary" : "secondary"}
+                  lines={2}
+                  title={t(kind === "statement" ? "web.ledger.statement" : "web.ledger.tripListPdf")}
+                  disabled={!party || busy || rangeError !== null}
+                  style={kit.grow}
+                  onPress={() =>
+                    run(async () => {
+                      const bytes = await customerPdf(
+                        session,
+                        party!,
+                        from,
+                        to,
+                        kind,
+                        active,
+                        (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+                      );
+                      if (!active()) return;
+                      await shareCustomerPdf(session.device.id, kind, bytes);
+                      if (active()) setFeedback(t("cabin.pdfShared"));
+                    })
+                  }
+                />
+              ))}
+            </View>
+          </>
+        )
       }
     >
       <Section title={t("trip.customer")}>
@@ -1592,24 +1601,26 @@ export function CustomerShare({
         />
         {customers.length === 0 && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
       </Section>
-      <Section>
-        <Choices
-          t={t}
-          options={presets.map((range) => ({ id: range.id, title: t(`cabin.range.${range.id}`) }))}
-          value={presets.find((range) => range.from === from && range.to === to)?.id ?? ""}
-          onChange={(id) => {
-            const range = presets.find((r) => r.id === id);
-            if (!range) return;
-            setFrom(range.from);
-            setTo(range.to);
-          }}
-        />
-        <View style={kit.pair}>
-          <FormField label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} style={kit.grow} />
-          <FormField label={t("cabin.dateTo")} value={to} set={setTo} max={10} style={kit.grow} />
-        </View>
-        {rangeError && <Notice tone="danger" text={t(rangeError)} />}
-      </Section>
+      {statements && (
+        <Section>
+          <Choices
+            t={t}
+            options={presets.map((range) => ({ id: range.id, title: t(`cabin.range.${range.id}`) }))}
+            value={presets.find((range) => range.from === from && range.to === to)?.id ?? ""}
+            onChange={(id) => {
+              const range = presets.find((r) => r.id === id);
+              if (!range) return;
+              setFrom(range.from);
+              setTo(range.to);
+            }}
+          />
+          <View style={kit.pair}>
+            <FormField label={t("cabin.dateFrom")} value={from} set={setFrom} max={10} style={kit.grow} />
+            <FormField label={t("cabin.dateTo")} value={to} set={setTo} max={10} style={kit.grow} />
+          </View>
+          {rangeError && <Notice tone="danger" text={t(rangeError)} />}
+        </Section>
+      )}
     </Page>
   );
 }

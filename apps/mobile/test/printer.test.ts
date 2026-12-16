@@ -61,7 +61,7 @@ const party = { id: "buyer", name: "Buyer", gst: 0, state: "MH", credit: "ok" as
 const save = () =>
   saveTrip(db(), "001", {
     draft: {
-      ...selectVehicle(null, "MH12AB4567", undefined, [party], [material]),
+      ...selectVehicle(null, "MH12AB4567"),
       party,
       material,
       gross: "18000",

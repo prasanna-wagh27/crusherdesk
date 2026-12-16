@@ -1,7 +1,15 @@
 import type { Language } from "@crusherdesk/i18n";
 import { operatorLanguage } from "@crusherdesk/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { vault } from "../adapters/platform.android.ts";
 import {
@@ -256,7 +264,8 @@ export function LoginScreen({
               testID="cabin-sign-in"
               title={t(busy ? "cabin.working" : primary.title)}
               onPress={primary.press}
-              disabled={busy || primary.off}
+              loading={busy}
+              disabled={primary.off}
             />
             {challenge && (
               <CabinButton
@@ -407,7 +416,8 @@ export function ChangePasswordScreen({
               tone="primary"
               testID="cabin-password-save"
               title={t(busy ? "cabin.working" : "cabin.passwordSave")}
-              disabled={busy || !current || !next || !again}
+              loading={busy}
+              disabled={!current || !next || !again}
               onPress={() => {
                 if (next !== again) return setLocal(t("cabin.passwordMismatch"));
                 setLocal("");
@@ -449,7 +459,11 @@ export function PinScreen({
   // Setup asks twice: the first entry is kept here and nothing is saved until the second matches.
   const [first, setFirst] = useState<string | null>(null);
   const [mismatch, setMismatch] = useState("");
-  const shown = mismatch || error;
+  // The 4th digit stays shown (all dots filled) while the PIN is checked, then clears for the next try.
+  useEffect(() => {
+    if (!busy) setEntry((old) => (old.length === 4 ? "" : old));
+  }, [busy]);
+  const shown = !busy && (mismatch || error);
   return (
     <SafeAreaView style={styles.background}>
       <View style={styles.pin}>
@@ -466,6 +480,12 @@ export function PinScreen({
           ))}
         </View>
         <View style={styles.pinMessage}>
+          {busy && (
+            <View style={styles.checking} accessibilityRole="progressbar">
+              <ActivityIndicator color={palette.brand} />
+              <CabinText style={styles.muted}>{t(slow ? "cabin.pinChecking" : "cabin.working")}</CabinText>
+            </View>
+          )}
           {!!shown && (
             <CabinText accessibilityRole="alert" style={[styles.error, styles.center]}>
               {shown}
@@ -476,24 +496,22 @@ export function PinScreen({
           t={t}
           decimal={false}
           onKey={(key) => {
-            if (busy) return;
+            if (busy || entry.length >= 4) return;
             if (key === "⌫") return setEntry((old) => old.slice(0, -1));
             const next = entry + key;
             if (next.length < 4) return setEntry(next);
-            // The 4th digit submits at once: no extra Confirm tap.
+            // The 4th digit submits at once: no extra Confirm tap. The dots stay full while it is checked.
+            if (!setup) {
+              setEntry(next);
+              return submit(next);
+            }
             setEntry("");
-            if (!setup) return submit(next);
             const step = pinSetupStep(first, next);
             setFirst(step.first);
             setMismatch(step.error ? t(step.error) : "");
             if (step.pin) submit(step.pin);
           }}
         />
-        {busy && (
-          <CabinText style={[styles.muted, styles.center]}>
-            {t(slow ? "cabin.pinChecking" : "cabin.working")}
-          </CabinText>
-        )}
         {(forgot || cancel) && (
           <View style={styles.pinLinks}>
             {forgot && <CabinButton ghost title={t("cabin.pinForgot")} disabled={busy} onPress={forgot} />}
@@ -577,6 +595,7 @@ const styles = StyleSheet.create({
   dots: { flexDirection: "row", justifyContent: "center", gap: 14 },
   pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#BDBDBD" },
   pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
-  pinMessage: { minHeight: 24 },
+  pinMessage: { minHeight: 32, justifyContent: "center" },
+  checking: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
   pinLinks: { flexDirection: "row", justifyContent: "center", gap: 12 },
 });

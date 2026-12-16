@@ -25,8 +25,8 @@ app's remembered printer between runs.
 | `MAESTRO_CABIN_PHONE` | QA operator login |
 | `MAESTRO_CABIN_PASSWORD` | QA operator password |
 | `MAESTRO_CABIN_VEHICLE_REG` | The normalized registration, for example `MH12AB1234` |
-| `MAESTRO_CABIN_CUSTOMER` | Prefilled customer name |
-| `MAESTRO_CABIN_MATERIAL` | Prefilled material name |
+| `MAESTRO_CABIN_CUSTOMER` | Customer name the flows pick |
+| `MAESTRO_CABIN_MATERIAL` | Material name the flows pick |
 | `MAESTRO_CABIN_UNSIGNED_CHALLAN` | The older unsigned challan |
 
 From the repository root, run the flows in this order:

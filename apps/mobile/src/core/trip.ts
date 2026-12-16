@@ -195,54 +195,20 @@ export function unpackDraft(
   return draftStarted(draft) ? draft : null;
 }
 
+/**
+ * Picks the vehicle (or a typed plate) and keeps what was already chosen. Only the vehicle's own tare
+ * comes with it: customer, material and quantity are always chosen by the operator, never pre-filled.
+ */
 export function selectVehicle(
   vehicle: Vehicle | null,
   registration: string,
-  hint: Hint | undefined,
-  parties: Party[],
-  materials: Material[],
-  lastMaterial?: string,
+  draft: Draft = emptyDraft(),
 ): Draft {
-  const party = parties.find((p) => p.id === hint?.partyId) ?? null;
-  return {
-    ...emptyDraft(),
-    vehicle,
-    reg: normalizeReg(vehicle?.reg ?? registration),
-    party,
-    site: party && hint?.siteId && hint.siteName ? { id: hint.siteId, name: hint.siteName } : null,
-    material: materials.find((m) => m.id === (lastMaterial ?? hint?.materialId)) ?? null,
-    tare: vehicle?.tare?.toString() ?? "",
-    brass: vehicle?.capacity ? String(vehicle.capacity / 1000) : "",
-  };
-}
-
-/** The vehicle's full load in the plant's unit for this material, as the cabin pre-fills it. */
-export function capacityIn(
-  vehicle: Vehicle | null,
-  plant: Pick<Plant, "defaultUnit">,
-  material: Material | null,
-): string {
-  if (!vehicle?.capacity) return "";
-  const unit = plant.defaultUnit ?? "brass";
-  if (unit === "brass") return String(vehicle.capacity / 1000);
-  return material ? String(convertQty(vehicle.capacity, "brass", unit, material.factor) / 1000) : "";
-}
-
-/**
- * Sets the material and, when the quantity is still the vehicle's pre-filled load (or empty),
- * re-converts that load with the new material's factor. A quantity the operator typed is kept.
- */
-export function withMaterial(
-  draft: Draft,
-  material: Material | null,
-  plant: Pick<Plant, "defaultUnit">,
-): Draft {
-  const before = capacityIn(draft.vehicle, plant, draft.material);
-  const prefilled = draft.brass === "" || draft.brass === before;
   return {
     ...draft,
-    material,
-    brass: prefilled && draft.vehicle?.capacity ? capacityIn(draft.vehicle, plant, material) : draft.brass,
+    vehicle,
+    reg: normalizeReg(vehicle?.reg ?? registration),
+    tare: vehicle?.tare?.toString() ?? "",
   };
 }
 

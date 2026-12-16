@@ -1,12 +1,13 @@
 import type { Me } from "@crusherdesk/api-client";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
 import { drainFileCleanup, unsentCount } from "@crusherdesk/sync";
+import Feather from "@expo/vector-icons/Feather";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Text, View } from "react-native";
+import { StatusBar, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.android.ts";
-import { CabinText } from "./components/cabin.tsx";
+import { Loading } from "./components/cabin.tsx";
 import {
   type CabinSession,
   CompanyRequired,
@@ -38,9 +39,12 @@ export function App() {
   const [fontsReady, fontError] = useFonts({
     CabinNoto: require("../assets/NotoSansDevanagari-Regular.ttf"),
     CabinNotoBold: require("../assets/NotoSansDevanagari-Bold.ttf"),
+    ...Feather.font,
   });
   return (
     <SafeAreaProvider>
+      {/* The app is edge-to-edge on a white header: dark status bar icons keep the clock and battery visible. */}
+      <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       {fontsReady ? (
         <Access />
       ) : (
@@ -155,12 +159,7 @@ function Access() {
       });
   }
 
-  if (booting)
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <CabinText>{loginText("cabin.working")}</CabinText>
-      </View>
-    );
+  if (booting) return <Loading text={loginText("cabin.working")} />;
   if (session?.me.user.mustChangePassword)
     return (
       <ChangePasswordScreen

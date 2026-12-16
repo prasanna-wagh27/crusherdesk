@@ -1,14 +1,22 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
 import { newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, StyleSheet, View, type ViewProps } from "react-native";
+import { StyleSheet, View, type ViewProps } from "react-native";
 import {
   bluetoothSettings,
   discoverPrinters,
   pairPrinter,
   stopDiscovery,
 } from "../adapters/platform.android.ts";
-import { CabinButton, CabinCard, CabinText, palette, pillColors, type T } from "../components/cabin.tsx";
+import {
+  CabinButton,
+  CabinCard,
+  CabinText,
+  Icon,
+  palette,
+  pillColors,
+  type T,
+} from "../components/cabin.tsx";
 import {
   Badge,
   Choices,
@@ -23,10 +31,10 @@ import {
 } from "../components/kit.tsx";
 import { supportWhen } from "../core/background.ts";
 import type { Engine, plantsFrom } from "../core/engine.ts";
-import type { CabinSession, SupportCase } from "../core/session.ts";
-import { type Receipt, receiptOf } from "../core/trip.ts";
+import type { SupportCase } from "../core/session.ts";
+import type { Receipt } from "../core/trip.ts";
 
-/** Settings, the More menu, printer setup, saved slips, "Not saved" entries and Report a problem. */
+/** Settings, the More menu, printer setup, the saved-trip note, "Not saved" entries and Report a problem. */
 
 export type Pref = { address: string | null; profile: "58mm" | "80mm" };
 type Plants = ReturnType<typeof plantsFrom>;
@@ -245,55 +253,26 @@ export function MorePages({ items, settings }: { items: MoreItem[]; settings?: M
   );
 }
 
-/** Saved slips on this phone, newest first, with their print state. */
-export function SavedSlips({
-  session,
-  plantId,
-  t,
-  select,
-}: {
-  session: CabinSession;
-  plantId: string | undefined;
-  t: T;
-  select: (receipt: Receipt) => void;
-}) {
-  const records = session.db.all<{ id: string }>(
-    "SELECT id FROM cabin_receipts WHERE plant_id = ? ORDER BY saved_at DESC LIMIT 20",
-    plantId ?? "",
-  );
-  if (records.length === 0) return <Notice text={t("cabin.noSlips")} />;
+/**
+ * Right after a trip is saved: its challan number, vehicle and customer, and one Close. Printing
+ * happens by itself when the printer is on; a slip still to print waits on the Trips tab.
+ */
+export function TripSaved({ t, receipt, close }: { t: T; receipt: Receipt; close: () => void }) {
   return (
-    <CabinCard style={styles.list}>
-      {records.map(({ id }, index) => {
-        const receipt = receiptOf(session.db, id);
-        if (!receipt) return null;
-        const printed = receipt.status === "printed";
-        const detail = [receipt.slip.vehicleReg, receipt.slip.partyName, formatISTTime(receipt.slip.deviceAt)]
-          .filter(Boolean)
-          .join(" · ");
-        return (
-          <Pressable
-            key={id}
-            testID={`cabin-slip-${id}`}
-            accessibilityRole="button"
-            onPress={() => select(receipt)}
-            style={({ pressed }) => [styles.slip, pressed && styles.pressed]}
-          >
-            <Row
-              first={index === 0}
-              title={receipt.slip.challanNo ?? t("cabin.numberPending")}
-              detail={detail}
-              right={
-                <Badge
-                  title={t(printed ? "cabin.printed" : "cabin.notPrinted")}
-                  tone={printed ? "success" : "warning"}
-                />
-              }
-            />
-          </Pressable>
-        );
-      })}
-    </CabinCard>
+    <View style={styles.receipt}>
+      <CabinCard style={styles.receiptCard}>
+        <View style={styles.tick}>
+          <Icon name="check" size={30} color="#FFFFFF" />
+        </View>
+        <CabinText strong testID="cabin-saved-number" style={styles.challan}>
+          {receipt.slip.challanNo ?? t("cabin.numberPending")}
+        </CabinText>
+        <CabinText style={kit.muted}>
+          {[receipt.slip.vehicleReg, receipt.slip.partyName].filter(Boolean).join(" · ")}
+        </CabinText>
+      </CabinCard>
+      <CabinButton tone="primary" testID="cabin-saved-close" title={t("common.close")} onPress={close} />
+    </View>
   );
 }
 
@@ -490,12 +469,18 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   half: { flexGrow: 1, flexBasis: "45%" },
   full: { flexBasis: "100%" },
-  list: { paddingHorizontal: 14, overflow: "hidden" },
-  slip: { marginHorizontal: -14, paddingHorizontal: 14 },
-  pressed: { backgroundColor: palette.brandSoft },
   receipt: { gap: 10 },
   receiptCard: { padding: 16, gap: 4, alignItems: "center" },
-  challan: { fontSize: 28, lineHeight: 36 },
+  challan: { fontSize: 28, lineHeight: 38 },
+  tick: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: palette.green,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 6,
+  },
   alert: { borderColor: pillColors.danger.border, backgroundColor: pillColors.danger.bg },
   entry: {
     gap: 6,

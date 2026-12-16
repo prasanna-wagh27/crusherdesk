@@ -8,7 +8,16 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { CabinButton, CabinCard, CabinText, palette, pillColors, type T } from "./cabin.tsx";
+import {
+  CabinButton,
+  CabinCard,
+  CabinText,
+  Icon,
+  type IconName,
+  palette,
+  pillColors,
+  type T,
+} from "./cabin.tsx";
 
 /** Shared layout for the cabin work pages, matching Home and the trip entry. */
 
@@ -238,18 +247,28 @@ export function Stat({
   sub,
   tone,
   testID,
+  icon,
 }: {
   label: string;
   value: string | number;
   sub?: string;
   tone?: "danger" | "warning" | "success";
   testID?: string;
+  /** Orange tile in the corner, as on the web dashboard. */
+  icon?: IconName;
 }) {
   return (
     <CabinCard style={styles.stat}>
-      <CabinText numberOfLines={2} style={styles.statLabel}>
-        {label}
-      </CabinText>
+      <View style={styles.statHead}>
+        <CabinText strong numberOfLines={2} style={[styles.statLabel, styles.flex]}>
+          {label}
+        </CabinText>
+        {icon && (
+          <View style={styles.statIcon}>
+            <Icon name={icon} size={20} color={palette.brand} />
+          </View>
+        )}
+      </View>
       <CabinText
         strong
         testID={testID}
@@ -384,6 +403,15 @@ const styles = StyleSheet.create({
   stats: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   stat: { flexGrow: 1, flexBasis: "45%", paddingHorizontal: 14, paddingVertical: 12, gap: 2 },
   statLabel: { fontSize: 14, color: palette.secondary },
+  statHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  statIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: palette.brandSoft,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   statValue: { fontSize: 26, lineHeight: 34 },
   badge: {
     alignSelf: "flex-start",

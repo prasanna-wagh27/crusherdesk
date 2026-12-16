@@ -48,7 +48,7 @@ const party = { id: "buyer", name: "Buyer", gst: 0, state: "MH", credit: "ok" as
 const trip = (plant: Plant, draft: Partial<ReturnType<typeof selectVehicle>>) =>
   prepareTrip({
     draft: {
-      ...selectVehicle(null, "MH12AB4567", undefined, [party], [stone]),
+      ...selectVehicle(null, "MH12AB4567"),
       party,
       material: stone,
       ...draft,
@@ -67,7 +67,7 @@ it.each([
 ] as const)("the weighbridge net of 9,000 kg reads in the plant's unit (%s)", (unit, expected) => {
   const plant = { ...base, defaultUnit: unit as UnitCode };
   const reading = measured(
-    { ...selectVehicle(null, "X", undefined, [], []), material: stone, gross: "18000", tare: "9000" },
+    { ...selectVehicle(null, "X"), material: stone, gross: "18000", tare: "9000" },
     "weighbridge",
   );
   expect(reading.net).toBe(9000);

@@ -11,7 +11,6 @@ import {
 } from "../src/core/pin.ts";
 import { BadPin, PIN_KEY, readPin } from "../src/core/session.ts";
 import {
-  capacityIn,
   type Draft,
   draftStarted,
   emptyDraft,
@@ -24,7 +23,6 @@ import {
   TripIssue,
   unpackDraft,
   type Vehicle,
-  withMaterial,
 } from "../src/core/trip.ts";
 
 const now = new Date("2026-12-15T06:20:00Z");
@@ -134,28 +132,11 @@ describe("a half-filled trip survives a lock, × or plant switch", () => {
   });
 });
 
-describe("changing material re-converts the vehicle's load", () => {
-  const tons = { defaultUnit: "ton" as const };
-  it("a pre-filled load follows the new material's factor", () => {
-    const draft = { ...emptyDraft(), vehicle: truck, material: stone, brass: capacityIn(truck, tons, stone) };
-    expect(draft.brass).toBe("9");
-    expect(withMaterial(draft, dust, tons).brass).toBe("8");
-  });
-  it("a quantity the operator typed is kept", () => {
-    const draft = { ...emptyDraft(), vehicle: truck, material: stone, brass: "7" };
-    expect(withMaterial(draft, dust, tons).brass).toBe("7");
-  });
-  it("a load in brass doesn't depend on the material", () => {
-    const draft = { ...emptyDraft(), vehicle: truck, material: stone, brass: "2" };
-    expect(withMaterial(draft, dust, plant).brass).toBe("2");
-  });
-});
-
 describe("save errors say what to fix", () => {
   const trip = (draft: Partial<Draft>) =>
     prepareTrip({
       draft: {
-        ...selectVehicle(null, "MH12AB4567", undefined, [party], [stone]),
+        ...selectVehicle(null, "MH12AB4567"),
         party,
         material: stone,
         brass: "1",

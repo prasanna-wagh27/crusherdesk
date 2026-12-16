@@ -1,6 +1,7 @@
 import { formatQuantity } from "@crusherdesk/i18n";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
+import { Stat, StatGrid } from "../components/kit.tsx";
 import { type todayTrips, tripCounts } from "../core/operations.ts";
 import type { Receipt } from "../core/trip.ts";
 
@@ -40,24 +41,20 @@ export function HomeScreen({
           testID="cabin-home-new-trip"
           tone="primary"
           height={72}
-          title={`+  ${t("trip.title")}`}
+          icon="plus"
+          title={t("trip.title")}
           onPress={onNewTrip}
         />
       )}
-      <View style={styles.stats}>
-        <CabinCard style={styles.stat}>
-          <CabinText style={styles.statLabel}>{t("cabin.page.today")}</CabinText>
-          <CabinText strong testID="cabin-home-trips" style={styles.statValue}>
-            {live}
-          </CabinText>
-        </CabinCard>
-        <CabinCard style={styles.stat}>
-          <CabinText style={styles.statLabel}>{t("cabin.notPrinted")}</CabinText>
-          <CabinText strong style={[styles.statValue, unprinted > 0 && { color: palette.amber }]}>
-            {unprinted}
-          </CabinText>
-        </CabinCard>
-      </View>
+      <StatGrid>
+        <Stat icon="truck" testID="cabin-home-trips" label={t("cabin.page.today")} value={live} />
+        <Stat
+          icon="printer"
+          label={t("cabin.notPrinted")}
+          value={unprinted}
+          tone={unprinted > 0 ? "warning" : undefined}
+        />
+      </StatGrid>
       <CabinCard style={styles.list}>
         <View style={styles.listHead}>
           <CabinText strong style={styles.listTitle}>
@@ -106,10 +103,6 @@ const styles = StyleSheet.create({
   body: { padding: 14, gap: 12 },
   title: { fontSize: 24, lineHeight: 32 },
   flex: { flex: 1, minWidth: 0 },
-  stats: { flexDirection: "row", gap: 10 },
-  stat: { flex: 1, paddingHorizontal: 14, paddingVertical: 12 },
-  statLabel: { fontSize: 14, color: palette.secondary },
-  statValue: { fontSize: 30, lineHeight: 38 },
   list: { overflow: "hidden" },
   listHead: {
     flexDirection: "row",

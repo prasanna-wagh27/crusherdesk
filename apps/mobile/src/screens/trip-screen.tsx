@@ -1,11 +1,5 @@
 import { formatQuantity } from "@crusherdesk/i18n";
-import {
-  challanSeriesPrefix,
-  convertQty,
-  FREIGHT_PAYEES,
-  normalizeReg,
-  UNIT_CODES,
-} from "@crusherdesk/shared";
+import { challanSeriesPrefix, FREIGHT_PAYEES, normalizeReg, UNIT_CODES } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
@@ -15,13 +9,13 @@ import {
   CabinSheet,
   CabinText,
   ChipRow,
+  CloseButton,
   palette,
   type T,
 } from "../components/cabin.tsx";
 import type { catalog } from "../core/catalog.ts";
 import {
   appendDigit,
-  capacityIn,
   type Draft,
   decimal,
   draftStarted,
@@ -35,7 +29,6 @@ import {
   selectParty,
   selectVehicle,
   unpackDraft,
-  withMaterial,
 } from "../core/trip.ts";
 
 type Data = ReturnType<typeof catalog>;
@@ -156,14 +149,10 @@ export function TripScreen({
         siteName: null,
         materialId: "",
       }));
+  // Four picks in order (vehicle, customer, material, quantity); nothing is filled in from earlier trips.
   function choose(reg: string) {
     const vehicle = data.vehicles.find((v) => v.reg === reg) ?? null;
-    const hint = data.recent.find((r) => r.reg === reg);
-    const lastMaterial = data.recent.find((r) => r.partyId === hint?.partyId)?.materialId;
-    const next = selectVehicle(vehicle, reg, hint, data.parties, data.materials, lastMaterial);
-    next.brass = capacityIn(vehicle, plant, next.material);
-    setDraft(next);
-    setReplaceNext(true);
+    setDraft((old) => selectVehicle(vehicle, reg, old));
     setRestoredNote(false);
     setSheet(undefined);
   }
@@ -184,6 +173,9 @@ export function TripScreen({
     setError("");
     void onSave(draft, photo, gatePhoto)
       .then((receipt) => {
+        // Saving leaves this screen at once, so the kept draft is cleared here, not by the effect.
+        kept.current = "";
+        keepDraft?.(null);
         setDraft(emptyDraft());
         setPhoto(undefined);
         setGatePhoto(undefined);
@@ -222,20 +214,21 @@ export function TripScreen({
       {children}
     </CabinCard>
   );
+  // What to do next, shown above Save until the trip is complete.
   const missing = !draft.reg
-    ? "trip.vehicle"
+    ? "trip.selectVehicle"
     : !draft.party
-      ? "trip.customer"
+      ? "trip.selectCustomer"
       : !draft.material
-        ? "trip.material"
+        ? "trip.selectMaterial"
         : brass
-          ? `units.${unit}`
+          ? "trip.enterQty"
           : "cabin.gross";
 
   return (
     <View style={styles.body} accessibilityLabel={t("trip.title")}>
       <View style={styles.top}>
-        <CabinButton ghost title="×" label={t("common.close")} onPress={onClose} style={styles.close} />
+        <CloseButton label={t("common.close")} onPress={onClose} />
         <CabinText strong accessibilityRole="header" style={styles.topTitle}>
           {t("trip.title")}
         </CabinText>
@@ -326,9 +319,15 @@ export function TripScreen({
           Boolean(brass ? reading.brass : reading.net),
           <>
             <View style={styles.readouts}>
-              <View style={styles.readout}>
+              <View style={[styles.readout, (brass ? draft.brass : draft.gross) !== "" && styles.readoutOn]}>
                 <CabinText style={styles.readLabel}>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
-                <CabinText strong numberOfLines={1} adjustsFontSizeToFit style={styles.bigNumber}>
+                <CabinText
+                  strong
+                  testID="cabin-qty"
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[styles.bigNumber, !(brass ? draft.brass : draft.gross) && styles.placeholder]}
+                >
                   {(brass ? draft.brass : draft.gross) || "0"}
                 </CabinText>
               </View>
@@ -341,27 +340,23 @@ export function TripScreen({
                   style={styles.tare}
                 />
               )}
-              <View style={styles.readout}>
-                <CabinText style={styles.readLabel}>
-                  {brass ? t("cabin.ton") : net !== null ? t(`units.${unit}`) : t("cabin.net")}
-                </CabinText>
-                <CabinText
-                  strong
-                  accessibilityLabel={t(brass ? "cabin.ton" : "cabin.net")}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.55}
-                  style={[styles.bigNumber, brass && styles.smallNumber]}
-                >
-                  {brass
-                    ? reading.brass && draft.material
-                      ? formatQuantity(convertQty(reading.brass, unit, "ton", draft.material.factor))
-                      : "—"
-                    : net !== null
-                      ? formatQuantity(net)
-                      : (reading.net ?? "—")}
-                </CabinText>
-              </View>
+              {!brass && (
+                <View style={styles.readout}>
+                  <CabinText style={styles.readLabel}>
+                    {net !== null ? t(`units.${unit}`) : t("cabin.net")}
+                  </CabinText>
+                  <CabinText
+                    strong
+                    accessibilityLabel={t("cabin.net")}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.55}
+                    style={styles.bigNumber}
+                  >
+                    {net !== null ? formatQuantity(net) : (reading.net ?? "—")}
+                  </CabinText>
+                </View>
+              )}
             </View>
             <BigNumericPad t={t} decimal={brass} onKey={enter} />
           </>,
@@ -453,14 +448,19 @@ export function TripScreen({
             )}
           </CabinText>
         )}
-        {!error && !enough && <CabinText style={styles.note}>{t(missing)}</CabinText>}
+        {!error && !enough && (
+          <CabinText strong style={styles.note}>
+            {t(missing, { unit: t(`units.${unit}`) })}
+          </CabinText>
+        )}
         <CabinButton
           height={60}
           tone="primary"
           title={t(busy ? "cabin.working" : printOnline && numbered ? "trip.saveAndPrint" : "cabin.save")}
           testID="cabin-trip-submit"
           onPress={submit}
-          disabled={!enough || busy}
+          loading={busy}
+          disabled={!enough}
         />
       </View>
       {sheet === "vehicle" && (
@@ -508,14 +508,7 @@ export function TripScreen({
           }))}
           choose={(id) => {
             const party = data.parties.find((p) => p.id === id)!;
-            const current = data.recent.find((r) => r.partyId === party.id);
-            setDraft((old) =>
-              withMaterial(
-                selectParty(old, party, old.material),
-                data.materials.find((m) => m.id === current?.materialId) ?? null,
-                plant,
-              ),
-            );
+            setDraft((old) => selectParty(old, party, old.material));
             setSheet(undefined);
           }}
         />
@@ -527,8 +520,7 @@ export function TripScreen({
           close={() => setSheet(undefined)}
           options={data.materials.map((material) => ({ id: material.id, title: material.name }))}
           choose={(id) => {
-            const material = data.materials.find((m) => m.id === id)!;
-            setDraft((old) => withMaterial(old, material, plant));
+            update("material", data.materials.find((m) => m.id === id)!);
             setSheet(undefined);
           }}
         />
@@ -877,27 +869,29 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 4,
     paddingHorizontal: 4,
-    minHeight: 56,
+    minHeight: 64,
     backgroundColor: palette.card,
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
   },
-  close: { width: 56 },
-  topTitle: { fontSize: 20 },
+  topTitle: { fontSize: 22 },
   chip: { flexGrow: 1 },
   readouts: { flexDirection: "row", gap: 8 },
   readout: {
     flex: 1,
     minHeight: 72,
     borderRadius: 12,
+    borderWidth: 2,
+    borderColor: "transparent",
     backgroundColor: palette.background,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 6,
   },
   readLabel: { fontSize: 13, color: palette.secondary },
-  bigNumber: { fontSize: 34, lineHeight: 42 },
-  smallNumber: { fontSize: 24, lineHeight: 32, color: palette.secondary },
+  bigNumber: { fontSize: 40, lineHeight: 52 },
+  placeholder: { color: "#BDBDBD" },
+  readoutOn: { borderColor: palette.brand, backgroundColor: palette.brandSoft },
   tare: { flex: 1, minHeight: 72 },
   warningText: { color: palette.red, textAlign: "center" },
   note: { color: palette.secondary, textAlign: "center" },

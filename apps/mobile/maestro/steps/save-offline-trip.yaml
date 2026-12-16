@@ -1,14 +1,19 @@
 appId: in.crusherdesk.cabin
 ---
+# Saving returns to the Trips tab, so each trip opens New trip first.
+- runFlow: new-trip.yaml
 - tapOn:
     id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
+- tapOn: "ग्राहक निवडा"
+- tapOn: ${MAESTRO_CABIN_CUSTOMER}
+- tapOn: ${MAESTRO_CABIN_MATERIAL}
 - tapOn:
     id: cabin-key-3
 - tapOn:
     id: cabin-trip-submit
 - assertVisible: "ट्रिप सेव्ह झाली"
 - copyTextFrom:
-    id: cabin-receipt-number
+    id: cabin-saved-number
 - assertTrue: ${/-[0-9A-Z]{3}-[0-9]{6}$/.test(maestro.copiedText)}
 - tapOn:
-    id: cabin-receipt-close
+    id: cabin-saved-close

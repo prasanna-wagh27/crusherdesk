@@ -39,6 +39,17 @@ export function mustLock(backgroundAt: number | null, now: number) {
   return backgroundAt !== null && now - backgroundAt >= LOCK_AFTER_MS;
 }
 
+/**
+ * Whether a checked PIN record must be written back. A right PIN with no earlier misses leaves it as it
+ * was, and skipping that secure-storage write (slow on budget phones) keeps unlocking quick.
+ */
+export const pinNeedsSave = (saved: Pin | null, record: Pin) =>
+  saved === null ||
+  saved.digest !== record.digest ||
+  saved.salt !== record.salt ||
+  saved.failures !== record.failures ||
+  saved.rounds !== record.rounds;
+
 export async function createPin(pin: string, salt: string, hash: PinHash): Promise<Pin> {
   if (!/^\d{4}$/.test(pin)) throw new Error("cabin.pinLength");
   return { salt, digest: await hash(pin, salt, PIN_ROUNDS), failures: 0, rounds: PIN_ROUNDS };

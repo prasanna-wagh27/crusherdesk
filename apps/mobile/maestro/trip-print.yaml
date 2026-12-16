@@ -7,18 +7,22 @@ name: Four-step Marathi trip and print under 30 seconds
 - evalScript: ${output.tripStartedAt = Date.now()}
 - tapOn:
     id: "cabin-vehicle-${MAESTRO_CABIN_VEHICLE_REG}"
-- assertVisible: ${MAESTRO_CABIN_CUSTOMER}
-- assertVisible: ${MAESTRO_CABIN_MATERIAL}
+# Nothing is pre-filled: customer, material and brass are picked every time.
+- tapOn: "ग्राहक निवडा"
+- tapOn: ${MAESTRO_CABIN_CUSTOMER}
+- tapOn: ${MAESTRO_CABIN_MATERIAL}
 - tapOn:
     id: cabin-key-3
 - assertVisible: "प्रिंट करा"
 - tapOn:
     id: cabin-trip-submit
+# Saved goes straight to the Trips tab with a "Trip saved" sheet; the slip prints by itself.
+- assertVisible: "ट्रिप सेव्ह झाली"
+- assertVisible:
+    id: cabin-saved-number
+- tapOn:
+    id: cabin-saved-close
 - extendedWaitUntil:
     visible: "प्रिंट झाली"
     timeout: 30000
 - assertTrue: ${Date.now() - output.tripStartedAt < 30000}
-- assertVisible:
-    id: cabin-receipt-number
-- tapOn:
-    id: cabin-receipt-close

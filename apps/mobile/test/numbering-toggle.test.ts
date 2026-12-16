@@ -58,7 +58,7 @@ const party = { id: "buyer", name: "Buyer", gst: 1, state: "MH", credit: "ok" as
 const trip = (settings: Partial<Plant>) =>
   saveTrip(db(), "001", {
     draft: {
-      ...selectVehicle(null, "MH12AB4567", undefined, [party], [material]),
+      ...selectVehicle(null, "MH12AB4567"),
       party,
       material,
       brass: "1",

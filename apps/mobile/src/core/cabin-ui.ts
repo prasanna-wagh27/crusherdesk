@@ -12,6 +12,13 @@ export function cameraStep(
   return permission.canAskAgain ? "ask" : "settings";
 }
 
+/**
+ * The Boulder & royalty page is listed only where the plant uses it. Royalty and boulder intake are off
+ * by default for a new plant; the page reads a missing boulder setting as on, so this does too.
+ */
+export const royaltyPage = (plant: { royaltyMode: string; boulderIntake?: boolean }) =>
+  plant.royaltyMode !== "off" || plant.boulderIntake !== false;
+
 /** Android back: every page but Home goes back to Home; on Home the system default (leave the app) applies. */
 export function backTarget(page: string): "home" | null {
   return page === "home" ? null : "home";

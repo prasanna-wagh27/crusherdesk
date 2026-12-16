@@ -11,9 +11,17 @@ import {
   takePhoto,
   watchConnectivity,
 } from "../adapters/platform.android.ts";
-import { CabinButton, CabinSheet, CabinText, ScreenShell, TabBar } from "../components/cabin.tsx";
+import {
+  CabinButton,
+  CabinSheet,
+  CabinText,
+  Loading,
+  PageGuard,
+  ScreenShell,
+  TabBar,
+} from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
-import { backTarget, forRole, signOutPrompt } from "../core/cabin-ui.ts";
+import { backTarget, forRole, royaltyPage, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
 import { dashboardViewer, type FuelDraft, todayTrips } from "../core/operations.ts";
@@ -23,6 +31,7 @@ import {
   forgottenPin,
   mustLock,
   type Pin,
+  pinNeedsSave,
   slowPin,
   triesLeft,
   withinTime,
@@ -48,9 +57,9 @@ import {
   type Pref,
   PrinterSetup,
   SavedReceipt,
-  SavedSlips,
   SettingsScreen,
   SupportScreen,
+  TripSaved,
 } from "./settings.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
@@ -62,7 +71,6 @@ type Page =
   | "cash"
   | "diesel"
   | "royalty"
-  | "owner"
   | "settings"
   | "support"
   | "customers";
@@ -79,7 +87,8 @@ const initialState: EngineState = {
   storageWarning: false,
   photosAllowed: false,
 };
-const tabs: Page[] = ["trip", "today", "sign", "cash", "diesel", "royalty", "owner", "settings"];
+/** Pages in the More sheet. Home, Trips, New trip and Customers are the bottom tabs. */
+const tabs: Page[] = ["sign", "cash", "diesel", "royalty", "settings"];
 
 export function Workspace({
   session,
@@ -132,8 +141,11 @@ export function Workspace({
   const [pages, setPages] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [pickPlant, setPickPlant] = useState(false);
-  const [slips, setSlips] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
+  /** The trip just saved: a short "Trip saved" note over the Trips tab, with only a Close button. */
+  const [savedId, setSavedId] = useState<string>();
+  /** Bumped by the page guard's Home button so a page that failed to draw gets a fresh try. */
+  const [guardTry, setGuardTry] = useState(0);
   const [job, setJob] = useState(false);
   const [failedPrint, setFailedPrint] = useState(false);
   const [checkPaper, setCheckPaper] = useState(false);
@@ -168,7 +180,7 @@ export function Workspace({
         // A real lock ends any Change PIN in progress, so Cancel can't skip it.
         setChangePin(undefined);
         setReceiptId(undefined);
-        setSlips(false);
+        setSavedId(undefined);
         setPages(false);
       }
       backgroundAt = null;
@@ -239,6 +251,9 @@ export function Workspace({
     [db, plant?.id, state, receiptId],
   );
   const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
+  const saved = savedId && !locked ? receiptOf(db, savedId) : undefined;
+  // Owners and partners who see money get the dashboard as their home; everyone else the cabin home.
+  const ownerHome = dashboardViewer(session.me.membership);
   const hideMoney = session.me.membership.hideMoney;
   const signOutWarning = signOutPrompt(state.pending + state.rejected);
   const openPages = () => setPages(true);
@@ -365,8 +380,10 @@ export function Workspace({
         const next = creating || !pin ? null : await checkPin(code, pin, vault.hash);
         const record = next?.record ?? (await createPin(code, vault.salt(), vault.hash));
         if (!engine.active) return;
-        await vault.set(PIN_KEY, JSON.stringify(record));
-        if (!engine.active) return;
+        if (!next || pinNeedsSave(pin, record)) {
+          await vault.set(PIN_KEY, JSON.stringify(record));
+          if (!engine.active) return;
+        }
         setPin(record);
         if (next?.signInAgain) {
           await engine.stop();
@@ -417,8 +434,8 @@ export function Workspace({
   }
 
   const more: MoreItem[] = tabs
-    .filter((route) => route !== "owner" || dashboardViewer(session.me.membership))
     .filter((route) => route !== "diesel" || (!!plant && can(session.me.membership, "fuel.create", plant.id)))
+    .filter((route) => route !== "royalty" || (!!plant && royaltyPage(plant)))
     .map((route) => ({
       id: route,
       testID: `cabin-nav-${route}`,
@@ -426,12 +443,7 @@ export function Workspace({
       selected: page === route,
       onPress: () => go(route),
     }));
-  if (closing)
-    return (
-      <View className="flex-1 items-center justify-center bg-background">
-        <CabinText>{t("cabin.working")}</CabinText>
-      </View>
-    );
+  if (closing) return <Loading text={t("cabin.working")} />;
   return (
     <View className="flex-1 bg-background">
       <ScreenShell
@@ -448,6 +460,7 @@ export function Workspace({
                 id: "trip",
                 testID: "cabin-nav-trip",
                 title: t("trip.title"),
+                icon: "plus",
                 selected: false,
                 onPress: () => go("trip"),
               }}
@@ -456,6 +469,7 @@ export function Workspace({
                   id: "home",
                   testID: "cabin-nav-home",
                   title: t("cabin.tab.home"),
+                  icon: "home",
                   selected: page === "home",
                   onPress: () => go("home"),
                 },
@@ -463,21 +477,24 @@ export function Workspace({
                   id: "today",
                   testID: "cabin-nav-today",
                   title: t("cabin.tab.trips"),
+                  icon: "truck",
                   selected: page === "today",
                   onPress: () => go("today"),
                 },
                 {
-                  id: "slips",
-                  testID: "cabin-slips",
-                  title: t("cabin.tab.slips"),
-                  selected: slips,
-                  onPress: () => setSlips(true),
+                  id: "customers",
+                  testID: "cabin-nav-customers",
+                  title: t("nav.customers"),
+                  icon: "users",
+                  selected: page === "customers",
+                  onPress: () => go("customers"),
                 },
                 {
                   id: "more",
                   testID: "cabin-more",
                   title: t("nav.more"),
-                  selected: pages,
+                  icon: "more-horizontal",
+                  selected: pages || !["home", "today", "customers"].includes(page),
                   onPress: openPages,
                 },
               ]}
@@ -492,219 +509,242 @@ export function Workspace({
           }
         }
       >
-        {state.stockWarning && !locked && (
-          <CabinButton
-            title={t("web.trips.flag.oversell_warning")}
-            onPress={() => engine?.dismissStockWarning()}
-          />
-        )}
-        {!locked && page === "home" && plant && (
-          <HomeScreen
-            t={t}
-            subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
-            entries={homeEntries}
-            canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
-            printing={job}
-            onNewTrip={() => go("trip")}
-            onToday={() => go("today")}
-            onPrint={(receipt) => {
-              setReceiptId(receipt.id);
-              makePrint(receipt);
-            }}
-          />
-        )}
-        {locked ? (
-          <View className="flex-1" />
-        ) : (
-          <>
-            {page === "trip" && plant && engine && can(session.me.membership, "trip.create", plant.id) && (
-              <TripScreen
-                key={plant.id}
-                t={t}
-                plant={plant}
-                data={tripData!}
-                hideMoney={hideMoney}
-                canDiscount={can(session.me.membership, "trip.price", plant.id)}
-                printOnline={printOnline}
-                storageWarning={state.storageWarning}
-                clockUnknown={state.clockUnknown}
-                photosAllowed={state.photosAllowed}
-                numberAvailable={(prefix) =>
-                  db.one(
-                    "SELECT id FROM local_number_blocks WHERE prefix = ? AND next_no <= end_no LIMIT 1",
-                    prefix,
-                  ) !== undefined
-                }
-                capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
-                onClose={() => go("home")}
-                businessDate={businessDateIST(new Date())}
-                savedDraft={db.state(draftKey(plant.id))}
-                keepDraft={(packed) => db.setState(draftKey(plant.id), packed ?? "")}
-                onSave={async (draft, photo, gatePhoto) => {
-                  if (denying.current || !engine.active) throw new TripIssue("cabin.saveBlocked");
-                  return engine.create(draft, plant, photo, gatePhoto);
-                }}
-                onReceipt={(receipt) => {
-                  setFailedPrint(false);
-                  setReceiptId(receipt.id);
-                  if (printOnline) makePrint(receipt);
-                }}
-              />
-            )}
-            {page === "trip" &&
-              (!engine || !plant || !can(session.me.membership, "trip.create", plant.id)) && (
-                <View className="flex-1 gap-2 p-3">
-                  <CabinText>
-                    {t(!engine ? "cabin.working" : plant ? "cabin.tripAccess" : "cabin.noPlant")}
-                  </CabinText>
+        <PageGuard
+          t={t}
+          resetKey={`${page}:${guardTry}`}
+          home={() => {
+            setGuardTry((n) => n + 1);
+            go("home");
+          }}
+        >
+          {state.stockWarning && !locked && (
+            <CabinButton
+              tone="warning"
+              icon="alert-triangle"
+              lines={2}
+              height={52}
+              title={t("web.trips.flag.oversell_warning")}
+              hint={t("common.close")}
+              onPress={() => engine?.dismissStockWarning()}
+              style={{ margin: 10, marginBottom: 0 }}
+            />
+          )}
+          {!locked && page === "home" && plant && ownerHome && engine && (
+            <OwnerScreen
+              key={plant.id}
+              t={t}
+              session={session}
+              plant={plant}
+              engine={engine}
+              open={quick}
+              unlocked={() => engine.active && !denying.current}
+            />
+          )}
+          {!locked && page === "home" && plant && !ownerHome && (
+            <HomeScreen
+              t={t}
+              subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
+              entries={homeEntries}
+              canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
+              printing={job}
+              onNewTrip={() => go("trip")}
+              onToday={() => go("today")}
+              onPrint={(receipt) => {
+                setReceiptId(receipt.id);
+                makePrint(receipt);
+              }}
+            />
+          )}
+          {locked ? (
+            <View className="flex-1" />
+          ) : (
+            <>
+              {page === "trip" && plant && engine && can(session.me.membership, "trip.create", plant.id) && (
+                <TripScreen
+                  key={plant.id}
+                  t={t}
+                  plant={plant}
+                  data={tripData!}
+                  hideMoney={hideMoney}
+                  canDiscount={can(session.me.membership, "trip.price", plant.id)}
+                  printOnline={printOnline}
+                  storageWarning={state.storageWarning}
+                  clockUnknown={state.clockUnknown}
+                  photosAllowed={state.photosAllowed}
+                  numberAvailable={(prefix) =>
+                    db.one(
+                      "SELECT id FROM local_number_blocks WHERE prefix = ? AND next_no <= end_no LIMIT 1",
+                      prefix,
+                    ) !== undefined
+                  }
+                  capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
+                  onClose={() => go("home")}
+                  businessDate={businessDateIST(new Date())}
+                  savedDraft={db.state(draftKey(plant.id))}
+                  keepDraft={(packed) => db.setState(draftKey(plant.id), packed ?? "")}
+                  onSave={async (draft, photo, gatePhoto) => {
+                    if (denying.current || !engine.active) throw new TripIssue("cabin.saveBlocked");
+                    return engine.create(draft, plant, photo, gatePhoto);
+                  }}
+                  onReceipt={(receipt) => {
+                    // Saved is done: back to the Trips tab with a short note. With the printer on, the
+                    // slip prints by itself; a slip that didn't print waits on the Trips tab to print.
+                    setFailedPrint(false);
+                    setSavedId(receipt.id);
+                    go("today");
+                    if (printOnline) makePrint(receipt);
+                  }}
+                />
+              )}
+              {page === "trip" &&
+                (!engine || !plant || !can(session.me.membership, "trip.create", plant.id)) && (
+                  <View className="flex-1 gap-2 p-3">
+                    <CabinText>
+                      {t(!engine ? "cabin.working" : plant ? "cabin.tripAccess" : "cabin.noPlant")}
+                    </CabinText>
+                  </View>
+                )}
+              {page === "settings" && (
+                <SettingsScreen
+                  t={t}
+                  language={language}
+                  languageBusy={languageBusy}
+                  languageError={languageError}
+                  setLanguage={(id) => {
+                    setLanguageBusy(true);
+                    setLanguageError(false);
+                    void session.api
+                      .setLanguage(id)
+                      .then(({ language }) => {
+                        session.me = { ...session.me, user: { ...session.me.user, language } };
+                        db.setState("cabin.identity", JSON.stringify(session.me));
+                      })
+                      .catch(() => setLanguageError(true))
+                      .finally(() => setLanguageBusy(false));
+                  }}
+                  plants={plants}
+                  selectedPlant={plant?.id}
+                  selectPlant={(id) => {
+                    db.setState("cabin.plant", id);
+                    setPlantId(id);
+                  }}
+                  support={() => go("support")}
+                  changePin={lockedRole && pin ? startChangePin : undefined}
+                  signOut={engine ? () => setSigningOut(true) : undefined}
+                  printer={
+                    <PrinterSetup
+                      t={t}
+                      prefs={prefs}
+                      online={printOnline}
+                      save={savePrinter}
+                      test={async () => {
+                        if (!engine?.active || denying.current) return false;
+                        const profile = printerProfile(pref.current.profile);
+                        return printer.send(
+                          [
+                            {
+                              width: profile.width,
+                              language,
+                              fonts: ["Noto Sans Devanagari", "Noto Sans"],
+                              rows: [
+                                { type: "text", text: t("cabin.testPrint"), bold: true, align: "center" },
+                              ],
+                            },
+                          ],
+                          capture,
+                          profile,
+                          () => engine.active && !denying.current,
+                        );
+                      }}
+                    />
+                  }
+                />
+              )}
+              {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
+              {page === "sign" && engine && (
+                <SignScreen t={t} session={session} engine={engine} photos={state.photosAllowed} />
+              )}
+              {page === "today" && engine && plant && (
+                <TodayScreen
+                  t={t}
+                  session={session}
+                  plant={plant}
+                  engine={engine}
+                  printing={job}
+                  onPrint={(receipt) => {
+                    setReceiptId(receipt.id);
+                    makePrint(receipt);
+                  }}
+                />
+              )}
+              {page === "cash" && engine && plant && (
+                <CashScreen
+                  key={plant.id}
+                  t={t}
+                  session={session}
+                  plant={plant}
+                  engine={engine}
+                  photos={state.photosAllowed}
+                  entry={cashEntry}
+                  openDiesel={(prefill) => {
+                    go("diesel");
+                    setDieselFill(prefill);
+                  }}
+                />
+              )}
+              {page === "diesel" && engine && plant && (
+                <DieselScreen
+                  key={plant.id}
+                  t={t}
+                  session={session}
+                  plant={plant}
+                  engine={engine}
+                  photos={state.photosAllowed}
+                  prefill={dieselFill}
+                />
+              )}
+              {page === "royalty" && engine && plant && (
+                <BoulderScreen
+                  key={plant.id}
+                  t={t}
+                  session={session}
+                  plant={plant}
+                  engine={engine}
+                  photos={state.photosAllowed}
+                  printSlip={makeBoulderPrint}
+                />
+              )}
+              {page === "customers" && engine && (
+                <CustomerShare
+                  t={t}
+                  session={session}
+                  statements={!hideMoney && can(session.me.membership, "exports")}
+                  active={() => engine.active && !denying.current}
+                />
+              )}
+              {["today", "cash", "diesel", "royalty"].includes(page) && !plant && (
+                <View className="flex-1 p-3">
+                  <CabinText>{t("cabin.noPlant")}</CabinText>
                 </View>
               )}
-            {page === "settings" && (
-              <SettingsScreen
-                t={t}
-                language={language}
-                languageBusy={languageBusy}
-                languageError={languageError}
-                setLanguage={(id) => {
-                  setLanguageBusy(true);
-                  setLanguageError(false);
-                  void session.api
-                    .setLanguage(id)
-                    .then(({ language }) => {
-                      session.me = { ...session.me, user: { ...session.me.user, language } };
-                      db.setState("cabin.identity", JSON.stringify(session.me));
-                    })
-                    .catch(() => setLanguageError(true))
-                    .finally(() => setLanguageBusy(false));
-                }}
-                plants={plants}
-                selectedPlant={plant?.id}
-                selectPlant={(id) => {
-                  db.setState("cabin.plant", id);
-                  setPlantId(id);
-                }}
-                support={() => go("support")}
-                changePin={lockedRole && pin ? startChangePin : undefined}
-                signOut={engine ? () => setSigningOut(true) : undefined}
-                printer={
-                  <PrinterSetup
-                    t={t}
-                    prefs={prefs}
-                    online={printOnline}
-                    save={savePrinter}
-                    test={async () => {
-                      if (!engine?.active || denying.current) return false;
-                      const profile = printerProfile(pref.current.profile);
-                      return printer.send(
-                        [
-                          {
-                            width: profile.width,
-                            language,
-                            fonts: ["Noto Sans Devanagari", "Noto Sans"],
-                            rows: [{ type: "text", text: t("cabin.testPrint"), bold: true, align: "center" }],
-                          },
-                        ],
-                        capture,
-                        profile,
-                        () => engine.active && !denying.current,
-                      );
-                    }}
-                  />
-                }
-              />
-            )}
-            {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
-            {page === "sign" && engine && (
-              <SignScreen t={t} session={session} engine={engine} photos={state.photosAllowed} />
-            )}
-            {page === "today" && engine && plant && (
-              <TodayScreen
-                t={t}
-                session={session}
-                plant={plant}
-                engine={engine}
-                printing={job}
-                onPrint={(receipt) => {
-                  setReceiptId(receipt.id);
-                  makePrint(receipt);
-                }}
-              />
-            )}
-            {page === "cash" && engine && plant && (
-              <CashScreen
-                key={plant.id}
-                t={t}
-                session={session}
-                plant={plant}
-                engine={engine}
-                photos={state.photosAllowed}
-                entry={cashEntry}
-                openDiesel={(prefill) => {
-                  go("diesel");
-                  setDieselFill(prefill);
-                }}
-              />
-            )}
-            {page === "diesel" && engine && plant && (
-              <DieselScreen
-                key={plant.id}
-                t={t}
-                session={session}
-                plant={plant}
-                engine={engine}
-                photos={state.photosAllowed}
-                prefill={dieselFill}
-              />
-            )}
-            {page === "royalty" && engine && plant && (
-              <BoulderScreen
-                key={plant.id}
-                t={t}
-                session={session}
-                plant={plant}
-                engine={engine}
-                photos={state.photosAllowed}
-                printSlip={makeBoulderPrint}
-              />
-            )}
-            {page === "owner" && engine && plant && dashboardViewer(session.me.membership) && (
-              <OwnerScreen
-                key={plant.id}
-                t={t}
-                session={session}
-                plant={plant}
-                engine={engine}
-                open={quick}
-                unlocked={() => engine.active && !denying.current}
-              />
-            )}
-            {page === "customers" && engine && !hideMoney && can(session.me.membership, "exports") && (
-              <CustomerShare t={t} session={session} active={() => engine.active && !denying.current} />
-            )}
-            {["today", "cash", "diesel", "royalty", "owner"].includes(page) && !plant && (
-              <View className="flex-1 p-3">
-                <CabinText>{t("cabin.noPlant")}</CabinText>
-              </View>
-            )}
-          </>
-        )}
+            </>
+          )}
+        </PageGuard>
       </ScreenShell>
       {document}
       {locked && (
         <Modal visible onRequestClose={changePin ? cancelChangePin : () => undefined}>
-          {pinLoading ? (
+          {pinLoading && !pinError ? (
+            <Loading text={t("cabin.working")} />
+          ) : pinLoading ? (
             <View className="flex-1 items-center justify-center gap-3 bg-background p-4">
-              <CabinText>{t(pinError || "cabin.working")}</CabinText>
-              {!!pinError && (
-                <>
-                  <CabinButton
-                    tone="primary"
-                    title={t("web.retry")}
-                    onPress={() => setPinAttempt((n) => n + 1)}
-                  />
-                  <CabinButton title={t("cabin.pinSignIn")} onPress={() => signInAgain(false)} />
-                </>
-              )}
+              <CabinText>{t(pinError)}</CabinText>
+              <CabinButton
+                tone="primary"
+                title={t("web.retry")}
+                onPress={() => setPinAttempt((n) => n + 1)}
+              />
+              <CabinButton title={t("cabin.pinSignIn")} onPress={() => signInAgain(false)} />
             </View>
           ) : (
             <PinScreen
@@ -784,17 +824,9 @@ export function Workspace({
           />
         </CabinSheet>
       )}
-      {slips && !locked && !current && (
-        <CabinSheet t={t} title={t("cabin.savedSlips")} onClose={() => setSlips(false)}>
-          <SavedSlips
-            session={session}
-            plantId={plant?.id}
-            t={t}
-            select={(receipt) => {
-              setFailedPrint(false);
-              setReceiptId(receipt.id);
-            }}
-          />
+      {saved && !current && (
+        <CabinSheet t={t} title={t("cabin.saved")} onClose={() => setSavedId(undefined)}>
+          <TripSaved t={t} receipt={saved} close={() => setSavedId(undefined)} />
         </CabinSheet>
       )}
       {current && !locked && (

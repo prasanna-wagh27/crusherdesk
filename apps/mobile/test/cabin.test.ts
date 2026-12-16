@@ -75,7 +75,13 @@ const hint = {
   siteName: null,
   materialId: material.id,
 };
-const draft = () => ({ ...selectVehicle(vehicle, vehicle.reg, hint, [party], [material]), gross: "18000" });
+const draft = () => ({
+  ...selectVehicle(vehicle, vehicle.reg),
+  party,
+  material,
+  brass: "2.5",
+  gross: "18000",
+});
 const input = () => ({ draft: draft(), plant, hideMoney: false, canOverrideCredit: false, now, rates: [] });
 const me: Me = {
   twoFactorEnabled: false,
@@ -151,8 +157,10 @@ it("prefills customer, material, tare and brass, then saves the measured trip in
     active: true,
   });
   addBlock();
-  const newTrip = selectVehicle(vehicle, vehicle.reg, hint, [party], [material]);
-  expect(newTrip).toMatchObject({ party, material, tare: "9000", brass: "2.5", gross: "" });
+  // Picking the vehicle fills in only its tare: customer, material and brass are always chosen.
+  const picked = selectVehicle(vehicle, vehicle.reg);
+  expect(picked).toMatchObject({ party: null, material: null, tare: "9000", brass: "", gross: "" });
+  const newTrip = { ...picked, party, material, brass: "2.5" };
   const gross = [..."18000"].reduce((value, key) => appendDigit(value, key, 0), "");
   expect(measured({ ...newTrip, gross }, "weighbridge")).toEqual({
     gross: 18000,
