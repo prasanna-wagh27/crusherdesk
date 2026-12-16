@@ -941,6 +941,9 @@ it("combines search and filters, excludes cancelled sales, and hides payment cho
   ).toEqual(["entered"]);
   expect(list("Stone", { payment: "cash" }).entries).toHaveLength(0);
   expect(list("ENTERED-42").entries).toHaveLength(1);
+  // Dashes and spaces are ignored on both sides, so a challan typed without its dashes still matches.
+  expect(list("entered42").entries).toHaveLength(1);
+  expect(list("ente red 4-2").entries).toHaveLength(1);
   expect(list("", {}, false).options.payment).toBeUndefined();
 });
 it("shows a saved trip without a printer and preserves cancellations and returns", () => {

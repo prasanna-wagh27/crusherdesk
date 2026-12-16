@@ -933,6 +933,9 @@ export function tripStatus(
   return { key: "cabin.printed", tone: "success" };
 }
 
+/** Spaces and punctuation are ignored when searching, so "PUNN005004003" finds challan "PUNN--005-004003". */
+const SEARCH_SEPARATORS = /[\s\-_./\\]+/g;
+
 export function tripList(
   all: ReturnType<typeof tripsInRange>,
   query: string,
@@ -975,8 +978,8 @@ export function tripList(
       ]
         .join(" ")
         .toLowerCase()
-        .replace(/\s/g, "")
-        .includes(query.toLowerCase().replace(/\s/g, ""))
+        .replace(SEARCH_SEPARATORS, "")
+        .includes(query.toLowerCase().replace(SEARCH_SEPARATORS, ""))
     );
   });
   const totals = entries.reduce(
@@ -991,5 +994,7 @@ export function tripList(
     },
     { brass: 0, ton: 0, cft: 0, sales: 0, complete: true },
   );
-  return { entries, options, totals };
+  // A filter with nothing to choose (e.g. payment on a quantity-only plant) is not shown at all.
+  const shown = Object.fromEntries(Object.entries(options).filter(([, items]) => items.size > 0));
+  return { entries, options: shown, totals };
 }

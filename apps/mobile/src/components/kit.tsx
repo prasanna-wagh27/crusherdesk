@@ -144,7 +144,7 @@ export function Choices({
   options: Option[];
   value: string | undefined;
   onChange: (id: string) => void;
-  columns?: 2 | 3;
+  columns?: 1 | 2 | 3;
   limit?: number;
 }) {
   const [all, setAll] = useState(false);
@@ -165,7 +165,7 @@ export function Choices({
           selected={o.id === value}
           disabled={o.disabled}
           onPress={() => onChange(o.id)}
-          style={columns === 2 ? styles.half : styles.third}
+          style={columns === 1 ? styles.full : columns === 2 ? styles.half : styles.third}
         />
       ))}
       {cut && (

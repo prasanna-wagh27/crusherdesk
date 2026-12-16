@@ -14,6 +14,11 @@ On the Pixel 10 Pro emulator, open **अधिक** in Marathi. Check that each 
 
 `apps/mobile/test/remaining.test.ts` checks mixed brass, ton and cubic foot quantities with cancelled loads excluded. Pixel 10 Pro emulator with fixture data: verified the Trips header shows each unit, the Customers card displays its weekly count once, and the shared close button dismisses the More sheet.
 
+## Mobile keypad, cash buttons and Trips search
+
+- [x] Trips search ignores dashes and spaces on both sides, so `PUNN005004003` finds `PUNN--005-004003`; a filter with no choices (payment on a quantity-only plant) is not shown — `apps/mobile/test/remaining.test.ts`, `apps/mobile/test/activity.test.ts`
+- [ ] Device check (Pixel 10 Pro): on a new trip, tap 1 then 5 in the quantity pad and read 15 (the pad no longer moves after the first digit); on Cash, the four buttons are full width and the last two read पैसे जमा and पैसे दिले.
+
 ## §23 Testing strategy
 
 The calculations and the sync protocol carry most of the risk, so they get the deepest tests; UI tests cover the PRD acceptance checklist end to end.

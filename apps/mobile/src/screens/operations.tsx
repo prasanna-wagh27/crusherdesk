@@ -664,6 +664,7 @@ export function CashScreen({
         <Choices
           t={t}
           options={actions.map((key) => ({ id: key, title: t(`cabin.cash.${key}`) }))}
+          columns={1}
           value={kind}
           onChange={(key) => {
             setChoice(key as typeof kind);

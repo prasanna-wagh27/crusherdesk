@@ -144,7 +144,7 @@ describe("quantity-only dispatch and current pricing", () => {
     expect(entries).toHaveLength(1);
     expect(entryValue(entries[0]!.row, receipt)).toBeNull();
     const list = tripList(entries, "", {}, false, true, (k) => k);
-    expect(list.options.payment?.size).toBe(0);
+    expect(list.options.payment).toBeUndefined();
     expect(list.totals.complete).toBe(false);
     const summary = activity(dispatches(db(), ["p"], date, date, "buyer"), date);
     expect(summary.materials[0]?.qty).toBe(2500);

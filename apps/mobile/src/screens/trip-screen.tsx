@@ -531,10 +531,15 @@ export function TripScreen({
             )}
           </CabinText>
         )}
-        {!error && !enough && (
-          <CabinText strong style={styles.note}>
-            {t(missing, { unit: t(`units.${unit}`) })}
-          </CabinText>
+        {/* Fixed-height slot: the hint vanishing must not resize the footer and shift the keypad under the finger. */}
+        {!error && (
+          <View style={styles.missingSlot}>
+            {!enough && (
+              <CabinText strong style={styles.note}>
+                {t(missing, { unit: t(`units.${unit}`) })}
+              </CabinText>
+            )}
+          </View>
         )}
         <CabinButton
           height={60}
@@ -979,6 +984,7 @@ const styles = StyleSheet.create({
   tare: { flex: 1, minHeight: 72 },
   warningText: { color: palette.red, textAlign: "center" },
   note: { color: palette.secondary, textAlign: "center" },
+  missingSlot: { minHeight: 28, justifyContent: "center" },
   row: { flexDirection: "row", gap: 8 },
   summary: { flex: 1 },
   footer: {
