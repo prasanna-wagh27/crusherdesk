@@ -403,7 +403,8 @@ export function CloseButton({ label, onPress }: { label: string; onPress: () => 
       testID="cabin-close"
       onPress={onPress}
       hitSlop={4}
-      style={({ pressed }) => [styles.close, pressed && { backgroundColor: palette.background }]}
+      android_ripple={{ color: palette.background }}
+      style={styles.close}
     >
       <Icon name="x" size={30} color={palette.text} />
     </Pressable>

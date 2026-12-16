@@ -271,10 +271,8 @@ export function MorePages({ items, settings }: { items: MoreItem[]; settings?: M
           accessibilityRole="button"
           accessibilityState={{ selected: item.selected }}
           onPress={item.onPress}
-          style={({ pressed }) => [
-            styles.menuRow,
-            (pressed || item.selected) && { backgroundColor: palette.brandSoft },
-          ]}
+          android_ripple={{ color: palette.brandSoft }}
+          style={[styles.menuRow, item.selected && { backgroundColor: palette.brandSoft }]}
         >
           <View style={styles.menuIcon}>
             <Icon name={menuIcons[item.id] ?? "grid"} size={20} color={palette.brand} />

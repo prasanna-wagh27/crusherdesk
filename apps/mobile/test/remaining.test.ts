@@ -916,10 +916,21 @@ it("combines search and filters, excludes cancelled sales, and hides payment cho
     qtyMilli: 1250,
     unit: "brass",
   });
+  for (const tripId of ["entered", "cancelled"]) {
+    for (const unit of ["ton", "cft"]) {
+      db().replace("trip_items", {
+        id: `${tripId}-${unit}`,
+        tripId,
+        materialName: "Stone",
+        qtyMilli: unit === "ton" ? 3500 : 750,
+        unit,
+      });
+    }
+  }
   const entries = todayTrips(db(), plantId, now);
   const list = (query: string, filters: Record<string, string> = {}, money = true) =>
     tripList(entries, query, filters, false, money, (k) => k);
-  expect(list("").totals).toEqual({ brass: 1250, sales: 170045, complete: true });
+  expect(list("").totals).toEqual({ brass: 1250, ton: 3500, cft: 750, sales: 170045, complete: true });
   expect(
     list("mh12ab", {
       material: "Sand",

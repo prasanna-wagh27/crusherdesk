@@ -982,14 +982,14 @@ export function tripList(
   const totals = entries.reduce(
     (acc, { row, receipt }) => {
       if (!endedTrip(row.status)) {
-        acc.brass += receipt?.slip.items.reduce((n, i) => n + (i.unit === "brass" ? i.qtyMilli : 0), 0) ?? 0;
+        for (const item of receipt?.slip.items ?? []) acc[item.unit] += item.qtyMilli;
         const amount = entryValue(row, receipt);
         if (typeof amount === "number") acc.sales += amount;
         else acc.complete = false;
       }
       return acc;
     },
-    { brass: 0, sales: 0, complete: true },
+    { brass: 0, ton: 0, cft: 0, sales: 0, complete: true },
   );
   return { entries, options, totals };
 }

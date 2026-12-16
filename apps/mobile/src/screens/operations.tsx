@@ -182,7 +182,9 @@ export function TodayScreen({
       title={t("nav.trips")}
       subtitle={[
         t("common.trips", { n: live }),
-        `${formatQuantity(totals.brass)} ${t("units.brass")}`,
+        ...(["brass", "ton", "cft"] as const)
+          .filter((unit) => totals[unit] > 0)
+          .map((unit) => `${formatQuantity(totals[unit])} ${t(`units.${unit}`)}`),
         showMoney &&
           (totals.complete && live
             ? formatPaise(totals.sales)
@@ -1935,12 +1937,7 @@ export function CustomerShare({
         {!showBalances && (
           <StatGrid>
             <Stat icon="users" label={t("nav.customers")} value={customers.length} />
-            <Stat
-              icon="truck"
-              label={t("trips.week")}
-              value={summary.trips.size}
-              sub={t("common.trips", { n: summary.trips.size })}
-            />
+            <Stat icon="truck" label={t("trips.week")} value={t("common.trips", { n: summary.trips.size })} />
           </StatGrid>
         )}
         <Search label={t("trip.searchCustomer")} value={search} set={setSearch} />

@@ -6,6 +6,14 @@ Rule for `[x]`: a test file asserts the scenario's expected behaviour as far as 
 
 **Status:** §21 **64 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
 
+## Android More menu (manual regression)
+
+On the Pixel 10 Pro emulator, open **अधिक** in Marathi. Check that each button has a left icon, a readable label and a right chevron on one horizontal row. Tap a different row and verify the selected background moves without shifting the layout. Verified with the isolated `MorePages` component in `apps/mobile/src/screens/settings.tsx` inside `CabinSheet`. For navigation to the signing screen, see `apps/mobile/maestro/mark-signed.yaml`.
+
+## Mobile trip and customer summaries
+
+`apps/mobile/test/remaining.test.ts` checks mixed brass, ton and cubic foot quantities with cancelled loads excluded. Pixel 10 Pro emulator with fixture data: verified the Trips header shows each unit, the Customers card displays its weekly count once, and the shared close button dismisses the More sheet.
+
 ## §23 Testing strategy
 
 The calculations and the sync protocol carry most of the risk, so they get the deepest tests; UI tests cover the PRD acceptance checklist end to end.
