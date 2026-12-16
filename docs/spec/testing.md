@@ -490,3 +490,7 @@ Each is a Vitest case. Phase 1 builds the logger, allow-list, trace ids, partiti
 ### Mobile trip history and customer statements
 
 `apps/mobile/test/remaining.test.ts` exercises inclusive date ranges and plant isolation in SQLite, combined search and filters, cancelled totals, printer-free status, money visibility and ledger tabs. For Android QA, open an unpaired phone, verify Save and a saved trip without printer warnings, then select a printer in Settings and verify optional printing. Check the customer contact and due amount, switch ranges and customers quickly, then check offline retry and PDF sharing.
+
+### Android APK cache verification
+
+Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the release step and total duration, Gradle tasks restored from cache, and ccache hits in the job summary. Both attempts must run the mobile typecheck and tests, build the release bundle, verify the signature, package and API URL, check both ARM ABIs and upload the signed APK. A cache miss must still produce a complete APK.
