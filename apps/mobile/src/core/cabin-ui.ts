@@ -1,5 +1,15 @@
 /** Small screen decisions, kept apart from React Native so they can be tested in Node. */
 
+import app from "../../app.json" with { type: "json" };
+
+/**
+ * The installed app's version for the foot of Settings. The APK workflow writes the build number
+ * (`versionCode`) into app.json before bundling, so each APK shows its own build.
+ */
+export function appVersionLabel(t: (key: string, vars?: Record<string, string | number>) => string) {
+  return `CrusherDesk · ${t("cabin.appVersion", { version: app.expo.version, build: app.expo.android.versionCode })}`;
+}
+
 /**
  * What the camera sheet shows. Android stops showing the permission prompt once the user denies it for
  * good (`canAskAgain` false): asking again does nothing, so only the app's settings page can turn it on.

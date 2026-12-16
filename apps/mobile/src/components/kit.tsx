@@ -180,6 +180,49 @@ export function Choices({
   );
 }
 
+/**
+ * Square shortcut tiles, three to a row: an icon over a short label. Used for the owner's quick actions
+ * instead of a stack of full-width buttons. A short last row keeps its tiles the same size.
+ */
+export function ActionGrid({
+  actions,
+}: {
+  actions: { id: string; title: string; icon: IconName; onPress: () => void; testID?: string }[];
+}) {
+  if (actions.length === 0) return null;
+  const rows: (typeof actions)[] = [];
+  for (let i = 0; i < actions.length; i += 3) rows.push(actions.slice(i, i + 3));
+  return (
+    <View style={styles.tiles}>
+      {rows.map((row) => (
+        <View key={row.map((a) => a.id).join()} style={styles.tileRow}>
+          {row.map((a) => (
+            <Pressable
+              key={a.id}
+              testID={a.testID}
+              accessibilityRole="button"
+              accessibilityLabel={a.title}
+              onPress={a.onPress}
+              android_ripple={{ color: palette.brandSoft }}
+              style={styles.tile}
+            >
+              <View style={styles.tileIcon}>
+                <Icon name={a.icon} size={22} color={palette.brand} />
+              </View>
+              <CabinText strong numberOfLines={2} style={styles.tileText}>
+                {a.title}
+              </CabinText>
+            </Pressable>
+          ))}
+          {["gap-a", "gap-b"].slice(0, 3 - row.length).map((key) => (
+            <View key={key} style={styles.tileGap} />
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Text box with its label shown above it, not only as a placeholder that vanishes on typing. */
 export function FormField({
   label,
@@ -382,6 +425,30 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, elevation: 2 },
   segmentText: { fontSize: 14, textAlign: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  tiles: { gap: 8 },
+  tileRow: { flexDirection: "row", gap: 8 },
+  tile: {
+    flex: 1,
+    minHeight: 96,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    padding: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: palette.border,
+    backgroundColor: palette.card,
+  },
+  tileGap: { flex: 1 },
+  tileIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: palette.brandSoft,
+  },
+  tileText: { fontSize: 14, textAlign: "center" },
   half: { flexGrow: 1, flexBasis: "45%" },
   third: { flexGrow: 1, flexBasis: "30%" },
   full: { flexBasis: "100%" },

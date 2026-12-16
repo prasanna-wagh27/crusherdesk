@@ -19,6 +19,13 @@ On the Pixel 10 Pro emulator, open **अधिक** in Marathi. Check that each 
 - [x] Trips search ignores dashes and spaces on both sides, so `PUNN005004003` finds `PUNN--005-004003`; a filter with no choices (payment on a quantity-only plant) is not shown — `apps/mobile/test/remaining.test.ts`, `apps/mobile/test/activity.test.ts`
 - [ ] Device check (Pixel 10 Pro): on a new trip, tap 1 then 5 in the quantity pad and read 15 (the pad no longer moves after the first digit); on Cash, the four buttons are full width and the last two read पैसे जमा and पैसे दिले.
 
+## Mobile owner Home, Settings version and picked choices
+
+- [x] The owner's Brass sold tile counts only units actually entered: brass trips never show the converted tons; a ton or cft line appears only for trips entered in those units — `apps/mobile/test/home-settings.test.ts`, `apps/api/test/reports.test.ts`
+- [x] Settings ends with the app version and the APK build number written into app.json by the APK workflow — `apps/mobile/test/home-settings.test.ts`
+- [x] Operator password reset lives in Settings (owners only): active operators on the owner's plants — `apps/mobile/test/remaining.test.ts`
+- [ ] Device check (Pixel 10 Pro): owner Home shows the shortcuts as three-across icon tiles under today's figures, with no operator buttons at the bottom; on a new trip, a picked truck, customer and material each show as a green card with the label, the picked value and "बदला", not an empty box; on Diesel, a truck picked from a search stays visible and selected.
+
 ## §23 Testing strategy
 
 The calculations and the sync protocol carry most of the risk, so they get the deepest tests; UI tests cover the PRD acceptance checklist end to end.

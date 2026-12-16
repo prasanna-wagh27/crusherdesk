@@ -18,6 +18,7 @@ import {
 } from "../components/cabin.tsx";
 import { Filter, Search, Trend, Volume } from "../components/dispatch.tsx";
 import {
+  ActionGrid,
   Badge,
   Choices,
   FormField,
@@ -68,12 +69,14 @@ import {
   ownerSections,
   paymentParties,
   photoRequired,
+  plantOperators,
   proofPhoto,
   resetOperator,
   saveBoulder,
   saveCash,
   saveFuel,
   savePass,
+  soldQuantities,
   statementPresets,
   statementRange,
   todayFuel,
@@ -777,9 +780,13 @@ export function DieselScreen({
   const update = <K extends keyof FuelDraft>(field: K, value: FuelDraft[K]) =>
     setDraft((old) => ({ ...old, [field]: value }));
   const typed = (draft.reg ?? "").replace(/\s|-/g, "").toLowerCase();
-  const trucks = fuelVehicles(session.db)
-    .filter((v) => !typed || v.reg_no.toLowerCase().includes(typed))
-    .slice(0, 12);
+  const allTrucks = fuelVehicles(session.db);
+  const picked = allTrucks.find((v) => v.id === draft.vehicle);
+  // Picking clears the search, so keep the picked truck first: it must not vanish from the list.
+  const trucks = [
+    ...(picked ? [picked] : []),
+    ...allTrucks.filter((v) => v !== picked && (!typed || v.reg_no.toLowerCase().includes(typed))),
+  ].slice(0, 12);
   const machines = fuelMachinery(session.db, plant.id);
   const pumps = open === "amount" ? operationParties(session.db, "supplier") : [];
   const entries = todayFuel(session, plant.id);
@@ -1450,17 +1457,34 @@ export function OwnerScreen({
     };
   }, [session.db, actor.plantIds, selectedPlant, date, revision]);
   const quick = [
-    ["royalty", "cabin.boulderIntake", plant.boulderIntake && can(actor, "boulder.create", plant.id)],
-    ["diesel", "cabin.page.diesel", can(actor, "fuel.create", plant.id)],
-    ["expense", "web.cash.expense", can(actor, "expense.create", plant.id)],
-    ["in", "web.ledger.payment.in", can(actor, "payment.in.create", plant.id)],
-    ["handover", "web.cash.transfer.handover", can(actor, "transfer.handover", plant.id)],
-    ["customers", "nav.customers", can(actor, "exports") && !actor.hideMoney],
+    [
+      "royalty",
+      "cabin.boulderIntake",
+      "package",
+      plant.boulderIntake && can(actor, "boulder.create", plant.id),
+    ],
+    ["diesel", "cabin.page.diesel", "droplet", can(actor, "fuel.create", plant.id)],
+    ["expense", "cabin.cash.expense", "file-minus", can(actor, "expense.create", plant.id)],
+    ["in", "cabin.cash.in", "arrow-down-circle", can(actor, "payment.in.create", plant.id)],
+    ["handover", "cabin.cash.handover", "repeat", can(actor, "transfer.handover", plant.id)],
+    ["customers", "nav.customers", "users", can(actor, "exports") && !actor.hideMoney],
   ] as const;
+  // Shortcuts as icon tiles right under today's figures, not a stack of buttons at the bottom.
+  const shortcuts = (
+    <ActionGrid
+      actions={quick
+        .filter(([, , , show]) => show)
+        .map(([action, label, icon]) => ({
+          id: action,
+          testID: `cabin-quick-${action}`,
+          title: t(label),
+          icon,
+          onPress: () => open(action),
+        }))}
+    />
+  );
   type Data = Awaited<ReturnType<typeof ownerDashboard>>;
   const [data, setData] = useState<Data>();
-  const [target, setTarget] = useState<Data["operators"][number]>();
-  const [password, setPassword] = useState<string>();
   const { busy, notice, run } = useOperation(t);
   const loader = useRef((_plant: string) => {});
   loader.current = (id) =>
@@ -1474,6 +1498,7 @@ export function OwnerScreen({
   }, [selectedPlant]);
   const sections = data ? ownerSections(data) : undefined;
   const d = data?.dashboard;
+  const sold = soldQuantities(d ?? { qty_brass_milli: 0 });
   const showFinance = showFinancialCards(actor.hideMoney, stats.priced, stats.today, d?.sales_paise);
   const mixed = showFinance && [...stats.today.trips.values()].some((x) => x.value === null);
   const lowRoyalty = !!d?.alerts.some((alert) => alert.type === "low_royalty");
@@ -1546,8 +1571,11 @@ export function OwnerScreen({
             <Stat
               icon="layers"
               label={t("dashboard.brassSold")}
-              value={formatQuantity(d.qty_brass_milli)}
-              sub={d.qty_ton_milli > 0 ? `${formatQuantity(d.qty_ton_milli)} ${t("units.ton")}` : undefined}
+              value={formatQuantity(sold.brass)}
+              sub={
+                sold.others.map((o) => `${formatQuantity(o.milli)} ${t(`units.${o.unit}`)}`).join(" · ") ||
+                undefined
+              }
             />
             {showFinance && (
               <>
@@ -1566,6 +1594,7 @@ export function OwnerScreen({
               </>
             )}
           </StatGrid>
+          {shortcuts}
           <Trend summary={stats.week} t={t} priced={showFinance} language={lang} />
           <Volume summary={stats.today} t={t} />
           {showFinance && (
@@ -1658,6 +1687,7 @@ export function OwnerScreen({
       )}
       {!d && !busy && (
         <>
+          {shortcuts}
           <Trend t={t} summary={stats.week} priced={showFinance} language={lang} />
           <Volume t={t} summary={stats.today} />
         </>
@@ -1695,28 +1725,56 @@ export function OwnerScreen({
           })}
         </Section>
       )}
-      <Choices
-        t={t}
-        limit={20}
-        options={quick
-          .filter(([, , show]) => show)
-          .map(([action, label]) => ({ id: action, title: t(label) }))}
-        value={undefined}
-        onChange={(action) => open(action as QuickAction)}
+    </Page>
+  );
+}
+
+/**
+ * Settings row for owners: lists the plant operators (online) and resets a forgotten password.
+ * Moved off the owner Home, where one button per operator crowded the page.
+ */
+export function OperatorPasswords({
+  t,
+  session,
+  unlocked,
+}: {
+  t: T;
+  session: CabinSession;
+  unlocked: () => boolean;
+}) {
+  type Operator = Awaited<ReturnType<typeof plantOperators>>[number];
+  const [operators, setOperators] = useState<Operator[]>();
+  const [shown, setShown] = useState(false);
+  const [target, setTarget] = useState<Operator>();
+  const [password, setPassword] = useState<string>();
+  const { busy, notice, run } = useOperation(t);
+  return (
+    <>
+      <CabinButton
+        icon="key"
+        title={t("web.admin.resetPassword")}
+        selected={shown}
+        disabled={busy && !shown}
+        onPress={() => {
+          setShown(!shown);
+          if (!shown) run(async () => setOperators(await plantOperators(session, unlocked)));
+        }}
       />
-      {data && data.operators.length > 0 && (
-        <Section title={t("web.admin.resetPassword")}>
+      {shown && (
+        <>
+          {!target && notice}
+          {operators?.length === 0 && <Notice tone="secondary" text={t("common.none")} />}
           <Choices
             t={t}
             limit={20}
-            options={data.operators.map((o) => ({ id: o.id, title: o.name }))}
+            options={(operators ?? []).map((o) => ({ id: o.id, title: o.name }))}
             value={undefined}
             onChange={(id) => {
-              setTarget(data.operators.find((o) => o.id === id));
+              setTarget(operators?.find((o) => o.id === id));
               setPassword(undefined);
             }}
           />
-        </Section>
+        </>
       )}
       {target && (
         <CabinSheet
@@ -1753,7 +1811,7 @@ export function OwnerScreen({
           )}
         </CabinSheet>
       )}
-    </Page>
+    </>
   );
 }
 

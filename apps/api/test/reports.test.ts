@@ -124,6 +124,8 @@ describe("dashboard figures equal the matching report", () => {
     expect(d.sales_paise).toBe(sales.totals.total_paise);
     expect(d.taxable_paise).toBe(sales.totals.taxable_paise);
     expect(d.qty_brass_milli).toBe(sales.totals.qty_brass_milli);
+    // Only units actually entered: two brass trips show no ton, even though every line has a ton equivalent.
+    expect(d.qty_entered_milli).toEqual({ brass: 3000, ton: 0, cft: 0 });
     expect(d.trips).toBe(2);
     expect(d.upi_paise).toBe(100_000);
     expect(d.expenses_paise).toBe(40_000);
