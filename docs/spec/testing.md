@@ -518,3 +518,8 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 ### Mobile dispatch and pricing
 
 `apps/mobile/test/activity.test.ts` covers quantity summaries, plant and customer scope, effective pricing, pending trips and the distinction between an absent rate and a priced zero total. On Android, check Home, Trips, Customers and New Trip in Marathi, Hindi and English. Verify that a plant without rates has no sales card, unpriced trips show a dash, and Hide Money still shows quantities without any amounts. Check that configuring a new rate leaves earlier slips unchanged. Use test data only.
+
+## Mobile dispatch without rates
+
+- `apps/mobile/test/activity.test.ts` checks one trip per dispatch, separate customer quantities per unit and absent prices. `packages/i18n/test/i18n.test.ts` checks singular and plural counts.
+- Android checks: one shortcut strip, review reason and reference, no price placeholders for unpriced loads, retained advances, and the draft decision before Save. Check that expanding extras reveals the controls. Include mixed units and a plant with boulder intake enabled.

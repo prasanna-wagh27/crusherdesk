@@ -11,7 +11,6 @@ import {
   CabinCard,
   CabinSheet,
   CabinText,
-  Icon,
   Loading,
   palette,
   type T,
@@ -193,7 +192,7 @@ export function TodayScreen({
             ? formatPaise(totals.sales)
             : totals.sales > 0
               ? `${formatPaise(totals.sales)} · ${t("mobile.partial")}`
-              : "—"),
+              : undefined),
         printer && unprinted > 0 && `${t("cabin.notPrinted")} ${unprinted}`,
       ]
         .filter(Boolean)
@@ -306,7 +305,7 @@ export function TodayScreen({
                     </CabinText>
                   </View>
                   <View style={styles.owedBox}>
-                    {showMoney && <CabinText strong>{amount === null ? "—" : formatPaise(amount)}</CabinText>}
+                    {showMoney && amount !== null && <CabinText strong>{formatPaise(amount)}</CabinText>}
                     {showMoney && typeof mode === "string" && !ended && (
                       <Badge title={t(`payment.${mode}`)} tone={mode === "credit" ? "warning" : "success"} />
                     )}
@@ -329,11 +328,11 @@ export function TodayScreen({
                       title={item.materialName}
                       detail={`${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`}
                       right={
-                        <CabinText strong>
-                          {item.ratePaise
-                            ? `${formatPaise(item.ratePaise)} / ${t(`units.${item.unit}`)}`
-                            : "—"}
-                        </CabinText>
+                        item.ratePaise ? (
+                          <CabinText strong>
+                            {[formatPaise(item.ratePaise), t(`units.${item.unit}`)].join(" / ")}
+                          </CabinText>
+                        ) : undefined
                       }
                     />
                   ))}
@@ -1466,10 +1465,9 @@ export function OwnerScreen({
     ["diesel", "cabin.page.diesel", "droplet", can(actor, "fuel.create", plant.id)],
     ["expense", "cabin.cash.expense", "file-minus", can(actor, "expense.create", plant.id)],
     ["in", "cabin.cash.in", "arrow-down-circle", can(actor, "payment.in.create", plant.id)],
-    ["handover", "cabin.cash.handover", "repeat", can(actor, "transfer.handover", plant.id)],
-    ["customers", "nav.customers", "users", can(actor, "exports") && !actor.hideMoney],
+    ["handover", "web.cash.transfer.handover", "repeat", can(actor, "transfer.handover", plant.id)],
   ] as const;
-  // Shortcuts as icon tiles right under today's figures, not a stack of buttons at the bottom.
+  // Customers already has a persistent tab.
   const shortcuts = (
     <ActionGrid
       actions={quick
@@ -1645,14 +1643,30 @@ export function OwnerScreen({
               right={<Badge title={String(data.items.length)} tone="primary" />}
             >
               {data.items.map((item, i) => {
-                const key = `cabin.attention.${item.category}`;
+                const reason = ["capacity_edited", "rate_override", "credit_override"].includes(item.code)
+                  ? item.code
+                  : item.category;
+                const key = `cabin.attention.${reason}`;
                 const translated = t(key);
                 return (
                   <Row
                     key={JSON.stringify([item.entity, item.entity_id, item.code, item.at])}
                     first={i === 0}
                     title={translated === key ? t("cabin.needsAttention") : translated}
-                    detail={item.ref ?? undefined}
+                    detail={[
+                      item.ref ||
+                        (item.entity_id && stats.week.trips.get(item.entity_id)?.rows[0]?.ref) ||
+                        (item.entity_id ? `#${item.entity_id.slice(-8)}` : null),
+                      item.at &&
+                        formatIST(item.at, lang, {
+                          day: "numeric",
+                          month: "short",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        }),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   />
                 );
               })}
@@ -1716,8 +1730,8 @@ export function OwnerScreen({
                 right={
                   endedTrip(row.status) ? (
                     <Badge title={t(tripStatus(row.status, false).key)} tone="secondary" />
-                  ) : showFinance ? (
-                    <CabinText strong>{amount === null ? "—" : formatPaise(amount)}</CabinText>
+                  ) : showFinance && amount !== null ? (
+                    <CabinText strong>{formatPaise(amount)}</CabinText>
                   ) : undefined
                 }
               />
@@ -2028,13 +2042,20 @@ export function CustomerShare({
               <Row
                 first={!i}
                 title={c.name}
-                detail={[c.phone || t("mobile.noPhone"), c.address].filter(Boolean).join(" · ")}
+                detail={[
+                  c.phone,
+                  c.address,
+                  ...Array.from(
+                    summary.customerQty.get(c.id) ?? [],
+                    ([unit, qty]) => `${formatQuantity(qty)} ${t(`units.${unit}`)}`,
+                  ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 right={
                   <View style={styles.owedBox}>
-                    {available && (
-                      <CabinText strong>
-                        {balance(c.id) || priced ? customerBalance(t, balance(c.id)) : "—"}
-                      </CabinText>
+                    {available && balance(c.id) !== 0 && (
+                      <CabinText strong>{customerBalance(t, balance(c.id))}</CabinText>
                     )}
                     <CabinText style={kit.muted}>
                       {t("common.trips", { n: summary.customers.get(c.id)?.size ?? 0 })}
@@ -2043,9 +2064,7 @@ export function CustomerShare({
                       <CabinText style={styles.owed}>
                         {t("dashboard.overdueDays", { n: overdue(c.id) })}
                       </CabinText>
-                    ) : (
-                      <Icon name="chevron-right" size={18} color={palette.secondary} />
-                    )}
+                    ) : null}
                   </View>
                 }
               />
@@ -2070,8 +2089,13 @@ export function CustomerShare({
   };
   const selectedRange = presets.find((p) => p.from === from && p.to === to);
   const pricedRows = trips.filter((r) => r.debit_paise > 0 || summary.trips.get(r.source_id)?.value === 0);
-  const balanceText = (amount: number) =>
-    amount === 0 && !priced && !pricedRows.length ? "—" : customerBalance(t, amount);
+  const hasLedgerMoney = Boolean(
+    pricedRows.length ||
+      report?.opening_paise ||
+      report?.closing_paise ||
+      report?.rows.some((r) => r.credit_paise || r.debit_paise),
+  );
+  const balanceText = (amount: number) => customerBalance(t, amount);
   return (
     <Page
       key={current.id}
@@ -2102,25 +2126,26 @@ export function CustomerShare({
         )}
       </View>
       {contactError && <Notice tone="warning" text={t("cabin.operationFailed")} />}
-      {currentBalance !== undefined && (
-        <Section
-          title={t("challan.balanceDue")}
-          hint={current.creditDays != null ? t("{n}-day credit", { n: current.creditDays }) : undefined}
-          right={
-            <CabinText strong style={styles.net}>
-              {balanceText(currentBalance)}
-            </CabinText>
-          }
-        >
-          {priced && !!current.creditLimit && (
-            <Row
-              first
-              title={t("Credit limit")}
-              right={<CabinText strong>{formatPaise(current.creditLimit)}</CabinText>}
-            />
-          )}
-        </Section>
-      )}
+      {currentBalance !== undefined &&
+        (currentBalance !== 0 || hasLedgerMoney || (priced && !!current.creditLimit)) && (
+          <Section
+            title={t("challan.balanceDue")}
+            hint={current.creditDays != null ? t("{n}-day credit", { n: current.creditDays }) : undefined}
+            right={
+              <CabinText strong style={styles.net}>
+                {balanceText(currentBalance)}
+              </CabinText>
+            }
+          >
+            {priced && !!current.creditLimit && (
+              <Row
+                first
+                title={t("Credit limit")}
+                right={<CabinText strong>{formatPaise(current.creditLimit)}</CabinText>}
+              />
+            )}
+          </Section>
+        )}
 
       <CabinButton
         icon="calendar"
@@ -2191,9 +2216,12 @@ export function CustomerShare({
                 title={t("common.trips", { n: trips.length })}
                 detail={`${report.from} – ${report.to}`}
                 right={
-                  <CabinText strong>
-                    {pricedRows.length ? formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0)) : "—"}
-                  </CabinText>
+                  pricedRows.length ? (
+                    <CabinText strong>
+                      {formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0))}
+                      {pricedRows.length < trips.length ? ` · ${t("mobile.partial")}` : ""}
+                    </CabinText>
+                  ) : undefined
                 }
               />
               <Segmented
@@ -2205,7 +2233,7 @@ export function CustomerShare({
                 onChange={setTab}
               />
               <Section>
-                {tab === "Statement" && (
+                {tab === "Statement" && hasLedgerMoney && (
                   <Row
                     first
                     title={t("Closing balance")}
@@ -2229,24 +2257,24 @@ export function CustomerShare({
                       .filter(Boolean)
                       .join(" · ")}
                     right={
-                      <View style={styles.owedBox}>
-                        <CabinText strong style={r.credit_paise > 0 ? { color: palette.green } : undefined}>
-                          {r.source_type === "trip" &&
-                          !r.debit_paise &&
-                          !r.credit_paise &&
-                          summary.trips.get(r.source_id)?.value !== 0
-                            ? "—"
-                            : (r.credit_paise > 0 ? "− " : "+ ") +
+                      r.source_type === "trip" &&
+                      !r.debit_paise &&
+                      !r.credit_paise &&
+                      summary.trips.get(r.source_id)?.value !== 0 ? undefined : (
+                        <View style={styles.owedBox}>
+                          <CabinText strong style={r.credit_paise > 0 ? { color: palette.green } : undefined}>
+                            {(r.credit_paise > 0 ? "− " : "+ ") +
                               formatPaise(r.credit_paise || r.debit_paise)}
-                        </CabinText>
-                        {tab === "Statement" && (
-                          <CabinText style={kit.muted}>{balanceText(r.balance_paise)}</CabinText>
-                        )}
-                      </View>
+                          </CabinText>
+                          {tab === "Statement" && hasLedgerMoney && (
+                            <CabinText style={kit.muted}>{balanceText(r.balance_paise)}</CabinText>
+                          )}
+                        </View>
+                      )
                     }
                   />
                 ))}
-                {tab === "Statement" && (
+                {tab === "Statement" && hasLedgerMoney && (
                   <Row
                     title={t("Opening balance")}
                     right={<CabinText strong>{balanceText(report.opening_paise)}</CabinText>}

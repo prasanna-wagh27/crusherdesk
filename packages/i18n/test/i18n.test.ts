@@ -100,3 +100,10 @@ it("formats rupees without handing a BigInt to Intl (Android's Hermes throws on 
     Object.defineProperty(proto, "format", original);
   }
 });
+
+it("uses singular counts for a single trip or customer", () => {
+  expect(translate("en", "common.trips", { n: 1 })).toBe("1 trip");
+  expect(translate("en", "mobile.customers", { n: 1 })).toBe("1 customer");
+  expect(translate("en", "common.trips", { n: 0 })).toBe("0 trips");
+  expect(translate("en", "mobile.customers", { n: 2 })).toBe("2 customers");
+});

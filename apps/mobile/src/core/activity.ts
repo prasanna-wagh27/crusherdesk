@@ -129,6 +129,7 @@ export function activity(rows: Dispatch[], today = businessDateIST(new Date())) 
   const trips = new Map<string, { value: number | null; rows: Dispatch[] }>();
   const materials = new Map<string, { name: string; unit: string; qty: number; parties: Set<string> }>();
   const customers = new Map<string, Set<string>>();
+  const customerQty = new Map<string, Map<string, number>>();
   for (const line of rows) {
     const group = trips.get(line.id) ?? { value: null, rows: [] };
     if (group.value === null) group.value = saleValue(line.total, [{ ratePaise: line.rate }]);
@@ -147,6 +148,9 @@ export function activity(rows: Dispatch[], today = businessDateIST(new Date())) 
     const visits = customers.get(line.party) ?? new Set<string>();
     visits.add(line.id);
     customers.set(line.party, visits);
+    const units = customerQty.get(line.party) ?? new Map<string, number>();
+    units.set(line.unit, (units.get(line.unit) ?? 0) + line.qty);
+    customerQty.set(line.party, units);
   }
   for (const group of trips.values()) {
     const day = days.find((d) => d.date === group.rows[0]?.date);
@@ -155,7 +159,7 @@ export function activity(rows: Dispatch[], today = businessDateIST(new Date())) 
       day.sales += group.value ?? 0;
     }
   }
-  return { days, trips, customers, materials: [...materials.values()] };
+  return { days, trips, customers, customerQty, materials: [...materials.values()] };
 }
 export function phoneNumber(raw: string) {
   const digits = raw.replace(/[\s()-]/g, "");

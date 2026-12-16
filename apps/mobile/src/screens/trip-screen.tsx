@@ -163,8 +163,10 @@ export function TripScreen({
   const scroll = useRef<ScrollView>(null);
   const ready = Boolean(draft.reg && draft.party && draft.material);
   useEffect(() => {
-    if (ready) scroll.current?.scrollToEnd({ animated: true });
-  }, [ready]);
+    if (!ready || restoredNote) return;
+    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: more }));
+    return () => cancelAnimationFrame(frame);
+  }, [ready, restoredNote, more]);
   const recent = data.hints.length
     ? data.hints
     : data.vehicles.slice(0, 8).map((v) => ({
@@ -252,6 +254,29 @@ export function TripScreen({
           ? "trip.enterQty"
           : "cabin.gross";
 
+  if (restoredNote)
+    return (
+      <View style={styles.body}>
+        <View style={styles.top}>
+          <CloseButton label={t("common.close")} onPress={onClose} />
+          <CabinText strong style={styles.topTitle}>
+            {t("trip.title")}
+          </CabinText>
+        </View>
+        <ScrollView contentContainerStyle={styles.steps}>
+          <CabinCard style={styles.step}>
+            <CabinText testID="cabin-draft-restored">{t("cabin.draftRestored")}</CabinText>
+            <CabinText>
+              {[draft.reg, draft.party?.name, draft.material?.name].filter(Boolean).join(" · ")}
+            </CabinText>
+            <View style={styles.wrap}>
+              <CabinButton title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} height={56} />
+              <CabinButton title={t("cabin.draftStartOver")} onPress={startOver} height={56} />
+            </View>
+          </CabinCard>
+        </ScrollView>
+      </View>
+    );
   return (
     <View style={styles.body} accessibilityLabel={t("trip.title")}>
       <View style={styles.top}>
@@ -261,15 +286,6 @@ export function TripScreen({
         </CabinText>
       </View>
       <ScrollView ref={scroll} contentContainerStyle={styles.steps} keyboardShouldPersistTaps="handled">
-        {restoredNote && (
-          <CabinCard style={styles.step}>
-            <CabinText testID="cabin-draft-restored">{t("cabin.draftRestored")}</CabinText>
-            <View style={styles.wrap}>
-              <CabinButton title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} height={48} />
-              <CabinButton title={t("cabin.draftStartOver")} onPress={startOver} height={48} />
-            </View>
-          </CabinCard>
-        )}
         {draft.reg ? (
           <Picked
             t={t}
@@ -505,8 +521,8 @@ export function TripScreen({
               {preview.lines.map((l, position) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: read-only lines can repeat a material and quantity.
                 <CabinText key={position} style={styles.hint}>
-                  {[l.material.name, formatQuantity(l.qty), t(`units.${l.material.unit}`), "×", ""].join(" ")}
-                  {l.rate ? formatPaise(l.rate) : "—"}
+                  {[l.material.name, formatQuantity(l.qty), t(`units.${l.material.unit}`)].join(" ")}
+                  {l.rate ? ` × ${formatPaise(l.rate)}` : ""}
                 </CabinText>
               ))}
               {preview.lines.some((l) => !l.rate) && (
@@ -515,9 +531,11 @@ export function TripScreen({
                 </CabinText>
               )}
             </View>
-            <CabinText strong style={styles.topTitle}>
-              {preview.value === null ? "—" : formatPaise(preview.value)}
-            </CabinText>
+            {preview.value !== null && (
+              <CabinText strong style={styles.topTitle}>
+                {formatPaise(preview.value)}
+              </CabinText>
+            )}
           </View>
         )}
       </ScrollView>
@@ -563,6 +581,7 @@ export function TripScreen({
           disabled={!enough}
         />
       </View>
+
       {sheet === "vehicle" && (
         <CabinSheet t={t} title={t("cabin.addVehicle")} onClose={() => setSheet(undefined)}>
           <TextInput

@@ -12,6 +12,11 @@ const whole = new Intl.NumberFormat("en-IN");
 const quantity = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
 
 export function translate(lang: Language, key: string, vars: Readonly<Record<string, string | number>> = {}) {
+  if (lang === "en" && Number(vars.n) === 1) {
+    if (key === "common.trips") return "1 trip";
+    if (key === "mobile.customers") return "1 customer";
+    if (key === "dashboard.customersOwe") return "1 customer owes";
+  }
   const dict = dictionaries[lang];
   const value = Object.hasOwn(dict, key) ? dict[key]! : Object.hasOwn(en, key) ? dictionaries.en[key]! : key;
   return value.replace(/\{(\w+)\}/g, (token, name: string) =>

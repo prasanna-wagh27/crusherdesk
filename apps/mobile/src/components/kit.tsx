@@ -180,46 +180,36 @@ export function Choices({
   );
 }
 
-/**
- * Square shortcut tiles, three to a row: an icon over a short label. Used for the owner's quick actions
- * instead of a stack of full-width buttons. A short last row keeps its tiles the same size.
- */
 export function ActionGrid({
   actions,
 }: {
   actions: { id: string; title: string; icon: IconName; onPress: () => void; testID?: string }[];
 }) {
   if (actions.length === 0) return null;
-  const rows: (typeof actions)[] = [];
-  for (let i = 0; i < actions.length; i += 3) rows.push(actions.slice(i, i + 3));
-  return (
+  const strip = (
     <View style={styles.tiles}>
-      {rows.map((row) => (
-        <View key={row.map((a) => a.id).join()} style={styles.tileRow}>
-          {row.map((a) => (
-            <Pressable
-              key={a.id}
-              testID={a.testID}
-              accessibilityRole="button"
-              accessibilityLabel={a.title}
-              onPress={a.onPress}
-              android_ripple={{ color: palette.brandSoft }}
-              style={styles.tile}
-            >
-              <View style={styles.tileIcon}>
-                <Icon name={a.icon} size={22} color={palette.brand} />
-              </View>
-              <CabinText strong numberOfLines={2} style={styles.tileText}>
-                {a.title}
-              </CabinText>
-            </Pressable>
-          ))}
-          {["gap-a", "gap-b"].slice(0, 3 - row.length).map((key) => (
-            <View key={key} style={styles.tileGap} />
-          ))}
-        </View>
+      {actions.map((a) => (
+        <Pressable
+          key={a.id}
+          testID={a.testID}
+          accessibilityRole="button"
+          accessibilityLabel={a.title}
+          onPress={a.onPress}
+          android_ripple={{ color: palette.border }}
+          style={styles.tile}
+        >
+          <Icon name={a.icon} size={22} color="#B74406" />
+          <CabinText strong style={styles.tileText}>
+            {a.title}
+          </CabinText>
+        </Pressable>
       ))}
     </View>
+  );
+  return (
+    <ScrollView horizontal contentContainerStyle={{ flexGrow: 1 }}>
+      {strip}
+    </ScrollView>
   );
 }
 
@@ -425,30 +415,24 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, elevation: 2 },
   segmentText: { fontSize: 14, textAlign: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tiles: { gap: 8 },
-  tileRow: { flexDirection: "row", gap: 8 },
+  tiles: {
+    flexDirection: "row",
+    flexGrow: 1,
+    backgroundColor: palette.brandSoft,
+    borderRadius: 14,
+    overflow: "hidden",
+  },
   tile: {
     flex: 1,
-    minHeight: 96,
+    minWidth: 78,
+    minHeight: 78,
     alignItems: "center",
     justifyContent: "center",
+    paddingHorizontal: 3,
+    paddingVertical: 8,
     gap: 6,
-    padding: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
   },
-  tileGap: { flex: 1 },
-  tileIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: palette.brandSoft,
-  },
-  tileText: { fontSize: 14, textAlign: "center" },
+  tileText: { fontSize: 13, textAlign: "center" },
   half: { flexGrow: 1, flexBasis: "45%" },
   third: { flexGrow: 1, flexBasis: "30%" },
   full: { flexBasis: "100%" },

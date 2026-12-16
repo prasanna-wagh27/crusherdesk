@@ -198,3 +198,31 @@ describe("quantity-only dispatch and current pricing", () => {
     expect(phoneNumber("12*345")).toBeNull();
   });
 });
+
+it("counts each dispatch once per customer and keeps unpriced quantities in their original units", () => {
+  const row = {
+    id: "one",
+    date: "2026-12-16",
+    party: "p",
+    name: "A",
+    material: "Stone",
+    unit: "brass",
+    qty: 1500,
+    rate: null,
+    total: null,
+    ref: "A",
+  };
+  const result = activity(
+    [
+      row,
+      { ...row, unit: "ton", qty: 2200 },
+      { ...row, id: "two" },
+      { ...row, id: "three", party: "b", unit: "cft" },
+    ],
+    row.date,
+  );
+  expect(result.customers.get("p")?.size).toBe(2);
+  expect(Object.fromEntries(result.customerQty.get("p")!)).toEqual({ brass: 3000, ton: 2200 });
+  expect(result.customerQty.get("b")?.get("cft")).toBe(1500);
+  expect(result.trips.get("one")?.value).toBeNull();
+});
