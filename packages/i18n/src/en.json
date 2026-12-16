@@ -1,4 +1,7 @@
 {
+  "cabin.noPrint": "Use without a printer",
+  "cabin.credits": "Credits",
+  "cabin.customDates": "Custom dates",
   "app.name": "CrusherDesk",
   "app.tagline": "Stone crusher management",
   "app.loading": "Loading your plant…",

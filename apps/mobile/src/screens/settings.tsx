@@ -146,14 +146,26 @@ export function PrinterSetup({
     <Section
       title={t("cabin.settings.printer")}
       right={
-        <Badge
-          title={t(online ? "cabin.printerConnected" : "cabin.printerDisconnected")}
-          tone={online ? "success" : "danger"}
-        />
+        prefs.address && (
+          <Badge
+            title={t(online ? "cabin.printerConnected" : "cabin.printerDisconnected")}
+            tone={online ? "success" : "danger"}
+          />
+        )
       }
     >
       {prefs.address ? (
-        <Row first title={chosen?.name ?? t("cabin.settings.chosenPrinter")} detail={prefs.address} />
+        <>
+          <Row first title={chosen?.name ?? t("cabin.settings.chosenPrinter")} detail={prefs.address} />
+          <CabinButton
+            disabled={busy}
+            title={t("cabin.noPrint")}
+            onPress={() => {
+              setMessage("");
+              save({ ...prefs, address: null });
+            }}
+          />
+        </>
       ) : (
         <Notice tone="secondary" text={t("cabin.settings.noPrinter")} />
       )}

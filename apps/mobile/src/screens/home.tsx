@@ -13,6 +13,7 @@ export function HomeScreen({
   subtitle,
   entries,
   canTrip,
+  printer,
   printing,
   onNewTrip,
   onToday,
@@ -22,6 +23,7 @@ export function HomeScreen({
   subtitle: string;
   entries: Entry[];
   canTrip: boolean;
+  printer: boolean;
   printing: boolean;
   onNewTrip: () => void;
   onToday: () => void;
@@ -42,18 +44,33 @@ export function HomeScreen({
           tone="primary"
           height={72}
           icon="plus"
-          title={t("trip.title")}
+          title={t("dashboard.startNewTrip")}
           onPress={onNewTrip}
         />
       )}
       <StatGrid>
         <Stat icon="truck" testID="cabin-home-trips" label={t("cabin.page.today")} value={live} />
-        <Stat
-          icon="printer"
-          label={t("cabin.notPrinted")}
-          value={unprinted}
-          tone={unprinted > 0 ? "warning" : undefined}
-        />
+        {printer ? (
+          <Stat
+            icon="printer"
+            label={t("cabin.notPrinted")}
+            value={unprinted}
+            tone={unprinted > 0 ? "warning" : undefined}
+          />
+        ) : (
+          <Stat
+            icon="layers"
+            label={t("dashboard.brassSold")}
+            value={formatQuantity(
+              entries.reduce(
+                (n, e) =>
+                  n +
+                  (e.receipt?.slip.items.reduce((a, i) => a + (i.unit === "brass" ? i.qtyMilli : 0), 0) ?? 0),
+                0,
+              ),
+            )}
+          />
+        )}
       </StatGrid>
       <CabinCard style={styles.list}>
         <View style={styles.listHead}>
@@ -67,7 +84,7 @@ export function HomeScreen({
         {entries.length === 0 && <CabinText style={styles.empty}>{t("cabin.noTripsToday")}</CabinText>}
         {entries.slice(0, 5).map(({ id, row, receipt }) => {
           const item = receipt?.slip.items[0];
-          const waiting = Boolean(receipt && receipt.status !== "printed");
+          const waiting = printer && Boolean(receipt && receipt.status !== "printed");
           const reg = String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "—");
           const party = String(row.partyName ?? receipt?.slip.partyName ?? "");
           const qty = item ? `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}` : "";

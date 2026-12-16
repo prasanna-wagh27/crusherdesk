@@ -448,7 +448,7 @@ export function Workspace({
     <View className="flex-1 bg-background">
       <ScreenShell
         t={t}
-        printOnline={printOnline}
+        printOnline={prefs.address ? printOnline : null}
         state={state}
         onPrinter={showPrinter}
         onSupport={() => go("support")}
@@ -536,6 +536,7 @@ export function Workspace({
               session={session}
               plant={plant}
               engine={engine}
+              recent={homeEntries}
               open={quick}
               unlocked={() => engine.active && !denying.current}
             />
@@ -546,6 +547,7 @@ export function Workspace({
               subtitle={`${formatIST(new Date(), language, { weekday: "short", day: "numeric", month: "short" })} · ${plant.name}`}
               entries={homeEntries}
               canTrip={Boolean(engine) && can(session.me.membership, "trip.create", plant.id)}
+              printer={!!prefs.address}
               printing={job}
               onNewTrip={() => go("trip")}
               onToday={() => go("today")}
@@ -567,7 +569,7 @@ export function Workspace({
                   data={tripData!}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
-                  printOnline={printOnline}
+                  printOnline={!!prefs.address && printOnline}
                   storageWarning={state.storageWarning}
                   clockUnknown={state.clockUnknown}
                   photosAllowed={state.photosAllowed}
@@ -592,7 +594,7 @@ export function Workspace({
                     setFailedPrint(false);
                     setSavedId(receipt.id);
                     go("today");
-                    if (printOnline) makePrint(receipt);
+                    if (prefs.address && printOnline) makePrint(receipt);
                   }}
                 />
               )}
@@ -666,6 +668,9 @@ export function Workspace({
               )}
               {page === "today" && engine && plant && (
                 <TodayScreen
+                  key={plant.id}
+                  printer={!!prefs.address}
+                  revision={state}
                   t={t}
                   session={session}
                   plant={plant}
@@ -711,7 +716,7 @@ export function Workspace({
                   plant={plant}
                   engine={engine}
                   photos={state.photosAllowed}
-                  printSlip={makeBoulderPrint}
+                  printSlip={prefs.address ? makeBoulderPrint : undefined}
                 />
               )}
               {page === "customers" && engine && (

@@ -1,4 +1,7 @@
 {
+  "cabin.noPrint": "बिना प्रिंटर के उपयोग करें",
+  "cabin.credits": "जमा",
+  "cabin.customDates": "तारीख चुनें",
   "app.name": "CrusherDesk",
   "app.tagline": "स्टोन क्रशर प्रबंधन",
   "app.loading": "आपका प्लांट खुल रहा है…",
