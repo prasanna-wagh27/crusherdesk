@@ -77,3 +77,26 @@ it("ships no demo-only strings in the shared catalogs (apps/demo keeps its own)"
     expect(text).not.toMatch(/\bdemo\b|डेमो/i);
   }
 });
+
+it("formats rupees without handing a BigInt to Intl (Android's Hermes throws on it)", () => {
+  // `format` is a getter on the prototype; swap in one that refuses a BigInt, like Hermes does.
+  const proto = Intl.NumberFormat.prototype;
+  const original = Object.getOwnPropertyDescriptor(proto, "format")!;
+  Object.defineProperty(proto, "format", {
+    configurable: true,
+    get(this: Intl.NumberFormat) {
+      const real = original.get!.call(this) as (value: number) => string;
+      return (value: unknown) => {
+        if (typeof value !== "number") throw new TypeError("Cannot convert BigInt to number");
+        return real(value);
+      };
+    },
+  });
+  try {
+    expect(formatPaise(262650100)).toBe("₹26,26,501");
+    expect(formatPaise(-12345)).toBe("-₹123.45");
+    expect(formatPaise(Number.MAX_SAFE_INTEGER)).toBe("₹9,00,71,99,25,47,409.91");
+  } finally {
+    Object.defineProperty(proto, "format", original);
+  }
+});

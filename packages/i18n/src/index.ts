@@ -31,7 +31,9 @@ export function formatPaise(value: number) {
   const magnitude = exact < 0n ? -exact : exact;
   const remainder = magnitude % 100n;
   const decimal = remainder === 0n ? "" : `.${String(remainder).padStart(2, "0")}`;
-  return `${exact < 0n ? "-" : ""}₹${whole.format(magnitude / 100n)}${decimal}`;
+  // Intl gets a Number: Android's Hermes engine throws on a BigInt there, which crashed every screen
+  // showing rupees. A safe integer of paise divided by 100 is still exact as a Number.
+  return `${exact < 0n ? "-" : ""}₹${whole.format(Number(magnitude / 100n))}${decimal}`;
 }
 
 export function formatIST(
