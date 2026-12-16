@@ -10,6 +10,7 @@ import { cabinEngine } from "../src/core/engine.ts";
 import {
   boulderTare,
   canEndTrip,
+  canReadBalances,
   customerPdf,
   dieselPrefill,
   editCabinTrip,
@@ -18,6 +19,7 @@ import {
   fuelMachinery,
   isDieselCategory,
   lookupUnsigned,
+  matchesLedgerTab,
   numberKeyboard,
   ownerDashboard,
   ownerSections,
@@ -28,6 +30,9 @@ import {
   savePass,
   todayFuel,
   todayTrips,
+  tripList,
+  tripStatus,
+  tripsInRange,
 } from "../src/core/operations.ts";
 import type { CabinSession } from "../src/core/session.ts";
 import { emptyDraft, type Plant, receiptOf, recordPrint } from "../src/core/trip.ts";
@@ -860,4 +865,95 @@ it("a Cash expense typed as Diesel opens the Diesel Log with its amount and meth
       now,
     ),
   ).toThrow("cabin.positiveAmount");
+});
+
+it("keeps inclusive trip history scoped to one plant across a month boundary", () => {
+  for (const [id, businessDate] of Object.entries({
+    old: "2026-11-28",
+    first: "2026-11-29",
+    yesterday: "2026-12-04",
+    today: "2026-12-05",
+    future: "2026-12-06",
+    other: "2026-12-05",
+    removed: "2026-12-03",
+  })) {
+    db().replace("trips", {
+      id,
+      businessDate,
+      plantId: id === "other" ? "other" : plantId,
+      status: "entered",
+      deviceAt: `${businessDate}T08:00:00Z`,
+      deletedAt: id === "removed" ? now.toISOString() : null,
+    });
+  }
+  expect(tripsInRange(db(), plantId, "2026-11-29", "2026-12-05").map((e) => e.id)).toEqual([
+    "today",
+    "yesterday",
+    "first",
+  ]);
+  expect(tripsInRange(db(), plantId, "2026-12-04", "2026-12-04").map((e) => e.id)).toEqual(["yesterday"]);
+  expect(todayTrips(db(), plantId, now).map((e) => e.id)).toEqual(["today"]);
+});
+it("combines search and filters, excludes cancelled sales, and hides payment choices", () => {
+  for (const status of ["entered", "cancelled"])
+    db().replace("trips", {
+      id: status,
+      plantId,
+      businessDate: "2026-12-05",
+      deviceAt: now.toISOString(),
+      status,
+      partyId: "abc",
+      partyName: "Test Stone",
+      vehicleReg: "MH 12 AB 1234",
+      challanNo: `${status}-42`,
+      payMode: "upi",
+      totalPaise: 170045,
+    });
+  db().replace("trip_items", {
+    id: "line",
+    tripId: "entered",
+    materialName: "Sand",
+    qtyMilli: 1250,
+    unit: "brass",
+  });
+  const entries = todayTrips(db(), plantId, now);
+  const list = (query: string, filters: Record<string, string> = {}, money = true) =>
+    tripList(entries, query, filters, false, money, (k) => k);
+  expect(list("").totals).toEqual({ brass: 1250, sales: 170045, complete: true });
+  expect(
+    list("mh12ab", {
+      material: "Sand",
+      customer: "abc",
+      payment: "upi",
+      status: "challan.savedTitle",
+    }).entries.map((e) => e.id),
+  ).toEqual(["entered"]);
+  expect(list("Stone", { payment: "cash" }).entries).toHaveLength(0);
+  expect(list("ENTERED-42").entries).toHaveLength(1);
+  expect(list("", {}, false).options.payment).toBeUndefined();
+});
+it("shows a saved trip without a printer and preserves cancellations and returns", () => {
+  expect(tripStatus("entered", false)).toEqual({ key: "challan.savedTitle", tone: "success" });
+  expect(tripStatus("entered", true).key).toBe("cabin.notPrinted");
+  expect(tripStatus("printed", true).key).toBe("cabin.printed");
+  expect(tripStatus("cancelled", false).key).toBe("cabin.cancelledTrip");
+  expect(tripStatus("rejected", false).key).toBe("cabin.loadReturned");
+});
+it("only requests customer balances for permitted money viewers", () => {
+  expect(canReadBalances(session("owner").me.membership)).toBe(true);
+  expect(canReadBalances(session("owner", true).me.membership)).toBe(false);
+  expect(canReadBalances(session("operator").me.membership)).toBe(false);
+});
+it("keeps credits separate from payment debits and shows all statement postings", () => {
+  const postings = [
+    { source_type: "trip", credit_paise: 0 },
+    { source_type: "payment", credit_paise: 10 },
+    { source_type: "payment", credit_paise: 0 },
+    { source_type: "opening", credit_paise: 20 },
+  ];
+  const tab = (key: string) => postings.filter((r) => matchesLedgerTab(key, r));
+  expect(tab("Statement")).toEqual(postings);
+  expect(tab("nav.trips")).toEqual(postings.slice(0, 1));
+  expect(tab("web.entity.payments")).toEqual(postings.slice(1, 3));
+  expect(tab("cabin.credits")).toEqual([postings[1], postings[3]]);
 });

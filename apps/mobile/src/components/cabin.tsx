@@ -308,7 +308,7 @@ export function ScreenShell({
   children,
 }: {
   t: T;
-  printOnline: boolean;
+  printOnline: boolean | null;
   state: EngineState;
   onPrinter: () => void;
   onSupport: () => void;
@@ -340,12 +340,14 @@ export function ScreenShell({
             )}
           </View>
         </Pressable>
-        <StatusPill
-          testID="cabin-printer-status"
-          title={t(printOnline ? "cabin.printerConnected" : "cabin.printerDisconnected")}
-          tone={printOnline ? "success" : "danger"}
-          onPress={onPrinter}
-        />
+        {printOnline !== null && (
+          <StatusPill
+            testID="cabin-printer-status"
+            title={t(printOnline ? "cabin.printerConnected" : "cabin.printerDisconnected")}
+            tone={printOnline ? "success" : "danger"}
+            onPress={onPrinter}
+          />
+        )}
         <StatusPill
           testID="cabin-sync-status"
           title={t(sync.key, { count: sync.key === "cabin.notSaved" ? state.rejected : state.pending })}

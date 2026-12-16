@@ -31,17 +31,31 @@ export function tripCounts(entries: { row: { status?: unknown }; receipt?: { sta
 
 export function todayTrips(db: LocalDatabase, plant: string, now = new Date()) {
   const date = businessDateIST(now);
+  return tripsInRange(db, plant, date, date);
+}
+
+export function tripsInRange(db: LocalDatabase, plant: string, from: string, to: string) {
   const rows = db.all<{ id: string }>(
-    `SELECT id FROM trips WHERE plant_id = ? AND business_date = ? AND deleted_at IS NULL
-     UNION SELECT id FROM cabin_receipts WHERE plant_id = ?`,
+    `SELECT id FROM trips WHERE plant_id = ? AND business_date BETWEEN ? AND ? AND deleted_at IS NULL
+     UNION SELECT id FROM cabin_receipts WHERE plant_id = ?
+       AND id IN (SELECT entity_id FROM outbox WHERE entity = 'trips')`,
     plant,
-    date,
+    from,
+    to,
     plant,
   );
   return rows
     .flatMap(({ id }) => {
       const row = readLocalRow(db, "trips", id);
-      if (!row || row.businessDate !== date || row.deletedAt) return [];
+      if (
+        !row ||
+        row.plantId !== plant ||
+        typeof row.businessDate !== "string" ||
+        row.businessDate < from ||
+        row.businessDate > to ||
+        row.deletedAt
+      )
+        return [];
       return [
         {
           id,
@@ -889,4 +903,89 @@ export async function customerPdf(
     await delay(1000);
   }
   throw new TripIssue("cabin.operationFailed");
+}
+
+export function canReadBalances(member: CabinSession["me"]["membership"]) {
+  return !member.hideMoney && can(member, "reports.view");
+}
+export function matchesLedgerTab(tab: string, row: { source_type: string; credit_paise: number }) {
+  switch (tab) {
+    case "nav.trips":
+      return row.source_type === "trip";
+    case "web.entity.payments":
+      return row.source_type === "payment";
+    case "cabin.credits":
+      return row.credit_paise > 0;
+    default:
+      return true;
+  }
+}
+
+export function tripStatus(
+  status: unknown,
+  printer: boolean,
+): { key: string; tone: "success" | "warning" | "danger" | "secondary" } {
+  if (status === "cancelled") return { key: "cabin.cancelledTrip", tone: "secondary" };
+  if (status === "rejected") return { key: "cabin.loadReturned", tone: "danger" };
+  if (!printer) return { key: "challan.savedTitle", tone: "success" };
+  if (status === "entered") return { key: "cabin.notPrinted", tone: "warning" };
+  return { key: "cabin.printed", tone: "success" };
+}
+
+export function tripList(
+  all: ReturnType<typeof tripsInRange>,
+  query: string,
+  filters: Record<string, string>,
+  printer: boolean,
+  showMoney: boolean,
+  t: (key: string) => string,
+) {
+  const options: Record<string, Map<string, string>> = {
+    customer: new Map(),
+    material: new Map(),
+    ...(showMoney ? { payment: new Map() } : {}),
+    status: new Map(),
+  };
+  const entries = all.filter(({ row, receipt }) => {
+    const customer = String(row.partyName ?? receipt?.slip.partyName ?? "");
+    const material = receipt?.slip.items.map((i) => i.materialName) ?? [];
+    const payment = String(row.payMode ?? receipt?.slip.payMode ?? "");
+    const status = tripStatus(row.status, printer).key;
+    const customerId = String(row.partyId ?? customer);
+    if (customer) options.customer!.set(customerId, customer);
+    for (const name of material) options.material!.set(name, name);
+    if (payment && showMoney) options.payment!.set(payment, t(`payment.${payment}`));
+    options.status!.set(status, t(status));
+    return (
+      (!filters.customer || filters.customer === customerId) &&
+      (!filters.material || material.includes(filters.material)) &&
+      (!filters.payment || payment === filters.payment) &&
+      (!filters.status || status === filters.status) &&
+      [
+        customer,
+        row.vehicleReg,
+        receipt?.slip.vehicleReg,
+        row.challanNo,
+        receipt?.slip.challanNo,
+        ...material,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .replace(/\s/g, "")
+        .includes(query.toLowerCase().replace(/\s/g, ""))
+    );
+  });
+  const totals = entries.reduce(
+    (acc, { row, receipt }) => {
+      if (!endedTrip(row.status)) {
+        acc.brass += receipt?.slip.items.reduce((n, i) => n + (i.unit === "brass" ? i.qtyMilli : 0), 0) ?? 0;
+        const amount = row.totalPaise ?? receipt?.slip.totalPaise;
+        if (typeof amount === "number") acc.sales += amount;
+        else acc.complete = false;
+      }
+      return acc;
+    },
+    { brass: 0, sales: 0, complete: true },
+  );
+  return { entries, options, totals };
 }
