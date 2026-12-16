@@ -1,7 +1,7 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { challanSeriesPrefix, FREIGHT_PAYEES, normalizeReg, UNIT_CODES } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
   BigNumericPad,
   CabinButton,
@@ -10,6 +10,8 @@ import {
   CabinText,
   ChipRow,
   CloseButton,
+  Icon,
+  type IconName,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -269,9 +271,12 @@ export function TripScreen({
           </CabinCard>
         )}
         {draft.reg ? (
-          <CabinButton
+          <Picked
+            t={t}
             icon="truck"
-            title={displayPlate(draft.reg)}
+            label={t("trip.vehicle")}
+            value={displayPlate(draft.reg)}
+            testID="cabin-picked-vehicle"
             onPress={() => {
               setPlate("");
               open("vehicle");
@@ -310,9 +315,11 @@ export function TripScreen({
           )
         )}
         {draft.party ? (
-          <CabinButton
+          <Picked
+            t={t}
             icon="user"
-            title={draft.party.name}
+            label={t("trip.customer")}
+            value={draft.party.name}
             hint={
               draft.party.credit === "block"
                 ? t("cabin.creditBlockShort")
@@ -321,7 +328,6 @@ export function TripScreen({
                   : draft.site?.name
             }
             onPress={() => open("party")}
-            lines={2}
           />
         ) : (
           step(
@@ -338,7 +344,13 @@ export function TripScreen({
           )
         )}
         {draft.material ? (
-          <CabinButton icon="layers" title={draft.material.name} onPress={() => open("material")} />
+          <Picked
+            t={t}
+            icon="layers"
+            label={t("trip.material")}
+            value={draft.material.name}
+            onPress={() => open("material")}
+          />
         ) : (
           draft.party &&
           step(
@@ -921,6 +933,60 @@ function Extras({
   );
 }
 
+/**
+ * A choice already made (vehicle, customer, material): label, the picked value and "Change". Shown as a
+ * filled green card, so it never looks like an empty search box still waiting for input.
+ */
+function Picked({
+  t,
+  icon,
+  label,
+  value,
+  hint,
+  onPress,
+  testID,
+}: {
+  t: T;
+  icon: IconName;
+  label: string;
+  value: string;
+  hint?: string | undefined;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}. ${t("common.change")}`}
+      onPress={onPress}
+      android_ripple={{ color: palette.brandSoft }}
+      style={styles.pickedRow}
+    >
+      <View style={styles.pickedIcon}>
+        <Icon name={icon} size={20} color={palette.green} />
+      </View>
+      <View style={styles.pickedText}>
+        <CabinText style={styles.pickedLabel}>{label}</CabinText>
+        <CabinText strong numberOfLines={2} style={styles.pickedValue}>
+          {value}
+        </CabinText>
+        {!!hint && (
+          <CabinText numberOfLines={1} style={styles.pickedLabel}>
+            {hint}
+          </CabinText>
+        )}
+      </View>
+      <View style={styles.pickedChange}>
+        <Icon name="edit-2" size={16} color={palette.brand} />
+        <CabinText strong style={styles.pickedChangeText}>
+          {t("common.change")}
+        </CabinText>
+      </View>
+    </Pressable>
+  );
+}
+
 const displayPlate = (plate: string) =>
   plate.replace(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{1,4})$/, "$1 $2 $3 $4");
 const styles = StyleSheet.create({
@@ -944,6 +1010,31 @@ const styles = StyleSheet.create({
   stepTitle: { fontSize: 16 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   plate: { flexGrow: 1, flexBasis: "45%" },
+  pickedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minHeight: 64,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#B4E5CB",
+    backgroundColor: "#F3FBF6",
+  },
+  pickedIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#DDF3E6",
+  },
+  pickedText: { flex: 1 },
+  pickedLabel: { fontSize: 13, color: palette.secondary },
+  pickedValue: { fontSize: 17 },
+  pickedChange: { flexDirection: "row", alignItems: "center", gap: 4 },
+  pickedChangeText: { color: palette.brand, fontSize: 14 },
   material: { flexGrow: 1, flexBasis: "45%" },
   picker: { alignItems: "flex-start", minHeight: 60 },
   dashed: { borderStyle: "dashed", borderWidth: 1.5, borderColor: "#C8C8C8" },

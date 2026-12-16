@@ -31,6 +31,7 @@ import {
   Segmented,
 } from "../components/kit.tsx";
 import { supportWhen } from "../core/background.ts";
+import { appVersionLabel } from "../core/cabin-ui.ts";
 import type { Engine, plantsFrom } from "../core/engine.ts";
 import type { SupportCase } from "../core/session.ts";
 import type { Receipt } from "../core/trip.ts";
@@ -56,6 +57,7 @@ export function SettingsScreen({
   support,
   changePin,
   signOut,
+  operators,
 }: {
   t: T;
   language: Language;
@@ -70,6 +72,8 @@ export function SettingsScreen({
   support: () => void;
   changePin?: () => void;
   signOut?: () => void;
+  /** Owners: reset an operator's password (was on the owner Home). */
+  operators?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
@@ -103,11 +107,15 @@ export function SettingsScreen({
         onPress={() => setExpanded(!expanded)}
       />
       {expanded && printer}
+      {operators}
       <Section title={t("cabin.settings.help")}>
         <CabinButton title={t("cabin.page.support")} onPress={support} />
         {changePin && <CabinButton title={t("cabin.pinChange")} onPress={changePin} />}
         {signOut && <CabinButton title={t("cabin.signOut")} onPress={signOut} />}
       </Section>
+      <CabinText testID="cabin-app-version" style={styles.version}>
+        {appVersionLabel(t)}
+      </CabinText>
     </Page>
   );
 }
@@ -499,6 +507,7 @@ export function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; pl
 
 const styles = StyleSheet.create({
   label: { fontSize: 14, color: palette.secondary },
+  version: { fontSize: 13, color: palette.secondary, textAlign: "center", paddingVertical: 8 },
   menuRow: {
     minHeight: 66,
     paddingHorizontal: 10,

@@ -754,7 +754,6 @@ export type OwnerData = {
   dashboard: Awaited<ReturnType<Api["dashboard"]>>;
   cash: { cash_in_hand_paise: number } | null;
   items: Awaited<ReturnType<Api["attention"]>>["items"];
-  operators: Awaited<ReturnType<Api["members"]>>["members"];
   missing: boolean;
   /** When the figures were read, if they are the last ones kept from earlier today. */
   stale?: string;
@@ -764,8 +763,8 @@ export const dashboardViewer = (member: { role: string; hideMoney: boolean }) =>
   (member.role === "owner" || member.role === "partner") && !member.hideMoney;
 
 /**
- * Today's figures for the owner screen. Only the dashboard itself is required: cash in hand, Needs
- * Attention and the operator list fill in when they load, so one failing call doesn't blank the page.
+ * Today's figures for the owner screen. Only the dashboard itself is required: cash in hand and Needs
+ * Attention fill in when they load, so one failing call doesn't blank the page.
  * Offline, the last figures loaded today are shown with the time they were read.
  */
 export async function ownerDashboard(
@@ -791,7 +790,6 @@ export async function ownerDashboard(
       ),
     ),
     optional(() => session.api.attention({ date })),
-    optional(() => session.api.members()),
   ]);
   try {
     dashboard = await session.api.dashboard({ plant, date });
@@ -803,17 +801,13 @@ export async function ownerDashboard(
     if (saved?.date === date) return { ...saved, stale: saved.readAt };
     throw error;
   }
-  const [cash, attention, roster] = await extras;
+  const [cash, attention] = await extras;
   if (!unlocked()) throw new TripIssue("cabin.forbidden");
   const data: OwnerData = {
     dashboard,
     cash: cash ? { cash_in_hand_paise: cash.value.reduce((sum, c) => sum + c.cash_in_hand_paise, 0) } : null,
     items: (attention?.value.items ?? []).filter(
       (item) => plant === "all" || item.plant_id === plant || item.plant_id === null,
-    ),
-    operators: (roster?.value.members ?? []).filter(
-      (member) =>
-        member.active && member.role === "operator" && (plant === "all" || member.plant_ids.includes(plant)),
     ),
     /** Parts that didn't load, so the screen can say the page is incomplete. */
     missing: !cash || !attention,
@@ -825,6 +819,24 @@ export async function ownerDashboard(
   return data;
 }
 
+/**
+ * The "Brass sold" tile: brass as typed, plus a line for tons or cubic feet only when trips were really
+ * entered in them. Older cached figures without per-unit totals show brass alone, never the converted tons.
+ */
+export function soldQuantities(d: {
+  qty_brass_milli: number;
+  qty_entered_milli?: { brass: number; ton: number; cft: number };
+}) {
+  const entered = d.qty_entered_milli;
+  if (!entered) return { brass: d.qty_brass_milli, others: [] };
+  return {
+    brass: entered.brass,
+    others: (["ton", "cft"] as const)
+      .filter((unit) => entered[unit] > 0)
+      .map((unit) => ({ unit, milli: entered[unit] })),
+  };
+}
+
 /** The owner screen's headings are shown only when something is listed under them. */
 export function ownerSections(data: Pick<Awaited<ReturnType<typeof ownerDashboard>>, "dashboard" | "items">) {
   return {
@@ -833,6 +845,17 @@ export function ownerSections(data: Pick<Awaited<ReturnType<typeof ownerDashboar
       data.items.length > 0 ||
       data.dashboard.alerts.some((alert) => alert.type === "low_royalty" || alert.type === "low_stock"),
   };
+}
+
+/** Active operators on the owner's plants, for password reset in Settings. Owners only, online only. */
+export async function plantOperators(session: CabinSession, unlocked: () => boolean) {
+  const member = session.me.membership;
+  if (!unlocked() || member.role !== "owner") throw new TripIssue("cabin.forbidden");
+  const { members } = await session.api.members();
+  if (!unlocked()) throw new TripIssue("cabin.forbidden");
+  return members.filter(
+    (m) => m.active && m.role === "operator" && m.plant_ids.some((id) => member.plantIds.includes(id)),
+  );
 }
 
 export async function resetOperator(

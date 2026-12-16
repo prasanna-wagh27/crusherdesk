@@ -102,7 +102,7 @@ it("owner dashboard: one failing part doesn't blank the page, and offline shows 
     }),
   } as never);
   const first = await ownerDashboard(owner, plantId, () => true);
-  expect(first).toMatchObject({ cash: { cash_in_hand_paise: 500 }, items: [], operators: [], missing: true });
+  expect(first).toMatchObject({ cash: { cash_in_hand_paise: 500 }, items: [], missing: true });
   expect(first.stale).toBeUndefined();
   dashboard.mockRejectedValueOnce(new Error("offline"));
   const offline = await ownerDashboard(owner, plantId, () => true);

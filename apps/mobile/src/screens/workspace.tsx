@@ -48,6 +48,7 @@ import {
   CashScreen,
   CustomerShare,
   DieselScreen,
+  OperatorPasswords,
   OwnerScreen,
   type QuickAction,
   SignScreen,
@@ -652,6 +653,16 @@ export function Workspace({
                   support={() => go("support")}
                   changePin={lockedRole && pin ? startChangePin : undefined}
                   signOut={engine ? () => setSigningOut(true) : undefined}
+                  operators={
+                    engine &&
+                    session.me.membership.role === "owner" && (
+                      <OperatorPasswords
+                        t={t}
+                        session={session}
+                        unlocked={() => engine.active && !denying.current}
+                      />
+                    )
+                  }
                   rates={
                     plant &&
                     engine && (

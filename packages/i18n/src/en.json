@@ -1538,6 +1538,7 @@
   "cabin.cash.handover": "Cash handover",
   "cabin.cash.in": "Payment in",
   "cabin.cash.out": "Payment out",
+  "cabin.appVersion": "Version {version} (build {build})",
   "cabin.cashInHand": "Cash in hand",
   "cabin.chooseParty": "Choose a party",
   "cabin.digiQr": "DigiTP QR",

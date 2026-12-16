@@ -1538,6 +1538,7 @@
   "cabin.cash.handover": "नकद सौंपें",
   "cabin.cash.in": "रकम जमा",
   "cabin.cash.out": "रकम दी",
+  "cabin.appVersion": "संस्करण {version} (बिल्ड {build})",
   "cabin.cashInHand": "हाथ में नकद",
   "cabin.chooseParty": "पार्टी चुनें",
   "cabin.digiQr": "डिजीटीपी QR",

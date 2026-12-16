@@ -109,7 +109,20 @@ export async function salesFigures(tx: Tx, accountId: string, plants: string[], 
     .from(t)
     .where(liveTrips(accountId, plants, from, to));
   const [q] = await tx
-    .select({ brass: sumOf(schema.tripItems.qtyBrassMilli), ton: sumOf(schema.tripItems.qtyTonMilli) })
+    .select({
+      brass: sumOf(schema.tripItems.qtyBrassMilli),
+      ton: sumOf(schema.tripItems.qtyTonMilli),
+      // What was actually typed per unit; qty_brass/ton_milli above convert every line to both units.
+      enteredBrass: sumOf(
+        sql`case when ${schema.tripItems.unit} = 'brass' then ${schema.tripItems.qtyMilli} end`,
+      ),
+      enteredTon: sumOf(
+        sql`case when ${schema.tripItems.unit} = 'ton' then ${schema.tripItems.qtyMilli} end`,
+      ),
+      enteredCft: sumOf(
+        sql`case when ${schema.tripItems.unit} = 'cft' then ${schema.tripItems.qtyMilli} end`,
+      ),
+    })
     .from(schema.tripItems)
     .innerJoin(t, eq(t.id, schema.tripItems.tripId))
     .where(and(liveTrips(accountId, plants, from, to), isNull(schema.tripItems.deletedAt)));
@@ -117,6 +130,7 @@ export async function salesFigures(tx: Tx, accountId: string, plants: string[], 
     trips: n(s!.trips),
     qty_brass_milli: n(q!.brass),
     qty_ton_milli: n(q!.ton),
+    qty_entered_milli: { brass: n(q!.enteredBrass), ton: n(q!.enteredTon), cft: n(q!.enteredCft) },
     taxable_paise: n(s!.taxable),
     sales_paise: n(s!.total),
   };

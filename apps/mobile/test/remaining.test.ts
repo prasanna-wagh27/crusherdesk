@@ -23,6 +23,7 @@ import {
   numberKeyboard,
   ownerDashboard,
   ownerSections,
+  plantOperators,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -792,12 +793,15 @@ it("owner dashboard loads the chosen plant or all plants, and refuses locked, Hi
   expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: plantId }));
   expect(one.cash?.cash_in_hand_paise).toBe(100);
   expect(one.items.map((i) => i.entity_id)).toEqual(["a", "c"]);
-  expect(one.operators.map((o) => o.id)).toEqual(["op-a"]);
   // choosing another plant reloads with that plant's data
   const other = await ownerDashboard(owner, "plant-b", () => true);
   expect(dashboard).toHaveBeenLastCalledWith(expect.objectContaining({ plant: "plant-b" }));
   expect(other.items.map((i) => i.entity_id)).toEqual(["b", "c"]);
-  expect(other.operators.map((o) => o.id)).toEqual(["op-b"]);
+  // Operator passwords moved to Settings: active operators on any of the owner's plants, owners only.
+  owner.me.membership.plantIds = [plantId];
+  expect((await plantOperators(owner, () => true)).map((o) => o.id)).toEqual(["op-a"]);
+  await expect(plantOperators(owner, () => false)).rejects.toThrow("cabin.forbidden");
+  owner.me.membership.plantIds = [plantId, "plant-b"];
   const all = await ownerDashboard(owner, "all", () => true);
   expect(all.cash?.cash_in_hand_paise).toBe(150);
   expect(all.items).toHaveLength(3);
