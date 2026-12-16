@@ -1,7 +1,7 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
 import { newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
-import { StyleSheet, View, type ViewProps } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   bluetoothSettings,
   discoverPrinters,
@@ -13,6 +13,7 @@ import {
   CabinCard,
   CabinText,
   Icon,
+  type IconName,
   palette,
   pillColors,
   type T,
@@ -51,6 +52,7 @@ export function SettingsScreen({
   selectedPlant,
   selectPlant,
   printer,
+  rates,
   support,
   changePin,
   signOut,
@@ -64,12 +66,14 @@ export function SettingsScreen({
   selectedPlant: string | undefined;
   selectPlant: (id: string) => void;
   printer: ReactNode;
+  rates?: ReactNode;
   support: () => void;
   changePin?: () => void;
   signOut?: () => void;
 }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <Page title={t("cabin.page.settings")}>
+    <Page title={t("nav.settings")}>
       {plants.length > 1 && (
         <Section title={t("cabin.choosePlant")}>
           <Choices
@@ -92,7 +96,13 @@ export function SettingsScreen({
         />
         {languageError && <Notice tone="danger" text={t("web.loadFailed")} />}
       </Section>
-      {printer}
+      {rates}
+      <CabinButton
+        icon="printer"
+        title={t("cabin.settings.printer")}
+        onPress={() => setExpanded(!expanded)}
+      />
+      {expanded && printer}
       <Section title={t("cabin.settings.help")}>
         <CabinButton title={t("cabin.page.support")} onPress={support} />
         {changePin && <CabinButton title={t("cabin.pinChange")} onPress={changePin} />}
@@ -243,24 +253,38 @@ export function PrinterSetup({
 
 export type MoreItem = { id: string; title: string; testID: string; selected: boolean; onPress: () => void };
 
-/** The More sheet: work pages as a two-column grid, Settings on its own row below. */
+const menuIcons: Record<string, IconName> = {
+  sign: "edit-3",
+  cash: "credit-card",
+  diesel: "droplet",
+  royalty: "layers",
+  settings: "settings",
+  support: "help-circle",
+};
 export function MorePages({ items, settings }: { items: MoreItem[]; settings?: MoreItem }) {
-  const tile = (item: MoreItem, style: ViewProps["style"]) => (
-    <CabinButton
-      key={item.id}
-      testID={item.testID}
-      title={item.title}
-      selected={item.selected}
-      lines={2}
-      height={72}
-      style={style}
-      onPress={item.onPress}
-    />
-  );
   return (
-    <View style={styles.more}>
-      <View style={styles.grid}>{items.map((item) => tile(item, styles.half))}</View>
-      {settings && tile(settings, styles.full)}
+    <View>
+      {(settings ? [...items, settings] : items).map((item) => (
+        <Pressable
+          key={item.id}
+          testID={item.testID}
+          accessibilityRole="button"
+          accessibilityState={{ selected: item.selected }}
+          onPress={item.onPress}
+          style={({ pressed }) => [
+            styles.menuRow,
+            (pressed || item.selected) && { backgroundColor: palette.brandSoft },
+          ]}
+        >
+          <View style={styles.menuIcon}>
+            <Icon name={menuIcons[item.id] ?? "grid"} size={20} color={palette.brand} />
+          </View>
+          <CabinText strong style={kit.grow}>
+            {item.title}
+          </CabinText>
+          <Icon name="chevron-right" color={palette.secondary} size={19} />
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -477,7 +501,24 @@ export function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; pl
 
 const styles = StyleSheet.create({
   label: { fontSize: 14, color: palette.secondary },
-  more: { gap: 8 },
+  menuRow: {
+    minHeight: 66,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    flexDirection: "row",
+    gap: 14,
+    alignItems: "center",
+    borderBottomWidth: 1,
+    borderBottomColor: palette.border,
+  },
+  menuIcon: {
+    borderRadius: 12,
+    width: 40,
+    height: 40,
+    backgroundColor: palette.brandSoft,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   half: { flexGrow: 1, flexBasis: "45%" },
   full: { flexBasis: "100%" },

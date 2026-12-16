@@ -1,6 +1,6 @@
-import { formatQuantity } from "@crusherdesk/i18n";
+import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { challanSeriesPrefix, FREIGHT_PAYEES, normalizeReg, UNIT_CODES } from "@crusherdesk/shared";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
   BigNumericPad,
@@ -13,6 +13,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
+import { saleValue } from "../core/activity.ts";
 import type { catalog } from "../core/catalog.ts";
 import {
   appendDigit,
@@ -25,6 +26,7 @@ import {
   netInUnit,
   type Plant,
   packDraft,
+  quoteTrip,
   type Receipt,
   selectParty,
   selectVehicle,
@@ -49,6 +51,7 @@ export function TripScreen({
   t,
   plant,
   data,
+  prices,
   hideMoney,
   canDiscount = true,
   printOnline,
@@ -67,6 +70,7 @@ export function TripScreen({
   t: T;
   plant: Plant;
   data: Data;
+  prices: Parameters<typeof quoteTrip>[0]["rates"];
   hideMoney: boolean;
   /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
   canDiscount?: boolean;
@@ -120,6 +124,27 @@ export function TripScreen({
   const brass = plant.mode === "brass_only";
   const money = !hideMoney;
   const enough = Boolean(draft.reg && draft.party && draft.material && (brass ? reading.brass : reading.net));
+  const preview = useMemo(() => {
+    if (!enough || hideMoney) return;
+    try {
+      const { price, details } = quoteTrip({
+        draft,
+        plant,
+        hideMoney,
+        canDiscount,
+        canOverrideCredit: true,
+        rates: prices,
+        now: new Date(),
+      });
+      const value = saleValue(
+        price?.totalPaise,
+        details.map((l) => ({ ratePaise: l.rate })),
+      );
+      return { value, lines: details };
+    } catch {
+      return undefined;
+    }
+  }, [draft, plant, prices, enough, canDiscount, hideMoney]);
   const prefix = challanSeriesPrefix(
     plant.code,
     plant.gst && draft.party?.gst === 1,
@@ -243,131 +268,168 @@ export function TripScreen({
             </View>
           </CabinCard>
         )}
-        {step(
-          1,
-          t("trip.vehicle"),
-          Boolean(draft.reg),
-          <>
+        {draft.reg ? (
+          <CabinButton
+            icon="truck"
+            title={displayPlate(draft.reg)}
+            onPress={() => {
+              setPlate("");
+              open("vehicle");
+            }}
+          />
+        ) : (
+          step(
+            1,
+            t("trip.vehicle"),
+            Boolean(draft.reg),
+            <>
+              <CabinButton
+                title={draft.reg ? displayPlate(draft.reg) : t("trip.selectVehicle")}
+                selected={Boolean(draft.reg)}
+                onPress={() => {
+                  setPlate("");
+                  open("vehicle");
+                }}
+                style={[styles.picker, !draft.reg && styles.dashed]}
+              />
+              {!!recent.length && <CabinText style={styles.hint}>{t("trip.recentTap")}</CabinText>}
+              <View style={styles.wrap}>
+                {recent.slice(0, 4).map((row) => (
+                  <CabinButton
+                    key={row.reg}
+                    testID={`cabin-vehicle-${row.reg}`}
+                    title={displayPlate(row.reg)}
+                    selected={draft.reg === row.reg}
+                    onPress={() => choose(row.reg)}
+                    height={56}
+                    style={styles.plate}
+                  />
+                ))}
+              </View>
+            </>,
+          )
+        )}
+        {draft.party ? (
+          <CabinButton
+            icon="user"
+            title={draft.party.name}
+            hint={
+              draft.party.credit === "block"
+                ? t("cabin.creditBlockShort")
+                : draft.party.credit === "warn"
+                  ? t("cabin.creditWarn")
+                  : draft.site?.name
+            }
+            onPress={() => open("party")}
+            lines={2}
+          />
+        ) : (
+          step(
+            2,
+            t("trip.customer"),
+            Boolean(draft.party),
             <CabinButton
-              title={draft.reg ? displayPlate(draft.reg) : t("trip.selectVehicle")}
-              selected={Boolean(draft.reg)}
-              onPress={() => {
-                setPlate("");
-                open("vehicle");
-              }}
-              style={[styles.picker, !draft.reg && styles.dashed]}
-            />
-            <CabinText style={styles.hint}>{t("trip.recentTap")}</CabinText>
+              title={t("trip.selectCustomer")}
+              icon="user"
+              onPress={() => open("party")}
+              disabled={!draft.reg}
+              style={[styles.picker, !draft.party && styles.dashed]}
+            />,
+          )
+        )}
+        {draft.material ? (
+          <CabinButton icon="layers" title={draft.material.name} onPress={() => open("material")} />
+        ) : (
+          draft.party &&
+          step(
+            3,
+            t("trip.material"),
+            Boolean(draft.material),
             <View style={styles.wrap}>
-              {recent.map((row) => (
+              {data.materials.slice(0, 6).map((material) => (
                 <CabinButton
-                  key={row.reg}
-                  testID={`cabin-vehicle-${row.reg}`}
-                  title={displayPlate(row.reg)}
-                  selected={draft.reg === row.reg}
-                  onPress={() => choose(row.reg)}
-                  height={52}
-                  style={styles.plate}
+                  key={material.id}
+                  title={material.name}
+                  selected={draft.material?.id === material.id}
+                  disabled={!draft.party}
+                  height={56}
+                  style={styles.material}
+                  onPress={() => {
+                    update("material", material);
+                    setError("");
+                  }}
                 />
               ))}
-            </View>
-          </>,
-        )}
-        {step(
-          2,
-          t("trip.customer"),
-          Boolean(draft.party),
-          <CabinButton
-            title={draft.party?.name ?? t("trip.selectCustomer")}
-            hint={
-              draft.party?.credit === "block"
-                ? t("cabin.creditBlockShort")
-                : draft.party?.credit === "warn"
-                  ? t("cabin.creditWarn")
-                  : (draft.site?.name ?? undefined)
-            }
-            label={draft.party?.name ?? t("trip.selectCustomer")}
-            onPress={() => open("party")}
-            disabled={!draft.reg}
-            style={[styles.picker, !draft.party && styles.dashed]}
-          />,
-        )}
-        {step(
-          3,
-          t("trip.material"),
-          Boolean(draft.material),
-          <View style={styles.wrap}>
-            {data.materials.map((material) => (
-              <CabinButton
-                key={material.id}
-                title={material.name}
-                selected={draft.material?.id === material.id}
-                disabled={!draft.party}
-                height={52}
-                style={styles.material}
-                onPress={() => {
-                  update("material", material);
-                  setError("");
-                }}
-              />
-            ))}
-          </View>,
-        )}
-        {step(
-          4,
-          t(brass ? `units.${unit}` : "cabin.gross"),
-          Boolean(brass ? reading.brass : reading.net),
-          <>
-            <View style={styles.readouts}>
-              <View style={[styles.readout, (brass ? draft.brass : draft.gross) !== "" && styles.readoutOn]}>
-                <CabinText style={styles.readLabel}>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
-                <CabinText
-                  strong
-                  testID="cabin-qty"
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={[styles.bigNumber, !(brass ? draft.brass : draft.gross) && styles.placeholder]}
-                >
-                  {(brass ? draft.brass : draft.gross) || "0"}
-                </CabinText>
-              </View>
-              {!brass && (
+              {data.materials.length > 6 && (
                 <CabinButton
-                  title={draft.tare || "—"}
-                  hint={t("cabin.tare")}
-                  label={t("cabin.editTare")}
-                  onPress={() => open("tare")}
-                  style={styles.tare}
+                  title={t("cabin.seeAll")}
+                  onPress={() => open("material")}
+                  style={styles.material}
                 />
               )}
-              {!brass && (
-                <View style={styles.readout}>
-                  <CabinText style={styles.readLabel}>
-                    {net !== null ? t(`units.${unit}`) : t("cabin.net")}
-                  </CabinText>
+            </View>,
+          )
+        )}
+        {ready &&
+          step(
+            4,
+            t(brass ? `units.${unit}` : "cabin.gross"),
+            Boolean(brass ? reading.brass : reading.net),
+            <>
+              <View style={styles.readouts}>
+                <View
+                  style={[styles.readout, (brass ? draft.brass : draft.gross) !== "" && styles.readoutOn]}
+                >
+                  <CabinText style={styles.readLabel}>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
                   <CabinText
                     strong
-                    accessibilityLabel={t("cabin.net")}
+                    testID="cabin-qty"
                     numberOfLines={1}
                     adjustsFontSizeToFit
-                    minimumFontScale={0.55}
-                    style={styles.bigNumber}
+                    style={[styles.bigNumber, !(brass ? draft.brass : draft.gross) && styles.placeholder]}
                   >
-                    {net !== null ? formatQuantity(net) : (reading.net ?? "—")}
+                    {(brass ? draft.brass : draft.gross) || "0"}
                   </CabinText>
                 </View>
-              )}
-            </View>
-            <BigNumericPad t={t} decimal={brass} onKey={enter} />
-          </>,
+                {!brass && (
+                  <CabinButton
+                    title={draft.tare || "—"}
+                    hint={t("cabin.tare")}
+                    label={t("cabin.editTare")}
+                    onPress={() => open("tare")}
+                    style={styles.tare}
+                  />
+                )}
+                {!brass && (
+                  <View style={styles.readout}>
+                    <CabinText style={styles.readLabel}>
+                      {net !== null ? t(`units.${unit}`) : t("cabin.net")}
+                    </CabinText>
+                    <CabinText
+                      strong
+                      accessibilityLabel={t("cabin.net")}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.55}
+                      style={styles.bigNumber}
+                    >
+                      {net !== null ? formatQuantity(net) : (reading.net ?? "—")}
+                    </CabinText>
+                  </View>
+                )}
+              </View>
+              <BigNumericPad t={t} decimal={brass} onKey={enter} />
+            </>,
+          )}
+        {ready && (
+          <CabinButton
+            icon={more ? "minus" : "plus"}
+            title={t("trip.extras")}
+            label={t("trip.extras")}
+            onPress={() => setMore(!more)}
+            style={styles.picker}
+          />
         )}
-        <CabinButton
-          title={t("trip.extras")}
-          hint={t("trip.extrasNone")}
-          label={t("trip.extras")}
-          onPress={() => setMore(!more)}
-          style={styles.picker}
-        />
         {(more ||
           Boolean(draft.freight || draft.discount || draft.gate || draft.pass || draft.extras.length)) && (
           <View style={styles.wrap}>
@@ -423,6 +485,27 @@ export function TripScreen({
               onPress={() => scanSlip()}
               style={styles.chip}
             />
+          </View>
+        )}
+        {preview && !error && (
+          <View style={styles.quote}>
+            <View style={styles.summary}>
+              {preview.lines.map((l, position) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: read-only lines can repeat a material and quantity.
+                <CabinText key={position} style={styles.hint}>
+                  {[l.material.name, formatQuantity(l.qty), t(`units.${l.material.unit}`), "×", ""].join(" ")}
+                  {l.rate ? formatPaise(l.rate) : "—"}
+                </CabinText>
+              ))}
+              {preview.lines.some((l) => !l.rate) && (
+                <CabinText strong style={styles.hint}>
+                  {t(preview.value === null ? "mobile.noRate" : "mobile.partial")}
+                </CabinText>
+              )}
+            </View>
+            <CabinText strong style={styles.topTitle}>
+              {preview.value === null ? "—" : formatPaise(preview.value)}
+            </CabinText>
           </View>
         )}
       </ScrollView>
@@ -842,7 +925,8 @@ const displayPlate = (plate: string) =>
   plate.replace(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{1,4})$/, "$1 $2 $3 $4");
 const styles = StyleSheet.create({
   body: { flex: 1 },
-  steps: { padding: 12, gap: 10 },
+  steps: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
+  quote: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
   step: { padding: 12, gap: 10 },
   stepHead: { flexDirection: "row", alignItems: "center", gap: 10 },
   badge: {
@@ -854,10 +938,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
+  badgeDone: { backgroundColor: palette.green, borderColor: palette.green },
   badgeText: { fontSize: 15, color: palette.secondary },
   badgeTextDone: { color: "#FFFFFF" },
-  stepTitle: { fontSize: 18 },
+  stepTitle: { fontSize: 16 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   plate: { flexGrow: 1, flexBasis: "45%" },
   material: { flexGrow: 1, flexBasis: "45%" },

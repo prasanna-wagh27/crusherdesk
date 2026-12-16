@@ -11,6 +11,7 @@ import {
 } from "@crusherdesk/print";
 import { newId } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
+import { saleValue } from "./activity.ts";
 import { type Plant, receiptOf, recordPrint } from "./trip.ts";
 
 export interface PairedPrinter {
@@ -148,12 +149,22 @@ export async function printReceipt(input: {
   const layouts = buildSlipLayouts(
     {
       ...receipt.slip,
+      items: receipt.slip.items.map((item) =>
+        item.ratePaise
+          ? item
+          : {
+              ...item,
+              ratePaise: null,
+              totalPaise: saleValue(item.totalPaise),
+            },
+      ),
       reprintCount: receipt.status === "printed" ? receipt.reprints + 1 : 0,
     },
     {
       copies: input.plant.copies,
       challan_lang: input.plant.language,
-      print_amounts: input.plant.printAmounts,
+      print_amounts:
+        input.plant.printAmounts && saleValue(receipt.slip.totalPaise, receipt.slip.items) !== null,
       hide_money: input.hideMoney,
     },
     input.profile,
