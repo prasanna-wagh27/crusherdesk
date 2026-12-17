@@ -1,4 +1,8 @@
 const { getDefaultConfig } = require("expo/metro-config");
-const { withNativeWind } = require("nativewind/metro");
+const { withUniwindConfig } = require("uniwind/metro");
 
-module.exports = withNativeWind(getDefaultConfig(__dirname), { input: "./src/global.css" });
+module.exports = withUniwindConfig(getDefaultConfig(__dirname), {
+  cssEntryFile: "./src/global.css",
+  dtsFile: "./src/uniwind-types.d.ts",
+  extraThemes: [],
+});

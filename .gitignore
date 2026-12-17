@@ -25,3 +25,5 @@ apps/mobile/android/
 apps/site/dist/
 apps/site/.astro/
 apps/site/.worker/
+apps/mobile/dist-preview/
+apps/mobile/preview-page/

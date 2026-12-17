@@ -144,7 +144,7 @@ export function CabinButton({
         </CabinText>
       </View>
       {!!hint && (
-        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-secondary"}>
+        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-muted-foreground"}>
           {hint}
         </CabinText>
       )}
