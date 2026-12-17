@@ -152,12 +152,12 @@ const MaterialPayload = z.object({
   name_mr: text(120),
   name_en: z.string().trim().max(120).nullish(),
   sell_unit: UnitCode.optional(),
-  tons_per_brass_milli: positive.max(100_000).optional(),
+  tons_per_brass_milli: positive.max(100_000).nullish(), // null = standard 4.5 t
   default_rate_paise: money.optional(),
   hsn: z
     .string()
     .regex(/^\d{4,8}$/)
-    .optional(),
+    .nullish(),
   gst_bp: z.number().int().min(0).max(2800).optional(),
   royalty_rate_paise: money.nullish(),
   yield_bp: z.number().int().min(1).max(10_000).nullish(),
@@ -454,11 +454,9 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
         return { status: "rejected", code: "duplicate_key", canonicalId: dup.id };
       }
     }
-    // Apply defaults only on creation. Partial edits must preserve existing pricing and conversion.
-    if (op.entity === "materials") {
-      row.tonsPerBrassMilli ??= 4500;
-      row.defaultRatePaise ??= 0;
-    }
+    // Apply defaults only on creation. Partial edits must preserve existing pricing.
+    // Tons per brass and HSN stay blank unless the owner fills them.
+    if (op.entity === "materials") row.defaultRatePaise ??= 0;
     const [created] = await tx
       .insert(spec.table)
       .values({ ...row, id: op.entity_id, accountId, createdBy: userId, updatedBy: userId } as never)

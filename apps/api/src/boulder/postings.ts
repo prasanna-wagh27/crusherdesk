@@ -1,5 +1,5 @@
 import { schema, type Tx } from "@crusherdesk/db";
-import { newId, producedBrassMilli } from "@crusherdesk/shared";
+import { newId, producedBrassMilli, tonsPerBrass } from "@crusherdesk/shared";
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { retirePostings } from "../trips/trip-core.ts";
 
@@ -53,7 +53,7 @@ export async function deriveBoulderPostings(tx: Tx, e: BoulderRow): Promise<void
   const rows = materials
     .map((x) => ({
       materialId: x.id,
-      delta: producedBrassMilli(e.tonsMilli!, x.yieldBp!, x.tonsPerBrassMilli),
+      delta: producedBrassMilli(e.tonsMilli!, x.yieldBp!, tonsPerBrass(x.tonsPerBrassMilli)),
     }))
     .filter((x) => x.delta > 0)
     .map((x) => ({

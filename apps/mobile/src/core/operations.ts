@@ -4,6 +4,7 @@ import {
   addDays,
   businessDateIST,
   can,
+  DEFAULT_TONS_PER_BRASS_MILLI,
   isDieselCategory,
   newId,
   normalizeReg,
@@ -496,7 +497,7 @@ export type BoulderDraft = {
   transport?: string;
 };
 
-export const DEFAULT_TONS_PER_BRASS_MILLI = 4500;
+export { DEFAULT_TONS_PER_BRASS_MILLI };
 
 /** Brass (x1000) to tons (x1000) at the plant's boulder factor, half away from zero. */
 export const brassToTonsMilli = (brassMilli: number, tonsPerBrassMilli: number) =>
