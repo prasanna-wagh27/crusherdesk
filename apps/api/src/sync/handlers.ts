@@ -23,7 +23,7 @@ import {
   UnitCode,
   VehicleOwner,
 } from "@crusherdesk/shared";
-import { and, eq, gte, isNull, lte, type SQL, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, ne, notInArray, or, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import { PHONE_E164_IN } from "../auth.ts";
 import { repriceMissingRates, saveBoulderEntry } from "../boulder/entries.ts";
@@ -47,6 +47,7 @@ import {
   oversoldMaterial,
   partyBalance,
   positive,
+  type RateFill,
   refreshCreditState,
   resolveTrip,
   TripInput,
@@ -465,6 +466,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     if (op.entity === "materials") await deriveOpeningStock(tx, created as MaterialRow);
     if (op.entity === "boulder_rates") await repriceMissingRates(tx, ctx, row.supplierId as string);
     await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: "create" });
+    if (op.entity === "rates") await repriceRatelessTrips(tx, ctx, created as RateRow);
     return { status: "applied", version: (created as { version: number }).version };
   }
 
@@ -487,6 +489,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     new: updated,
     flags: concurrent(op, existing.version),
   });
+  if (op.entity === "rates") await repriceRatelessTrips(tx, ctx, updated as RateRow);
   return { status: "applied", version: (updated as { version: number }).version };
 }
 
@@ -616,7 +619,8 @@ async function useBlockNumber(
   return { seriesId: block.seriesId, gst: parsed.gst };
 }
 
-async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
+/** `fill` is server-only (repriceRatelessTrips): no payload can set it. */
+async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op, fill?: RateFill): Promise<Outcome> {
   const { member, serverAt } = ctx;
   const { accountId, userId } = member;
   const [existing] = await tx
@@ -723,6 +727,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     ...(gst === undefined ? {} : { gst }),
     ...(saved ? { saved } : {}),
     ...(existing ? { savedDiscountPaise: existing.discountPaise } : {}),
+    ...(fill ? { fill } : {}),
     createVehicle: !existing,
   });
   if (p.status === "rejected" && !r.settings.rejectedLoadTracking) throw new AppError("forbidden");
@@ -863,6 +868,88 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     ...(flags.includes("oversell_warning") ? { flags: ["oversell_warning"] } : {}),
     ...(assigned ? { assigned } : {}),
   };
+}
+
+type RateRow = typeof schema.rates.$inferSelect;
+
+/**
+ * A customer's first rate for a material also prices that customer's earlier loads of it that were
+ * saved at ₹0 because no rate applied (rate_filled). Only when nothing else could have priced them:
+ * no other live rate for this customer or all customers (plants overlapping) and no material
+ * default. Billed, cancelled, rejected and deleted trips, and lines that have a rate, are never
+ * touched. Each trip goes through the edit path, so totals, postings, credit state and the audit
+ * move together and devices pull the new version; a trip this member may not edit is left as is.
+ */
+async function repriceRatelessTrips(tx: Tx, ctx: OpCtx, rate: RateRow): Promise<void> {
+  if (!rate.partyId || rate.deletedAt || rate.ratePaise === 0) return;
+  const { accountId } = ctx.member;
+  const r = schema.rates;
+  const [material] = await tx
+    .select({ defaultRatePaise: schema.materials.defaultRatePaise })
+    .from(schema.materials)
+    .where(and(eq(schema.materials.accountId, accountId), eq(schema.materials.id, rate.materialId)));
+  if (material?.defaultRatePaise !== 0) return;
+  const [other] = await tx
+    .select({ id: r.id })
+    .from(r)
+    .where(
+      and(
+        eq(r.accountId, accountId),
+        eq(r.materialId, rate.materialId),
+        ne(r.id, rate.id),
+        isNull(r.deletedAt),
+        or(isNull(r.partyId), eq(r.partyId, rate.partyId)),
+        rate.plantId ? or(isNull(r.plantId), eq(r.plantId, rate.plantId)) : undefined,
+      ),
+    )
+    .limit(1);
+  if (other) return;
+
+  const t = schema.trips;
+  const i = schema.tripItems;
+  const candidates = await tx
+    .selectDistinct({ id: t.id, version: t.version })
+    .from(i)
+    .innerJoin(t, and(eq(t.accountId, i.accountId), eq(t.id, i.tripId)))
+    .where(
+      and(
+        eq(i.accountId, accountId),
+        eq(i.materialId, rate.materialId),
+        eq(i.ratePaise, 0),
+        isNull(i.rateId),
+        isNull(i.deletedAt),
+        eq(t.partyId, rate.partyId),
+        isNull(t.deletedAt),
+        isNull(t.invoiceId),
+        notInArray(t.status, ["billed", "cancelled", "rejected"]),
+        rate.plantId ? eq(t.plantId, rate.plantId) : undefined,
+        rate.siteId ? eq(t.siteId, rate.siteId) : undefined,
+      ),
+    );
+  const fill: RateFill = {
+    id: rate.id,
+    materialId: rate.materialId,
+    ratePaise: rate.ratePaise,
+    type: rate.type,
+  };
+  for (const trip of candidates) {
+    const lines = (await tripItems(tx, accountId, trip.id)).filter((l) => !l.deletedAt);
+    const edit: Op = {
+      op_id: newId(),
+      entity: "trips",
+      entity_id: trip.id,
+      action: "upsert",
+      base_version: trip.version,
+      payload: { web_edit: { items: lines.map((l) => ({ id: l.id, qty_milli: l.qtyMilli })) } },
+    };
+    try {
+      // A savepoint per trip: one this member may not edit (history window, inactive customer)
+      // is skipped without undoing the rate or the other trips.
+      await tx.transaction((sp) => upsertTrip(sp as Tx, ctx, edit, fill));
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+    }
+  }
 }
 
 // ---------------------------------------------------------------- payments
@@ -1124,6 +1211,7 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       await repriceMissingRates(tx, ctx, (row as unknown as { supplierId: string }).supplierId);
   }
   await audit(tx, ctx, { entity: op.entity, entityId: op.entity_id, action: op.action, old: existing });
+  if (op.entity === "rates" && !del) await repriceRatelessTrips(tx, ctx, row as unknown as RateRow);
   return { status: "applied", version: row!.version };
 }
 
