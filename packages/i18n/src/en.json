@@ -1892,5 +1892,9 @@
   "mobile.diesel.pump": "Pump",
   "mobile.diesel.choosePump": "Choose pump (optional)",
   "web.settings.boulder_tons_per_brass_milli": "Boulder: tonnes in 1 brass",
-  "web.error.tonsPerBrass": "Enter between 1 and 10 tonnes"
+  "web.error.tonsPerBrass": "Enter between 1 and 10 tonnes",
+  "mobile.trip.next": "Next",
+  "mobile.trip.left": "Still to fill",
+  "mobile.trip.cash": "Cash received",
+  "mobile.trip.moreMaterial": "Another material"
 }

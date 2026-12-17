@@ -5,7 +5,7 @@
 
 import { normalizeReg } from "@crusherdesk/shared";
 import Feather from "@expo/vector-icons/Feather";
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { Children, type ComponentProps, type ReactNode, type Ref, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { withUniwind } from "uniwind";
 import {
@@ -68,12 +68,12 @@ export function Screen({
       </View>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-5 p-4"
+        contentContainerClassName="gap-6 p-4 pb-8"
         keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>
-      {footer && <View className="gap-2 border-t border-border bg-card p-4">{footer}</View>}
+      {footer && <View className="gap-3 border-t border-border bg-card px-4 pt-3 pb-4">{footer}</View>}
     </View>
   );
 }
@@ -165,7 +165,9 @@ export function SelectBox({
       <View className="flex-1">
         <Text
           numberOfLines={1}
-          className={value ? "text-lg font-strong text-foreground" : "font-sans text-base text-muted-foreground"}
+          className={
+            value ? "text-lg font-strong text-foreground" : "font-sans text-base text-muted-foreground"
+          }
         >
           {value ?? placeholder}
         </Text>
@@ -198,6 +200,7 @@ export function PickerSheet({
   add,
   emptyText,
   vehicle,
+  icon,
 }: {
   open: boolean;
   title: string;
@@ -215,6 +218,8 @@ export function PickerSheet({
   emptyText: string;
   /** Vehicle numbers: search ignores spaces and dashes and types capitals. */
   vehicle?: boolean;
+  /** Shown in a round badge at the start of every row. */
+  icon?: IconName;
 }) {
   const [search, setSearch] = useState("");
   const key = (s: string) => (vehicle ? normalizeReg(s) : s.trim().toLowerCase());
@@ -275,10 +280,11 @@ export function PickerSheet({
                   setSearch("");
                   onChoose(o.id);
                 }}
-                className={`min-h-14 flex-row items-center gap-3 rounded-xl px-3 active:bg-muted ${on ? "bg-muted" : ""}`}
+                className={`min-h-16 flex-row items-center gap-3 rounded-xl px-3 active:bg-muted ${on ? "bg-primary-soft" : ""}`}
               >
+                {icon && <Badge icon={icon} tone={on ? "primary" : "muted"} />}
                 <View className="flex-1 py-2">
-                  <Text className="text-base font-strong text-foreground">{o.title}</Text>
+                  <Text className="text-lg font-strong text-foreground">{o.title}</Text>
                   {!!o.hint && (
                     <Text numberOfLines={1} className="font-sans text-sm text-muted-foreground">
                       {o.hint}
@@ -404,21 +410,16 @@ export function NumberInput({
   decimals?: number;
   testID?: string;
 }) {
-  function clean(text: string) {
-    const digits = text.replace(decimals ? /[^0-9.]/g : /[^0-9]/g, "");
-    const [whole = "", ...rest] = digits.split(".");
-    if (!decimals || !rest.length) return whole.slice(0, 7);
-    return `${whole.slice(0, 7)}.${rest.join("").slice(0, decimals)}`;
-  }
   return (
     <View className="h-16 flex-row items-center rounded-xl border border-input bg-card px-4">
       <TextInput
         value={value}
-        onChangeText={(text) => onChange(clean(text))}
+        onChangeText={(text) => onChange(cleanNumber(text, decimals))}
         keyboardType={decimals ? "decimal-pad" : "number-pad"}
         placeholder={placeholder}
         testID={testID}
-        className="h-full flex-1 text-2xl font-strong text-foreground placeholder:text-muted-foreground"
+        placeholderTextColorClassName="accent-muted-foreground"
+        className="h-full flex-1 text-2xl font-strong text-foreground"
       />
       {!!unit && <Text className="text-base font-strong text-muted-foreground">{unit}</Text>}
     </View>
@@ -428,4 +429,148 @@ export function NumberInput({
 /** A white card that groups related fields. */
 export function Card({ children }: { children: ReactNode }) {
   return <View className="gap-5 rounded-2xl border border-border bg-card p-4">{children}</View>;
+}
+
+/** The round icon at the start of a row. `solid` marks the step to do next. */
+export function Badge({ icon, tone = "muted" }: { icon: IconName; tone?: "muted" | "primary" | "solid" }) {
+  const box = { muted: "bg-muted", primary: "bg-primary-soft", solid: "bg-primary" }[tone];
+  const color = { muted: "muted-foreground", primary: "primary", solid: "primary-foreground" } as const;
+  return (
+    <View className={`h-11 w-11 items-center justify-center rounded-full ${box}`}>
+      <Icon name={icon} tone={color[tone]} />
+    </View>
+  );
+}
+
+/** A small grey heading over a group. */
+export function SectionTitle({ children }: { children: string }) {
+  return <Text className="px-1 text-sm font-strong text-muted-foreground">{children}</Text>;
+}
+
+/** Rows in one white card with a hairline between them, like a settings list. */
+export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
+  const rows = Children.toArray(children);
+  if (!rows.length) return null;
+  return (
+    <View className="gap-2">
+      {!!title && <SectionTitle>{title}</SectionTitle>}
+      <View className="overflow-hidden rounded-2xl border border-border bg-card">
+        {rows.map((row, i) => (
+          <View key={(row as { key?: string }).key ?? i} className={i ? "border-t border-border" : ""}>
+            {row}
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+/**
+ * One tappable row: badge, small label over the chosen value (or the placeholder), and a detail
+ * or chevron on the right. `next` marks the step to do now: solid badge and orange placeholder.
+ */
+export function ListRow({
+  icon,
+  label,
+  value,
+  placeholder,
+  hint,
+  detail,
+  next,
+  chevron = "chevron-right",
+  onPress,
+  testID,
+}: {
+  icon?: IconName;
+  label?: string;
+  value?: string | undefined;
+  placeholder?: string;
+  hint?: string | undefined;
+  detail?: string | undefined;
+  next?: boolean;
+  chevron?: IconName;
+  onPress: () => void;
+  testID?: string;
+}) {
+  const shown = value || placeholder || "";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={[label, shown].filter(Boolean).join(": ")}
+      onPress={onPress}
+      testID={testID}
+      className="min-h-[72px] flex-row items-center gap-3 px-4 py-3 active:bg-muted"
+    >
+      {icon && <Badge icon={icon} tone={next ? "solid" : value ? "primary" : "muted"} />}
+      <View className="flex-1">
+        {!!label && <Text className="font-sans text-sm text-muted-foreground">{label}</Text>}
+        <Text
+          numberOfLines={1}
+          className={`text-lg font-strong ${value ? "text-foreground" : next ? "text-primary" : "text-muted-foreground"}`}
+        >
+          {shown}
+        </Text>
+        {!!hint && (
+          <Text numberOfLines={1} className="font-sans text-sm text-muted-foreground">
+            {hint}
+          </Text>
+        )}
+      </View>
+      {!!detail && <Text className="text-base font-strong text-foreground">{detail}</Text>}
+      <Icon name={chevron} tone="muted-foreground" />
+    </Pressable>
+  );
+}
+
+/** A list row that is a number box: big digits on the phone's own number keyboard, unit on the right. */
+export function NumberRow({
+  icon,
+  label,
+  value,
+  onChange,
+  unit,
+  decimals = 0,
+  next,
+  inputRef,
+  testID,
+}: {
+  icon?: IconName;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  unit?: string;
+  decimals?: number;
+  next?: boolean;
+  inputRef?: Ref<TextInput>;
+  testID?: string;
+}) {
+  return (
+    <View className="min-h-[88px] flex-row items-center gap-3 px-4 py-3">
+      {icon && <Badge icon={icon} tone={next ? "solid" : value ? "primary" : "muted"} />}
+      <View className="flex-1">
+        <Text className="font-sans text-sm text-muted-foreground">{label}</Text>
+        <TextInput
+          ref={inputRef}
+          value={value}
+          onChangeText={(text) => onChange(cleanNumber(text, decimals))}
+          keyboardType={decimals ? "decimal-pad" : "number-pad"}
+          placeholder="0"
+          accessibilityLabel={label}
+          testID={testID}
+          placeholderTextColorClassName="accent-input"
+          cursorColorClassName="accent-primary"
+          className="h-14 p-0 text-4xl font-strong text-foreground"
+        />
+      </View>
+      {!!unit && <Text className="text-lg font-strong text-muted-foreground">{unit}</Text>}
+    </View>
+  );
+}
+
+/** Digits only, at most 7 whole and `decimals` after the point. */
+export function cleanNumber(text: string, decimals: number) {
+  const digits = text.replace(decimals ? /[^0-9.]/g : /[^0-9]/g, "");
+  const [whole = "", ...rest] = digits.split(".");
+  if (!decimals || !rest.length) return whole.slice(0, 7);
+  return `${whole.slice(0, 7)}.${rest.join("").slice(0, decimals)}`;
 }
