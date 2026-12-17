@@ -185,7 +185,12 @@ export function SelectBox({
   );
 }
 
-export type PickerOption = { id: string; title: string; hint?: string | undefined };
+export type PickerOption = {
+  id: string;
+  title: string;
+  hint?: string | undefined;
+  icon?: IconName | undefined;
+};
 
 /**
  * The list behind a SelectBox: search at the top, one row per choice, the current one ticked.
@@ -204,6 +209,8 @@ export function PickerSheet({
   emptyText,
   vehicle,
   icon,
+  searchable = true,
+  testID,
 }: {
   open: boolean;
   title: string;
@@ -223,8 +230,11 @@ export function PickerSheet({
   emptyText: string;
   /** Vehicle numbers: search ignores spaces and dashes and types capitals. */
   vehicle?: boolean;
-  /** Shown in a round badge at the start of every row. */
-  icon?: IconName;
+  /** Shown in a round badge at the start of every row without its own icon. */
+  icon?: IconName | undefined;
+  /** A short fixed list needs no search box. */
+  searchable?: boolean;
+  testID?: string | undefined;
 }) {
   const [search, setSearch] = useState("");
   const key = (s: string) => (vehicle ? normalizeReg(s) : s.trim().toLowerCase());
@@ -239,25 +249,29 @@ export function PickerSheet({
     onClose();
   }
   return (
-    <Actionsheet isOpen={open} onClose={close} snapPoints={[85]}>
+    <Actionsheet isOpen={open} onClose={close} snapPoints={searchable ? [85] : undefined}>
       <ActionsheetBackdrop />
       <ActionsheetContent className="items-stretch gap-3 bg-card px-4 pb-6">
         <ActionsheetDragIndicatorWrapper>
           <ActionsheetDragIndicator />
         </ActionsheetDragIndicatorWrapper>
         <Text className="text-lg font-strong text-foreground">{title}</Text>
-        <Input>
-          <InputSlot className="pl-1">
-            <Icon name="search" tone="muted-foreground" />
-          </InputSlot>
-          <InputField
-            value={search}
-            onChangeText={setSearch}
-            placeholder={searchPlaceholder}
-            autoCapitalize={vehicle ? "characters" : "words"}
-            autoCorrect={false}
-          />
-        </Input>
+        {searchable && (
+          <Input>
+            <InputSlot className="pl-1">
+              <Icon name="search" tone="muted-foreground" />
+            </InputSlot>
+            <InputField
+              value={search}
+              onChangeText={setSearch}
+              placeholder={searchPlaceholder}
+              autoCapitalize={vehicle ? "characters" : "words"}
+              autoCorrect={false}
+              testID={testID}
+              accessibilityLabel={searchPlaceholder}
+            />
+          </Input>
+        )}
         <ActionsheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-1">
           {add && !typed && add.valid && !!add.hint && (
             <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
@@ -296,7 +310,9 @@ export function PickerSheet({
                 }}
                 className={`min-h-16 flex-row items-center gap-3 rounded-xl px-3 active:bg-muted ${on ? "bg-primary-soft" : ""}`}
               >
-                {icon && <Badge icon={icon} tone={on ? "primary" : "muted"} />}
+                {(o.icon ?? icon) && (
+                  <Badge icon={(o.icon ?? icon) as IconName} tone={on ? "primary" : "muted"} />
+                )}
                 <View className="flex-1 py-2">
                   <Text className="text-lg font-strong text-foreground">{o.title}</Text>
                   {!!o.hint && (

@@ -27,31 +27,6 @@ export function Search({ label, value, set }: { label: string; value: string; se
     </View>
   );
 }
-export function Filter({
-  title,
-  onPress,
-  selected = false,
-}: {
-  title: string;
-  onPress: () => void;
-  selected?: boolean;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected }}
-      onPress={onPress}
-      style={s.target}
-    >
-      <View style={[s.filter, selected && s.selected]}>
-        <CabinText style={[s.filterText, selected && { color: palette.brand }]} numberOfLines={1}>
-          {title}
-        </CabinText>
-        <Icon name="chevron-down" size={15} color={selected ? palette.brand : palette.secondary} />
-      </View>
-    </Pressable>
-  );
-}
 export function Volume({ t, summary, customer = false }: { t: T; summary: Summary; customer?: boolean }) {
   return (
     <Section
@@ -121,7 +96,8 @@ export function Trend({
                   s.bar,
                   {
                     height: Math.max(3, Math.round((value / max) * 76)),
-                    backgroundColor: !value ? palette.border : i === 6 ? palette.brand : "#FFBC88",
+                    backgroundColor: !value ? palette.border : i === 6 ? palette.brand : palette.secondary,
+                    opacity: value && i !== 6 ? 0.35 : 1,
                   },
                 ]}
               />
@@ -145,26 +121,12 @@ const s = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     borderWidth: 1,
-    borderColor: "#D8D8D8",
+    borderColor: palette.border,
     backgroundColor: "white",
     borderRadius: 13,
     paddingHorizontal: 14,
   },
   input: { flex: 1, minWidth: 0, fontFamily: "CabinNoto", fontSize: 15, color: palette.text, minHeight: 56 },
-  target: { minHeight: 56, justifyContent: "center", maxWidth: "100%" },
-  filter: {
-    borderWidth: 1,
-    borderColor: "#DDDDDD",
-    borderRadius: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 42,
-    paddingHorizontal: 12,
-    backgroundColor: palette.card,
-  },
-  filterText: { fontSize: 14, flexShrink: 1, fontFamily: "CabinNotoBold" },
-  selected: { backgroundColor: palette.brandSoft, borderColor: palette.brand },
   total: { fontSize: 20 },
   columns: { flexDirection: "row", alignItems: "flex-end", gap: 5 },
   column: { flex: 1, alignItems: "center", gap: 4 },

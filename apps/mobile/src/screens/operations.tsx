@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
+import { Chip, PickerSheet } from "../components/app.tsx";
 import {
   CabinButton,
   CabinCard,
@@ -14,7 +15,7 @@ import {
   type T,
 } from "../components/cabin.tsx";
 import { RangeField, RangeSheet } from "../components/dates.tsx";
-import { Filter, Search, Trend, Volume } from "../components/dispatch.tsx";
+import { Search, Trend, Volume } from "../components/dispatch.tsx";
 import {
   ActionGrid,
   Badge,
@@ -198,32 +199,36 @@ export function TodayScreen({
       <Search label={t("trips.search")} value={query} set={setQuery} />
       <View style={styles.filters}>
         {Object.entries(options).map(([key, items]) => (
-          <Filter
+          <Chip
             key={key}
-            selected={!!filters[key]}
+            on={!!filters[key]}
             title={items.get(filters[key] ?? "") ?? t(`trips.${key}`)}
             onPress={() => setPicker(key)}
           />
         ))}
       </View>
-      {picker && (
-        <CabinSheet t={t} title={t(`trips.${picker}`)} onClose={() => setPicker(undefined)}>
-          {[["", t("common.all")] as const, ...(options[picker] ?? [])].map(([id, title]) => (
-            <CabinButton
-              key={id}
-              selected={id === (filters[picker] ?? "")}
-              title={title}
-              onPress={() => {
-                setFilterNames({ ...filterNames, [picker]: title });
-                setFilters({ ...filters, [picker]: id });
-                setExpanded(undefined);
-                setLimit(40);
-                setPicker(undefined);
-              }}
-            />
-          ))}
-        </CabinSheet>
-      )}
+      <PickerSheet
+        open={!!picker}
+        title={picker ? t(`trips.${picker}`) : ""}
+        searchPlaceholder={t("common.search")}
+        options={[["", t("common.all")] as const, ...(options[picker ?? ""] ?? [])].map(([id, title]) => ({
+          id,
+          title,
+        }))}
+        current={picker ? (filters[picker] ?? "") : undefined}
+        searchable={(options[picker ?? ""]?.size ?? 0) > 8}
+        emptyText={t("trips.empty")}
+        onClose={() => setPicker(undefined)}
+        onChoose={(id) => {
+          if (!picker) return;
+          const title = id ? (options[picker]?.get(id) ?? "") : t("common.all");
+          setFilterNames({ ...filterNames, [picker]: title });
+          setFilters({ ...filters, [picker]: id });
+          setExpanded(undefined);
+          setLimit(40);
+          setPicker(undefined);
+        }}
+      />
       {(query || Object.values(filters).some(Boolean)) && (
         <CabinButton
           ghost
@@ -299,7 +304,11 @@ export function TodayScreen({
                         )}
                       </CabinText>
                       <CabinText numberOfLines={openRow ? undefined : 2}>
-                        {[formatReg(String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "")), ...items]
+                        {[
+                          formatReg(String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "")) ||
+                            t("challan.customerVehicle"),
+                          ...items,
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </CabinText>
@@ -458,7 +467,13 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
   const { busy, notice, run } = useOperation(t);
   const canSign = session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.sign", id));
   const state = job ? engine.mediaState(job) : undefined;
-  const vehicle = trip ? [trip.vehicle_reg, trip.party_name, trip.business_date].join(" · ") : "";
+  const vehicle = trip
+    ? [
+        trip.vehicle_reg ? formatReg(trip.vehicle_reg) : t("challan.customerVehicle"),
+        trip.party_name,
+        trip.business_date,
+      ].join(" · ")
+    : "";
   return (
     <Page title={t("cabin.page.sign")}>
       {!canSign ? (
@@ -651,8 +666,8 @@ export function OwnerScreen({
   const minus = (paise: number) => `− ${formatPaise(paise)}`;
   const money = d
     ? ([
-        ["cabin.owner.cashIn", d.cash_paise, palette.green],
-        ["cabin.owner.upiIn", d.upi_paise, "#0D74CE"],
+        ["cabin.owner.cashIn", d.cash_paise, palette.text],
+        ["cabin.owner.upiIn", d.upi_paise, palette.text],
         ["cabin.owner.cheques", d.other_paise, palette.secondary],
       ] as const)
     : [];
@@ -815,13 +830,7 @@ export function OwnerScreen({
                   right={
                     <View style={styles.owedBox}>
                       <CabinText strong>{formatPaise(row.balance_paise)}</CabinText>
-                      <CabinText
-                        strong
-                        style={[
-                          styles.overdue,
-                          { color: row.overdue_days > 20 ? palette.red : palette.amber },
-                        ]}
-                      >
+                      <CabinText strong style={[styles.overdue, { color: palette.secondary }]}>
                         {t("dashboard.overdueDays", { n: row.overdue_days })}
                       </CabinText>
                     </View>
@@ -852,7 +861,7 @@ export function OwnerScreen({
                 first={i === 0}
                 title={String(row.partyName ?? receipt?.slip.partyName ?? "—")}
                 detail={[
-                  row.vehicleReg,
+                  row.vehicleReg ? formatReg(String(row.vehicleReg)) : t("challan.customerVehicle"),
                   ...(receipt?.slip.items.map((i) =>
                     [i.materialName, formatQuantity(i.qtyMilli), t(`units.${i.unit}`)].join(" "),
                   ) ?? []),
@@ -1423,7 +1432,7 @@ export function CustomerShare({
                             right={
                               isTrip && !r.debit_paise && !r.credit_paise && trip?.value !== 0 ? undefined : (
                                 <View style={styles.owedBox}>
-                                  <CabinText strong style={{ color: paid ? palette.green : palette.text }}>
+                                  <CabinText strong style={{ color: palette.text }}>
                                     {(paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)}
                                   </CabinText>
                                   {tab === "Statement" && hasLedgerMoney && (
@@ -1502,10 +1511,9 @@ const styles = StyleSheet.create({
   trip: { paddingHorizontal: 16, paddingVertical: 13, gap: 6 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: -6 },
   divider: { borderTopWidth: 1, borderTopColor: palette.border },
-  openRow: { backgroundColor: "#FFFAF5" },
+  openRow: { backgroundColor: palette.background },
   ended: { opacity: 0.7 },
   tripHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  challan: { fontSize: 18 },
   detail: { fontSize: 16 },
   more: { minWidth: 110 },
   readout: {
@@ -1518,9 +1526,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   amount: { fontSize: 34, lineHeight: 42 },
-  small: { fontSize: 13, textAlign: "center" },
   net: { fontSize: 22, lineHeight: 30 },
-  owed: { color: palette.red },
+  owed: { color: palette.text },
   owedBox: { alignItems: "flex-end" },
   overdue: { fontSize: 13 },
   money: { overflow: "hidden" },
@@ -1547,5 +1554,4 @@ const styles = StyleSheet.create({
     borderTopColor: palette.border,
   },
   group: { gap: 8 },
-  struck: { textDecorationLine: "line-through", color: palette.secondary },
 });
