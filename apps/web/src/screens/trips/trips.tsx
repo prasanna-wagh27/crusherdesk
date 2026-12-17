@@ -325,7 +325,7 @@ function FindUnsigned() {
           {lookup.data && (
             <div className="mt-4 grid gap-3">
               <p>
-                {lookup.data.challan_no} · {lookup.data.vehicle_reg} · {lookup.data.party_name}
+                {lookup.data.challan_no} · {lookup.data.vehicle_reg ?? t("challan.customerVehicle")} · {lookup.data.party_name}
               </p>
               {sign.isSuccess ? (
                 <StatusBadge tone="success">{t("web.trips.status.signed")}</StatusBadge>
