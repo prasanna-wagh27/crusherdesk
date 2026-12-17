@@ -9,7 +9,7 @@ toggle airplane mode.
 
 Prepare a Marathi operator with a two-day history window and one brass-only test
 plant. Seed an active customer, material and vehicle, then save a recent trip
-linking all three so the vehicle chip prefills the customer and material. The
+linking all three so the recent vehicle chip appears. The
 operator device needs at least three unused offline challan numbers. Seed a
 separate unsigned trip at the same plant dated more than two days ago. Its
 challan is used once by the signing flow. Use the exact party and material names
@@ -49,3 +49,7 @@ The release timing check still needs three trained operators on the target
 phone. Record enough runs to compute the 90th percentile. Confirm the actual
 paper output, signed APK install, camera permissions, and OCR evaluation on
 hardware.
+
+For a read-only layout check, start on an unlocked Marathi Home screen with diesel access and
+no draft. Run `maestro test apps/mobile/maestro/cabin-layout.yaml`. The flow checks content
+inside the scrolling area as well as the navigation and Save controls.

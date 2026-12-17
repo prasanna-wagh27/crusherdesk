@@ -13,17 +13,11 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { withUniwind } from "uniwind";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
+import { Icon as Glyph } from "./app.tsx";
 import { Button, Card, Text } from "./ui/primitives.tsx";
-
-const TokenIcon = withUniwind(Feather);
-type Token = "foreground" | "muted-foreground" | "primary" | "primary-foreground" | "destructive" | "success";
-const Glyph = ({ name, size = 22, tone = "foreground" }: { name: IconName; size?: number; tone?: Token }) => (
-  <TokenIcon name={name} size={size} colorClassName={`accent-${tone}`} />
-);
 
 /**
  * The app's colours, the same values as the theme tokens in global.css: one orange, greys, green for
@@ -334,6 +328,12 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
   );
 }
 
+// Android modals have their own window. Use the same provider for both windows.
+function useWindowPadding() {
+  const { top, bottom, left, right } = useSafeAreaInsets();
+  return { paddingTop: top, paddingBottom: bottom, paddingLeft: left, paddingRight: right };
+}
+
 export function ScreenShell({
   t,
   printOnline,
@@ -355,8 +355,9 @@ export function ScreenShell({
   children: ReactNode;
 }) {
   const sync = syncPill(state);
+  const padding = useWindowPadding();
   return (
-    <SafeAreaView className="flex-1 bg-card" edges={["top", "left", "right", "bottom"]}>
+    <View className="flex-1 bg-card" style={padding}>
       <View className="min-h-[60px] flex-row items-center gap-1.5 border-b border-border bg-card px-3.5">
         <Pressable
           testID={place?.onSwitch ? "cabin-plant-switch" : "cabin-place"}
@@ -400,7 +401,7 @@ export function ScreenShell({
         {children}
       </KeyboardAvoidingView>
       {tabs}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -477,9 +478,17 @@ export function CabinSheet({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const padding = useWindowPadding();
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView className="flex-1 justify-end bg-black/40">
+    <Modal
+      visible
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View className="flex-1 justify-end bg-black/40" style={padding}>
         <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end">
           <View
             className={`max-h-[92%] rounded-t-3xl bg-card pb-2 ${search ? "h-[88%]" : ""}`}
@@ -501,7 +510,7 @@ export function CabinSheet({
             {footer}
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }

@@ -1,0 +1,33 @@
+appId: in.crusherdesk.cabin
+name: Marathi cabin content remains visible across tabs and sheets
+---
+# Start on an unlocked Home screen with diesel access and a clean trip draft.
+- assertVisible:
+    id: cabin-nav-trip
+- tapOn:
+    id: cabin-nav-customers
+- assertVisible: "ग्राहक जोडा"
+- tapOn:
+    id: cabin-nav-today
+- assertVisible: "ट्रिप इतिहास"
+- tapOn:
+    id: cabin-more
+- tapOn:
+    id: cabin-nav-diesel
+- assertVisible:
+    id: cabin-diesel-save
+- tapOn: "नोंदी"
+- assertVisible: "डिझेल नोंदी"
+- tapOn:
+    id: cabin-nav-home
+- tapOn:
+    id: cabin-nav-trip
+- tapOn: "गाडी निवडा"
+- assertVisible: "गाडी क्रमांक शोधा"
+- back
+- assertVisible: "गाडी निवडा"
+- assertVisible:
+    id: cabin-trip-submit
+- back
+- assertVisible:
+    id: cabin-nav-home

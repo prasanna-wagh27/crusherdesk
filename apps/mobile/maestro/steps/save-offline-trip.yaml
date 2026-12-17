@@ -7,8 +7,13 @@ appId: in.crusherdesk.cabin
 - tapOn: "ग्राहक निवडा"
 - tapOn: ${MAESTRO_CABIN_CUSTOMER}
 - tapOn: ${MAESTRO_CABIN_MATERIAL}
+- scrollUntilVisible:
+    element:
+      id: cabin-qty
 - tapOn:
-    id: cabin-key-3
+    id: cabin-qty
+- inputText: "3"
+- hideKeyboard
 - tapOn:
     id: cabin-trip-submit
 - assertVisible: "ट्रिप सेव्ह झाली"

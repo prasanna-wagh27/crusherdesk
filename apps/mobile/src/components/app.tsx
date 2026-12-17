@@ -21,6 +21,15 @@ import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 const StyledIcon = withUniwind(Feather);
+// Tailwind scans complete class names when building the Android bundle.
+const iconColors = {
+  foreground: "accent-foreground",
+  "muted-foreground": "accent-muted-foreground",
+  primary: "accent-primary",
+  "primary-foreground": "accent-primary-foreground",
+  destructive: "accent-destructive",
+  success: "accent-success",
+} as const;
 
 /** A Feather icon coloured by a theme class: `tone="primary"` → the brand orange. */
 export function Icon({
@@ -30,9 +39,9 @@ export function Icon({
 }: {
   name: IconName;
   size?: number;
-  tone?: "foreground" | "muted-foreground" | "primary" | "primary-foreground" | "destructive" | "success";
+  tone?: keyof typeof iconColors;
 }) {
-  return <StyledIcon name={name} size={size} colorClassName={`accent-${tone}`} />;
+  return <StyledIcon name={name} size={size} colorClassName={iconColors[tone]} />;
 }
 
 /** Full-height screen: title bar with ×, scrolling body, and a fixed footer for the main action. */

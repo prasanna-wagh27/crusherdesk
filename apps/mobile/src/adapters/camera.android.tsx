@@ -2,9 +2,12 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Linking, Modal } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { withUniwind } from "uniwind";
 import { CabinButton, CabinText, type T } from "../components/cabin.tsx";
 import { cameraStep } from "../core/cabin-ui.ts";
 import { preservePhoto } from "./platform.android.ts";
+
+const CameraFrame = withUniwind(SafeAreaView);
 
 export function CabinCamera({
   t,
@@ -50,7 +53,7 @@ export function CabinCamera({
   }
   return (
     <Modal visible onRequestClose={dismiss}>
-      <SafeAreaView className="flex-1 gap-2 bg-background p-2">
+      <CameraFrame className="flex-1 gap-2 bg-background p-2">
         {step === "camera" ? (
           <CameraView
             ref={camera}
@@ -114,7 +117,7 @@ export function CabinCamera({
           />
         )}
         <CabinButton title={t("common.close")} onPress={dismiss} />
-      </SafeAreaView>
+      </CameraFrame>
     </Modal>
   );
 }

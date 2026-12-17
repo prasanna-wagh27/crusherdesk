@@ -68,7 +68,19 @@ const _UIActionsheet = createActionsheet({
   AnimatePresence: AnimatePresence,
 });
 
+// withUniwind wraps the root but does not preserve Gluestack's compound components.
 export const UIActionsheet = Object.assign(withUniwind(_UIActionsheet), {
+  Backdrop: withUniwind(_UIActionsheet.Backdrop),
+  Content: withUniwind(_UIActionsheet.Content),
+  DragIndicator: _UIActionsheet.DragIndicator,
+  Item: _UIActionsheet.Item,
+  ItemText: _UIActionsheet.ItemText,
+  Icon: _UIActionsheet.Icon,
+  ScrollView: _UIActionsheet.ScrollView,
+  VirtualizedList: _UIActionsheet.VirtualizedList,
+  FlatList: _UIActionsheet.FlatList,
+  SectionList: _UIActionsheet.SectionList,
+  SectionHeaderText: _UIActionsheet.SectionHeaderText,
   DragIndicatorWrapper: withUniwind(_UIActionsheet.DragIndicatorWrapper),
 }) as typeof _UIActionsheet;
 

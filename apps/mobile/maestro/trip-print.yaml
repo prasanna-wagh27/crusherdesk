@@ -11,8 +11,13 @@ name: Four-step Marathi trip and print under 30 seconds
 - tapOn: "ग्राहक निवडा"
 - tapOn: ${MAESTRO_CABIN_CUSTOMER}
 - tapOn: ${MAESTRO_CABIN_MATERIAL}
+- scrollUntilVisible:
+    element:
+      id: cabin-qty
 - tapOn:
-    id: cabin-key-3
+    id: cabin-qty
+- inputText: "3"
+- hideKeyboard
 - assertVisible: "सेव्ह करा"
 - tapOn:
     id: cabin-trip-submit

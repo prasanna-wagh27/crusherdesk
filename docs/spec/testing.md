@@ -554,3 +554,8 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - `apps/mobile/test/trip-flow.test.ts` covers the More menu with absent, disabled and enabled intake settings. `apps/mobile/test/remaining.test.ts` covers the pending weighed load in the intake register, disabled intake visibility and diesel log money visibility.
 - On an isolated emulator with Marathi sample data, select vehicle, customer, material and brass on a single form. Check Save enables without payment. Switch diesel between vehicle and machine, verify the selector and meter labels and check both cash directions. Check the intake and printing switches, app version and build in Settings.
 - `apps/mobile/maestro/steps/save-offline-trip.yaml` and `apps/mobile/maestro/trip-print.yaml` check that a saved trip shows its number on Home and leaves New Trip accessible without dismissing a modal. With automatic printing enabled, open Trips to check print status. Also check cash, diesel, intake and royalty pass saves return to Home, while invalid input keeps the draft visible.
+
+### Android cabin layout after the Uniwind migration
+
+- `apps/mobile/maestro/cabin-layout.yaml` checks Customers, trip history, More → Diesel → logs, and New Trip from an unlocked Marathi workspace. Verify the bottom tabs stay above the gesture bar and the sheet clears the status bar.
+- `apps/mobile/maestro/steps/save-offline-trip.yaml` and `apps/mobile/maestro/trip-print.yaml` scroll to the quantity input and use the system keyboard. Confirm the chosen vehicle, customer, material and quantity persist in trip history after saving.
