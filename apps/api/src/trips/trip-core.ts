@@ -142,6 +142,13 @@ function keptLine(saved: Map<string, SavedItem>, it: TripInput["items"][number])
   return it.rate_paise === undefined || it.rate_paise === o.ratePaise ? o : undefined;
 }
 
+/** The rate row a rate-less line takes when its customer's first rate is saved (rate_filled). */
+export type RateFill = Pick<typeof schema.rates.$inferSelect, "id" | "materialId" | "ratePaise" | "type">;
+
+/** A line priced at ₹0 with no rate row: saved when no rate applied (or ₹0 typed; see repriceRatelessTrips). */
+export const isRateless = (i: { ratePaise: number; rateId: string | null }) =>
+  i.ratePaise === 0 && i.rateId === null;
+
 /** Item ids must be unique within a trip: a repeated id would price two lines and save one (finding 2). */
 export function assertUniqueItemIds(items: TripInput["items"]): void {
   const seen = new Set<string>();
@@ -163,7 +170,14 @@ export async function resolveTrip(
   member: Member,
   input: TripInput,
   businessDate: string,
-  opts: { gst?: boolean; createVehicle?: boolean; saved?: SavedItem[]; savedDiscountPaise?: number } = {},
+  opts: {
+    gst?: boolean;
+    createVehicle?: boolean;
+    saved?: SavedItem[];
+    savedDiscountPaise?: number;
+    /** Server-only (never from a payload): a customer's first rate fills kept lines saved at ₹0 with no rate. */
+    fill?: RateFill;
+  } = {},
 ) {
   assertUniqueItemIds(input.items);
   const { accountId } = member;
@@ -311,14 +325,17 @@ export async function resolveTrip(
     }
     const snapshot = { id: it.id, m, unit, tpb, qtyMilli };
     if (o) {
+      const fill =
+        opts.fill && isRateless(o) && o.materialId === opts.fill.materialId ? opts.fill : undefined;
+      if (fill) flags.push("rate_filled");
       return {
         ...snapshot,
         name: o.materialName,
         hsn: o.hsn,
         gstBp: o.gstBp,
-        ratePaise: o.ratePaise,
-        rateId: o.rateId,
-        rateType: o.rateType,
+        ratePaise: fill?.ratePaise ?? o.ratePaise,
+        rateId: fill?.id ?? o.rateId,
+        rateType: fill?.type ?? o.rateType,
       };
     }
 
@@ -438,7 +455,10 @@ export async function resolveTrip(
 
 export type ResolvedTrip = Awaited<ReturnType<typeof resolveTrip>>;
 
-/** Brass sold per material vs Σ stock_postings; returns the first short material id. */
+/**
+ * Brass sold per material vs Σ stock_postings; returns the first short material id. Only materials
+ * whose stock is kept at this plant (an opening, production or adjustment posting) are checked.
+ */
 export async function oversoldMaterial(tx: Tx, accountId: string, r: ResolvedTrip): Promise<string | null> {
   const sold = new Map<string, number>();
   for (const i of r.itemValues) sold.set(i.materialId, (sold.get(i.materialId) ?? 0) + i.qtyBrassMilli);
@@ -446,6 +466,9 @@ export async function oversoldMaterial(tx: Tx, accountId: string, r: ResolvedTri
     .select({
       materialId: schema.stockPostings.materialId,
       qty: sql<string>`coalesce(sum(${schema.stockPostings.deltaBrassMilli}), 0)`,
+      // Stock is kept for this material only once something other than a sale has moved it
+      // (opening, production, adjustment). Without that there is nothing to oversell (46).
+      tracked: sql<boolean>`bool_or(${schema.stockPostings.sourceType} <> 'sold')`,
     })
     .from(schema.stockPostings)
     .where(
@@ -457,8 +480,11 @@ export async function oversoldMaterial(tx: Tx, accountId: string, r: ResolvedTri
       ),
     )
     .groupBy(schema.stockPostings.materialId);
-  const onHand = new Map(stock.map((s) => [s.materialId, Number(s.qty)]));
-  for (const [materialId, qty] of sold) if ((onHand.get(materialId) ?? 0) < qty) return materialId;
+  const onHand = new Map(stock.filter((s) => s.tracked).map((s) => [s.materialId, Number(s.qty)]));
+  for (const [materialId, qty] of sold) {
+    const have = onHand.get(materialId);
+    if (have !== undefined && have < qty) return materialId;
+  }
   return null;
 }
 

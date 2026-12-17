@@ -50,6 +50,21 @@ const body = (partyId: string, over: Json = {}) => ({
   ...over,
 });
 
+async function openingStock(materialId: string, brassMilli: number) {
+  await as(h, tenant, (tx) =>
+    tx.insert(schema.stockPostings).values({
+      id: newId(),
+      accountId: tenant.accountId,
+      plantId: tenant.plantId,
+      materialId,
+      sourceType: "opening",
+      sourceId: materialId,
+      businessDate: businessDateIST(new Date()),
+      deltaBrassMilli: brassMilli,
+    }),
+  );
+}
+
 async function expectAttention(id: string, code: string, category: string) {
   const response = await call(h, web, "GET", `/v1/attention?date=${businessDateIST(new Date())}`);
   expect(response.statusCode).toBe(200);
@@ -162,6 +177,7 @@ it("QA 10 keeps a printed offline trip when credit went over the limit and flags
 
 it("QA 11 blocks an online oversell and flags a printed offline oversell in Needs Attention", async () => {
   const scarce = await seedMaterial(h, tenant, "Offline-only stock", { sellUnit: "brass" });
+  await openingStock(scarce, 500); // half a brass on hand: stock is kept for this material
   await updateSettings(h, tenant, tenant.plantId, { oversell: "block" });
   const refused = await call(
     h,
@@ -175,4 +191,22 @@ it("QA 11 blocks an online oversell and flags a printed offline oversell in Need
   expect(refused.json()).toMatchObject({ code: "oversell_block" });
   const id = await pushPrinted(buyer, scarce, 1);
   await expectAttention(id, "oversell_offline", "offline_breach");
+});
+
+it("QA 11 skips the stock check for a material whose stock is not kept, even under Block", async () => {
+  const untracked = await seedMaterial(h, tenant, "No stock kept", { sellUnit: "brass" });
+  const sale = body(buyer, { items: [{ material_id: untracked, qty_milli: 2000, unit: "brass" }] });
+  await updateSettings(h, tenant, tenant.plantId, { oversell: "block" });
+  const online = await call(h, web, "POST", "/v1/trips", sale);
+  expect(online.statusCode).toBe(201);
+  expect(online.json().flags).not.toContain("oversell_warning");
+  const id = await pushPrinted(buyer, untracked, 2);
+  const response = await call(h, web, "GET", `/v1/attention?date=${businessDateIST(new Date())}`);
+  expect(response.json().items).not.toContainEqual(
+    expect.objectContaining({ entity_id: id, code: "oversell_offline" }),
+  );
+
+  // Once an opening count is entered, the same sale is checked again.
+  await openingStock(untracked, 1000);
+  expect((await call(h, web, "POST", "/v1/trips", sale)).json()).toMatchObject({ code: "oversell_block" });
 });
