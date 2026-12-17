@@ -611,3 +611,70 @@ export function Step({
     </View>
   );
 }
+
+/**
+ * A read-only line in a list (a diesel fill, a trip, a payment): badge, title, one grey detail
+ * line and the figure on the right. Cancelled rows are struck through. Tappable when given onPress.
+ */
+export function DataRow({
+  icon,
+  title,
+  hint,
+  value,
+  sub,
+  struck,
+  onPress,
+  testID,
+}: {
+  icon?: IconName;
+  title: string;
+  hint?: string | undefined;
+  value?: string | undefined;
+  sub?: string | undefined;
+  struck?: boolean;
+  onPress?: () => void;
+  testID?: string;
+}) {
+  const strike = struck ? "line-through text-muted-foreground" : "text-foreground";
+  return (
+    <Pressable
+      accessibilityRole={onPress ? "button" : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      testID={testID}
+      className="min-h-16 flex-row items-center gap-3 px-4 py-3 active:bg-muted"
+    >
+      {icon && <Badge icon={icon} tone="muted" />}
+      <View className="flex-1">
+        <Text numberOfLines={1} className={`text-base font-strong ${strike}`}>
+          {title}
+        </Text>
+        {!!hint && (
+          <Text numberOfLines={2} className="font-sans text-sm text-muted-foreground">
+            {hint}
+          </Text>
+        )}
+      </View>
+      {(!!value || !!sub) && (
+        <View className="items-end">
+          {!!value && <Text className={`text-base font-strong ${strike}`}>{value}</Text>}
+          {!!sub && <Text className="font-sans text-xs text-muted-foreground">{sub}</Text>}
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+/** A date heading (Today, Yesterday, 12 Dec) with the day's total, over that day's rows. */
+export function DayGroup({ title, total, children }: { title: string; total?: string; children: ReactNode }) {
+  return (
+    <View className="gap-2">
+      <View className="flex-row items-center gap-2 px-1">
+        <Icon name="calendar" size={16} tone="primary" />
+        <Text className="flex-1 text-base font-strong text-foreground">{title}</Text>
+        {!!total && <Text className="text-base font-strong text-foreground">{total}</Text>}
+      </View>
+      <ListGroup>{children}</ListGroup>
+    </View>
+  );
+}
