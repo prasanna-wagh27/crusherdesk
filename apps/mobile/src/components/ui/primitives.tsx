@@ -34,8 +34,8 @@ export function Button({
       accessibilityRole="button"
       className={cn(
         buttonVariants({ variant }),
-        props.disabled &&
-          (variant && variant !== "secondary" ? "opacity-50" : "border-border bg-muted opacity-60"),
+        // Explicit grey surface, never faded orange: a disabled CTA must stay readable outdoors.
+        props.disabled && "border-disabled bg-disabled",
         className,
       )}
       {...props}

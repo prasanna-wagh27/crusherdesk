@@ -142,7 +142,7 @@ export function Segmented({
   onChange: (id: string) => void;
 }) {
   return (
-    <View accessibilityRole="tablist" className="flex-row gap-1 rounded-xl bg-muted p-1">
+    <View accessibilityRole="tablist" className="flex-row gap-1 rounded-xl bg-track p-1">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -155,13 +155,15 @@ export function Segmented({
             onPress={() => onChange(o.id)}
             className={`min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
               on ? "bg-card shadow-sm" : ""
-            } ${o.disabled ? "opacity-40" : ""}`}
+            }`}
           >
             {o.icon && <ThemeIcon name={o.icon} tone={on ? "primary" : "muted-foreground"} />}
             <CabinText
               strong={on}
               numberOfLines={2}
-              className={`text-center text-sm ${on ? "text-foreground" : "text-muted-foreground"}`}
+              className={`text-center text-sm ${
+                o.disabled ? "text-disabled-foreground" : on ? "text-foreground" : "text-muted-foreground"
+              }`}
             >
               {o.title}
             </CabinText>

@@ -24,23 +24,27 @@ import { Button, Card, Text } from "./ui/primitives.tsx";
  * done and red for wrong. The old blue, purple and amber now read as grey, so nothing adds a colour.
  */
 export const palette = {
-  background: "#F6F6F6",
+  background: "#F4F5F7",
   card: "#FFFFFF",
-  border: "#E2E2E2",
-  text: "#161616",
-  secondary: "#626262",
-  brand: "#F76B15",
-  brandSoft: "#FFF4E8",
+  muted: "#ECEEF2",
+  border: "#E5E7EB",
+  text: "#111827",
+  secondary: "#4B5563",
+  brand: "#EA580C",
+  brandSoft: "#FFF7ED",
+  brandText: "#C2410C",
+  disabled: "#E5E7EB",
+  disabledText: "#6B7280",
   green: "#218358",
   greenSoft: "#EEF6F1",
   red: "#CE2C31",
   redSoft: "#FDEEEE",
-  amber: "#626262",
-  amberSoft: "#F0F0F0",
-  blue: "#626262",
-  blueSoft: "#F0F0F0",
-  purple: "#626262",
-  purpleSoft: "#F0F0F0",
+  amber: "#4B5563",
+  amberSoft: "#ECEEF2",
+  blue: "#4B5563",
+  blueSoft: "#ECEEF2",
+  purple: "#4B5563",
+  purpleSoft: "#ECEEF2",
 };
 
 /** Colour pairs (strong, soft) for icon tiles, date bands and coloured cards. */
@@ -113,8 +117,8 @@ export function CabinButton({
   loading?: boolean;
   icon?: IconName;
 }) {
-  // Primary/coloured buttons keep their colour when disabled (faded), so they never look like a key.
-  const colored = Boolean(tone !== "secondary" || (selected && !disabled));
+  // Disabled buttons drop to the grey disabled surface: faded orange is unreadable in sunlight.
+  const colored = !disabled && !loading && Boolean(tone !== "secondary" || selected);
   return (
     <Button
       testID={testID}
@@ -130,7 +134,13 @@ export function CabinButton({
           <ActivityIndicator color={colored ? "#FFFFFF" : palette.brand} />
         ) : (
           icon && (
-            <Icon name={icon} size={20} color={colored ? "#FFFFFF" : ghost ? palette.brand : palette.text} />
+            <Icon
+              name={icon}
+              size={20}
+              color={
+                colored ? "#FFFFFF" : disabled ? palette.disabledText : ghost ? palette.brand : palette.text
+              }
+            />
           )
         )}
         <CabinText
@@ -141,9 +151,11 @@ export function CabinButton({
           className={
             colored
               ? "text-center text-white"
-              : ghost && !disabled
-                ? "text-center text-primary"
-                : "text-center"
+              : disabled || loading
+                ? "text-center text-disabled-foreground"
+                : ghost
+                  ? "text-center text-primary"
+                  : "text-center"
           }
         >
           {title}
@@ -225,7 +237,7 @@ export function BigNumericPad({
 export const pillColors = {
   success: { bg: palette.greenSoft, border: "#CFE6D8", fg: palette.green },
   danger: { bg: palette.redSoft, border: "#F5CFD0", fg: palette.red },
-  warning: { bg: palette.brandSoft, border: "#FED7AA", fg: "#CC4E00" },
+  warning: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brandText },
   primary: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brand },
   secondary: { bg: palette.card, border: palette.border, fg: palette.secondary },
 };

@@ -43,6 +43,7 @@ const iconColors = {
   "primary-foreground": "accent-primary-foreground",
   destructive: "accent-destructive",
   success: "accent-success",
+  "disabled-foreground": "accent-disabled-foreground",
 } as const;
 
 /** A Feather icon coloured by a theme class: `tone="primary"` → the brand orange. */
@@ -142,15 +143,23 @@ export function Button({
       isDisabled={disabled}
       onPress={onPress}
       testID={testID}
-      className={className}
+      className={disabled ? `bg-disabled border-disabled ${className ?? ""}` : className}
     >
       {icon && (
         <Icon
           name={icon}
-          tone={variant === "primary" || variant === "destructive" ? "primary-foreground" : "primary"}
+          tone={
+            disabled
+              ? "disabled-foreground"
+              : variant === "primary" || variant === "destructive"
+                ? "primary-foreground"
+                : "primary"
+          }
         />
       )}
-      <ButtonText numberOfLines={1}>{title}</ButtonText>
+      <ButtonText numberOfLines={1} className={disabled ? "text-disabled-foreground" : undefined}>
+        {title}
+      </ButtonText>
     </UIButton>
   );
 }
@@ -259,7 +268,7 @@ export function SelectBox({
       onPress={press}
       testID={testID}
       className={`min-h-14 flex-row items-center gap-3 rounded-xl border bg-card px-4 py-2 active:bg-muted ${
-        disabled ? "border-border opacity-50" : "border-input"
+        disabled ? "border-disabled bg-disabled" : "border-input"
       }`}
     >
       {icon && <Icon name={icon} tone={value ? "primary" : "muted-foreground"} />}
@@ -514,10 +523,18 @@ export function Chip({
       disabled={disabled}
       onPress={onPress}
       className={`min-h-12 justify-center rounded-xl border px-4 ${
-        on ? "border-primary bg-primary" : "border-input bg-card active:bg-muted"
-      } ${disabled ? "opacity-50" : ""}`}
+        disabled
+          ? "border-disabled bg-disabled"
+          : on
+            ? "border-primary bg-primary"
+            : "border-input bg-card active:bg-muted"
+      }`}
     >
-      <Text className={`text-base font-strong ${on ? "text-primary-foreground" : "text-foreground"}`}>
+      <Text
+        className={`text-base font-strong ${
+          disabled ? "text-disabled-foreground" : on ? "text-primary-foreground" : "text-foreground"
+        }`}
+      >
         {title}
       </Text>
     </Pressable>

@@ -25,6 +25,7 @@ Commits and PRs (titles, descriptions, squash messages) must contain NO trace of
 - Cabin UX & ESC/POS Print: `docs/spec/ux-print.md`
 - Security, Purge & Logging: `docs/spec/logging-security.md`
 - Testing, QA scenarios & coverage gates: `docs/spec/testing.md`
+- Mobile UI rules (tokens, no nested borders, list anatomy, shared components): `apps/mobile/CLAUDE.md`
 
 ## Commands
 - `pnpm lint` (Biome) | `pnpm typecheck` | `pnpm test` (Vitest) | `pnpm test:coverage` (Vitest + v8 gates)
