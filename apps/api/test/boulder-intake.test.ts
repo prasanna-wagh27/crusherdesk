@@ -835,6 +835,30 @@ describe("numbered inward slips (boulder_slip_print)", () => {
   });
 });
 
+describe("boulder typed in brass (boulder_tons_per_brass_milli)", () => {
+  it("defaults to 4.5 t, is set between 1 and 10 t by the owner, and reaches the phones", async () => {
+    const read = async () => (await call(h, owner, "GET", `/v1/plants/${P1}/settings`)).json();
+    expect((await read()).boulder_tons_per_brass_milli).toBe(4500);
+    for (const bad of [999, 10_001, 4.5])
+      expect(
+        (await call(h, owner, "PUT", `/v1/plants/${P1}/settings`, { boulder_tons_per_brass_milli: bad }))
+          .statusCode,
+      ).toBe(400);
+    expect(
+      (await call(h, owner, "PUT", `/v1/plants/${P1}/settings`, { boulder_tons_per_brass_milli: 4000 }))
+        .statusCode,
+    ).toBe(200);
+    expect((await read()).boulder_tons_per_brass_milli).toBe(4000);
+    const me = (await call(h, op1, "GET", "/v1/me")).json();
+    const plant = me.plants.find((p: Json) => p.id === P1);
+    expect(plant.settings.boulderTonsPerBrassMilli).toBe(4000);
+    expect(
+      (await call(h, op1, "PUT", `/v1/plants/${P1}/settings`, { boulder_tons_per_brass_milli: 5000 }))
+        .statusCode,
+    ).toBe(403);
+  });
+});
+
 describe("older APKs keep syncing", () => {
   it("a payload with only the original fields is accepted, and every new column takes its default", async () => {
     const batch = newId();

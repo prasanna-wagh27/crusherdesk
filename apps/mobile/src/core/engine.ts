@@ -69,6 +69,8 @@ export function plantsFrom(me: Me): Plant[] {
     photoRequired: settings?.photoRequired as Record<string, boolean> | undefined,
     boulderIntake: settings?.boulderIntake,
     boulderSlipPrint: settings?.boulderSlipPrint === true,
+    boulderTonsPerBrassMilli:
+      typeof settings?.boulderTonsPerBrassMilli === "number" ? settings.boulderTonsPerBrassMilli : 4500,
     rejectedLoadTracking: settings?.rejectedLoadTracking,
   }));
 }

@@ -3,8 +3,16 @@ import { formatPaise } from "@crusherdesk/i18n";
 import { businessDateIST, can, lookupRate, newId } from "@crusherdesk/shared";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { CabinButton, CabinSheet, CabinText, Icon, palette, type T } from "../components/cabin.tsx";
-import { FormField, kit, Notice, Row, Section } from "../components/kit.tsx";
+import {
+  CabinButton,
+  CabinSheet,
+  CabinText,
+  Icon,
+  type IconName,
+  palette,
+  type T,
+} from "../components/cabin.tsx";
+import { Choices, FormField, kit, Notice, Row, Section, Segmented } from "../components/kit.tsx";
 import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
 import type { Engine } from "../core/engine.ts";
@@ -45,41 +53,78 @@ function useMasterSave({ session, engine, t }: Props, close: () => void) {
   }
   return { busy, save, feedback: <Notice tone="danger" text={failure} />, retry: !!pending.current };
 }
-export function CustomerEditor(props: Props & { initialName?: string; close: () => void }) {
-  const { t, session, customer, close } = props;
+type PartyKind = "customer" | "supplier" | "transporter";
+const PARTY_ICON: Record<PartyKind, IconName> = {
+  customer: "user",
+  supplier: "package",
+  transporter: "truck",
+};
+
+/**
+ * Add a customer, supplier or transporter (anyone who can enter a trip or a payment may add one, as the
+ * server allows), or edit a customer's contact (settings only). `created` gets the new party's id.
+ */
+export function PartyEditor(
+  props: Props & {
+    types: PartyKind[];
+    initialName?: string;
+    close: () => void;
+    created?: (id: string, name: string) => void;
+  },
+) {
+  const { t, session, customer, close, types } = props;
+  const [type, setType] = useState<PartyKind>(types[0] ?? "customer");
   const [name, setName] = useState(customer?.name ?? props.initialName ?? "");
   const [phone, setPhone] = useState(customer?.phone ?? "");
   const [address, setAddress] = useState(customer?.address ?? "");
-  const { busy, save, feedback, retry } = useMasterSave(props, close);
+  const id = useRef(customer?.id ?? newId()).current;
+  const { busy, save, feedback, retry } = useMasterSave(props, () => {
+    props.created?.(id, name.trim());
+    close();
+  });
   const normalized = phoneNumber(phone);
   const invalid = !!phone.trim() && !normalized;
-  if (!can(session.me.membership, "settings")) return null;
+  if (customer && !can(session.me.membership, "settings")) return null;
   return (
     <CabinSheet
       t={t}
-      title={t(customer ? "mobile.contact" : "Add customer")}
+      title={t(customer ? "mobile.contact" : `mobile.add.${type}`)}
       onClose={() => {
         if (!busy) close();
       }}
     >
       {!retry && (
         <>
+          {!customer && types.length > 1 && (
+            <Segmented
+              options={types.map((k) => ({ id: k, title: t(`cabin.partyType.${k}`), icon: PARTY_ICON[k] }))}
+              value={type}
+              onChange={(k) => setType(k as PartyKind)}
+            />
+          )}
           <FormField label={t("web.master.field.name")} value={name} set={setName} max={120} />
           <FormField
-            label={t("web.master.field.phone")}
+            label={`${t("web.master.field.phone")} · ${t("mobile.add.optional")}`}
             keyboard="phone-pad"
             value={phone}
             set={setPhone}
             max={20}
           />
           {invalid && <Notice tone="warning" text={t("web.error.phoneInvalid")} />}
-          <FormField label={t("web.master.field.address")} value={address} set={setAddress} max={300} />
+          <FormField
+            label={`${t("mobile.add.village")} · ${t("mobile.add.optional")}`}
+            value={address}
+            set={setAddress}
+            max={300}
+          />
         </>
       )}
       {feedback}
       <CabinButton
         title={t(retry ? "web.retry" : "common.save")}
         tone="primary"
+        icon="check"
+        height={58}
         loading={busy}
         disabled={!name.trim() || invalid}
         onPress={() =>
@@ -87,14 +132,91 @@ export function CustomerEditor(props: Props & { initialName?: string; close: () 
             op_id: newId(),
             action: "upsert",
             entity: "parties",
-            entity_id: customer?.id ?? newId(),
+            entity_id: id,
             base_version: customer?.version,
             payload: {
               name: name.trim(),
-              type: "customer",
+              type: customer ? "customer" : type,
               phone: normalized,
               address: address.trim() || null,
             },
+          })
+        }
+      />
+    </CabinSheet>
+  );
+}
+
+export function CustomerEditor(
+  props: Props & { initialName?: string; close: () => void; created?: (id: string, name: string) => void },
+) {
+  return <PartyEditor {...props} types={["customer"]} />;
+}
+
+const MACHINE_KINDS = [
+  { id: "excavator", icon: "tool" },
+  { id: "loader", icon: "truck" },
+  { id: "dg_set", icon: "zap" },
+  { id: "other", icon: "settings" },
+] as const;
+
+/** Add a machine to this plant's diesel list (owner, or a partner allowed to manage machines). */
+export function MachineEditor(
+  props: Props & {
+    plantId: string;
+    initialName?: string;
+    close: () => void;
+    created?: (id: string) => void;
+  },
+) {
+  const { t, session, close, plantId } = props;
+  const [name, setName] = useState(props.initialName ?? "");
+  const [category, setCategory] = useState<(typeof MACHINE_KINDS)[number]["id"]>("excavator");
+  const id = useRef(newId()).current;
+  const { busy, save, feedback, retry } = useMasterSave(props, () => {
+    props.created?.(id);
+    close();
+  });
+  if (!can(session.me.membership, "machinery.manage", plantId)) return null;
+  return (
+    <CabinSheet
+      t={t}
+      title={t("mobile.add.machine")}
+      onClose={() => {
+        if (!busy) close();
+      }}
+    >
+      {!retry && (
+        <>
+          <FormField label={t("web.master.field.name")} value={name} set={setName} max={80} />
+          <CabinText strong>{t("web.master.field.category")}</CabinText>
+          <Choices
+            t={t}
+            options={MACHINE_KINDS.map((k) => ({
+              id: k.id,
+              icon: k.icon,
+              title: t(k.id === "other" ? "mobile.add.otherMachine" : `web.diesel.category.${k.id}`),
+            }))}
+            value={category}
+            onChange={(k) => setCategory(k as typeof category)}
+          />
+        </>
+      )}
+      {feedback}
+      <CabinButton
+        title={t(retry ? "web.retry" : "common.save")}
+        tone="primary"
+        icon="check"
+        height={58}
+        loading={busy}
+        disabled={!name.trim()}
+        onPress={() =>
+          void save({
+            op_id: newId(),
+            action: "upsert",
+            entity: "machinery",
+            entity_id: id,
+            payload: { plant_id: plantId, name: name.trim(), category },
           })
         }
       />

@@ -77,7 +77,8 @@ export function TripScreen({
   hideMoney: boolean;
   /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
   canDiscount?: boolean;
-  customerEditor?: (name: string, close: () => void) => ReactNode;
+  /** Form to add a customer; `created` gets the new customer's id so the trip picks it. */
+  customerEditor?: (name: string, close: () => void, created: (id: string) => void) => ReactNode;
   numberAvailable: (prefix: string) => boolean;
   photosAllowed: boolean;
   storageWarning: boolean;
@@ -116,6 +117,16 @@ export function TripScreen({
   }
   const [sheet, setSheet] = useState<Sheet>();
   const [creating, setCreating] = useState<string>();
+  // A customer added from the picker shows up after the next sync tick; pick it as soon as it does.
+  const [added, setAdded] = useState<string>();
+  useEffect(() => {
+    if (!added) return;
+    const party = data.parties.find((p) => p.id === added);
+    if (!party) return;
+    setAdded(undefined);
+    setDraft((old) => selectParty(old, party, old.material));
+    setSheet(undefined);
+  }, [added, data.parties]);
   const [photo, setPhoto] = useState<string>();
   const [gatePhoto, setGatePhoto] = useState<string>();
   const [error, setError] = useState("");
@@ -241,9 +252,13 @@ export function TripScreen({
     <CabinCard style={styles.step}>
       <View style={styles.stepHead}>
         <View style={[styles.badge, done && styles.badgeDone]}>
-          <CabinText strong style={[styles.badgeText, done && styles.badgeTextDone]}>
-            {done ? "✓" : n}
-          </CabinText>
+          {done ? (
+            <Icon name="check" size={16} color="#FFFFFF" />
+          ) : (
+            <CabinText strong style={styles.badgeText}>
+              {n}
+            </CabinText>
+          )}
         </View>
         <CabinText strong style={styles.stepTitle}>
           {title}
@@ -635,7 +650,11 @@ export function TripScreen({
       )}
       {sheet === "party" &&
         (creating !== undefined && customerEditor ? (
-          customerEditor(creating, () => setCreating(undefined))
+          customerEditor(
+            creating,
+            () => setCreating(undefined),
+            (id) => setAdded(id),
+          )
         ) : (
           <Picker
             title={t("trip.selectCustomer")}
@@ -643,6 +662,7 @@ export function TripScreen({
             current={draft.party?.id}
             t={t}
             addLabel={t("Add customer")}
+            icon="user"
             add={customerEditor ? setCreating : undefined}
             close={() => setSheet(undefined)}
             options={data.parties.map((p) => ({
@@ -1030,7 +1050,6 @@ const styles = StyleSheet.create({
   },
   badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
   badgeText: { fontSize: 15, color: palette.secondary },
-  badgeTextDone: { color: "#FFFFFF" },
   stepTitle: { fontSize: 16 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   plate: { flexGrow: 1, flexBasis: "45%" },

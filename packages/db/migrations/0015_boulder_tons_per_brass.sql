@@ -1,0 +1,1 @@
+ALTER TABLE "plant_settings" ADD COLUMN "boulder_tons_per_brass_milli" integer DEFAULT 4500 NOT NULL;

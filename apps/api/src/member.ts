@@ -232,6 +232,7 @@ export async function getMe(deps: { db: Db; auth: Auth }, req: FastifyRequest) {
           rejectedLoadTracking: settings.rejectedLoadTracking,
           boulderIntake: settings.boulderIntake,
           boulderSlipPrint: settings.boulderSlipPrint,
+          boulderTonsPerBrassMilli: settings.boulderTonsPerBrassMilli,
         },
       })
       .from(p)

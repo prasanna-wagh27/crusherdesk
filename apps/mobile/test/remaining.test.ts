@@ -714,7 +714,9 @@ it("diesel log: Hide Money devices send the amount but keep none locally, and to
   expect(todayFuel(sess, plantId, now)).toEqual([
     {
       id,
+      date: "2026-12-05",
       name: "MH12FU0001",
+      machine: false,
       litresMilli: 40_000,
       amountPaise: null,
       payMethod: null,

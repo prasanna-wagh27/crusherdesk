@@ -60,6 +60,8 @@ export interface Plant {
   photoRequired?: Record<string, boolean>;
   boulderIntake?: boolean;
   boulderSlipPrint?: boolean;
+  /** Boulder typed in brass is saved as tons: 1 brass = this many tons x1000 (plant setting, default 4.5 t). */
+  boulderTonsPerBrassMilli?: number;
   rejectedLoadTracking?: boolean;
 }
 export interface Hint {

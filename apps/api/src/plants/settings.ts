@@ -24,6 +24,8 @@ export const SettingsBody = z
     rejected_load_tracking: z.boolean(),
     boulder_intake: z.boolean(),
     boulder_slip_print: z.boolean(),
+    // Boulder typed in brass on the phone is stored as tons: 1 brass = this many tons (x1000).
+    boulder_tons_per_brass_milli: z.number().int().min(1000).max(10_000),
     oversell: z.enum(["warn", "block"]),
     day_close_roles: z.array(RoleCode).min(1),
     challan_lang: Language,
@@ -54,6 +56,7 @@ const present = (
   rejected_load_tracking: s.rejectedLoadTracking,
   boulder_intake: s.boulderIntake,
   boulder_slip_print: s.boulderSlipPrint,
+  boulder_tons_per_brass_milli: s.boulderTonsPerBrassMilli,
   oversell: s.oversell,
   day_close_roles: s.dayCloseRoles,
   challan_lang: s.challanLang,
@@ -135,6 +138,9 @@ export async function putSettings(
         ...(b.rejected_load_tracking !== undefined && { rejectedLoadTracking: b.rejected_load_tracking }),
         ...(b.boulder_intake !== undefined && { boulderIntake: b.boulder_intake }),
         ...(b.boulder_slip_print !== undefined && { boulderSlipPrint: b.boulder_slip_print }),
+        ...(b.boulder_tons_per_brass_milli !== undefined && {
+          boulderTonsPerBrassMilli: b.boulder_tons_per_brass_milli,
+        }),
         ...(b.oversell !== undefined && { oversell: b.oversell }),
         ...(b.day_close_roles !== undefined && { dayCloseRoles: b.day_close_roles }),
         ...(b.challan_lang !== undefined && { challanLang: b.challan_lang }),

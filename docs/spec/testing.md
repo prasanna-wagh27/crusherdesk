@@ -161,6 +161,20 @@ Fixes from the 16 Dec phone test. Pure decisions are unit tested; layout needs a
 - [x] Boulder & royalty is listed in More only where the plant uses royalty or boulder intake (both off by default for a new plant, as in `plant_settings` and admin onboarding) — `apps/mobile/test/trip-flow.test.ts`
 - [ ] Status bar icons are dark on the white header so the clock and battery show; cabin text gets at least 1.35× (1.5× by default) line height so Marathi matras are not cut at the top — _typecheck only, needs a phone_
 
+## Cabin pickers, boulder in brass, diesel log and customer dates
+
+Fixes from the 17 Dec phone test. Pure logic is unit tested; layout needs a pass on a real phone (noted in italics).
+
+- [x] Every fixed translation key the mobile app uses exists in Marathi, Hindi and English (the customer date button showed `mobile.customDates`); month and weekday lists have 12 and 7 names — `apps/mobile/test/i18n-keys.test.ts`
+- [x] Boulder can be entered by tonne, by brass or by trip, one load or several: brass is stored as tons at the plant's `boulder_tons_per_brass_milli` (default 4.5 t, set on the web between 1 and 10 t and sent to phones), a typed brass rate keeps the exact amount (sent per trip), no rate or Hide Money is priced by the server per tonne, a per-trip load may leave tons to the truck's usual load — `apps/mobile/test/cabin-ux.test.ts`, `apps/api/test/boulder-intake.test.ts`
+- [x] Boulder summary above Save adds up loads, brass, tons and amount; Save stays off until a vehicle and the needed quantity are in; weighed tons are gross − tare — `apps/mobile/test/cabin-ux.test.ts` _(screen order vehicle → supplier → how measured → quantity → rate needs a phone)_
+- [x] Diesel log lists any date range newest first, all or only trucks or machines, amounts only for money viewers; today's total is the same query for one day — `apps/mobile/test/cabin-ux.test.ts` _(date bands and filters need a phone)_
+- [x] Date lists and pickers say Today / Yesterday / "शुक्र, 11 डिसें", ranges read "11 डिसें – 17 डिसें", quick ranges are Today, 7 days, 30 days, this month, last month, and the calendar picks a range in two taps (Monday-first weeks, no future days) — `apps/mobile/test/cabin-ux.test.ts` _(calendar sheet needs a phone)_
+- [ ] Dropdowns everywhere a list is picked (vehicle, customer, supplier, transporter, pump, machine, payment party, handover recipient, expense type, transaction type), each with an icon tile and a search; a search that finds nothing offers a large orange "Add" with the typed text; operators can add customers, suppliers and transporters (the server already allowed it), owners and allowed partners can add machines, others see "ask the office"; a customer added from New trip is picked at once — _typecheck only, needs a phone_
+- [ ] Cash: the type list says what each choice means (पैसे मिळाले (ग्राहकाकडून), पैसे दिले (पुरवठादार / वाहतूकदाराला), खर्च, रोख सुपूर्द, डिझेल) with green / red / amber / blue / purple icons; expense type is a dropdown of recent and standard types plus a new one; Save needs the party, recipient or type — _typecheck only, needs a phone_
+- [ ] Customers: Add customer is the orange button for every role; customer rows carry a green / amber / red icon by balance; a customer's trips are grouped under coloured date bands with the truck number as a yellow plate and the challan small; Call and WhatsApp are green — _typecheck only, needs a phone_
+- [ ] No emoji or symbol glyphs on cabin screens: keypad delete, done steps and ticks are icons — _typecheck only, needs a phone_
+
 ## Coverage gates
 
 `pnpm test:coverage` runs every package's tests (`vitest.config.mts`, one project per app/package, one merged v8 report in `coverage/`) and fails below:

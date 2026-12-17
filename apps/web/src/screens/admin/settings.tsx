@@ -80,8 +80,10 @@ function PlantSettings({ settings }: { settings: Settings }) {
   // GST is typed as a percent and the royalty alert in brass; the patch holds basis points / milli-brass.
   const [gst, setGst] = useState<string>();
   const [royalty, setRoyalty] = useState<string>();
+  const [brass, setBrass] = useState<string>();
   const badNumbers = [
     gst !== undefined && scaledIn(gst, 2, 0, 2800) === undefined && "gst",
+    brass !== undefined && scaledIn(brass, 3, 1000, 10_000) === undefined && "brass",
     royalty?.trim() && scaledIn(royalty, 3, 0) === undefined && "royalty",
   ].filter((name): name is string => Boolean(name));
   const save = useMutation({
@@ -93,6 +95,7 @@ function PlantSettings({ settings }: { settings: Settings }) {
       setPatch({});
       setGst(undefined);
       setRoyalty(undefined);
+      setBrass(undefined);
     },
   });
   const select = <K extends keyof Patch>(name: K, ids: string[], label: (id: string) => string) => (
@@ -207,6 +210,22 @@ function PlantSettings({ settings }: { settings: Settings }) {
             );
           }}
         />
+        {(patch.boulder_intake ?? settings.boulder_intake) && (
+          <TextField
+            name="boulder-tons-per-brass"
+            label={t("web.settings.boulder_tons_per_brass_milli")}
+            inputMode="decimal"
+            value={brass ?? unscaled(settings.boulder_tons_per_brass_milli, 3)}
+            error={badNumbers.includes("brass") ? t("web.error.tonsPerBrass") : undefined}
+            onChange={(e) => {
+              setBrass(e.target.value);
+              const milli = scaledIn(e.target.value, 3, 1000, 10_000);
+              setPatch(({ boulder_tons_per_brass_milli: _, ...old }) =>
+                milli === undefined ? old : { ...old, boulder_tons_per_brass_milli: milli },
+              );
+            }}
+          />
+        )}
       </fieldset>
       <fieldset className="grid gap-2" disabled={save.isPending}>
         <legend className="mb-2 font-bold">{t("web.settings.day_close_roles")}</legend>

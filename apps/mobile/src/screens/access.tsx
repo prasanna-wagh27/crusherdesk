@@ -18,6 +18,7 @@ import {
   CabinButton,
   CabinCard,
   CabinText,
+  Icon,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -39,7 +40,6 @@ const LANGUAGES: { id: Language; name: string; sub: string }[] = [
 const LANGUAGE_TITLE = "Choose your language · भाषा निवडा";
 const LANGUAGE_BODY = "You can change this any time from Settings.\nहे तुम्ही सेटिंगमधून केव्हाही बदलू शकता.";
 const TRANSLATE = "文A";
-const CHECK = "✓";
 
 /** First screen after install (and from the Language link on login): one tap picks the language. */
 export function LanguageScreen({
@@ -84,9 +84,7 @@ export function LanguageScreen({
                 </View>
                 {on && (
                   <View style={styles.check}>
-                    <CabinText strong style={styles.checkText}>
-                      {CHECK}
-                    </CabinText>
+                    <Icon name="check" size={16} color="#FFFFFF" />
                   </View>
                 )}
               </Pressable>
@@ -560,7 +558,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  checkText: { color: "#FFFFFF", fontSize: 14, lineHeight: 18 },
   form: { alignSelf: "center", width: "100%", maxWidth: 490, gap: 12, padding: 18 },
   title: { fontSize: 24, lineHeight: 34 },
   muted: { color: palette.secondary },

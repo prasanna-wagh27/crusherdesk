@@ -66,6 +66,7 @@ create table plant_settings (plant_id uuid primary key references plants(id), ac
   royalty_as_bill_line boolean not null default false, photo_required jsonb not null default '{}',
   signed_slip_tracking boolean not null default false, rejected_load_tracking boolean not null default false,
   boulder_intake boolean not null default false,
+  boulder_tons_per_brass_milli int not null default 4500,          -- migration 0015: boulder typed in brass -> tons (API: 1000..10000)
   oversell text not null default 'warn',                            -- warn|block
   day_close_roles role_code[] not null default '{owner,partner,accountant}',
   challan_lang text not null default 'mr', paper text not null default '80mm',  -- 80mm|58mm|a4

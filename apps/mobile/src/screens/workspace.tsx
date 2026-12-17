@@ -44,13 +44,11 @@ import { printBoulderSlip, printerController, printReceipt } from "../core/print
 import { type CabinSession, PIN_KEY, readPin, writePin } from "../core/session.ts";
 import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
+import { BoulderScreen, CashScreen, DieselScreen } from "./entries.tsx";
 import { HomeScreen } from "./home.tsx";
 import { CustomerEditor, RateEditor } from "./masters.tsx";
 import {
-  BoulderScreen,
-  CashScreen,
   CustomerShare,
-  DieselScreen,
   OperatorPasswords,
   OwnerScreen,
   type QuickAction,
@@ -640,19 +638,16 @@ export function Workspace({
                   prices={local.prices}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
-                  customerEditor={
-                    can(session.me.membership, "settings")
-                      ? (name, close) => (
-                          <CustomerEditor
-                            session={session}
-                            engine={engine}
-                            t={t}
-                            initialName={name}
-                            close={close}
-                          />
-                        )
-                      : undefined
-                  }
+                  customerEditor={(name, close, created) => (
+                    <CustomerEditor
+                      session={session}
+                      engine={engine}
+                      t={t}
+                      initialName={name}
+                      close={close}
+                      created={created}
+                    />
+                  )}
                   storageWarning={state.storageWarning}
                   clockUnknown={state.clockUnknown}
                   photosAllowed={state.photosAllowed}

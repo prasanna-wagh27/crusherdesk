@@ -27,9 +27,27 @@ export const palette = {
   brand: "#F76B15",
   brandSoft: "#FFF4E8",
   green: "#218358",
+  greenSoft: "#E6F4EC",
   red: "#CE2C31",
+  redSoft: "#FDECEC",
   amber: "#8A5A00",
+  amberSoft: "#FFF3D6",
+  blue: "#1F5FAD",
+  blueSoft: "#E8F0FB",
+  purple: "#6B3FA0",
+  purpleSoft: "#F1EAFA",
 };
+
+/** Colour pairs (strong, soft) for icon tiles, date bands and coloured cards. */
+export const tones = {
+  brand: [palette.brand, palette.brandSoft],
+  green: [palette.green, palette.greenSoft],
+  red: [palette.red, palette.redSoft],
+  amber: [palette.amber, palette.amberSoft],
+  blue: [palette.blue, palette.blueSoft],
+  purple: [palette.purple, palette.purpleSoft],
+} as const;
+export type ToneName = keyof typeof tones;
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 type Tone = "primary" | "secondary" | "success" | "danger" | "warning";
 
@@ -182,9 +200,13 @@ export function BigNumericPad({
                 }
                 onPress={() => onKey(key)}
               >
-                <CabinText strong style={styles.digit}>
-                  {key}
-                </CabinText>
+                {key === "⌫" ? (
+                  <Feather name="delete" size={26} color={palette.text} />
+                ) : (
+                  <CabinText strong style={styles.digit}>
+                    {key}
+                  </CabinText>
+                )}
               </Button>
             ),
           )}

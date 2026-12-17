@@ -8,6 +8,7 @@ import {
   newId,
   normalizeReg,
   type PayMethod,
+  roundDiv,
 } from "@crusherdesk/shared";
 
 export { isDieselCategory };
@@ -398,9 +399,18 @@ export function saveCash(
 export type BoulderDraft = {
   reg: string;
   supplier: string;
-  mode: "per_ton" | "per_trip" | "bulk";
+  /**
+   * How the load is measured and priced: by tonne, by brass or by trip. "bulk" is the older name for
+   * several per-trip loads at once (same as `per_trip` with `bulk`).
+   */
+  mode: "per_ton" | "per_brass" | "per_trip" | "bulk";
+  /** Several identical loads in one go (`trips` of them). */
+  bulk?: boolean;
   trips: string;
   tons: string;
+  /** Brass per load when `mode` is `per_brass`, up to 3 decimals. */
+  brass?: string;
+  /** Rupees per tonne, per brass or per trip, as `mode` says. */
   rate: string;
   /** Weighed entry (single only), in kg. Tare falls back to the vehicle's last tare. */
   gross?: string;
@@ -411,6 +421,70 @@ export type BoulderDraft = {
   transporter?: string;
   transport?: string;
 };
+
+export const DEFAULT_TONS_PER_BRASS_MILLI = 4500;
+
+/** Brass (x1000) to tons (x1000) at the plant's boulder factor, half away from zero. */
+export const brassToTonsMilli = (brassMilli: number, tonsPerBrassMilli: number) =>
+  roundDiv(brassMilli * tonsPerBrassMilli, 1000);
+
+/**
+ * What one Save adds up to, for the summary above Save and to decide whether Save is ready.
+ * Null while a needed number is missing or wrong. Tons are null when unknown (a per-trip load the
+ * phone has no tons for: the server uses the truck's usual load).
+ */
+export function boulderPreview(
+  draft: Pick<BoulderDraft, "mode" | "bulk" | "trips" | "tons" | "brass" | "rate" | "gross" | "weighed">,
+  tonsPerBrassMilli = DEFAULT_TONS_PER_BRASS_MILLI,
+  tareKg: number | null = null,
+) {
+  const bulk = draft.bulk === true || draft.mode === "bulk";
+  const basis = draft.mode === "bulk" ? "per_trip" : draft.mode;
+  const loads = bulk ? decimal(draft.trips, 0) : 1;
+  if (!loads || loads > 200) return null;
+  let tons: number | null = null;
+  let brass: number | null = null;
+  if (draft.weighed && !bulk && basis !== "per_brass") {
+    const gross = decimal(draft.gross ?? "", 0);
+    if (!gross || tareKg === null || gross <= tareKg) return null;
+    tons = gross - tareKg;
+  } else if (basis === "per_brass") {
+    brass = decimal(draft.brass ?? "", 3);
+    if (!brass) return null;
+    tons = brassToTonsMilli(brass, tonsPerBrassMilli);
+  } else if (basis === "per_ton" || draft.tons) {
+    tons = decimal(draft.tons, 3);
+    if (!tons) return null;
+  }
+  const rate = draft.rate ? decimal(draft.rate, 2) : null;
+  if (draft.rate && !rate) return null;
+  const each =
+    rate === null
+      ? null
+      : basis === "per_trip"
+        ? rate
+        : basis === "per_brass"
+          ? roundDiv(brass! * rate, 1000)
+          : roundDiv(tons! * rate, 1000);
+  return {
+    loads,
+    tonsMilli: tons === null ? null : tons * loads,
+    brassMilli: brass === null ? null : brass * loads,
+    amountPaise: each === null ? null : each * loads,
+  };
+}
+
+/** The truck's usual boulder load (tons x1000), set by the office; null when not set or unknown truck. */
+export function boulderTonsPerTrip(db: LocalDatabase, reg: string) {
+  const plate = normalizeReg(reg);
+  if (!plate) return null;
+  return (
+    db.one<{ tons: number | null }>(
+      "SELECT boulder_tons_per_trip_milli AS tons FROM vehicles WHERE reg_no = ? AND deleted_at IS NULL",
+      plate,
+    )?.tons ?? null
+  );
+}
 
 /** The vehicle's last weighed tare (kg), to pre-fill the tare field. */
 export function boulderTare(db: LocalDatabase, reg: string) {
@@ -451,11 +525,12 @@ export function saveBoulder(
   if (!can(member, "boulder.create", plant)) throw new TripIssue("cabin.forbidden");
   const reg = normalizeReg(draft.reg);
   if (!reg || reg.length > 20) throw new TripIssue("cabin.incomplete");
-  const bulk = draft.mode === "bulk";
+  const bulk = draft.bulk === true || draft.mode === "bulk";
+  const basis = draft.mode === "bulk" ? "per_trip" : draft.mode;
   const count = bulk ? positive(draft.trips, 0) : 1;
   if (count > 200) throw new TripIssue("cabin.batchLimit");
   if (draft.weighed && !draft.gross) throw new TripIssue("cabin.boulder.grossNeeded");
-  const weighed = !!draft.gross;
+  const weighed = !!draft.gross && basis !== "per_brass";
   if (weighed && bulk) throw new TripIssue("cabin.incomplete");
   const gross = weighed ? positive(draft.gross ?? "", 0) : null;
   const tare = weighed
@@ -464,8 +539,25 @@ export function saveBoulder(
       : (boulderTare(session.db, reg) ?? Number.NaN)
     : null;
   if (weighed && !(Number.isSafeInteger(tare) && gross! > tare!)) throw new TripIssue("cabin.incomplete");
-  const tons = !weighed && (draft.tons || draft.mode === "per_ton") ? positive(draft.tons, 3) : null;
-  const rate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
+  const perBrass = (
+    session.me.plants.find((p) => p.id === plant)?.settings as { boulderTonsPerBrassMilli?: unknown }
+  )?.boulderTonsPerBrassMilli;
+  const brass = basis === "per_brass" ? positive(draft.brass ?? "", 3) : null;
+  const tons =
+    brass !== null
+      ? brassToTonsMilli(
+          brass,
+          typeof perBrass === "number" && perBrass > 0 ? perBrass : DEFAULT_TONS_PER_BRASS_MILLI,
+        )
+      : !weighed && (draft.tons || basis === "per_ton")
+        ? positive(draft.tons, 3)
+        : null;
+  const typedRate = !member.hideMoney && draft.rate ? positive(draft.rate, 2) : undefined;
+  // A brass rate is kept exact: the load's amount is sent as a per-trip price (brass x rate), so no
+  // per-tonne conversion rounds it. Without a typed rate the server prices the tons from its rate card.
+  const rate = typedRate !== undefined && brass !== null ? roundDiv(brass * typedRate, 1000) : typedRate;
+  const billing =
+    basis === "per_ton" || (basis === "per_brass" && rate === undefined) ? "per_ton" : "per_trip";
   const transport = !member.hideMoney && draft.transport ? positive(draft.transport, 2) : undefined;
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
   if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
@@ -494,7 +586,7 @@ export function saveBoulder(
             transporter_id: draft.transporter || null,
             vehicle_reg: reg,
             vehicle_id: vehicle?.id,
-            billing: draft.mode === "per_ton" ? "per_ton" : "per_trip",
+            billing,
             batch_id: batch,
             proof_ids: proof?.attachment ? [proof.attachment] : undefined,
             tons_milli: tons,
@@ -515,13 +607,11 @@ export function saveBoulder(
  * Bulk boulder copies the tons and the rate onto every trip, so the screen shows what the whole batch
  * adds up to before Save. Null until the trip count and tons are both valid.
  */
-export function boulderBatch(draft: Pick<BoulderDraft, "mode" | "trips" | "tons" | "rate">) {
-  if (draft.mode !== "bulk") return null;
-  const trips = decimal(draft.trips, 0);
-  const tons = decimal(draft.tons, 3);
-  if (!trips || !tons || trips > 200) return null;
-  const rate = draft.rate ? decimal(draft.rate, 2) : null;
-  return { trips, tonsMilli: trips * tons, amountPaise: rate ? trips * rate : null };
+export function boulderBatch(draft: Pick<BoulderDraft, "mode" | "bulk" | "trips" | "tons" | "rate">) {
+  if (draft.mode !== "bulk" && !draft.bulk) return null;
+  const all = boulderPreview(draft);
+  if (!all || all.tonsMilli === null) return null;
+  return { trips: all.loads, tonsMilli: all.tonsMilli, amountPaise: all.amountPaise };
 }
 
 /** The owner card's bottom line: what came in today minus today's expenses, so the rows above add up to it. */
@@ -576,22 +666,42 @@ export function fuelMachinery(db: LocalDatabase, plant: string) {
 /** Today's diesel entries of the plant, newest first, with the truck or machine's name. Amounts only for money viewers. */
 export function todayFuel(session: CabinSession, plant: string, now = new Date()) {
   const date = businessDateIST(now);
+  return fuelLog(session, plant, date, date);
+}
+
+/**
+ * The Diesel Log: entries of the plant between two business dates (inclusive), newest first, with the
+ * truck or machine's name. `target` narrows to trucks or machines. Amounts only for money viewers.
+ */
+export function fuelLog(
+  session: CabinSession,
+  plant: string,
+  from: string,
+  to: string,
+  target?: "truck" | "machine",
+) {
   const hide = session.me.membership.hideMoney;
   return session.db
     .all<Record<string, unknown>>(
-      `SELECT f.id, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km, f.hour_meter_tenth,
-         COALESCE(f.vehicle_reg, v.reg_no, m.name) AS name
+      `SELECT f.id, f.business_date, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km,
+         f.hour_meter_tenth, f.machinery_id, COALESCE(f.vehicle_reg, v.reg_no, m.name) AS name
        FROM fuel_entries f
        LEFT JOIN vehicles v ON v.id = f.vehicle_id
        LEFT JOIN machinery m ON m.id = f.machinery_id
-       WHERE f.plant_id = ? AND f.business_date = ? AND f.deleted_at IS NULL
-       ORDER BY f.device_at DESC, f.id DESC`,
+       WHERE f.plant_id = ? AND f.business_date BETWEEN ? AND ? AND f.deleted_at IS NULL
+         AND (? IS NULL OR (f.machinery_id IS NOT NULL) = (? = 'machine'))
+       ORDER BY f.business_date DESC, f.device_at DESC, f.id DESC`,
       plant,
-      date,
+      from,
+      to,
+      target ?? null,
+      target ?? null,
     )
     .map((row) => ({
       id: String(row.id),
+      date: String(row.business_date),
       name: String(row.name ?? ""),
+      machine: row.machinery_id != null,
       litresMilli: Number(row.litres_milli),
       odometer: row.odometer_km == null ? null : Number(row.odometer_km),
       hoursTenth: row.hour_meter_tenth == null ? null : Number(row.hour_meter_tenth),

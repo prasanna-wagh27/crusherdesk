@@ -17,7 +17,39 @@ import {
   palette,
   pillColors,
   type T,
+  type ToneName,
+  tones,
 } from "./cabin.tsx";
+
+/** A coloured rounded square with an icon: marks sections, list rows and choices at a glance. */
+export function IconTile({
+  icon,
+  tone = "brand",
+  size = 40,
+  solid,
+}: {
+  icon: IconName;
+  tone?: ToneName;
+  size?: number;
+  /** Filled with the strong colour and a white icon (a picked choice). */
+  solid?: boolean;
+}) {
+  const [strong, soft] = tones[tone];
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size * 0.3,
+        backgroundColor: solid ? strong : soft,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <Icon name={icon} size={Math.round(size * 0.5)} color={solid ? "#FFFFFF" : strong} />
+    </View>
+  );
+}
 
 /** Shared layout for the cabin work pages, matching Home and the trip entry. */
 
@@ -36,7 +68,7 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <View style={styles.flex}>
+    <View style={[styles.flex, styles.page]}>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.titleRow}>
           <View style={styles.flex}>
@@ -61,17 +93,23 @@ export function Section({
   right,
   children,
   style,
+  icon,
+  tone,
 }: {
   title?: string;
   hint?: string;
   right?: ReactNode;
   children?: ReactNode;
   style?: ViewProps["style"];
+  /** Coloured icon tile before the heading. */
+  icon?: IconName;
+  tone?: ToneName;
 }) {
   return (
     <CabinCard style={[styles.section, style]}>
       {(!!title || !!right) && (
         <View style={styles.sectionHead}>
+          {icon && <IconTile icon={icon} tone={tone} size={34} />}
           <View style={styles.flex}>
             {!!title && (
               <CabinText strong style={styles.sectionTitle}>
@@ -88,7 +126,14 @@ export function Section({
   );
 }
 
-export type Option = { id: string; title: string; hint?: string; testID?: string; disabled?: boolean };
+export type Option = {
+  id: string;
+  title: string;
+  hint?: string;
+  testID?: string;
+  disabled?: boolean;
+  icon?: IconName;
+};
 
 /** Two to four modes side by side (Truck / Machine, Per tonne / Per trip / Bulk). */
 export function Segmented({
@@ -114,6 +159,7 @@ export function Segmented({
             onPress={() => onChange(o.id)}
             style={[styles.segment, on && styles.segmentOn, o.disabled && styles.faded]}
           >
+            {o.icon && <Icon name={o.icon} size={20} color={on ? palette.brand : palette.secondary} />}
             <CabinText
               strong={on}
               numberOfLines={2}
@@ -161,6 +207,7 @@ export function Choices({
           testID={o.testID}
           title={o.title}
           hint={o.hint}
+          icon={o.icon}
           lines={2}
           selected={o.id === value}
           disabled={o.disabled}
@@ -334,15 +381,19 @@ export function Row({
   right,
   tone,
   first,
+  left,
 }: {
   title: ReactNode;
   detail?: string;
   right?: ReactNode;
   tone?: "warning";
   first?: boolean;
+  /** Icon tile or plate before the text. */
+  left?: ReactNode;
 }) {
   return (
     <View style={[styles.row, !first && styles.rowLine, tone === "warning" && styles.rowWarning]}>
+      {left}
       <View style={styles.flex}>
         {typeof title === "string" ? (
           <CabinText strong numberOfLines={1}>
@@ -362,6 +413,71 @@ export function Row({
   );
 }
 
+/** A truck number styled like an Indian commercial plate (yellow, black border). */
+export function Plate({ reg }: { reg: string }) {
+  return (
+    <View style={styles.plate}>
+      <CabinText strong numberOfLines={1} style={styles.plateText}>
+        {reg}
+      </CabinText>
+    </View>
+  );
+}
+
+/** A coloured date heading over the rows of that day, with the day's total on the right. */
+export function DateBand({ title, right }: { title: string; right?: string }) {
+  return (
+    <View style={styles.band} accessibilityRole="header">
+      <Icon name="calendar" size={18} color={palette.brand} />
+      <CabinText strong style={styles.bandTitle}>
+        {title}
+      </CabinText>
+      {!!right && (
+        <CabinText strong numberOfLines={1} style={styles.bandRight}>
+          {right}
+        </CabinText>
+      )}
+    </View>
+  );
+}
+
+/** A coloured summary card: what Save will record, read back in one place. */
+export function SummaryCard({
+  icon,
+  title,
+  lines,
+  value,
+  tone = "brand",
+}: {
+  icon: IconName;
+  title: string;
+  lines: string[];
+  value?: string;
+  tone?: ToneName;
+}) {
+  const [strong, soft] = tones[tone];
+  return (
+    <View style={[styles.summary, { backgroundColor: soft, borderColor: strong }]}>
+      <IconTile icon={icon} tone={tone} solid size={42} />
+      <View style={styles.flex}>
+        <CabinText strong style={{ color: strong, fontSize: 14 }}>
+          {title}
+        </CabinText>
+        {lines.filter(Boolean).map((line) => (
+          <CabinText key={line} strong numberOfLines={2}>
+            {line}
+          </CabinText>
+        ))}
+      </View>
+      {!!value && (
+        <CabinText strong style={[styles.summaryValue, { color: strong }]}>
+          {value}
+        </CabinText>
+      )}
+    </View>
+  );
+}
+
 export const kit = StyleSheet.create({
   /** Two items side by side in a row. */
   pair: { flexDirection: "row", gap: 8 },
@@ -372,6 +488,7 @@ export const kit = StyleSheet.create({
 
 const styles = StyleSheet.create({
   flex: { flex: 1, minWidth: 0 },
+  page: { backgroundColor: palette.background },
   faded: { opacity: 0.4 },
   body: { paddingHorizontal: 16, paddingTop: 18, gap: 12, paddingBottom: 24 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -395,7 +512,7 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 4,
     borderRadius: 14,
-    backgroundColor: palette.background,
+    backgroundColor: "#EBEBEB",
     borderWidth: 1,
     borderColor: palette.border,
   },
@@ -406,8 +523,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
+    gap: 2,
   },
-  segmentOn: { backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, elevation: 2 },
+  segmentOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.brand, elevation: 2 },
   segmentText: { fontSize: 14, textAlign: "center" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tiles: {
@@ -469,6 +587,38 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 60, paddingVertical: 8 },
+  band: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: palette.brandSoft,
+    borderLeftWidth: 4,
+    borderLeftColor: palette.brand,
+  },
+  plate: {
+    alignSelf: "flex-start",
+    borderWidth: 2,
+    borderColor: "#1A1A1A",
+    backgroundColor: "#FFD84D",
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 1,
+  },
+  plateText: { fontSize: 15, color: "#1A1A1A", letterSpacing: 0.5 },
+  bandTitle: { flex: 1, color: palette.brand, fontSize: 16 },
+  bandRight: { color: palette.text, fontSize: 14, flexShrink: 1 },
+  summary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1.5,
+  },
+  summaryValue: { fontSize: 20 },
   rowLine: { borderTopWidth: 1, borderTopColor: palette.border },
   rowWarning: { backgroundColor: "#FFF9E6", marginHorizontal: -14, paddingHorizontal: 14 },
 });
