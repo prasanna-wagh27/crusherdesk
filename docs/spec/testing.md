@@ -560,3 +560,8 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - `apps/mobile/maestro/cabin-layout.yaml` checks Customers, trip history, More → Diesel → logs, and New Trip from an unlocked Marathi workspace. Verify the bottom tabs stay above the gesture bar and the sheet clears the status bar.
 - `apps/mobile/maestro/steps/save-offline-trip.yaml` and `apps/mobile/maestro/trip-print.yaml` scroll to the quantity input and use the system keyboard. Confirm the chosen vehicle, customer, material and quantity persist in trip history after saving.
 - `apps/mobile/test/cabin-ux.test.ts` verifies offline diesel totals, plant and machine filtering, and deduplication when the saved entry syncs.
+
+### Cabin registers and dropdowns
+- `apps/mobile/test/remaining.test.ts` checks receipts, payments, expenses and handovers separately, including local saves before sync, an IST midnight boundary, deleted rows, cross-plant access, Hide Money and duplicate prevention after sync.
+- `apps/mobile/maestro/cabin-layout.yaml` opens the diesel register from More, switches machine and truck filters, opens New entry, returns to the list and checks the New Trip vehicle dropdown.
+- On Android, check the owner shortcuts, cash tabs, search and date range, the three trip filters and the vehicle and customer dropdowns. Verify that a new cash entry appears in its own tab and that closing a dropdown leaves the other fields intact.

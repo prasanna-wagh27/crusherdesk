@@ -16,7 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
-import { Icon as Glyph } from "./app.tsx";
+import { DropdownScope, Icon as Glyph } from "./app.tsx";
 import { Button, Card, Text } from "./ui/primitives.tsx";
 
 /**
@@ -398,7 +398,7 @@ export function ScreenShell({
       </View>
       {/* SDK 54 is edge-to-edge: the window no longer shrinks for the keyboard, so long forms move up here. */}
       <KeyboardAvoidingView className="flex-1" behavior="padding">
-        {children}
+        <DropdownScope>{children}</DropdownScope>
       </KeyboardAvoidingView>
       {tabs}
     </View>

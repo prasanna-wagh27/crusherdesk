@@ -11,6 +11,8 @@ import {
   boulderTare,
   canEndTrip,
   canReadBalances,
+  cashKinds,
+  cashLog,
   customerPdf,
   dieselPrefill,
   editCabinTrip,
@@ -715,6 +717,7 @@ it("diesel log: Hide Money devices send the amount but keep none locally, and to
     {
       id,
       date: "2026-12-05",
+      at: now.toISOString(),
       name: "MH12FU0001",
       machine: false,
       litresMilli: 40_000,
@@ -994,4 +997,46 @@ it("keeps credits separate from payment debits and shows all statement postings"
   expect(tab("nav.trips")).toEqual(postings.slice(0, 1));
   expect(tab("web.entity.payments")).toEqual(postings.slice(1, 3));
   expect(tab("cabin.credits")).toEqual([postings[1], postings[3]]);
+});
+
+it("separates payments, daily expenses and handovers across sync and IST midnight", () => {
+  const owner = session("owner");
+  const day = "2026-12-05";
+  const log = (kind: Parameters<typeof cashLog>[2]) => cashLog(owner, plantId, kind, day, day);
+  db().replace("parties", { id: "buyer", name: "Patil" });
+  const { id } = saveCash(
+    owner,
+    plantId,
+    { kind: "in", party: "buyer", method: "upi", amount: "17.15" },
+    now,
+  );
+  saveCash(owner, plantId, { kind: "out", party: "buyer", method: "cash", amount: "5" }, now);
+  saveCash(owner, plantId, { kind: "expense", category: "Tea", method: "cash", amount: "3" }, now);
+  saveCash(
+    owner,
+    plantId,
+    { kind: "expense", category: "Tomorrow", method: "cash", amount: "9" },
+    new Date("2026-12-05T18:30:00Z"),
+  );
+  saveCash(owner, plantId, { kind: "handover", recipient: "receiver", amount: "12", note: "Office" }, now);
+  expect(log("in")).toMatchObject([{ name: "Patil", method: "upi", amount: 1715 }]);
+  expect(log("out")).toMatchObject([{ amount: 500 }]);
+  expect(log("expense")).toMatchObject([{ name: "Tea", amount: 300 }]);
+  expect(log("handover")).toMatchObject([{ name: "Receiver", amount: 1200 }]);
+  db().replace("payments", {
+    id,
+    plantId,
+    partyId: "buyer",
+    direction: "in",
+    method: "upi",
+    amountPaise: 1715,
+    businessDate: day,
+  });
+  expect(log("in")).toHaveLength(1);
+  db().run("UPDATE payments SET deleted_at=? WHERE id=?", now.toISOString(), id);
+  expect(log("in")).toEqual([]);
+  expect(cashKinds(session(), plantId)).not.toContain("out");
+  expect(cashLog(session(), plantId, "out", day, day)).toEqual([]);
+  expect(cashLog(session("operator", true), plantId, "expense", day, day)).toEqual([]);
+  expect(() => cashLog(owner, "other", "expense", day, day)).toThrow("cabin.forbidden");
 });

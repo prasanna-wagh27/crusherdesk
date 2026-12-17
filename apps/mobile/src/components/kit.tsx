@@ -246,7 +246,7 @@ export function ActionGrid({
           className="min-h-20 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 py-2 active:bg-muted"
         >
           <ThemeIcon name={a.icon} size={22} tone="primary" />
-          <CabinText strong className="text-center text-sm">
+          <CabinText strong numberOfLines={1} adjustsFontSizeToFit className="w-full text-center text-sm">
             {a.title}
           </CabinText>
         </Pressable>

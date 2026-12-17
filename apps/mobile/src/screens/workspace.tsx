@@ -113,7 +113,7 @@ export function Workspace({
   const [state, setState] = useState(initialState);
   const [printOnline, setPrintOnline] = useState(false);
   const [page, setPage] = useState<Page>("home");
-  const [cashEntry, setCashEntry] = useState<"expense" | "in" | "handover">();
+  const [cashEntry, setCashEntry] = useState<"expense" | "in" | "out" | "handover">();
   const [dieselFill, setDieselFill] = useState<Pick<FuelDraft, "amount" | "payMethod">>();
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
   const [pin, setPin] = useState<Pin | null>(null);
@@ -296,7 +296,7 @@ export function Workspace({
   }
 
   function quick(action: QuickAction) {
-    if (action === "expense" || action === "in" || action === "handover") {
+    if (action === "expense" || action === "in" || action === "out" || action === "handover") {
       go("cash");
       setCashEntry(action);
     } else go(action);

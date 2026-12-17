@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
-import { Chip, PickerSheet } from "../components/app.tsx";
+import { FilterDropdown, PickerSheet } from "../components/app.tsx";
 import {
   CabinButton,
   CabinCard,
@@ -199,9 +199,9 @@ export function TodayScreen({
       <Search label={t("trips.search")} value={query} set={setQuery} />
       <View style={styles.filters}>
         {Object.entries(options).map(([key, items]) => (
-          <Chip
+          <FilterDropdown
             key={key}
-            on={!!filters[key]}
+            active={!!filters[key]}
             title={items.get(filters[key] ?? "") ?? t(`trips.${key}`)}
             onPress={() => setPicker(key)}
           />
@@ -579,6 +579,7 @@ export type QuickAction =
   | "diesel"
   | "expense"
   | "in"
+  | "out"
   | "handover"
   | "customers";
 
@@ -621,8 +622,19 @@ export function OwnerScreen({
     ],
     ["diesel", "cabin.page.diesel", "droplet", can(actor, "fuel.create", plant.id)],
     ["expense", "cabin.cash.expense", "file-minus", can(actor, "expense.create", plant.id)],
-    ["in", "cabin.cash.in", "arrow-down-circle", can(actor, "payment.in.create", plant.id)],
-    ["handover", "web.cash.transfer.handover", "repeat", can(actor, "transfer.handover", plant.id)],
+    ["in", "register.in", "arrow-down-circle", !actor.hideMoney && can(actor, "payment.in.create", plant.id)],
+    [
+      "out",
+      "register.out",
+      "arrow-up-circle",
+      !actor.hideMoney && can(actor, "payment.out.create", plant.id),
+    ],
+    [
+      "handover",
+      "register.handover",
+      "repeat",
+      !actor.hideMoney && can(actor, "transfer.handover", plant.id),
+    ],
   ] as const;
   // Customers already has a persistent tab.
   const shortcuts = (

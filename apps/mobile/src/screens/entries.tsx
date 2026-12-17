@@ -2,11 +2,10 @@ import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { businessDateIST, can, formatReg, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { trustedNow } from "@crusherdesk/sync";
 import { useEffect, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
-import { DataRow, DayGroup, NumberInput } from "../components/app.tsx";
+import { NumberInput } from "../components/app.tsx";
 import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
-import { RangeField, RangeSheet } from "../components/dates.tsx";
 import {
   Choices,
   DateBand,
@@ -19,18 +18,19 @@ import {
   Segmented,
   SummaryCard,
 } from "../components/kit.tsx";
-import { SelectField, SelectionSheet, type SelectOption } from "../components/selection.tsx";
+import { SelectField, SelectionSheet } from "../components/selection.tsx";
 import { byDate, dayLabel } from "../core/dates.ts";
 import {
   type BoulderDraft,
   boulderPreview,
   boulderTare,
   boulderTonsPerTrip,
+  type CashKind,
+  cashKinds,
   DEFAULT_TONS_PER_BRASS_MILLI,
   dieselPrefill,
   expenseCategories,
   type FuelDraft,
-  fuelLog,
   fuelMachinery,
   fuelVehicles,
   isDieselCategory,
@@ -44,10 +44,10 @@ import {
   saveCash,
   saveFuel,
   savePass,
-  todayFuel,
 } from "../core/operations.ts";
 import { MachineEditor, PartyEditor } from "./masters.tsx";
 import { type EntryProps, PhotoButton, useOperation } from "./operations.tsx";
+import { Register } from "./register.tsx";
 
 type PartyKind = "customer" | "supplier" | "transporter";
 const PARTY_ICON: Record<string, IconName> = { customer: "user", supplier: "package", transporter: "truck" };
@@ -84,47 +84,86 @@ function useNewParty(props: Pick<EntryProps, "t" | "session" | "engine">) {
 
 // ---------------------------------------------------------------- Cash & expenses
 
-type CashKind = "expense" | "in" | "out" | "handover";
-const CASH_LOOK: Record<CashKind | "diesel", { icon: IconName; tone: ToneName }> = {
+function useEntryForm(initial = false) {
+  const [editing, edit] = useState(initial);
+  const [saved, show] = useState("");
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => show(""), 3000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+  useEffect(() => {
+    if (!editing) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      edit(false);
+      return true;
+    });
+    return () => sub.remove();
+  }, [editing]);
+  return {
+    editing,
+    saved,
+    add: () => {
+      show("");
+      edit(true);
+    },
+    close: () => edit(false),
+    finish: (message: string) => {
+      show(message);
+      edit(false);
+    },
+  };
+}
+
+const CASH_LOOK: Record<CashKind, { icon: IconName; tone: ToneName }> = {
   expense: { icon: "file-text", tone: "amber" },
   in: { icon: "arrow-down-circle", tone: "green" },
   out: { icon: "arrow-up-circle", tone: "red" },
   handover: { icon: "send", tone: "blue" },
-  diesel: { icon: "droplet", tone: "purple" },
 };
 
-export function CashScreen({
+type CashProps = EntryProps & {
+  entry?: CashKind;
+  openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
+};
+export function CashScreen(props: CashProps) {
+  const { t, plant, session, entry } = props;
+  const kinds = cashKinds(session, plant.id);
+  const [choice, setChoice] = useState(entry);
+  const kind = choice && kinds.includes(choice) ? choice : kinds[0];
+  const form = useEntryForm();
+  if (!kind)
+    return (
+      <Page title={t("cabin.page.cash")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
+  if (session.me.membership.hideMoney) return <CashForm {...props} kind={kind} />;
+  if (form.editing) return <CashForm {...props} kind={kind} close={form.close} onSaved={form.finish} />;
+  return (
+    <Register
+      t={t}
+      plant={plant.id}
+      session={session}
+      mode={{ type: "cash", kind, kinds, change: setChoice }}
+      saved={form.saved}
+      add={form.add}
+    />
+  );
+}
+function CashForm({
   t,
   session,
   plant,
   engine,
   photos,
-  entry,
+  kind,
+  close,
   openDiesel,
   onSaved,
-}: EntryProps & {
-  entry?: "expense" | "in" | "handover";
-  openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
-}) {
-  const member = session.me.membership;
-  const actions: CashKind[] = [
-    ...(can(member, "expense.create", plant.id) ? ["expense" as const] : []),
-    ...(!member.hideMoney &&
-    ["owner", "partner"].includes(member.role) &&
-    can(member, "payment.in.create", plant.id)
-      ? ["in" as const]
-      : []),
-    ...(!member.hideMoney &&
-    ["owner", "partner"].includes(member.role) &&
-    can(member, "payment.out.create", plant.id)
-      ? ["out" as const]
-      : []),
-    ...(!member.hideMoney && can(member, "transfer.handover", plant.id) ? ["handover" as const] : []),
-  ];
-  const diesel = !!openDiesel && can(member, "fuel.create", plant.id);
-  const [choice, setChoice] = useState<CashKind | undefined>(entry);
-  const [selecting, setSelecting] = useState<"type" | "party" | "category" | "recipient">();
-  const kind = choice && actions.includes(choice) ? choice : actions[0];
+}: CashProps & { kind: CashKind; close?: () => void }) {
+  const diesel = !!openDiesel && can(session.me.membership, "fuel.create", plant.id);
+  const [selecting, setSelecting] = useState<"party" | "category" | "recipient">();
   const [amount, setAmount] = useState("");
   const [extra, setExtra] = useState("");
   const [method, setMethod] = useState<PayMethod>("cash");
@@ -132,12 +171,11 @@ export function CashScreen({
   const [partyLabel, setPartyLabel] = useState("");
   const [camera, setCamera] = useState(false);
   const [photo, setPhoto] = useState<string>();
-  const { busy, notice, setFeedback, run } = useOperation(t);
+  const { busy, notice, run } = useOperation(t);
   const newParty = useNewParty({ t, session, engine });
   const recipients = session.me.plants.find((p) => p.id === plant.id)?.handoverRecipients ?? [];
   const save = () =>
     run(async () => {
-      if (!kind) return;
       // "Diesel" is not a plain expense: it opens the Diesel Log.
       if (kind === "expense" && diesel && isDieselCategory(extra)) {
         setExtra("");
@@ -171,39 +209,16 @@ export function CashScreen({
       void engine.tick();
       onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
     });
-  if (!kind)
-    return (
-      <Page title={t("cabin.page.cash")}>
-        <Notice tone="secondary" text={t("cabin.forbidden")} />
-      </Page>
-    );
   const look = CASH_LOOK[kind];
-  const kinds: SelectOption[] = [
-    ...actions.map((key) => ({
-      id: key,
-      title: t(`mobile.cash.${key}`),
-      hint: t(`mobile.cash.${key}Hint`),
-      ...CASH_LOOK[key],
-    })),
-    ...(diesel
-      ? [
-          {
-            id: "diesel",
-            title: t("mobile.cash.diesel"),
-            hint: t("mobile.cash.dieselHint"),
-            ...CASH_LOOK.diesel,
-          },
-        ]
-      : []),
-  ];
   const categories = [
     ...new Set([...expenseCategories(session.db, plant.id), ...t("mobile.cash.categories").split(",")]),
   ];
   const parties = kind === "in" || kind === "out" ? paymentParties(session.db, kind, "", 500).rows : [];
-  const ready = !!amount && (kind === "expense" ? !!extra.trim() : kind === "handover" ? !!party : !!party);
+  const ready = !!amount && (kind === "expense" ? !!extra.trim() : !!party);
   return (
     <Page
-      title={t("cabin.page.cash")}
+      title={t(`register.${kind}`)}
+      right={close && <CabinButton ghost title={t("common.back")} icon="arrow-left" onPress={close} />}
       footer={
         <>
           {notice}
@@ -218,39 +233,6 @@ export function CashScreen({
         </>
       }
     >
-      <SelectField
-        label={t("mobile.cabin.type")}
-        title={t(`mobile.cash.${kind}`)}
-        hint={t(`mobile.cash.${kind}Hint`)}
-        icon={look.icon}
-        tone={look.tone}
-        disabled={kinds.length < 2}
-        onPress={() => setSelecting("type")}
-      />
-      {selecting === "type" && (
-        <SelectionSheet
-          t={t}
-          searchable={false}
-          title={t("mobile.cabin.type")}
-          current={kind}
-          options={kinds}
-          close={() => setSelecting(undefined)}
-          choose={(key) => {
-            setSelecting(undefined);
-            if (key === "diesel") {
-              openDiesel?.(dieselPrefill(amount, method));
-              return;
-            }
-            if (key === kind) return;
-            setChoice(key as CashKind);
-            setExtra("");
-            setPhoto(undefined);
-            setParty("");
-            setPartyLabel("");
-            setFeedback("");
-          }}
-        />
-      )}
       {kind === "expense" && (
         <SelectField
           label={t("cabin.expenseCategory")}
@@ -381,7 +363,29 @@ export function CashScreen({
 
 // ---------------------------------------------------------------- Diesel
 
-export function DieselScreen({
+type DieselProps = EntryProps & { prefill?: Pick<FuelDraft, "amount" | "payMethod"> };
+export function DieselScreen(props: DieselProps) {
+  const { session, plant, t } = props;
+  const form = useEntryForm(!!props.prefill);
+  if (!can(session.me.membership, "fuel.create", plant.id))
+    return (
+      <Page title={t("cabin.page.diesel")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
+  if (form.editing) return <DieselForm {...props} close={form.close} onSaved={form.finish} />;
+  return (
+    <Register
+      t={t}
+      plant={plant.id}
+      session={session}
+      mode={{ type: "diesel" }}
+      saved={form.saved}
+      add={form.add}
+    />
+  );
+}
+function DieselForm({
   t,
   session,
   plant,
@@ -389,10 +393,10 @@ export function DieselScreen({
   photos,
   prefill,
   onSaved,
-}: EntryProps & { prefill?: Pick<FuelDraft, "amount" | "payMethod"> }) {
+  close,
+}: DieselProps & { close: () => void }) {
   const member = session.me.membership;
   const [picking, setPicking] = useState<"target" | "pump">();
-  const [log, setLog] = useState(false);
   const [machineForm, setMachineForm] = useState<string>();
   const [target, setTarget] = useState<"truck" | "machine">("truck");
   const [draft, setDraft] = useState<FuelDraft>({ target: "truck", litres: "", ...prefill });
@@ -407,16 +411,7 @@ export function DieselScreen({
   const picked = trucks.find((v) => v.id === draft.vehicle);
   const machines = fuelMachinery(session.db, plant.id);
   const pumps = operationParties(session.db, "supplier");
-  const entries = todayFuel(session, plant.id);
-  const litres = entries.filter((e) => !e.cancelled).reduce((n, e) => n + e.litresMilli, 0);
   const manageMachines = can(member, "machinery.manage", plant.id);
-  if (!can(member, "fuel.create", plant.id))
-    return (
-      <Page title={t("cabin.page.diesel")}>
-        <Notice tone="secondary" text={t("cabin.forbidden")} />
-      </Page>
-    );
-  if (log) return <DieselLog t={t} session={session} plantId={plant.id} close={() => setLog(false)} />;
   const save = () =>
     run(async () => {
       const id = newId();
@@ -443,7 +438,7 @@ export function DieselScreen({
   return (
     <Page
       title={t("mobile.cabin.fuel")}
-      right={<CabinButton ghost icon="list" title={t("mobile.diesel.log")} onPress={() => setLog(true)} />}
+      right={<CabinButton ghost icon="arrow-left" title={t("common.back")} onPress={close} />}
       footer={
         <>
           {notice}
@@ -459,15 +454,6 @@ export function DieselScreen({
         </>
       }
     >
-      <Pressable accessibilityRole="button" onPress={() => setLog(true)}>
-        <SummaryCard
-          icon="droplet"
-          tone="purple"
-          title={t("cabin.diesel.today")}
-          lines={[t("mobile.diesel.count", { n: entries.length })]}
-          value={`${formatQuantity(litres)} L`}
-        />
-      </Pressable>
       <Segmented
         options={(["truck", "machine"] as const).map((kind) => ({
           id: kind,
@@ -681,118 +667,6 @@ export function DieselScreen({
           result={setPhoto}
         />
       )}
-      {entries.length > 0 && (
-        <DayGroup title={t("cabin.diesel.today")} total={`${formatQuantity(litres)} L`}>
-          {entries.slice(0, 5).map((e) => (
-            <DataRow
-              key={e.id}
-              icon={e.machine ? "tool" : "truck"}
-              title={(e.machine ? e.name : formatReg(e.name)) || "—"}
-              struck={e.cancelled}
-              value={`${formatQuantity(e.litresMilli)} L`}
-            />
-          ))}
-          <DataRow icon="list" title={t("mobile.diesel.log")} onPress={() => setLog(true)} />
-        </DayGroup>
-      )}
-    </Page>
-  );
-}
-
-/** Diesel entries by day, for a chosen range, trucks or machines or both. */
-function DieselLog({
-  t,
-  session,
-  plantId,
-  close,
-}: Pick<EntryProps, "t" | "session"> & { plantId: string; close: () => void }) {
-  const today = businessDateIST(new Date());
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
-  const [dates, setDates] = useState(false);
-  const [filter, setFilter] = useState<"all" | "truck" | "machine">("all");
-  useEffect(() => {
-    const handler = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
-      return true;
-    });
-    return () => handler.remove();
-  }, [close]);
-  const rows = fuelLog(session, plantId, from, to, filter === "all" ? undefined : filter);
-  const live = rows.filter((r) => !r.cancelled);
-  const total = live.reduce((n, r) => n + r.litresMilli, 0);
-  const paid = live.reduce((n, r) => n + (r.amountPaise ?? 0), 0);
-  return (
-    <Page
-      title={t("mobile.diesel.logTitle")}
-      right={<CabinButton ghost icon="arrow-left" title={t("common.back")} onPress={close} />}
-    >
-      <RangeField t={t} today={today} from={from} to={to} onPress={() => setDates(true)} />
-      {dates && (
-        <RangeSheet
-          t={t}
-          today={today}
-          from={from}
-          to={to}
-          close={() => setDates(false)}
-          pick={(f, e) => {
-            setFrom(f);
-            setTo(e);
-            setDates(false);
-          }}
-        />
-      )}
-      <Segmented
-        options={[
-          { id: "all", title: t("common.all"), icon: "grid" },
-          { id: "truck", title: t("mobile.diesel.trucks"), icon: "truck" },
-          { id: "machine", title: t("mobile.diesel.machines"), icon: "tool" },
-        ]}
-        value={filter}
-        onChange={(id) => setFilter(id as typeof filter)}
-      />
-      <SummaryCard
-        icon="droplet"
-        tone="purple"
-        title={t("mobile.diesel.total")}
-        lines={[
-          t("mobile.diesel.count", { n: live.length }),
-          paid && !session.me.membership.hideMoney ? formatPaise(paid) : "",
-        ]}
-        value={`${formatQuantity(total)} L`}
-      />
-      {!rows.length && <Notice tone="secondary" text={t("mobile.diesel.none")} />}
-      {byDate(rows, (r) => r.date).map((group) => (
-        <DayGroup
-          key={group.date}
-          title={dayLabel(group.date, today, t)}
-          total={`${formatQuantity(
-            group.rows.filter((r) => !r.cancelled).reduce((n, r) => n + r.litresMilli, 0),
-          )} L`}
-        >
-          {group.rows.map((e) => (
-            <DataRow
-              key={e.id}
-              icon={e.machine ? "tool" : "truck"}
-              title={(e.machine ? e.name : formatReg(e.name)) || "—"}
-              struck={e.cancelled}
-              hint={[
-                e.odometer !== null
-                  ? `${e.odometer} km`
-                  : e.hoursTenth !== null
-                    ? `${e.hoursTenth / 10} h`
-                    : "",
-                e.amountPaise === null ? "" : formatPaise(e.amountPaise),
-                e.payMethod ? t(`cabin.diesel.pay.${e.payMethod}`) : "",
-                e.cancelled ? t("web.boulder.status.cancelled") : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-              value={`${formatQuantity(e.litresMilli)} L`}
-            />
-          ))}
-        </DayGroup>
-      ))}
     </Page>
   );
 }

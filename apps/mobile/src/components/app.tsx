@@ -5,17 +5,30 @@
 
 import { normalizeReg } from "@crusherdesk/shared";
 import Feather from "@expo/vector-icons/Feather";
-import { Children, type ComponentProps, type ReactNode, type Ref, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
-import { withUniwind } from "uniwind";
 import {
-  Actionsheet,
-  ActionsheetBackdrop,
-  ActionsheetContent,
-  ActionsheetDragIndicator,
-  ActionsheetDragIndicatorWrapper,
-  ActionsheetScrollView,
-} from "./ui/actionsheet/index.tsx";
+  Children,
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  type Ref,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  type GestureResponderEvent,
+  Keyboard,
+  Modal,
+  Pressable,
+  ScrollView,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { withUniwind } from "uniwind";
 import { ButtonText, Button as UIButton } from "./ui/button/index.tsx";
 import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
 
@@ -141,6 +154,80 @@ export function Button({
   );
 }
 
+type Anchor = { top: number; bottom: number; left: number; width: number };
+const DropdownContext = createContext<{ current: Anchor | null } | null>(null);
+export function DropdownScope({ children }: { children: ReactNode }) {
+  const anchor = useRef<Anchor | null>(null);
+  return <DropdownContext.Provider value={anchor}>{children}</DropdownContext.Provider>;
+}
+function useDropdownPress(open: () => void) {
+  const anchor = useContext(DropdownContext);
+  return (event: GestureResponderEvent) => {
+    if (!anchor) return open();
+    event.currentTarget.measure((_x, _y, width, height, left, top) => {
+      anchor.current = { top, bottom: top + height, left, width };
+      open();
+    });
+  };
+}
+
+function DropdownMenu({ children, close, title }: { children: ReactNode; close: () => void; title: string }) {
+  const ref = useContext(DropdownContext);
+  const [anchor] = useState(() => ref?.current);
+  useEffect(() => {
+    if (ref) ref.current = null;
+  }, [ref]);
+  const { height, width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [keyboard, setKeyboard] = useState<number>();
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setKeyboard(e.endCoordinates.screenY));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(undefined));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  const top = insets.top + 8,
+    end = Math.min(height - insets.bottom, keyboard ?? height) - 8;
+  const below = (anchor?.bottom ?? top) + 4,
+    above = (anchor?.top ?? end) - 4;
+  const down = end - below >= 250 || end - below >= above - top;
+  const room = down ? end - below : above - top;
+  const floating = room < 220 || !anchor;
+  const maxHeight = Math.max(100, Math.min(360, floating ? end - top : room));
+  const w = Math.min(width - 24, Math.max(anchor?.width ?? 0, Math.min(300, width - 24)));
+  const left = Math.max(12, Math.min(anchor?.left ?? 12, width - 12 - w));
+  return (
+    <Modal
+      transparent
+      visible
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={close}
+      animationType="fade"
+    >
+      <View style={{ flex: 1 }}>
+        <Pressable accessibilityLabel={title} onPress={close} className="absolute inset-0 bg-black/10" />
+        <View
+          accessibilityViewIsModal
+          accessibilityLabel={title}
+          className="absolute gap-1 rounded-2xl border border-border bg-card p-2"
+          style={{
+            left,
+            width: w,
+            maxHeight,
+            elevation: 8,
+            ...(floating ? { top } : down ? { top: below } : { bottom: height - above }),
+          }}
+        >
+          {children}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 /**
  * A dropdown box: shows the choice, or the placeholder in grey when empty. Tapping opens a PickerSheet.
  */
@@ -161,13 +248,14 @@ export function SelectBox({
   disabled?: boolean;
   testID?: string;
 }) {
+  const press = useDropdownPress(onPress);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ?? placeholder}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={press}
       testID={testID}
       className={`min-h-14 flex-row items-center gap-3 rounded-xl border bg-card px-4 py-2 active:bg-muted ${
         disabled ? "border-border opacity-50" : "border-input"
@@ -206,21 +294,7 @@ export type PickerOption = {
  * With `add`, typing a name that isn't in the list offers "+ Add …" as the first row, and an
  * empty list shows the add button straight away.
  */
-export function PickerSheet({
-  open,
-  title,
-  searchPlaceholder,
-  options,
-  current,
-  onChoose,
-  onClose,
-  add,
-  emptyText,
-  vehicle,
-  icon,
-  searchable = true,
-  testID,
-}: {
+type PickerProps = {
   open: boolean;
   title: string;
   searchPlaceholder: string;
@@ -244,12 +318,31 @@ export function PickerSheet({
   /** A short fixed list needs no search box. */
   searchable?: boolean;
   testID?: string | undefined;
-}) {
+};
+export function PickerSheet({ open, ...props }: PickerProps) {
+  return open ? <PickerContents {...props} /> : null;
+}
+function PickerContents({
+  title,
+  searchPlaceholder,
+  options,
+  current,
+  onChoose,
+  onClose,
+  add,
+  emptyText,
+  vehicle,
+  icon,
+  searchable = true,
+  testID,
+}: Omit<PickerProps, "open">) {
   const [search, setSearch] = useState("");
   const key = (s: string) => (vehicle ? normalizeReg(s) : s.trim().toLowerCase());
   const typed = key(search);
   const shown = typed
-    ? options.filter((o) => key(`${o.title} ${o.hint ?? ""}`).includes(typed) || key(o.id).includes(typed))
+    ? options.filter(
+        (o) => key(`${o.title} ${o.hint ?? ""}`).includes(typed) || (vehicle && key(o.id).includes(typed)),
+      )
     : options;
   const exact = options.some((o) => key(o.title) === typed || key(o.id) === typed);
   const canAdd = !!add && !!typed && !exact && (add.valid?.(search) ?? true);
@@ -258,88 +351,114 @@ export function PickerSheet({
     onClose();
   }
   return (
-    <Actionsheet isOpen={open} onClose={close} snapPoints={searchable ? [85] : undefined}>
-      <ActionsheetBackdrop />
-      <ActionsheetContent className="items-stretch gap-3 bg-card px-4 pb-6">
-        <ActionsheetDragIndicatorWrapper>
-          <ActionsheetDragIndicator />
-        </ActionsheetDragIndicatorWrapper>
-        <Text className="text-lg font-strong text-foreground">{title}</Text>
-        {searchable && (
-          <Input>
-            <InputSlot className="pl-1">
-              <Icon name="search" tone="muted-foreground" />
-            </InputSlot>
-            <InputField
-              value={search}
-              onChangeText={setSearch}
-              placeholder={searchPlaceholder}
-              autoCapitalize={vehicle ? "characters" : "words"}
-              autoCorrect={false}
-              testID={testID}
-              accessibilityLabel={searchPlaceholder}
-            />
-          </Input>
+    <DropdownMenu close={close} title={title}>
+      {searchable && (
+        <Input>
+          <InputSlot className="pl-1">
+            <Icon name="search" tone="muted-foreground" />
+          </InputSlot>
+          <InputField
+            value={search}
+            onChangeText={setSearch}
+            placeholder={searchPlaceholder}
+            autoCapitalize={vehicle ? "characters" : "words"}
+            autoCorrect={false}
+            testID={testID}
+            accessibilityLabel={searchPlaceholder}
+          />
+        </Input>
+      )}
+      <ScrollView
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+        style={{ flexShrink: 1, flexGrow: 0 }}
+      >
+        {add && !typed && !shown.length && add.valid && !!add.hint && (
+          <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
+            <Icon name="plus-circle" tone="primary" />
+            <Text className="font-sans flex-1 text-base text-foreground">{add.hint}</Text>
+          </View>
         )}
-        <ActionsheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-1">
-          {add && !typed && add.valid && !!add.hint && (
-            <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
-              <Icon name="plus-circle" tone="primary" />
-              <Text className="font-sans flex-1 text-base text-foreground">{add.hint}</Text>
-            </View>
-          )}
-          {add && !typed && !add.valid && (
-            <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
-          )}
-          {canAdd && (
+        {add && !typed && !add.valid && (
+          <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
+        )}
+        {canAdd && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              add.onAdd(search.trim());
+              setSearch("");
+            }}
+            className="min-h-14 flex-row items-center gap-3 rounded-xl bg-primary-soft px-3 active:opacity-80"
+          >
+            <Icon name="plus" tone="primary" />
+            <Text className="flex-1 text-base font-strong text-accent-foreground">
+              {add.label(search.trim())}
+            </Text>
+          </Pressable>
+        )}
+        {shown.map((o) => {
+          const on = o.id === current;
+          return (
             <Pressable
+              key={o.id}
               accessibilityRole="button"
+              accessibilityState={{ selected: on }}
               onPress={() => {
-                add.onAdd(search.trim());
                 setSearch("");
+                onChoose(o.id);
               }}
-              className="min-h-14 flex-row items-center gap-3 rounded-xl bg-primary-soft px-3 active:opacity-80"
+              className={`min-h-14 flex-row items-center gap-2 rounded-lg px-2 active:bg-muted ${on ? "bg-primary-soft" : ""}`}
             >
-              <Icon name="plus" tone="primary" />
-              <Text className="flex-1 text-base font-strong text-accent-foreground">
-                {add.label(search.trim())}
-              </Text>
-            </Pressable>
-          )}
-          {shown.map((o) => {
-            const on = o.id === current;
-            return (
-              <Pressable
-                key={o.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                onPress={() => {
-                  setSearch("");
-                  onChoose(o.id);
-                }}
-                className={`min-h-16 flex-row items-center gap-3 rounded-xl px-3 active:bg-muted ${on ? "bg-primary-soft" : ""}`}
-              >
-                {(o.icon ?? icon) && (
-                  <Badge icon={(o.icon ?? icon) as IconName} tone={on ? "primary" : "muted"} />
+              {(o.icon ?? icon) && (
+                <Icon
+                  name={(o.icon ?? icon) as IconName}
+                  tone={on ? "primary" : "muted-foreground"}
+                  size={18}
+                />
+              )}
+              <View className="flex-1 py-2">
+                <Text className="text-base font-strong text-foreground">{o.title}</Text>
+                {!!o.hint && (
+                  <Text numberOfLines={1} className="font-sans text-sm text-muted-foreground">
+                    {o.hint}
+                  </Text>
                 )}
-                <View className="flex-1 py-2">
-                  <Text className="text-lg font-strong text-foreground">{o.title}</Text>
-                  {!!o.hint && (
-                    <Text numberOfLines={1} className="font-sans text-sm text-muted-foreground">
-                      {o.hint}
-                    </Text>
-                  )}
-                </View>
-                {on && <Icon name="check" tone="primary" />}
-              </Pressable>
-            );
-          })}
-          {!shown.length && !canAdd && (
-            <Text className="font-sans py-6 text-center text-base text-muted-foreground">{emptyText}</Text>
-          )}
-        </ActionsheetScrollView>
-      </ActionsheetContent>
-    </Actionsheet>
+              </View>
+              {on && <Icon name="check" tone="primary" />}
+            </Pressable>
+          );
+        })}
+        {!shown.length && !canAdd && (
+          <Text className="font-sans py-6 text-center text-base text-muted-foreground">{emptyText}</Text>
+        )}
+      </ScrollView>
+    </DropdownMenu>
+  );
+}
+
+export function FilterDropdown({
+  title,
+  active,
+  onPress,
+}: {
+  title: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const press = useDropdownPress(onPress);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={press}
+      className={`min-h-14 min-w-0 flex-1 flex-row items-center justify-between gap-1 rounded-xl border px-2 ${active ? "border-primary bg-primary-soft" : "border-input bg-card"}`}
+    >
+      <Text numberOfLines={1} className="shrink font-strong text-sm text-foreground">
+        {title}
+      </Text>
+      <Icon name="chevron-down" size={16} tone={active ? "primary" : "muted-foreground"} />
+    </Pressable>
   );
 }
 
@@ -529,11 +648,12 @@ export function ListRow({
   testID?: string;
 }) {
   const shown = value || placeholder || "";
+  const press = useDropdownPress(onPress);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[label, shown].filter(Boolean).join(": ")}
-      onPress={onPress}
+      onPress={press}
       testID={testID}
       className="min-h-[72px] flex-row items-center gap-3 px-4 py-3 active:bg-muted"
     >

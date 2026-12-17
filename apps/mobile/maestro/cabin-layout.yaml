@@ -14,9 +14,16 @@ name: Marathi cabin content remains visible across tabs and sheets
     id: cabin-more
 - tapOn:
     id: cabin-nav-diesel
+- assertVisible: "डिझेल नोंदी"
+- tapOn:
+    id: register-machine
+- tapOn:
+    id: register-truck
+- tapOn:
+    id: cabin-add-diesel
 - assertVisible:
     id: cabin-diesel-save
-- tapOn: "नोंदी"
+- back
 - assertVisible: "डिझेल नोंदी"
 - tapOn:
     id: cabin-nav-home

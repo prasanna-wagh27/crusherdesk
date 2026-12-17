@@ -315,6 +315,80 @@ export function expenseCategories(db: LocalDatabase, plant: string, limit = 8) {
     .map((entry) => entry.name);
 }
 
+export type CashKind = "expense" | "in" | "out" | "handover";
+
+export function cashKinds(session: CabinSession, plant: string): CashKind[] {
+  const m = session.me.membership;
+  const kinds: CashKind[] = [];
+  if (!m.hideMoney && ["owner", "partner"].includes(m.role)) {
+    if (can(m, "payment.in.create", plant)) kinds.push("in");
+    if (can(m, "payment.out.create", plant)) kinds.push("out");
+  }
+  if (can(m, "expense.create", plant)) kinds.push("expense");
+  if (!m.hideMoney && can(m, "transfer.handover", plant)) kinds.push("handover");
+  return kinds;
+}
+
+/** Use payment postings only (including gate cash). An acknowledged local save can
+ * remain in the queue until the next pull, so the canonical row always wins. */
+export function cashLog(session: CabinSession, plant: string, kind: CashKind, from: string, to: string) {
+  checkPlant(session, plant);
+  if (session.me.membership.hideMoney || !cashKinds(session, plant).includes(kind)) return [];
+  const expense = kind === "expense";
+  const transfer = kind === "handover";
+  const table = expense ? "expenses" : transfer ? "cash_transfers" : "payments";
+  const subject = expense ? "category" : transfer ? "to_user_id" : "party_id";
+  const filter = expense ? "" : transfer ? "AND kind = 'handover'" : "AND direction = ?";
+  const pendingFilter = expense
+    ? ""
+    : transfer
+      ? "AND json_extract(payload,'$.kind') = 'handover'"
+      : "AND json_extract(payload,'$.direction') = ?";
+  const args = expense || transfer ? [] : [kind];
+  const recipients = session.me.plants.find((p) => p.id === plant)?.handoverRecipients ?? [];
+  const rows = session.db.all<{
+    id: string;
+    date: string;
+    at: string | null;
+    subject: string | null;
+    name: string | null;
+    method: string | null;
+    amount: number;
+    note: string | null;
+  }>(
+    `WITH entries AS (
+       SELECT id, business_date AS date, device_at AS at, ${subject} AS subject,
+              ${transfer ? "'cash'" : "method"} AS method, amount_paise AS amount, note
+       FROM ${table}
+       WHERE plant_id = ? AND deleted_at IS NULL AND business_date BETWEEN ? AND ? ${filter}
+       UNION ALL
+       SELECT entity_id, date(json_extract(payload,'$.device_at'), '+330 minutes'),
+              json_extract(payload,'$.device_at'), json_extract(payload,'$.${subject}'),
+              COALESCE(json_extract(payload,'$.method'),'cash'), json_extract(payload,'$.amount_paise'),
+              json_extract(payload,'$.note')
+       FROM outbox o WHERE entity = ? AND action = 'upsert' AND json_extract(payload,'$.plant_id') = ?
+         ${pendingFilter}
+         AND NOT EXISTS (SELECT 1 FROM ${table} WHERE id = o.entity_id)
+         AND sequence = (SELECT max(sequence) FROM outbox WHERE entity=o.entity AND entity_id=o.entity_id)
+     )
+     SELECT e.*, p.name FROM entries e LEFT JOIN parties p ON p.id=e.subject
+     WHERE e.date BETWEEN ? AND ? ORDER BY e.date DESC, e.at DESC, e.id DESC`,
+    plant,
+    from,
+    to,
+    ...args,
+    table,
+    plant,
+    ...args,
+    from,
+    to,
+  );
+  return rows.map((r) => ({
+    ...r,
+    name: expense ? r.subject : transfer ? recipients.find((u) => u.id === r.subject)?.name : r.name,
+  }));
+}
+
 type CashDraft =
   | { kind: "expense"; amount: string; method: PayMethod; category: string }
   | { kind: "handover"; amount: string; note: string; recipient: string }
@@ -683,7 +757,7 @@ export function fuelLog(
   const hide = session.me.membership.hideMoney;
   return session.db
     .all<Record<string, unknown>>(
-      `SELECT f.id, f.business_date, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km,
+      `SELECT f.id, f.business_date, f.device_at, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km,
          f.hour_meter_tenth, f.machinery_id, COALESCE(f.vehicle_reg, v.reg_no, m.name) AS name
        FROM (
          SELECT id, plant_id, business_date, device_at, vehicle_id, vehicle_reg, machinery_id,
@@ -715,6 +789,7 @@ export function fuelLog(
     .map((row) => ({
       id: String(row.id),
       date: String(row.business_date),
+      at: row.device_at == null ? null : String(row.device_at),
       name: String(row.name ?? ""),
       machine: row.machinery_id != null,
       litresMilli: Number(row.litres_milli),
