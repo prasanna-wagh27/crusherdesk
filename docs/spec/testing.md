@@ -26,6 +26,15 @@ On the Pixel 10 Pro emulator, open **अधिक** in Marathi. Check that each 
 - [x] Operator password reset lives in Settings (owners only): active operators on the owner's plants — `apps/mobile/test/remaining.test.ts`
 - [ ] Device check (Pixel 10 Pro): owner Home shows the shortcuts as three-across icon tiles under today's figures, with no operator buttons at the bottom; on a new trip, a picked truck, customer and material each show as a green card with the label, the picked value and "बदला", not an empty box; on Diesel, a truck picked from a search stays visible and selected.
 
+## Mobile sunlight UI (tokens and shared blocks)
+
+Rules in `apps/mobile/CLAUDE.md`; blocks in `apps/mobile/src/components/blocks.tsx`; look checked in the web preview (`pnpm --filter @crusherdesk/mobile preview`, `?view=blocks` for the gallery).
+
+- [x] Trip rows show the amount for a priced trip, a muted "दर नाही" pill for a trip with no rate (never ₹0 or a blank), no money under Hide Money and only the status on a cancelled trip — `apps/mobile/test/ui-blocks.test.ts`
+- [x] Cash book rows tell money in (green ↙), money out (orange ↗) and expense / hand-over / diesel (grey) apart by their leading icon — `apps/mobile/test/ui-blocks.test.ts`
+- [x] Dashboard quick actions fit up to 4 in a row, otherwise rows of 3 with the last row centred — `apps/mobile/test/ui-blocks.test.ts`
+- [ ] Device check (Android): white cards with a hairline and light elevation on the #F4F5F7 canvas; filled buttons are #C2410C with white text, and disabled ones are grey with grey text (no faded orange); Trips filters are one scrolling pill row; Cash has no table header and groups rows by day in white cards; finished New trip steps fold to one line with a tick and "बदला"; chips and dropdowns are 56 px; the bottom bar's + New trip pill sits inside the bar without clipping — _typecheck and web preview only, needs a phone_
+
 ## §23 Testing strategy
 
 The calculations and the sync protocol carry most of the risk, so they get the deepest tests; UI tests cover the PRD acceptance checklist end to end.

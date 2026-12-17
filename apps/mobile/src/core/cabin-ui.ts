@@ -80,3 +80,40 @@ export function shouldAutoPrint(
 ) {
   return prefs.autoPrint === true && !!prefs.address && online && numbered;
 }
+
+/** Quick-action tiles per row: all in one row up to 4, otherwise 3 (5 → 3 + 2 centred, 6 → 3 + 3). */
+export const quickColumns = (count: number) => (count <= 4 ? Math.max(count, 1) : 3);
+
+/**
+ * Leading icon of a cash-book row, so money in, money out and spending read apart at a glance:
+ * green arrow in, orange arrow out, grey for expense, hand-over and diesel.
+ */
+export function cashTone(kind: string): {
+  icon: "arrow-down-left" | "arrow-up-right" | "file-minus" | "repeat" | "droplet";
+  tint: "in" | "out" | "neutral";
+  color: "success" | "primary" | "muted-foreground";
+} {
+  if (kind === "in") return { icon: "arrow-down-left", tint: "in", color: "success" };
+  if (kind === "out") return { icon: "arrow-up-right", tint: "out", color: "primary" };
+  if (kind === "handover") return { icon: "repeat", tint: "neutral", color: "muted-foreground" };
+  if (kind === "diesel") return { icon: "droplet", tint: "neutral", color: "muted-foreground" };
+  return { icon: "file-minus", tint: "neutral", color: "muted-foreground" };
+}
+
+/**
+ * The right side of a trip row. Money hidden: nothing. Priced: the amount. No rate yet: a muted
+ * "no rate" pill, never ₹0 or a blank. Cancelled and returned trips show only their status.
+ */
+export function tripMoney(
+  amount: number | null,
+  showMoney: boolean,
+  ended: boolean,
+): { kind: "hidden" } | { kind: "amount"; paise: number } | { kind: "noRate" } {
+  if (!showMoney) return { kind: "hidden" };
+  if (amount !== null) return { kind: "amount", paise: amount };
+  return ended ? { kind: "hidden" } : { kind: "noRate" };
+}
+
+/** A trip status tone as a list pill tone: orange for "not printed", grey for cancelled. */
+export const tagTone = (tone: "success" | "warning" | "danger" | "secondary" | "primary") =>
+  tone === "secondary" ? "muted" : tone === "primary" ? "warning" : tone;

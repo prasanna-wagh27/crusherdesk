@@ -402,6 +402,7 @@
   "trips.allPayments": "सर्व पेमेंट",
   "trips.allStatus": "सर्व स्थिती",
   "trips.clear": "फिल्टर काढा",
+  "trips.noRate": "दर नाही",
   "trips.empty": "या फिल्टरसाठी एकही ट्रिप नाही.",
   "trips.dayTotal": "{n} ट्रिप्स · {amt}",
   "trips.actions": "ट्रिपसाठी कृती",

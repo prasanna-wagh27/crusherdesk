@@ -405,6 +405,7 @@
   "trips.allPayments": "सभी भुगतान",
   "trips.allStatus": "सभी स्थितियाँ",
   "trips.clear": "फ़िल्टर हटाएँ",
+  "trips.noRate": "दर नहीं",
   "trips.empty": "इन फ़िल्टर से कोई ट्रिप नहीं मिली।",
   "trips.dayTotal": "{n} ट्रिप · {amt}",
   "trips.actions": "ट्रिप के विकल्प",

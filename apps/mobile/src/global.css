@@ -10,7 +10,9 @@
  *   muted (#ECEEF2) for filled inputs, chips and search bars inside a card: no border by default,
  *   a 1.5px `primary` border only when focused or selected.
  * `track` is the darker rail under a segmented control whose active pill is `card`.
- * Disabled controls use `disabled` / `disabled-foreground`, never opacity on orange.
+ * Filled buttons with white text use `primary-strong` (#C2410C, 5:1); `primary` (#EA580C) is for icons,
+ * active tab marks and selected borders. Disabled controls use `disabled` / `disabled-foreground`,
+ * never opacity on orange.
  * The app is light only; the dark variant repeats the light values so nothing flips.
  */
 @layer theme {
@@ -25,6 +27,7 @@
       --input: 209 213 219;
       --ring: 234 88 12;
       --primary: 234 88 12;
+      --primary-strong: 194 65 12;
       --primary-foreground: 255 255 255;
       --primary-soft: 255 247 237;
       --secondary: 236 238 242;
@@ -50,6 +53,7 @@
       --input: 209 213 219;
       --ring: 234 88 12;
       --primary: 234 88 12;
+      --primary-strong: 194 65 12;
       --primary-foreground: 255 255 255;
       --primary-soft: 255 247 237;
       --secondary: 236 238 242;
@@ -78,6 +82,7 @@
   --color-input: rgb(var(--input));
   --color-ring: rgb(var(--ring));
   --color-primary: rgb(var(--primary));
+  --color-primary-strong: rgb(var(--primary-strong));
   --color-primary-foreground: rgb(var(--primary-foreground));
   --color-primary-soft: rgb(var(--primary-soft));
   --color-secondary: rgb(var(--secondary));

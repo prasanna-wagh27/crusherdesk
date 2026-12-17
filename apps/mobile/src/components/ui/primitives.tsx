@@ -2,7 +2,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import clsx, { type ClassValue } from "clsx";
 import type { ComponentProps } from "react";
-import { Text as NativeText, Pressable, View } from "react-native";
+import { Text as NativeText, Pressable, StyleSheet, View } from "react-native";
 import { twMerge } from "tailwind-merge";
 
 const cn = (...values: ClassValue[]) => twMerge(clsx(values));
@@ -12,12 +12,14 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "border-primary bg-primary",
-        secondary: "bg-card",
+        // Filled orange with white text uses the darker primary-strong (5:1 contrast) for sunlight.
+        primary: "border-primary-strong bg-primary-strong",
+        // Borderless grey: secondary buttons sit inside white cards and sheets (no nested borders).
+        secondary: "border-transparent bg-muted",
         // One action colour: success and warning buttons are orange too; only delete-type actions are red.
-        success: "border-primary bg-primary",
+        success: "border-primary-strong bg-primary-strong",
         danger: "border-destructive bg-destructive",
-        warning: "border-primary bg-primary",
+        warning: "border-primary-strong bg-primary-strong",
       },
     },
     defaultVariants: { variant: "secondary" },
@@ -44,9 +46,18 @@ export function Button({
 }
 
 export function Card({ className, ...props }: ComponentProps<typeof View>) {
-  return <View className={cn("rounded-2xl border border-border bg-card", className)} {...props} />;
+  // Hairline plus light elevation: Android draws `elevation`, not the iOS shadow utilities.
+  return (
+    <View
+      className={cn("rounded-2xl border border-border bg-card", className)}
+      {...props}
+      style={[raised.card, props.style]}
+    />
+  );
 }
 
 export function Text({ className, ...props }: ComponentProps<typeof NativeText>) {
   return <NativeText className={cn("text-base text-foreground", className)} {...props} />;
 }
+
+const raised = StyleSheet.create({ card: { elevation: 1 } });

@@ -21,8 +21,8 @@ import {
   PickerSheet,
   Screen,
   SelectBox,
-  Step,
 } from "../components/app.tsx";
+import { FormStepCard, StickyFormFooter } from "../components/blocks.tsx";
 import { CabinSheet, type T } from "../components/cabin.tsx";
 import { saleValue } from "../core/activity.ts";
 import type { catalog } from "../core/catalog.ts";
@@ -288,6 +288,12 @@ export function TripScreen({
     !(brass ? reading.brass : reading.net) && (brass ? t("trip.quantity") : t("cabin.gross")),
   ].filter(Boolean);
   const amount = preview && preview.value !== null ? formatPaise(preview.value) : undefined;
+  const partyHint =
+    draft.party?.credit === "block"
+      ? t("cabin.creditBlockShort")
+      : draft.party?.credit === "warn"
+        ? t("cabin.creditWarn")
+        : (draft.site?.name ?? draft.party?.address ?? undefined);
   const setMoney = (value: string) => (value ? `₹ ${value}` : undefined);
   return (
     <View className="flex-1" accessibilityLabel={t("trip.title")}>
@@ -296,7 +302,7 @@ export function TripScreen({
         onClose={onClose}
         closeLabel={t("common.close")}
         footer={
-          <>
+          <StickyFormFooter missing={enough ? undefined : `${t("mobile.trip.left")}: ${left.join(", ")}`}>
             {!!(quote?.issue || error) && (
               <Text accessibilityRole="alert" className="text-base font-strong text-destructive">
                 {t(quote?.issue || error)}
@@ -318,7 +324,7 @@ export function TripScreen({
                 )}
               </Text>
             )}
-            {enough ? (
+            {enough && (
               <View className="flex-row items-center justify-between gap-3">
                 <Text numberOfLines={1} className="flex-1 text-base font-strong text-foreground">
                   {[
@@ -332,10 +338,6 @@ export function TripScreen({
                 </Text>
                 {!!amount && <Text className="text-xl font-strong text-foreground">{amount}</Text>}
               </View>
-            ) : (
-              <Text className="text-center font-sans text-base text-muted-foreground">
-                {t("mobile.trip.left")}: {left.join(", ")}
-              </Text>
             )}
             <Button
               title={t(busy ? "cabin.working" : "cabin.save")}
@@ -343,24 +345,24 @@ export function TripScreen({
               testID="cabin-trip-submit"
               onPress={submit}
               disabled={!canSave || busy}
+              className="min-h-14"
             />
-          </>
+          </StickyFormFooter>
         }
       >
         {draft.reg || draft.customerVehicle ? (
-          <ListGroup>
-            <ListRow
-              testID="cabin-picked-vehicle"
-              icon="truck"
-              label={t("trip.vehicle")}
-              value={draft.reg ? formatReg(draft.reg) : t("mobile.trip.customerVehicle")}
-              hint={draft.reg ? undefined : t("mobile.trip.customerVehicleHint")}
-              detail={t("common.change")}
-              onPress={() => open("vehicle")}
-            />
-          </ListGroup>
+          <FormStepCard
+            n={1}
+            state="done"
+            testID="cabin-picked-vehicle"
+            title={t("trip.vehicle")}
+            value={draft.reg ? formatReg(draft.reg) : t("mobile.trip.customerVehicle")}
+            {...(draft.reg ? {} : { hint: t("mobile.trip.customerVehicleHint") })}
+            change={t("common.change")}
+            onPress={() => open("vehicle")}
+          />
         ) : (
-          <Step n={1} title={t("trip.vehicle")} current>
+          <FormStepCard n={1} title={t("trip.vehicle")} state="current">
             <SelectBox icon="truck" placeholder={t("trip.selectVehicle")} onPress={() => open("vehicle")} />
             {!!recent.length && (
               <>
@@ -378,7 +380,7 @@ export function TripScreen({
               </>
             )}
             <Button
-              variant="outline"
+              variant="soft"
               icon="user"
               testID="cabin-customer-vehicle"
               title={t("mobile.trip.customerVehicle")}
@@ -387,42 +389,38 @@ export function TripScreen({
                 setRestoredNote(false);
               }}
             />
-          </Step>
+          </FormStepCard>
         )}
         {draft.party ? (
-          <ListGroup>
-            <ListRow
-              icon="user"
-              label={t("trip.customer")}
-              value={draft.party.name}
-              hint={
-                draft.party.credit === "block"
-                  ? t("cabin.creditBlockShort")
-                  : draft.party.credit === "warn"
-                    ? t("cabin.creditWarn")
-                    : (draft.site?.name ?? draft.party.address ?? undefined)
-              }
-              detail={t("common.change")}
-              onPress={() => open("party")}
-            />
-          </ListGroup>
+          <FormStepCard
+            n={2}
+            state="done"
+            title={t("trip.customer")}
+            value={draft.party.name}
+            {...(partyHint ? { hint: partyHint } : {})}
+            change={t("common.change")}
+            onPress={() => open("party")}
+          />
         ) : (
-          <Step n={2} title={t("trip.customer")} current={hasVehicle}>
+          <FormStepCard n={2} title={t("trip.customer")} state={hasVehicle ? "current" : "todo"}>
             <SelectBox icon="user" placeholder={t("trip.selectCustomer")} onPress={() => open("party")} />
-          </Step>
+          </FormStepCard>
         )}
         {draft.material ? (
-          <ListGroup>
-            <ListRow
-              icon="layers"
-              label={t("trip.material")}
-              value={draft.material.name}
-              detail={t("common.change")}
-              onPress={() => open("material")}
-            />
-          </ListGroup>
+          <FormStepCard
+            n={3}
+            state="done"
+            title={t("trip.material")}
+            value={draft.material.name}
+            change={t("common.change")}
+            onPress={() => open("material")}
+          />
         ) : (
-          <Step n={3} title={t("trip.material")} current={Boolean(hasVehicle && draft.party)}>
+          <FormStepCard
+            n={3}
+            title={t("trip.material")}
+            state={hasVehicle && draft.party ? "current" : "todo"}
+          >
             <Choices
               options={data.materials.slice(0, 6).map((m) => ({ id: m.id, title: m.name }))}
               value={undefined}
@@ -434,9 +432,13 @@ export function TripScreen({
             {data.materials.length > 6 && (
               <Button variant="ghost" title={t("cabin.seeAll")} onPress={() => open("material")} />
             )}
-          </Step>
+          </FormStepCard>
         )}
-        <Step n={4} title={brass ? t("trip.quantity") : t("cabin.gross")} current={nextStep === "qty"}>
+        <FormStepCard
+          n={4}
+          title={brass ? t("trip.quantity") : t("cabin.gross")}
+          state={nextStep === "qty" ? "current" : "todo"}
+        >
           <NumberInput
             testID="cabin-qty"
             value={draft[quantityField]}
@@ -456,7 +458,7 @@ export function TripScreen({
               </Text>
             </View>
           )}
-        </Step>
+        </FormStepCard>
 
         {(draft.reg || draft.customerVehicle) && (
           <ListGroup title={more ? t("mobile.tripOptions") : undefined}>

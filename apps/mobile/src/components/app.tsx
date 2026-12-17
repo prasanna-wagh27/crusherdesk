@@ -35,6 +35,8 @@ import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 const StyledIcon = withUniwind(Feather);
+/** Cards: hairline plus light Android elevation (iOS shadow utilities do nothing on Android). */
+const raised = { elevation: 1 } as const;
 // Tailwind scans complete class names when building the Android bundle.
 const iconColors = {
   foreground: "accent-foreground",
@@ -59,7 +61,7 @@ export function Icon({
   return <StyledIcon name={name} size={size} colorClassName={iconColors[tone]} />;
 }
 
-/** Full-height screen: title bar with ×, scrolling body, and a fixed footer for the main action. */
+/** Full-height screen: title bar with ×, scrolling body, and a fixed footer (a StickyFormFooter). */
 export function Screen({
   title,
   onClose,
@@ -92,12 +94,12 @@ export function Screen({
       </View>
       <ScrollView
         className="flex-1"
-        contentContainerClassName="gap-6 p-4 pb-8"
+        contentContainerClassName="gap-3 p-4 pb-8"
         keyboardShouldPersistTaps="handled"
       >
         {children}
       </ScrollView>
-      {footer && <View className="gap-3 border-t border-border bg-card px-4 pt-3 pb-4">{footer}</View>}
+      {footer}
     </View>
   );
 }
@@ -125,7 +127,8 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  variant?: "primary" | "outline" | "ghost" | "destructive";
+  /** `soft` is the borderless grey button for use inside a white card. */
+  variant?: "primary" | "outline" | "soft" | "ghost" | "destructive";
   disabled?: boolean;
   icon?: IconName;
   testID?: string;
@@ -134,6 +137,7 @@ export function Button({
   const variants = {
     primary: "default",
     outline: "outline",
+    soft: "secondary",
     ghost: "ghost",
     destructive: "destructive",
   } as const;
@@ -267,8 +271,8 @@ export function SelectBox({
       disabled={disabled}
       onPress={press}
       testID={testID}
-      className={`min-h-14 flex-row items-center gap-3 rounded-xl border bg-card px-4 py-2 active:bg-muted ${
-        disabled ? "border-disabled bg-disabled" : "border-input"
+      className={`min-h-14 flex-row items-center gap-3 rounded-xl px-4 py-2 ${
+        disabled ? "bg-disabled" : "bg-muted active:bg-track"
       }`}
     >
       {icon && <Icon name={icon} tone={value ? "primary" : "muted-foreground"} />}
@@ -499,7 +503,7 @@ export function FilterDropdown({
   );
 }
 
-/** A tap-to-toggle chip: orange with white text when on, white with a grey border when off. */
+/** A tap-to-toggle chip: borderless grey when off; orange tint with a crisp orange border when on. */
 export function Chip({
   title,
   on,
@@ -522,17 +526,17 @@ export function Chip({
       accessibilityState={role === "radio" ? { checked: !!on, disabled } : { selected: !!on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-12 justify-center rounded-xl border px-4 ${
+      className={`min-h-14 justify-center rounded-xl border-[1.5px] px-4 ${
         disabled
-          ? "border-disabled bg-disabled"
+          ? "border-transparent bg-disabled"
           : on
-            ? "border-primary bg-primary"
-            : "border-input bg-card active:bg-muted"
+            ? "border-primary bg-primary-soft"
+            : "border-transparent bg-muted active:bg-track"
       }`}
     >
       <Text
         className={`text-base font-strong ${
-          disabled ? "text-disabled-foreground" : on ? "text-primary-foreground" : "text-foreground"
+          disabled ? "text-disabled-foreground" : on ? "text-accent-foreground" : "text-foreground"
         }`}
       >
         {title}
@@ -611,7 +615,7 @@ export function NumberInput({
   testID?: string;
 }) {
   return (
-    <View className="h-16 flex-row items-center rounded-xl border border-input bg-card px-4">
+    <View className="h-16 flex-row items-center rounded-xl bg-muted px-4">
       <TextInput
         value={value}
         onChangeText={(text) => onChange(cleanNumber(text, decimals))}
@@ -619,7 +623,7 @@ export function NumberInput({
         placeholder={placeholder}
         testID={testID}
         placeholderTextColorClassName="accent-muted-foreground"
-        className="h-full flex-1 text-2xl font-strong text-foreground"
+        className="h-full min-w-0 flex-1 text-2xl font-strong text-foreground"
       />
       {!!unit && <Text className="text-base font-strong text-muted-foreground">{unit}</Text>}
     </View>
@@ -654,7 +658,7 @@ export function ListGroup({ title, children }: { title?: string; children: React
   return (
     <View className="gap-2">
       {!!title && <SectionTitle>{title}</SectionTitle>}
-      <View className="overflow-hidden rounded-2xl border border-border bg-card">
+      <View style={raised} className="overflow-hidden rounded-2xl border border-border bg-card">
         {rows.map((row, i) => (
           <View key={(row as { key?: string }).key ?? i} className={i ? "border-t border-border" : ""}>
             {row}
@@ -774,40 +778,6 @@ export function cleanNumber(text: string, decimals: number) {
   const [whole = "", ...rest] = digits.split(".");
   if (!decimals || !rest.length) return whole.slice(0, 7);
   return `${whole.slice(0, 7)}.${rest.join("").slice(0, decimals)}`;
-}
-
-/**
- * A numbered step card of a form filled in order. `current` marks the step to do now with an orange
- * number; the others stay grey.
- */
-export function Step({
-  n,
-  title,
-  current,
-  children,
-}: {
-  n: number;
-  title: string;
-  current?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <View className={`gap-4 rounded-2xl border bg-card p-4 ${current ? "border-primary" : "border-border"}`}>
-      <View className="flex-row items-center gap-3">
-        <View
-          className={`h-8 w-8 items-center justify-center rounded-full ${current ? "bg-primary" : "bg-muted"}`}
-        >
-          <Text
-            className={`text-sm font-strong ${current ? "text-primary-foreground" : "text-muted-foreground"}`}
-          >
-            {n}
-          </Text>
-        </View>
-        <Text className="text-base font-strong text-foreground">{title}</Text>
-      </View>
-      {children}
-    </View>
-  );
 }
 
 /**

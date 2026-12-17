@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GluestackUIProvider } from "../components/ui/gluestack-ui-provider/index.tsx";
 import type { Plant } from "../core/trip.ts";
 import { TripScreen } from "../screens/trip-screen.tsx";
+import { Gallery } from "./gallery.tsx";
 
 const t = translator("mr");
 const plant: Plant = {
@@ -92,23 +93,27 @@ export function Preview() {
     <SafeAreaProvider>
       <GluestackUIProvider mode="light">
         <View className="h-full w-full max-w-[420px] self-center border-x border-border">
-          <TripScreen
-            t={t}
-            plant={plant}
-            data={data as unknown as Parameters<typeof TripScreen>[0]["data"]}
-            prices={[]}
-            hideMoney
-            numberAvailable={() => true}
-            photosAllowed
-            storageWarning={false}
-            onSave={async () => {
-              throw new Error("cabin.invalid");
-            }}
-            capturePhoto={async () => undefined}
-            onReceipt={() => {}}
-            onClose={() => {}}
-            customerEditor={() => null}
-          />
+          {globalThis.location?.search.includes("view=blocks") ? (
+            <Gallery />
+          ) : (
+            <TripScreen
+              t={t}
+              plant={plant}
+              data={data as unknown as Parameters<typeof TripScreen>[0]["data"]}
+              prices={[]}
+              hideMoney
+              numberAvailable={() => true}
+              photosAllowed
+              storageWarning={false}
+              onSave={async () => {
+                throw new Error("cabin.invalid");
+              }}
+              capturePhoto={async () => undefined}
+              onReceipt={() => {}}
+              onClose={() => {}}
+              customerEditor={() => null}
+            />
+          )}
         </View>
       </GluestackUIProvider>
     </SafeAreaProvider>

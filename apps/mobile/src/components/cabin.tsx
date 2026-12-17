@@ -33,6 +33,8 @@ export const palette = {
   brand: "#EA580C",
   brandSoft: "#FFF7ED",
   brandText: "#C2410C",
+  /** Behind white text on filled buttons (5:1); `brand` stays for icons and selected borders. */
+  brandStrong: "#C2410C",
   disabled: "#E5E7EB",
   disabledText: "#6B7280",
   green: "#218358",
@@ -296,7 +298,10 @@ export type Tab = {
   selected?: boolean;
   icon: IconName;
 };
-/** Bottom tabs like the web demo: the middle tab is the orange New trip button. */
+/**
+ * Bottom tabs: white bar with a top hairline. The active tab gets an orange mark, icon and bold label;
+ * the middle New trip is a filled orange pill that sits inside the bar (no overflow that Android clips).
+ */
 export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
   const half = Math.ceil(tabs.length / 2);
   const item = (tab: Tab) => (
@@ -306,32 +311,36 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       accessibilityRole="tab"
       accessibilityState={{ selected: tab.selected }}
       onPress={tab.onPress}
-      className="flex-1 items-center justify-center gap-0.5"
+      className="flex-1 items-center justify-center gap-1 active:bg-muted"
     >
-      {tab.selected && <View className="absolute top-0 right-1/4 left-1/4 h-[3px] rounded-full bg-primary" />}
-      <Glyph name={tab.icon} size={24} tone={tab.selected ? "primary" : "muted-foreground"} />
+      <View className={`absolute top-0 h-[3px] w-8 rounded-b-full ${tab.selected ? "bg-primary" : ""}`} />
+      <Glyph name={tab.icon} size={23} tone={tab.selected ? "primary" : "muted-foreground"} />
       <Text
         numberOfLines={1}
-        className={`text-[13px] ${tab.selected ? "font-strong text-primary" : "font-sans text-muted-foreground"}`}
+        className={`text-xs ${tab.selected ? "font-strong text-accent-foreground" : "font-sans text-muted-foreground"}`}
       >
         {tab.title}
       </Text>
     </Pressable>
   );
   return (
-    <View className="h-[72px] flex-row border-t border-border bg-card">
+    <View className="h-[72px] flex-row border-t border-border bg-card px-1">
       {tabs.slice(0, half).map(item)}
       <Pressable
         testID={main.testID}
         accessibilityRole="button"
+        accessibilityLabel={main.title}
         accessibilityState={{ selected: main.selected }}
         onPress={main.onPress}
-        className="flex-1 items-center justify-center gap-0.5"
+        className="flex-[1.2] items-center justify-center gap-1"
       >
-        <View className="h-[34px] w-12 items-center justify-center rounded-xl bg-primary">
-          <Glyph name="plus" size={28} tone="primary-foreground" />
+        <View
+          style={styles.fab}
+          className="h-9 w-14 items-center justify-center rounded-full bg-primary-strong"
+        >
+          <Glyph name="plus" size={24} tone="primary-foreground" />
         </View>
-        <Text numberOfLines={1} className="font-strong text-[13px] text-primary">
+        <Text numberOfLines={1} className="font-strong text-xs text-accent-foreground">
           {main.title}
         </Text>
       </Pressable>
@@ -553,4 +562,5 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
+  fab: { elevation: 2 },
 });

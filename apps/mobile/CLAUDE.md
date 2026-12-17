@@ -2,9 +2,11 @@
 Cabin operators read this app outdoors in sunlight on budget Android phones. These rules apply to every screen in `apps/mobile`, together with the `marathi-cabin-ux` skill (56 px touch targets, Indian number format, printer/sync pills).
 
 ## Tokens
-- Colours come only from the semantic tokens in `src/global.css` (`bg-background`, `bg-card`, `bg-muted`, `bg-track`, `bg-primary`, `bg-primary-soft`, `bg-disabled`, `text-foreground`, `text-muted-foreground`, `text-disabled-foreground`, `border-border`, …). No raw hex in `className`, no Tailwind palette greys (`gray-*`, `slate-*`). Inline styles that need a JS colour use `palette` from `components/cabin.tsx`, which mirrors the tokens; change both together.
+- Colours come only from the semantic tokens in `src/global.css` (`bg-background`, `bg-card`, `bg-primary-strong`, `bg-muted`, `bg-track`, `bg-primary`, `bg-primary-soft`, `bg-disabled`, `text-foreground`, `text-muted-foreground`, `text-disabled-foreground`, `border-border`, …). No raw hex in `className`, no Tailwind palette greys (`gray-*`, `slate-*`). Inline styles that need a JS colour use `palette` from `components/cabin.tsx`, which mirrors the tokens; change both together.
 - Three surfaces: `bg-background` canvas → `bg-card` white card (hairline `border-border` or a soft shadow) → `bg-muted` filled inputs, chips and search bars.
 - Disabled = `bg-disabled` + `text-disabled-foreground`. Never `opacity-*` on an orange (or any) control.
+- Filled buttons with white text use `bg-primary-strong` (#C2410C). `primary` (#EA580C) is only for icons, active tab marks and selected borders.
+- Cards are `Panel` (hairline + Android `elevation: 1`); never rely on `shadow-*`, which Android ignores.
 
 ## Rules
 1. **No nested borders.** Never put a bordered input, chip or button inside a bordered card. Outer container = white card; inner elements = borderless filled surfaces (`bg-muted`). Only focused/selected inner elements get a `1.5px` `border-primary` (with `bg-primary-soft`).

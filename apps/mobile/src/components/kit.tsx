@@ -14,6 +14,7 @@ import {
   type ViewProps,
 } from "react-native";
 import { Icon as ThemeIcon } from "./app.tsx";
+import { KpiCard, KpiGrid, Panel, QuickActionGrid } from "./blocks.tsx";
 import { CabinButton, CabinText, type IconName, palette, type T, type ToneName } from "./cabin.tsx";
 
 /** Tone → classes. Only the brand tone is orange; green and red mean done and wrong; the rest are grey. */
@@ -102,7 +103,7 @@ export function Section({
   tone?: ToneName;
 }) {
   return (
-    <View style={style} className="gap-2 rounded-2xl border border-border bg-card px-4 py-3">
+    <Panel style={style} className="gap-2 px-4 py-3">
       {(!!title || !!right) && (
         <View className="flex-row items-center gap-3">
           {icon && <IconTile icon={icon} tone={tone} size={34} />}
@@ -118,7 +119,7 @@ export function Section({
         </View>
       )}
       {children}
-    </View>
+    </Panel>
   );
 }
 
@@ -153,6 +154,7 @@ export function Segmented({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.id)}
+            style={on ? raisedPill : undefined}
             className={`min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
               on ? "bg-card shadow-sm" : ""
             }`}
@@ -229,33 +231,7 @@ export function Choices({
 }
 
 /** Quick actions as tiles in one white card. */
-export function ActionGrid({
-  actions,
-}: {
-  actions: { id: string; title: string; icon: IconName; onPress: () => void; testID?: string }[];
-}) {
-  if (actions.length === 0) return null;
-  return (
-    <View className="flex-row flex-wrap overflow-hidden rounded-2xl border border-border bg-card">
-      {actions.map((a) => (
-        <Pressable
-          key={a.id}
-          testID={a.testID}
-          accessibilityRole="button"
-          accessibilityLabel={a.title}
-          onPress={a.onPress}
-          style={actions.length > 4 ? { flexBasis: "30%" } : undefined}
-          className="min-h-20 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 py-2 active:bg-muted"
-        >
-          <ThemeIcon name={a.icon} size={22} tone="primary" />
-          <CabinText strong numberOfLines={1} adjustsFontSizeToFit className="w-full text-center text-sm">
-            {a.title}
-          </CabinText>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
+export const ActionGrid = QuickActionGrid;
 
 /** Text box with its label shown above it, not only as a placeholder that vanishes on typing. */
 export function FormField({
@@ -343,36 +319,18 @@ export function Stat({
   icon?: IconName;
 }) {
   return (
-    <View
-      style={{ flexGrow: 1, flexBasis: "45%" }}
-      className="gap-0.5 rounded-2xl border border-border bg-card px-4 py-3"
-    >
-      <View className="flex-row items-center gap-1">
-        <CabinText strong numberOfLines={2} className="min-w-0 flex-1 text-sm text-muted-foreground">
-          {label}
-        </CabinText>
-        {icon && <ThemeIcon name={icon} tone="muted-foreground" />}
-      </View>
-      <CabinText
-        strong
-        testID={testID}
-        numberOfLines={1}
-        adjustsFontSizeToFit
-        style={{ fontSize: 24, lineHeight: 34 }}
-        className={
-          tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : "text-foreground"
-        }
-      >
-        {value}
-      </CabinText>
-      {!!sub && <CabinText className="text-sm text-muted-foreground">{sub}</CabinText>}
-    </View>
+    <KpiCard
+      label={label}
+      value={value}
+      {...(sub ? { note: sub } : {})}
+      {...(icon ? { icon } : {})}
+      {...(testID ? { testID } : {})}
+      {...(tone === "danger" || tone === "success" ? { tone } : {})}
+    />
   );
 }
 
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <View className="flex-row flex-wrap gap-2.5">{children}</View>;
-}
+export const StatGrid = KpiGrid;
 
 const badgeClass = {
   success: "bg-success/10 text-success",
@@ -478,7 +436,7 @@ export function SummaryCard({
   tone?: ToneName;
 }) {
   return (
-    <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
+    <Panel className="flex-row items-center gap-3 p-4">
       <IconTile icon={icon} tone={tone} size={42} />
       <View className="min-w-0 flex-1">
         <CabinText strong className="text-sm text-muted-foreground">
@@ -495,9 +453,11 @@ export function SummaryCard({
           {value}
         </CabinText>
       )}
-    </View>
+    </Panel>
   );
 }
+
+const raisedPill = { elevation: 1 } as const;
 
 export const kit = StyleSheet.create({
   /** Two items side by side in a row. */

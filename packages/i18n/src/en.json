@@ -405,6 +405,7 @@
   "trips.allPayments": "All payments",
   "trips.allStatus": "All statuses",
   "trips.clear": "Clear filters",
+  "trips.noRate": "No rate",
   "trips.empty": "No trips match these filters.",
   "trips.dayTotal": "{n} trips · {amt}",
   "trips.actions": "Trip actions",
