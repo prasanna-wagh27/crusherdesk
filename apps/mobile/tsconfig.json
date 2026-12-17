@@ -7,21 +7,11 @@
     "noEmit": true,
     "allowArbitraryExtensions": true,
     "noUncheckedSideEffectImports": true,
-    "types": [
-      "node"
-    ],
+    "types": ["node"],
     "paths": {
-      "react": [
-        "./node_modules/@types/react"
-      ],
-      "react/*": [
-        "./node_modules/@types/react/*"
-      ]
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
     }
   },
-  "include": [
-    "src",
-    "test",
-    "vitest.config.ts"
-  ]
+  "include": ["src", "test", "vitest.config.ts"]
 }
