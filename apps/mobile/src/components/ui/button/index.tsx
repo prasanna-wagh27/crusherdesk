@@ -25,12 +25,11 @@ const buttonStyle = tva({
   base: "rounded-xl flex-row items-center justify-center data-[focus-visible=true]:web:outline-none data-[focus-visible=true]:web:ring-2 data-[disabled=true]:bg-disabled data-[disabled=true]:border-disabled gap-2 h-fit",
   variants: {
     variant: {
-      default:
-        "bg-primary-strong data-[hover=true]:bg-primary-strong/90 data-[active=true]:bg-primary-strong/90",
+      default: "bg-primary data-[hover=true]:bg-primary-pressed data-[active=true]:bg-primary-pressed",
       destructive:
         "bg-destructive data-[hover=true]:bg-destructive/90 data-[active=true]:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60",
       outline:
-        "border border-border bg-background shadow-xs data-[hover=true]:bg-accent data-[active=true]:bg-accent dark:bg-input/[0.045] dark:border-border/90 dark:data-[hover=true]:bg-input/[0.075] dark:data-[active=true]:bg-input/[0.075]",
+        "border border-input bg-card shadow-xs data-[hover=true]:bg-muted data-[active=true]:bg-muted dark:bg-input/[0.045] dark:border-border/90 dark:data-[hover=true]:bg-input/[0.075] dark:data-[active=true]:bg-input/[0.075]",
       secondary:
         "bg-secondary text-secondary-foreground data-[hover=true]:bg-secondary/80 data-[active=true]:bg-secondary/80",
       ghost:

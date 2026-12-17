@@ -117,3 +117,60 @@ export function tripMoney(
 /** A trip status tone as a list pill tone: orange for "not printed", grey for cancelled. */
 export const tagTone = (tone: "success" | "warning" | "danger" | "secondary" | "primary") =>
   tone === "secondary" ? "muted" : tone === "primary" ? "warning" : tone;
+
+// Vehicle plates (MH-20-AT-8766, 22-BH-1234-AA) and clock times (3:04 pm) inside mixed Marathi text.
+const FIGURE =
+  /([A-Z]{2}-\d{1,2}(?:-[A-Z]{1,3})?-\d{1,4}|\d{2}-BH-\d{4}-[A-Z]{1,2}|\d{1,2}:\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?)/;
+
+/**
+ * Splits text into runs so plates and times can be drawn in the number face while the words stay
+ * in Noto: `MH-20-AT-8766 · खडी` → [{ "MH-20-AT-8766", figure }, { " · खडी" }]. Joined back, the runs
+ * are the original text exactly.
+ */
+export function figureRuns(text: string): { text: string; figure: boolean }[] {
+  return text
+    .split(FIGURE)
+    .map((part, i) => ({ text: part, figure: i % 2 === 1 }))
+    .filter((run) => run.text !== "");
+}
+
+/** A stepper's next value: one decimal place (2.5 ब्रास), never below zero. */
+export function stepQty(value: number, delta: number): number {
+  return Math.max(0, Math.round((value + delta) * 10) / 10);
+}
+
+/**
+ * Monogram for a list avatar. Devanagari names get one letter ("सुरेश पाटील" → "स"): two read as a
+ * word. Latin names get the first letters of two words ("Ganesh Traders" → "GT").
+ */
+export function monogram(name: string): string {
+  const [first = "", second = ""] = name
+    .trim()
+    .split(/\s+/)
+    .map((word) => Array.from(word)[0] ?? "");
+  return (/[a-z]/i.test(first) ? first + second : first).toUpperCase();
+}
+
+/**
+ * Rows for a searchable list: those whose text holds the query (case, spaces and dashes ignored, so
+ * "mh 20" finds MH-20-AT-8766), sorted by one column. Ties keep their order.
+ */
+export function tableRows<R>(
+  rows: readonly R[],
+  query: string,
+  text: (row: R) => string,
+  sort?: { by: (row: R) => string | number; desc?: boolean },
+): R[] {
+  const fold = (s: string) => s.toLowerCase().replace(/[\s-]/g, "");
+  const q = fold(query);
+  const hits = q ? rows.filter((r) => fold(text(r)).includes(q)) : [...rows];
+  if (!sort) return hits;
+  const dir = sort.desc ? -1 : 1;
+  return hits.sort((a, b) => {
+    const x = sort.by(a);
+    const y = sort.by(b);
+    return (
+      dir * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)))
+    );
+  });
+}

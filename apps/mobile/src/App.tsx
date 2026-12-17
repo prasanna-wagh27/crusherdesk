@@ -39,7 +39,13 @@ const loginText = (key: string, vars?: Record<string, string | number>) =>
 export function App() {
   const [fontsReady, fontError] = useFonts({
     CabinNoto: require("../assets/NotoSansDevanagari-Regular.ttf"),
+    CabinNotoMedium: require("../assets/NotoSansDevanagari-Medium.ttf"),
+    CabinNotoSemi: require("../assets/NotoSansDevanagari-SemiBold.ttf"),
     CabinNotoBold: require("../assets/NotoSansDevanagari-Bold.ttf"),
+    InterRegular: require("../assets/Inter-Regular.ttf"),
+    InterMedium: require("../assets/Inter-Medium.ttf"),
+    InterSemiBold: require("../assets/Inter-SemiBold.ttf"),
+    InterBold: require("../assets/Inter-Bold.ttf"),
     ...Feather.font,
   });
   return (

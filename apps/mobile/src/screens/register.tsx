@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FlatList, Pressable, Text, View } from "react-native";
 import { Button, Icon } from "../components/app.tsx";
 import { CashEntryRow, ListSection, Panel } from "../components/blocks.tsx";
-import type { T } from "../components/cabin.tsx";
+import { Money, type T } from "../components/cabin.tsx";
 import { RangeSheet } from "../components/dates.tsx";
 import { Search } from "../components/dispatch.tsx";
 import { raised } from "../components/ui/primitives.tsx";
@@ -145,9 +145,7 @@ export function Register({
             {t("register.count", { n: live.length })}
           </Text>
           {diesel && <Text className="font-strong text-xl text-foreground">{litres(volume)}</Text>}
-          {money && (!diesel || hasAmount) && (
-            <Text className="font-strong text-xl text-foreground">{formatPaise(amount)}</Text>
-          )}
+          {money && (!diesel || hasAmount) && <Money value={formatPaise(amount)} size={20} />}
         </View>
       </View>
       <FlatList

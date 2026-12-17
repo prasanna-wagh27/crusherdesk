@@ -22,6 +22,7 @@ import {
   CabinSheet,
   CabinText,
   Loading,
+  Money,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -751,7 +752,7 @@ export function OwnerScreen({
                 <View key={label} style={styles.moneyRow}>
                   <View style={[styles.dot, { backgroundColor: dot }]} />
                   <CabinText style={kit.grow}>{t(label)}</CabinText>
-                  <CabinText strong>{formatPaise(value)}</CabinText>
+                  <Money value={formatPaise(value)} size={16} />
                 </View>
               ))}
               <View style={styles.moneyRow}>
@@ -765,9 +766,7 @@ export function OwnerScreen({
                 <CabinText strong style={kit.grow}>
                   {t("cabin.owner.netToday")}
                 </CabinText>
-                <CabinText strong style={styles.moneyTitle}>
-                  {formatPaise(netToday(d))}
-                </CabinText>
+                <Money value={formatPaise(netToday(d))} size={17} />
               </View>
               {/* Cash in hand comes from the cash book (all days, all cash moves), so it stands apart from today's sum. */}
               {data.cash && (
@@ -777,7 +776,7 @@ export function OwnerScreen({
                     <CabinText>{t("dashboard.cashInHand")}</CabinText>
                     <CabinText style={kit.muted}>{t("cabin.owner.cashBookNote")}</CabinText>
                   </View>
-                  <CabinText strong>{formatPaise(data.cash.cash_in_hand_paise)}</CabinText>
+                  <Money value={formatPaise(data.cash.cash_in_hand_paise)} size={16} />
                 </View>
               )}
             </CabinCard>
@@ -826,7 +825,7 @@ export function OwnerScreen({
                   title={row.party_name}
                   right={
                     <View style={styles.owedBox}>
-                      <CabinText strong>{formatPaise(row.balance_paise)}</CabinText>
+                      <Money value={formatPaise(row.balance_paise)} size={16} />
                       <CabinText strong style={[styles.overdue, { color: palette.secondary }]}>
                         {t("dashboard.overdueDays", { n: row.overdue_days })}
                       </CabinText>
@@ -1295,7 +1294,7 @@ export function CustomerShare({
               <Row
                 first
                 title={t("Credit limit")}
-                right={<CabinText strong>{formatPaise(current.creditLimit)}</CabinText>}
+                right={<Money value={formatPaise(current.creditLimit)} size={16} />}
               />
             )}
           </Section>
@@ -1428,9 +1427,12 @@ export function CustomerShare({
                             right={
                               isTrip && !r.debit_paise && !r.credit_paise && trip?.value !== 0 ? undefined : (
                                 <View style={styles.owedBox}>
-                                  <CabinText strong style={{ color: palette.text }}>
-                                    {(paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)}
-                                  </CabinText>
+                                  <Money
+                                    value={
+                                      (paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)
+                                    }
+                                    size={16}
+                                  />
                                   {tab === "Statement" && hasLedgerMoney && (
                                     <CabinText style={kit.muted}>{balanceText(r.balance_paise)}</CabinText>
                                   )}

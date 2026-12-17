@@ -1,7 +1,7 @@
 import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { activity } from "../core/activity.ts";
-import { CabinText, Icon, palette, type T } from "./cabin.tsx";
+import { CabinText, Icon, Money, palette, type T } from "./cabin.tsx";
 import { kit, Row, Section } from "./kit.tsx";
 
 type Summary = ReturnType<typeof activity>;
@@ -73,11 +73,7 @@ export function Trend({
     <Section
       title={t(sales ? "mobile.sales" : "mobile.week")}
       hint={t("mobile.local")}
-      right={
-        <CabinText strong style={s.total}>
-          {sales ? formatPaise(n) : String(n)}
-        </CabinText>
-      }
+      right={<Money value={sales ? formatPaise(n) : String(n)} size={20} />}
     >
       <View style={s.columns}>
         {summary.days.map((d, i) => {
@@ -127,7 +123,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
   },
   input: { flex: 1, minWidth: 0, fontFamily: "CabinNoto", fontSize: 15, color: palette.text, minHeight: 56 },
-  total: { fontSize: 20 },
   columns: { flexDirection: "row", alignItems: "flex-end", gap: 5 },
   column: { flex: 1, alignItems: "center", gap: 4 },
   bar: { width: "75%", borderTopLeftRadius: 6, borderTopRightRadius: 6 },

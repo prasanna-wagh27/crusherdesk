@@ -10,6 +10,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { GluestackUIProvider } from "../components/ui/gluestack-ui-provider/index.tsx";
 import type { Plant } from "../core/trip.ts";
 import { TripScreen } from "../screens/trip-screen.tsx";
+import { Components } from "./components.tsx";
 import { Gallery } from "./gallery.tsx";
 
 const t = translator("mr");
@@ -85,36 +86,47 @@ const data = {
 export function Preview() {
   const [ready] = useFonts({
     CabinNoto: require("../../assets/NotoSansDevanagari-Regular.ttf"),
+    CabinNotoMedium: require("../../assets/NotoSansDevanagari-Medium.ttf"),
+    CabinNotoSemi: require("../../assets/NotoSansDevanagari-SemiBold.ttf"),
     CabinNotoBold: require("../../assets/NotoSansDevanagari-Bold.ttf"),
+    InterRegular: require("../../assets/Inter-Regular.ttf"),
+    InterMedium: require("../../assets/Inter-Medium.ttf"),
+    InterSemiBold: require("../../assets/Inter-SemiBold.ttf"),
+    InterBold: require("../../assets/Inter-Bold.ttf"),
     ...Feather.font,
   });
   if (!ready) return null;
   return (
     <SafeAreaProvider>
       <GluestackUIProvider mode="light">
-        <View className="h-full w-full max-w-[420px] self-center border-x border-border">
-          {globalThis.location?.search.includes("view=blocks") ? (
-            <Gallery />
-          ) : (
-            <TripScreen
-              t={t}
-              plant={plant}
-              data={data as unknown as Parameters<typeof TripScreen>[0]["data"]}
-              prices={[]}
-              hideMoney
-              numberAvailable={() => true}
-              photosAllowed
-              storageWarning={false}
-              onSave={async () => {
-                throw new Error("cabin.invalid");
-              }}
-              capturePhoto={async () => undefined}
-              onReceipt={() => {}}
-              onClose={() => {}}
-              customerEditor={() => null}
-            />
-          )}
-        </View>
+        {/* The design-system page uses the whole window; the other views are one phone wide. */}
+        {globalThis.location?.search.includes("view=components") ? (
+          <Components />
+        ) : (
+          <View className="h-full w-full max-w-[420px] self-center border-x border-border">
+            {globalThis.location?.search.includes("view=blocks") ? (
+              <Gallery />
+            ) : (
+              <TripScreen
+                t={t}
+                plant={plant}
+                data={data as unknown as Parameters<typeof TripScreen>[0]["data"]}
+                prices={[]}
+                hideMoney
+                numberAvailable={() => true}
+                photosAllowed
+                storageWarning={false}
+                onSave={async () => {
+                  throw new Error("cabin.invalid");
+                }}
+                capturePhoto={async () => undefined}
+                onReceipt={() => {}}
+                onClose={() => {}}
+                customerEditor={() => null}
+              />
+            )}
+          </View>
+        )}
       </GluestackUIProvider>
     </SafeAreaProvider>
   );

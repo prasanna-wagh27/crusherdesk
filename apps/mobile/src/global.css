@@ -2,72 +2,94 @@
 @import "uniwind";
 
 /*
- * CrusherDesk design tokens. One brand colour (orange), ink and greys for everything else,
- * red and green only for status. Screens use these utility names, never raw colours.
+ * CrusherDesk design tokens: a ledger look (structured, scannable) with one brand orange (#F76A15).
  *
- * Three surface levels, read in sunlight without borders everywhere:
- *   background (#F4F5F7 canvas) < card (#FFFFFF, hairline `border` or shadow) and
- *   muted (#ECEEF2) for filled inputs, chips and search bars inside a card: no border by default,
- *   a 1.5px `primary` border only when focused or selected.
- * `track` is the darker rail under a segmented control whose active pill is `card`.
- * Filled buttons with white text use `primary-strong` (#C2410C, 5:1); `primary` (#EA580C) is for icons,
- * active tab marks and selected borders. Disabled controls use `disabled` / `disabled-foreground`,
- * never opacity on orange.
+ * Surfaces: the canvas is `background` (#F5F6F8) behind feeds and dashboards; list rows, entry cards,
+ * forms, sheets and the bars are pure white `card`, separated by `border` (#ECEEF2) hairlines.
+ * Controls outline with `input` (#E5E7EB). `muted` (#F3F4F6) is the neutral tag fill, inner dividers,
+ * press highlight and the disabled fill.
+ * Orange: primary buttons, the FAB, focus and active navigation; `primary-soft` (#FFF3EB) for tinted
+ * secondary buttons and badges; `accent-foreground` (#D45208) for orange text on white.
+ * Money: `success` (#15803D) paid / cash in, `destructive` (#DC2626) overdue / due / out, `warning`
+ * (#B45309) udhar, each with a `-soft` tag fill; `info` (#1D4ED8) on `info-soft` for payment modes.
+ * Inks: `foreground` (#111827) > `muted-foreground` (#374151) > `subtle` (#6B7280) > `faint` (#9CA3AF).
  * The app is light only; the dark variant repeats the light values so nothing flips.
  */
 @layer theme {
   :root {
     @variant light {
-      --background: 244 245 247;
+      --background: 245 246 248;
       --card: 255 255 255;
       --foreground: 17 24 39;
-      --muted: 236 238 242;
-      --muted-foreground: 75 85 99;
-      --border: 229 231 235;
-      --input: 209 213 219;
-      --ring: 234 88 12;
-      --primary: 234 88 12;
-      --primary-strong: 194 65 12;
+      --muted: 243 244 246;
+      --muted-foreground: 55 65 81;
+      --subtle: 107 114 128;
+      --faint: 156 163 175;
+      --border: 236 238 242;
+      --input: 229 231 235;
+      --ring: 247 106 21;
+      --primary: 247 106 21;
+      --primary-pressed: 220 88 11;
       --primary-foreground: 255 255 255;
-      --primary-soft: 255 247 237;
-      --secondary: 236 238 242;
+      --primary-soft: 255 243 235;
+      --primary-border: 253 186 140;
+      --secondary: 243 244 246;
       --secondary-foreground: 17 24 39;
-      --accent: 255 247 237;
-      --accent-foreground: 194 65 12;
+      --accent: 255 243 235;
+      --accent-foreground: 212 82 8;
+      --inverse: 17 24 39;
+      --inverse-foreground: 255 255 255;
       --popover: 255 255 255;
       --popover-foreground: 17 24 39;
-      --track: 229 231 235;
-      --disabled: 229 231 235;
-      --disabled-foreground: 107 114 128;
-      --destructive: 206 44 49;
-      --success: 33 131 88;
-      --warning: 138 90 0;
+      --track: 243 244 246;
+      --disabled: 243 244 246;
+      --disabled-foreground: 156 163 175;
+      --destructive: 220 38 38;
+      --destructive-soft: 254 242 242;
+      --destructive-ink: 185 28 28;
+      --success: 21 128 61;
+      --success-soft: 236 253 245;
+      --warning: 180 83 9;
+      --warning-soft: 255 251 235;
+      --info: 29 78 216;
+      --info-soft: 239 246 255;
     }
     @variant dark {
-      --background: 244 245 247;
+      --background: 245 246 248;
       --card: 255 255 255;
       --foreground: 17 24 39;
-      --muted: 236 238 242;
-      --muted-foreground: 75 85 99;
-      --border: 229 231 235;
-      --input: 209 213 219;
-      --ring: 234 88 12;
-      --primary: 234 88 12;
-      --primary-strong: 194 65 12;
+      --muted: 243 244 246;
+      --muted-foreground: 55 65 81;
+      --subtle: 107 114 128;
+      --faint: 156 163 175;
+      --border: 236 238 242;
+      --input: 229 231 235;
+      --ring: 247 106 21;
+      --primary: 247 106 21;
+      --primary-pressed: 220 88 11;
       --primary-foreground: 255 255 255;
-      --primary-soft: 255 247 237;
-      --secondary: 236 238 242;
+      --primary-soft: 255 243 235;
+      --primary-border: 253 186 140;
+      --secondary: 243 244 246;
       --secondary-foreground: 17 24 39;
-      --accent: 255 247 237;
-      --accent-foreground: 194 65 12;
+      --accent: 255 243 235;
+      --accent-foreground: 212 82 8;
+      --inverse: 17 24 39;
+      --inverse-foreground: 255 255 255;
       --popover: 255 255 255;
       --popover-foreground: 17 24 39;
-      --track: 229 231 235;
-      --disabled: 229 231 235;
-      --disabled-foreground: 107 114 128;
-      --destructive: 206 44 49;
-      --success: 33 131 88;
-      --warning: 138 90 0;
+      --track: 243 244 246;
+      --disabled: 243 244 246;
+      --disabled-foreground: 156 163 175;
+      --destructive: 220 38 38;
+      --destructive-soft: 254 242 242;
+      --destructive-ink: 185 28 28;
+      --success: 21 128 61;
+      --success-soft: 236 253 245;
+      --warning: 180 83 9;
+      --warning-soft: 255 251 235;
+      --info: 29 78 216;
+      --info-soft: 239 246 255;
     }
   }
 }
@@ -78,29 +100,60 @@
   --color-foreground: rgb(var(--foreground));
   --color-muted: rgb(var(--muted));
   --color-muted-foreground: rgb(var(--muted-foreground));
+  --color-subtle: rgb(var(--subtle));
+  --color-faint: rgb(var(--faint));
   --color-border: rgb(var(--border));
   --color-input: rgb(var(--input));
   --color-ring: rgb(var(--ring));
   --color-primary: rgb(var(--primary));
-  --color-primary-strong: rgb(var(--primary-strong));
+  --color-primary-pressed: rgb(var(--primary-pressed));
   --color-primary-foreground: rgb(var(--primary-foreground));
   --color-primary-soft: rgb(var(--primary-soft));
+  --color-primary-border: rgb(var(--primary-border));
   --color-secondary: rgb(var(--secondary));
   --color-secondary-foreground: rgb(var(--secondary-foreground));
   --color-accent: rgb(var(--accent));
   --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-inverse: rgb(var(--inverse));
+  --color-inverse-foreground: rgb(var(--inverse-foreground));
   --color-popover: rgb(var(--popover));
   --color-popover-foreground: rgb(var(--popover-foreground));
   --color-track: rgb(var(--track));
   --color-disabled: rgb(var(--disabled));
   --color-disabled-foreground: rgb(var(--disabled-foreground));
   --color-destructive: rgb(var(--destructive));
+  --color-destructive-soft: rgb(var(--destructive-soft));
+  --color-destructive-ink: rgb(var(--destructive-ink));
   --color-success: rgb(var(--success));
+  --color-success-soft: rgb(var(--success-soft));
   --color-warning: rgb(var(--warning));
+  --color-warning-soft: rgb(var(--warning-soft));
+  --color-info: rgb(var(--info));
+  --color-info-soft: rgb(var(--info-soft));
 }
 
-/* Noto Sans Devanagari, loaded in App.tsx: regular for body text, bold for labels and values. */
+/*
+ * Noto Sans Devanagari, loaded in App.tsx. Regular for body text, Medium (`font-mid`) for labels and
+ * quiet emphasis, SemiBold (`font-strong`) for titles, values and buttons. Full Bold reads heavy in
+ * Devanagari, so it is not used for UI text.
+ */
 @theme {
   --font-sans: "CabinNoto";
-  --font-strong: "CabinNotoBold";
+  --font-mid: "CabinNotoMedium";
+  --font-strong: "CabinNotoSemi";
+}
+
+/* Web preview only (Android draws no focus outline): keyboard focus in brand orange, not browser blue. */
+:focus-visible {
+  outline-color: #f76a15;
+}
+
+/*
+ * Text fields draw their own focus border and halo, and buttons press visibly; the web preview hides the
+ * browser's outline on both (a dialog focuses its first button on open, which drew a ring around it).
+ */
+input:focus,
+textarea:focus,
+[role="button"]:focus {
+  outline: none !important;
 }

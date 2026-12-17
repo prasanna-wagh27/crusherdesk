@@ -5,6 +5,7 @@ import {
   Image,
   KeyboardAvoidingView,
   Modal,
+  Text as NativeText,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,54 +15,171 @@ import {
   type ViewProps,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { syncPill } from "../core/cabin-ui.ts";
+import { figureRuns, syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { DropdownScope, Icon as Glyph } from "./app.tsx";
-import { Button, Card, Text } from "./ui/primitives.tsx";
+import { AnimatedPressable, Button, Card, shadow, Text, usePressScale } from "./ui/primitives.tsx";
 
 /**
- * The app's colours, the same values as the theme tokens in global.css: one orange, greys, green for
- * done and red for wrong. The old blue, purple and amber now read as grey, so nothing adds a colour.
+ * The app's colours, the same values as the theme tokens in global.css: one orange, gray neutrals,
+ * and money colours (green paid, red overdue, amber udhar, blue payment mode) used only on tags and
+ * amounts. Icon tiles stay grey (`tones`), so only orange stands out.
  */
 export const palette = {
-  background: "#F4F5F7",
+  background: "#F5F6F8",
   card: "#FFFFFF",
-  muted: "#ECEEF2",
-  border: "#E5E7EB",
+  muted: "#F3F4F6",
+  border: "#ECEEF2",
+  /** Control outlines and the off switch track (the `input` token). */
+  input: "#E5E7EB",
   text: "#111827",
-  secondary: "#4B5563",
-  brand: "#EA580C",
-  brandSoft: "#FFF7ED",
-  brandText: "#C2410C",
-  /** Behind white text on filled buttons (5:1); `brand` stays for icons and selected borders. */
-  brandStrong: "#C2410C",
-  disabled: "#E5E7EB",
-  disabledText: "#6B7280",
-  green: "#218358",
-  greenSoft: "#EEF6F1",
-  red: "#CE2C31",
-  redSoft: "#FDEEEE",
-  amber: "#4B5563",
-  amberSoft: "#ECEEF2",
-  blue: "#4B5563",
-  blueSoft: "#ECEEF2",
-  purple: "#4B5563",
-  purpleSoft: "#ECEEF2",
+  secondary: "#374151",
+  subtle: "#6B7280",
+  faint: "#9CA3AF",
+  /** The only brand colour: fills, FAB, focus, active navigation. */
+  brand: "#F76A15",
+  brandPressed: "#DC580B",
+  brandSoft: "#FFF3EB",
+  brandBorder: "#FDBA8C",
+  /** Orange for text on white (links, ghost buttons, active tab labels). */
+  brandInk: "#D45208",
+  inverse: "#111827",
+  disabled: "#F3F4F6",
+  disabledText: "#9CA3AF",
+  green: "#15803D",
+  greenSoft: "#ECFDF5",
+  red: "#DC2626",
+  redSoft: "#FEF2F2",
+  amber: "#B45309",
+  amberSoft: "#FFFBEB",
+  blue: "#1D4ED8",
+  blueSoft: "#EFF6FF",
+  purple: "#374151",
+  purpleSoft: "#F3F4F6",
 };
+
+type NumWeight = "Regular" | "Medium" | "SemiBold" | "Bold";
+const DEVANAGARI = /[\u0900-\u097F]/;
+const RUPEE = "₹";
+
+/**
+ * Inter for numbers (rupee amounts, KPI figures, plates, times): tabular figures and -0.025em
+ * tracking. Words stay on Noto Sans Devanagari through `CabinText`.
+ */
+export function num(size: number, weight: NumWeight = "Bold", lineHeight = Math.ceil(size * 1.3)): TextStyle {
+  return {
+    fontFamily: `Inter${weight}`,
+    fontSize: size,
+    lineHeight,
+    letterSpacing: -0.025 * size,
+    fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
+  };
+}
+
+/**
+ * A figure in Inter: a rupee amount (`₹42,500`, the ₹ at 0.82em semibold so the digits lead) or a
+ * plain number (`18`, `71`). `symbol` greys the ₹ on secondary figures (balances, day totals).
+ * Text with Devanagari in it falls back to Noto Bold, as before.
+ */
+export function Money({
+  value,
+  size,
+  color = palette.text,
+  weight = "Bold",
+  lineHeight,
+  symbol,
+  strike,
+  fit,
+  testID,
+}: {
+  value: string;
+  size: number;
+  color?: string;
+  weight?: NumWeight;
+  lineHeight?: number;
+  symbol?: string;
+  strike?: boolean;
+  /** Shrink to fit one line (KPI cards). */
+  fit?: boolean;
+  testID?: string;
+}) {
+  const decoration = strike ? styles.strike : undefined;
+  if (DEVANAGARI.test(value)) {
+    return (
+      <CabinText
+        testID={testID}
+        numberOfLines={1}
+        adjustsFontSizeToFit={fit}
+        style={[{ fontFamily: "CabinNotoBold", fontSize: size, color }, decoration]}
+      >
+        {value}
+      </CabinText>
+    );
+  }
+  const at = value.indexOf("₹");
+  return (
+    <NativeText
+      testID={testID}
+      numberOfLines={1}
+      adjustsFontSizeToFit={fit}
+      style={[num(size, weight, lineHeight), { color }, decoration]}
+    >
+      {at < 0 ? (
+        value
+      ) : (
+        <>
+          {value.slice(0, at)}
+          <NativeText style={{ fontFamily: "InterSemiBold", fontSize: size * 0.82, color: symbol ?? color }}>
+            {RUPEE}
+          </NativeText>
+          {value.slice(at + 1)}
+        </>
+      )}
+    </NativeText>
+  );
+}
+
+/**
+ * Children for a `CabinText`: the text with its plates and times drawn in Inter (medium, same size),
+ * the words left on Noto. Reads and copies as the same string.
+ */
+export function withFigures(text: string, size: number): ReactNode {
+  const runs = figureRuns(text);
+  if (!runs.some((run) => run.figure)) return text;
+  return runs.map((run, i) =>
+    run.figure ? (
+      <NativeText
+        // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional and never reorder
+        key={i}
+        style={{
+          fontFamily: "InterMedium",
+          fontSize: size,
+          letterSpacing: -0.0125 * size,
+          fontVariant: [run.text.includes(":") ? "tabular-nums" : "proportional-nums"],
+        }}
+      >
+        {run.text}
+      </NativeText>
+    ) : (
+      run.text
+    ),
+  );
+}
 
 /** Colour pairs (strong, soft) for icon tiles, date bands and coloured cards. */
 export const tones = {
   brand: [palette.brand, palette.brandSoft],
   // Icon tiles never colour by kind: only the orange brand tile stands out, the rest are grey.
-  green: [palette.secondary, palette.amberSoft],
-  red: [palette.secondary, palette.amberSoft],
-  amber: [palette.amber, palette.amberSoft],
-  blue: [palette.blue, palette.blueSoft],
-  purple: [palette.purple, palette.purpleSoft],
+  green: [palette.secondary, palette.muted],
+  red: [palette.secondary, palette.muted],
+  amber: [palette.secondary, palette.muted],
+  blue: [palette.secondary, palette.muted],
+  purple: [palette.secondary, palette.muted],
 } as const;
 export type ToneName = keyof typeof tones;
 export type T = (key: string, vars?: Record<string, string | number>) => string;
-type Tone = "primary" | "secondary" | "success" | "danger" | "warning";
+type Tone = "primary" | "secondary" | "soft" | "success" | "danger" | "warning";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 export function Icon({
@@ -80,8 +198,18 @@ export function Icon({
  * Devanagari marks (matras, reph) rise well above the font's ascent, so a tight line height cuts their
  * tops off. Every cabin text gets at least 1.35x its size, 1.5x when no line height is set.
  */
-export function CabinText({ strong, style, ...props }: TextProps & { strong?: boolean }) {
-  const flat: TextStyle = StyleSheet.flatten([styles.text, strong && styles.bold, style]);
+export function CabinText({
+  strong,
+  medium,
+  style,
+  ...props
+}: TextProps & { strong?: boolean; medium?: boolean }) {
+  const flat: TextStyle = StyleSheet.flatten([
+    styles.text,
+    medium && styles.mid,
+    strong && styles.bold,
+    style,
+  ]);
   const size = flat.fontSize ?? 16;
   const lineHeight = Math.max(flat.lineHeight ?? Math.ceil(size * 1.5), Math.ceil(size * 1.35));
   return <Text {...props} style={[flat, { lineHeight }]} />;
@@ -95,7 +223,7 @@ export function CabinButton({
   selected,
   style,
   label,
-  height = 56,
+  height = 50,
   lines = 2,
   testID,
   ghost,
@@ -115,56 +243,52 @@ export function CabinButton({
   testID?: string;
   /** Text-only secondary action (Resend, Change number, Login with password). */
   ghost?: boolean;
-  /** Shows a spinner next to the title while the action runs; the button stays disabled. */
+  /** Shows a white spinner while the action runs; the button keeps its colour and ignores taps. */
   loading?: boolean;
   icon?: IconName;
 }) {
-  // Disabled buttons drop to the grey disabled surface: faded orange is unreadable in sunlight.
-  const colored = !disabled && !loading && Boolean(tone !== "secondary" || selected);
+  // Disabled drops to the zinc disabled surface; a loading button stays coloured.
+  const variant = ghost ? "ghost" : selected ? "inverse" : tone;
+  // Same rule as `Button`: busy wins over disabled, so a loading button keeps its colours.
+  const off = disabled && !loading;
+  const filled = !off && variant !== "secondary" && variant !== "soft" && variant !== "ghost";
+  const ink = off
+    ? palette.disabledText
+    : filled
+      ? "#FFFFFF"
+      : ghost || variant === "soft"
+        ? palette.brandInk
+        : palette.text;
   return (
     <Button
       testID={testID}
-      variant={selected ? "primary" : tone}
+      variant={variant}
       accessibilityLabel={label}
       accessibilityState={{ disabled: disabled || loading, selected, busy: loading }}
       onPress={onPress}
-      disabled={disabled || loading}
-      style={[{ minHeight: height }, ghost && styles.ghost, style]}
+      disabled={disabled}
+      busy={loading}
+      style={[{ minHeight: height }, style]}
     >
       <View style={styles.buttonLine}>
         {loading ? (
-          <ActivityIndicator color={colored ? "#FFFFFF" : palette.brand} />
+          <ActivityIndicator color={filled ? "#FFFFFF" : palette.brand} />
         ) : (
-          icon && (
-            <Icon
-              name={icon}
-              size={20}
-              color={
-                colored ? "#FFFFFF" : disabled ? palette.disabledText : ghost ? palette.brand : palette.text
-              }
-            />
-          )
+          icon && <Icon name={icon} size={18} color={ink} />
         )}
         <CabinText
-          strong
+          strong={filled}
+          medium={!filled}
           numberOfLines={lines}
           textBreakStrategy="simple"
-          style={[styles.shrink, { fontSize: 15, paddingHorizontal: 3 }]}
-          className={
-            colored
-              ? "text-center text-white"
-              : disabled || loading
-                ? "text-center text-disabled-foreground"
-                : ghost
-                  ? "text-center text-primary"
-                  : "text-center"
-          }
+          style={[styles.shrink, { fontSize: 15.5, paddingHorizontal: 2, color: ink }]}
+          className="text-center"
         >
           {title}
         </CabinText>
       </View>
       {!!hint && (
-        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-muted-foreground"}>
+        <CabinText numberOfLines={1} style={{ fontSize: 12, color: filled ? "#FFFFFF" : palette.subtle }}>
           {hint}
         </CabinText>
       )}
@@ -236,13 +360,6 @@ export function BigNumericPad({
   );
 }
 
-export const pillColors = {
-  success: { bg: palette.greenSoft, border: "#CFE6D8", fg: palette.green },
-  danger: { bg: palette.redSoft, border: "#F5CFD0", fg: palette.red },
-  warning: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brandText },
-  primary: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brand },
-  secondary: { bg: palette.card, border: palette.border, fg: palette.secondary },
-};
 /** Small status pill (printer, sync): a dot and a word, never a big block. hitSlop keeps 56 px. */
 /** CrusherDesk wordmark as on the web demo: orange tile, "Crusher" dark, "Desk" orange. */
 export function BrandMark({ size = 22 }: { size?: number }) {
@@ -278,12 +395,12 @@ export function StatusPill({
       accessibilityRole="button"
       onPress={onPress}
       hitSlop={8}
-      className="h-10 shrink flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:bg-muted"
+      className="h-8 shrink flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 active:bg-muted"
     >
       <View
-        className={`size-2 rounded-full ${bad ? "bg-destructive" : good ? "bg-success" : "bg-muted-foreground"}`}
+        className={`size-1.5 rounded-full ${bad ? "bg-destructive" : good ? "bg-success" : "bg-muted-foreground"}`}
       />
-      <Text numberOfLines={1} className="font-strong text-sm text-foreground">
+      <Text numberOfLines={1} className="font-sans text-xs leading-5 text-foreground">
         {title}
       </Text>
     </Pressable>
@@ -299,8 +416,11 @@ export type Tab = {
   icon: IconName;
 };
 /**
- * Bottom tabs: white bar with a top hairline. The active tab gets an orange mark, icon and bold label;
- * the middle New trip is a filled orange pill that sits inside the bar (no overflow that Android clips).
+ * Bottom tabs: a white 64 px bar casting a soft shadow upwards (no top line). The active tab's icon
+ * and label are orange, the icon a little larger; inactive ones are grey. Feather icons are a font,
+ * so stroke width can't change: size and colour carry the difference. New trip, the action used all
+ * day, is a 48 px orange squircle lifted above the bar, its label on the same line as the others.
+ * The safe area under the bar is padded by `ScreenShell`, which is white too.
  */
 export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
   const half = Math.ceil(tabs.length / 2);
@@ -311,41 +431,53 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       accessibilityRole="tab"
       accessibilityState={{ selected: tab.selected }}
       onPress={tab.onPress}
-      className="flex-1 items-center justify-center gap-1 active:bg-muted"
+      className="flex-1 items-center justify-center gap-1"
     >
-      <View className={`absolute top-0 h-[3px] w-8 rounded-b-full ${tab.selected ? "bg-primary" : ""}`} />
-      <Glyph name={tab.icon} size={23} tone={tab.selected ? "primary" : "muted-foreground"} />
+      <View className="h-7 w-12 items-center justify-center">
+        <Glyph name={tab.icon} size={tab.selected ? 22 : 20} tone={tab.selected ? "primary" : "subtle"} />
+      </View>
       <Text
         numberOfLines={1}
-        className={`text-xs leading-5 ${tab.selected ? "font-strong text-accent-foreground" : "font-sans text-muted-foreground"}`}
+        className={`text-[11px] leading-4 ${tab.selected ? "font-mid text-accent-foreground" : "font-sans text-subtle"}`}
       >
         {tab.title}
       </Text>
     </Pressable>
   );
   return (
-    <View className="h-[72px] flex-row border-t border-border bg-card px-1">
+    <View style={shadow.bar} className="h-16 flex-row bg-card px-1">
       {tabs.slice(0, half).map(item)}
-      <Pressable
-        testID={main.testID}
-        accessibilityRole="button"
-        accessibilityLabel={main.title}
-        accessibilityState={{ selected: main.selected }}
-        onPress={main.onPress}
-        className="flex-[1.2] items-center justify-center gap-1"
-      >
-        <View
-          style={styles.fab}
-          className="h-9 w-14 items-center justify-center rounded-full bg-primary-strong"
-        >
-          <Glyph name="plus" size={24} tone="primary-foreground" />
-        </View>
-        <Text numberOfLines={1} className="font-strong text-xs leading-5 text-accent-foreground">
-          {main.title}
-        </Text>
-      </Pressable>
+      <MainTab tab={main} />
       {tabs.slice(half).map(item)}
     </View>
+  );
+}
+
+function MainTab({ tab }: { tab: Tab }) {
+  const { down, pressStyle, pressIn, pressOut } = usePressScale();
+  return (
+    <Pressable
+      testID={tab.testID}
+      accessibilityRole="button"
+      accessibilityLabel={tab.title}
+      accessibilityState={{ selected: tab.selected }}
+      onPress={tab.onPress}
+      onPressIn={pressIn}
+      onPressOut={pressOut}
+      className="flex-1 items-center gap-0.5"
+    >
+      <AnimatedPressable
+        accessible={false}
+        pointerEvents="none"
+        style={[shadow.fab, pressStyle, { borderCurve: "continuous" }]}
+        className={`-mt-2.5 size-12 items-center justify-center rounded-2xl ${down ? "bg-primary-pressed" : "bg-primary"}`}
+      >
+        <Glyph name="plus" size={24} tone="primary-foreground" />
+      </AnimatedPressable>
+      <Text numberOfLines={1} className="font-sans text-[11px] leading-4 text-subtle">
+        {tab.title}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -379,18 +511,18 @@ export function ScreenShell({
   const padding = useWindowPadding();
   return (
     <View className="flex-1 bg-card" style={padding}>
-      <View className="min-h-[60px] flex-row items-center gap-1.5 border-b border-border bg-card px-3.5">
+      <View className="min-h-14 flex-row items-center gap-1.5 border-b border-border bg-card px-3.5">
         <Pressable
           testID={place?.onSwitch ? "cabin-plant-switch" : "cabin-place"}
           accessibilityLabel={place?.onSwitch ? t("cabin.choosePlant") : undefined}
           disabled={!place?.onSwitch}
           onPress={place?.onSwitch}
-          className="min-h-14 flex-1 flex-row items-center gap-2"
+          className="min-h-12 flex-1 flex-row items-center gap-2"
         >
           <Image source={LOGO_IMAGE} style={styles.logo} />
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
-              <Text numberOfLines={1} className="shrink font-strong text-base text-foreground">
+              <Text numberOfLines={1} className="shrink font-mid text-[15px] leading-6 text-foreground">
                 {place ? place.plant : "CrusherDesk"}
               </Text>
               {!!place?.onSwitch && <Glyph name="chevron-down" size={18} tone="muted-foreground" />}
@@ -463,9 +595,9 @@ export function CloseButton({ label, onPress }: { label: string; onPress: () => 
       testID="cabin-close"
       onPress={onPress}
       hitSlop={4}
-      className="size-14 items-center justify-center rounded-xl active:bg-muted"
+      className="size-11 items-center justify-center rounded-xl active:bg-muted"
     >
-      <Glyph name="x" size={28} />
+      <Glyph name="x" size={22} />
     </Pressable>
   );
 }
@@ -519,7 +651,10 @@ export function CabinSheet({
               <View className="h-1 w-10 rounded-full bg-border" />
             </View>
             <View className="min-h-14 flex-row items-center justify-between gap-2 pr-1.5 pl-4">
-              <Text accessibilityRole="header" className="flex-1 font-strong text-lg text-foreground">
+              <Text
+                accessibilityRole="header"
+                className="flex-1 font-strong text-[17px] leading-7 text-foreground"
+              >
                 {title}
               </Text>
               <CloseButton label={t("common.close")} onPress={onClose} />
@@ -537,13 +672,14 @@ export function CabinSheet({
 }
 const styles = StyleSheet.create({
   text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
-  bold: { fontFamily: "CabinNotoBold" },
+  bold: { fontFamily: "CabinNotoSemi" },
+  mid: { fontFamily: "CabinNotoMedium" },
+  strike: { textDecorationLine: "line-through" },
   chipRow: { flexGrow: 0, flexShrink: 0, minHeight: 56 },
   chips: { alignItems: "center", gap: 5, paddingHorizontal: 2 },
   keypad: { flexShrink: 0, gap: 3 },
   keyRow: { flexDirection: "row", gap: 4 },
   digit: { fontSize: 24, lineHeight: 32 },
-  ghost: { borderWidth: 0, backgroundColor: "transparent" },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   logo: {
     width: 30,
@@ -562,5 +698,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
-  fab: { elevation: 2 },
 });

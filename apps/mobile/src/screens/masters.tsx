@@ -9,6 +9,7 @@ import {
   CabinText,
   Icon,
   type IconName,
+  Money,
   palette,
   type T,
 } from "../components/cabin.tsx";
@@ -274,7 +275,7 @@ export function RateEditor(props: Props & { plant: Plant }) {
                   detail={t(`units.${m.unit}`)}
                   right={
                     <View style={kit.pair}>
-                      <CabinText strong>{rate ? formatPaise(rate) : "—"}</CabinText>
+                      <Money value={rate ? formatPaise(rate) : "—"} size={16} />
                       <Icon name="edit-2" size={16} color={palette.brand} />
                     </View>
                   }

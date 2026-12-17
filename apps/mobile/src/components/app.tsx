@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
 import { ButtonText, Button as UIButton } from "./ui/button/index.tsx";
 import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
-import { raised } from "./ui/primitives.tsx";
+import { raised, shadow, smooth } from "./ui/primitives.tsx";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 const StyledIcon = withUniwind(Feather);
@@ -40,11 +40,15 @@ const StyledIcon = withUniwind(Feather);
 const iconColors = {
   foreground: "accent-foreground",
   "muted-foreground": "accent-muted-foreground",
+  subtle: "accent-subtle",
+  input: "accent-input",
   primary: "accent-primary",
   "primary-foreground": "accent-primary-foreground",
   destructive: "accent-destructive",
   success: "accent-success",
   "disabled-foreground": "accent-disabled-foreground",
+  faint: "accent-faint",
+  "accent-foreground": "accent-accent-foreground",
 } as const;
 
 /** A Feather icon coloured by a theme class: `tone="primary"` → the brand orange. */
@@ -82,7 +86,7 @@ export function Screen({
             accessibilityRole="button"
             accessibilityLabel={closeLabel}
             onPress={onClose}
-            className="h-12 w-12 items-center justify-center rounded-full active:bg-muted"
+            className="h-12 w-12 items-center justify-center rounded-xl active:bg-muted"
           >
             <Icon name="x" size={24} />
           </Pressable>
@@ -107,7 +111,7 @@ export function Screen({
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <View className="gap-2">
-      <Text className="text-sm font-strong text-muted-foreground">{label}</Text>
+      <Text className="font-mid text-sm text-muted-foreground">{label}</Text>
       {children}
       {!!hint && <Text className="font-sans text-sm text-muted-foreground">{hint}</Text>}
     </View>
@@ -230,7 +234,7 @@ function DropdownMenu({ children, close, title }: { children: ReactNode; close: 
             left,
             width: w,
             maxHeight,
-            elevation: 8,
+            ...shadow.overlay,
             ...(floating ? { top } : down ? { top: below } : { bottom: height - above }),
           }}
         >
@@ -273,21 +277,24 @@ export function SelectBox({
       disabled={disabled}
       onPress={press}
       testID={testID}
-      // Always a 1.5px border (transparent at rest) so focusing does not shift the layout.
-      className={`min-h-14 flex-row items-center gap-3 rounded-xl border-[1.5px] px-4 py-2 ${
+      // 1px at rest, 1.5px open: the padding gives back the half pixel so nothing shifts.
+      style={[smooth, disabled ? undefined : open ? focusRing : shadow.field]}
+      className={`min-h-12 flex-row items-center gap-2.5 rounded-xl py-1.5 ${
         disabled
-          ? "border-transparent bg-disabled"
+          ? "border border-border bg-disabled px-[16.5px]"
           : open
-            ? "border-primary bg-primary-soft"
-            : "border-transparent bg-muted active:border-primary active:bg-track"
+            ? "border-[1.5px] border-primary bg-card px-4"
+            : "border border-border bg-card px-[16.5px] active:bg-muted"
       }`}
     >
-      {icon && <Icon name={icon} tone={value ? "primary" : "muted-foreground"} />}
+      {icon && <Icon name={icon} size={18} tone={value ? "primary" : "faint"} />}
       <View className="flex-1">
         <Text
           numberOfLines={1}
           className={
-            value ? "text-lg font-strong text-foreground" : "font-sans text-base text-muted-foreground"
+            value
+              ? "font-mid text-[15px] leading-6 text-foreground"
+              : "font-sans text-[15px] leading-6 text-faint"
           }
         >
           {value ?? placeholder}
@@ -298,10 +305,13 @@ export function SelectBox({
           </Text>
         )}
       </View>
-      <Icon name="chevron-down" tone="muted-foreground" />
+      <Icon name="chevron-down" tone="faint" />
     </Pressable>
   );
 }
+
+/** Focused or open field: orange border plus a soft orange halo outside it. */
+export const focusRing = { boxShadow: "0px 0px 0px 3px rgba(247, 106, 21, 0.14)" } as const;
 
 export type PickerOption = {
   id: string;
@@ -465,7 +475,7 @@ function PickerContents({
                 />
               )}
               <View className="flex-1 py-2">
-                <Text className="text-base font-strong text-foreground">{o.title}</Text>
+                <Text className="font-sans text-base text-foreground">{o.title}</Text>
                 {!!o.hint && (
                   <Text numberOfLines={1} className="font-sans text-sm text-muted-foreground">
                     {o.hint}
@@ -485,7 +495,7 @@ function PickerContents({
   );
 }
 
-/** A tap-to-toggle chip: borderless grey when off; orange tint with a crisp orange border when on. */
+/** A tap-to-toggle chip: white with a hairline when off; near-black with white text when on. */
 export function Chip({
   title,
   on,
@@ -508,17 +518,23 @@ export function Chip({
       accessibilityState={role === "radio" ? { checked: !!on, disabled } : { selected: !!on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`min-h-14 justify-center rounded-xl border-[1.5px] px-4 ${
+      hitSlop={4}
+      style={disabled ? undefined : raised}
+      className={`h-9 justify-center rounded-lg border px-3 ${
         disabled
-          ? "border-transparent bg-disabled"
+          ? "border-border bg-disabled"
           : on
-            ? "border-primary bg-primary-soft"
-            : "border-transparent bg-muted active:bg-track"
+            ? "border-inverse bg-inverse"
+            : "border-border bg-card active:bg-muted"
       }`}
     >
       <Text
-        className={`text-base font-strong ${
-          disabled ? "text-disabled-foreground" : on ? "text-accent-foreground" : "text-foreground"
+        className={`text-[13px] leading-5 ${
+          disabled
+            ? "font-sans text-disabled-foreground"
+            : on
+              ? "font-mid text-inverse-foreground"
+              : "font-sans text-inverse"
         }`}
       >
         {title}
@@ -566,16 +582,16 @@ export function Check({
       accessibilityRole="checkbox"
       accessibilityState={{ checked: value }}
       onPress={() => onChange(!value)}
-      className="min-h-12 flex-row items-center gap-3"
+      className="min-h-11 flex-row items-center gap-3"
     >
       <View
-        className={`h-6 w-6 items-center justify-center rounded-md border-2 ${
+        className={`size-5 items-center justify-center rounded-[6px] border-[1.5px] ${
           value ? "border-primary bg-primary" : "border-input bg-card"
         }`}
       >
-        {value && <Icon name="check" size={16} tone="primary-foreground" />}
+        {value && <Icon name="check" size={14} tone="primary-foreground" />}
       </View>
-      <Text className="font-sans flex-1 text-base text-foreground">{label}</Text>
+      <Text className="font-sans flex-1 text-[15px] leading-6 text-foreground">{label}</Text>
     </Pressable>
   );
 }
@@ -615,7 +631,7 @@ export function NumberInput({
         placeholderTextColorClassName="accent-muted-foreground"
         className="h-full min-w-0 flex-1 text-2xl font-strong text-foreground"
       />
-      {!!unit && <Text className="text-base font-strong text-muted-foreground">{unit}</Text>}
+      {!!unit && <Text className="font-sans text-base text-muted-foreground">{unit}</Text>}
     </View>
   );
 }
@@ -630,7 +646,7 @@ export function Badge({ icon, tone = "muted" }: { icon: IconName; tone?: "muted"
   const box = { muted: "bg-muted", primary: "bg-primary-soft", solid: "bg-primary" }[tone];
   const color = { muted: "muted-foreground", primary: "primary", solid: "primary-foreground" } as const;
   return (
-    <View className={`h-11 w-11 items-center justify-center rounded-full ${box}`}>
+    <View className={`h-11 w-11 items-center justify-center rounded-xl ${box}`}>
       <Icon name={icon} tone={color[tone]} />
     </View>
   );
@@ -638,7 +654,7 @@ export function Badge({ icon, tone = "muted" }: { icon: IconName; tone?: "muted"
 
 /** A small grey heading over a group. */
 export function SectionTitle({ children }: { children: string }) {
-  return <Text className="px-1 text-sm font-strong text-muted-foreground">{children}</Text>;
+  return <Text className="px-1 font-mid text-sm text-muted-foreground">{children}</Text>;
 }
 
 /** Rows in one white card with a hairline between them, like a settings list. */
@@ -711,7 +727,7 @@ export function ListRow({
           </Text>
         )}
       </View>
-      {!!detail && <Text className="text-base font-strong text-foreground">{detail}</Text>}
+      {!!detail && <Text className="font-mid text-base text-foreground">{detail}</Text>}
       <Icon name={chevron} tone="muted-foreground" />
     </Pressable>
   );
@@ -757,7 +773,7 @@ export function NumberRow({
           className="h-14 p-0 text-4xl font-strong text-foreground"
         />
       </View>
-      {!!unit && <Text className="text-lg font-strong text-muted-foreground">{unit}</Text>}
+      {!!unit && <Text className="font-sans text-lg text-muted-foreground">{unit}</Text>}
     </View>
   );
 }
@@ -804,7 +820,7 @@ export function DataRow({
     >
       {icon && <Badge icon={icon} tone="muted" />}
       <View className="flex-1">
-        <Text numberOfLines={1} className={`text-base font-strong ${strike}`}>
+        <Text numberOfLines={1} className={`font-mid text-base ${strike}`}>
           {title}
         </Text>
         {!!hint && (
@@ -829,8 +845,8 @@ export function DayGroup({ title, total, children }: { title: string; total?: st
     <View className="gap-2">
       <View className="flex-row items-center gap-2 px-1">
         <Icon name="calendar" size={16} tone="primary" />
-        <Text className="flex-1 text-base font-strong text-foreground">{title}</Text>
-        {!!total && <Text className="text-base font-strong text-foreground">{total}</Text>}
+        <Text className="flex-1 font-mid text-base text-foreground">{title}</Text>
+        {!!total && <Text className="font-sans text-base text-muted-foreground">{total}</Text>}
       </View>
       <ListGroup>{children}</ListGroup>
     </View>

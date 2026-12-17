@@ -9,14 +9,24 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
   View,
   type ViewProps,
 } from "react-native";
 import { Icon as ThemeIcon } from "./app.tsx";
 import { KpiCard, KpiGrid, Panel, QuickActionGrid } from "./blocks.tsx";
-import { CabinButton, CabinText, type IconName, palette, type T, type ToneName } from "./cabin.tsx";
-import { raised } from "./ui/primitives.tsx";
+import {
+  CabinButton,
+  CabinText,
+  type IconName,
+  Money,
+  num,
+  palette,
+  type T,
+  type ToneName,
+} from "./cabin.tsx";
+import { shadow, smooth } from "./ui/primitives.tsx";
 
 /** Tone → classes. Only the brand tone is orange; green and red mean done and wrong; the rest are grey. */
 const toneClass = (tone: ToneName) =>
@@ -144,7 +154,11 @@ export function Segmented({
   onChange: (id: string) => void;
 }) {
   return (
-    <View accessibilityRole="tablist" className="flex-row gap-1 rounded-xl bg-track p-1">
+    <View
+      accessibilityRole="tablist"
+      style={smooth}
+      className="flex-row gap-1 rounded-xl bg-foreground/5 p-1"
+    >
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -155,16 +169,19 @@ export function Segmented({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.id)}
-            style={on ? raised : undefined}
-            className={`min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
+            // 32 px segment inside the 4 px track: the slop brings the touch area to 48 px.
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={on ? shadow.segment : undefined}
+            className={`min-h-8 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
               on ? "bg-card" : ""
             }`}
           >
             {o.icon && <ThemeIcon name={o.icon} tone={on ? "primary" : "muted-foreground"} />}
             <CabinText
-              strong={on}
+              medium={on}
               numberOfLines={2}
-              className={`text-center text-sm ${
+              style={{ fontSize: 13 }}
+              className={`text-center ${
                 o.disabled ? "text-disabled-foreground" : on ? "text-foreground" : "text-muted-foreground"
               }`}
             >
@@ -260,7 +277,7 @@ export function FormField({
 }) {
   return (
     <View style={style} className="gap-1.5">
-      <CabinText strong className="text-sm text-muted-foreground">
+      <CabinText medium className="text-sm text-muted-foreground">
         {label}
       </CabinText>
       <TextInput
@@ -356,8 +373,8 @@ const badgeClass = {
 export function Badge({ title, tone }: { title: string; tone: keyof typeof badgeClass }) {
   const [bg, fg] = badgeClass[tone].split(" ");
   return (
-    <View className={`self-start rounded-full px-2.5 py-0.5 ${bg}`}>
-      <CabinText strong numberOfLines={1} className={`text-xs ${fg}`}>
+    <View className={`self-start rounded-md px-2 py-0.5 ${bg}`}>
+      <CabinText medium numberOfLines={1} className={`text-xs ${fg}`}>
         {title}
       </CabinText>
     </View>
@@ -407,12 +424,15 @@ export function Row({
   );
 }
 
-/** A vehicle number as plain bold text: MH-06-AT-8766. */
+/** A vehicle number in Inter semibold: MH-06-AT-8766. */
 export function Plate({ reg }: { reg: string }) {
   return (
-    <CabinText strong numberOfLines={1}>
+    <Text
+      numberOfLines={1}
+      style={[num(16, "SemiBold"), { color: palette.text, fontVariant: ["proportional-nums"] }]}
+    >
       {formatReg(reg)}
-    </CabinText>
+    </Text>
   );
 }
 
@@ -421,14 +441,23 @@ export function DateBand({ title, right }: { title: string; right?: string }) {
   return (
     <View accessibilityRole="header" className="mt-2 flex-row items-center gap-2 px-1">
       <ThemeIcon name="calendar" size={16} tone="primary" />
-      <CabinText strong className="flex-1 text-base text-foreground">
+      <CabinText medium className="flex-1 text-base text-foreground">
         {title}
       </CabinText>
-      {!!right && (
-        <CabinText strong numberOfLines={1} className="shrink text-sm text-muted-foreground">
-          {right}
-        </CabinText>
-      )}
+      {!!right &&
+        (right.includes("₹") ? (
+          <Money
+            value={right}
+            size={14}
+            weight="SemiBold"
+            color={palette.secondary}
+            symbol={palette.subtle}
+          />
+        ) : (
+          <CabinText numberOfLines={1} className="shrink text-sm text-muted-foreground">
+            {right}
+          </CabinText>
+        ))}
     </View>
   );
 }
