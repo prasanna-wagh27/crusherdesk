@@ -1897,5 +1897,8 @@
   "mobile.trip.left": "Still to fill",
   "mobile.trip.cash": "Cash received",
   "mobile.trip.moreMaterial": "Another material",
-  "mobile.add.typePlate": "New vehicle? Type its number above, like MH-06-AT-8766"
+  "mobile.add.typePlate": "New vehicle? Type its number above, like MH-06-AT-8766",
+  "challan.customerVehicle": "Customer's vehicle",
+  "mobile.trip.customerVehicle": "Customer's own vehicle",
+  "mobile.trip.customerVehicleHint": "No vehicle number needed"
 }

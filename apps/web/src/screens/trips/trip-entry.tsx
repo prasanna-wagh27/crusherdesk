@@ -249,7 +249,7 @@ function TripEntryForm({
   const recentVehicles = [
     ...new Map(
       (recent.data?.trips ?? [])
-        .filter((row) => row.vehicleId)
+        .filter((row) => row.vehicleId && row.vehicleReg)
         .reverse()
         .map((row) => [row.vehicleId, row]),
     ).values(),
@@ -505,7 +505,7 @@ function TripEntryForm({
                       variant="secondary"
                       key={row.id}
                       onClick={() => {
-                        void pickVehicle(row.vehicleReg, row.vehicleId ?? undefined);
+                        void pickVehicle(row.vehicleReg ?? "", row.vehicleId ?? undefined);
                       }}
                     >
                       {row.vehicleReg}

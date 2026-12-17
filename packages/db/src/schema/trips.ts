@@ -93,7 +93,7 @@ export const trips = pgTable(
     clockDrift: boolean().notNull().default(false),
     status: tripStatus().notNull().default("entered"),
     vehicleId: uuid(),
-    vehicleReg: text().notNull(),
+    vehicleReg: text(), // null: the customer came in their own truck
     partyId: uuid().notNull(),
     partyName: text().notNull(),
     siteId: uuid(),

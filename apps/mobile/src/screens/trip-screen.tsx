@@ -3,6 +3,7 @@ import {
   challanSeriesPrefix,
   FREIGHT_PAYEES,
   formatReg,
+  isValidReg,
   normalizeReg,
   UNIT_CODES,
 } from "@crusherdesk/shared";
@@ -141,7 +142,10 @@ export function TripScreen({
   const net = netInUnit(reading.net, plant, draft.material);
   const brass = plant.mode === "brass_only";
   const money = !hideMoney;
-  const enough = Boolean(draft.reg && draft.party && draft.material && (brass ? reading.brass : reading.net));
+  const hasVehicle = Boolean(draft.reg || draft.customerVehicle);
+  const enough = Boolean(
+    hasVehicle && draft.party && draft.material && (brass ? reading.brass : reading.net),
+  );
   const quote = useMemo(() => {
     if (!enough || hideMoney) return;
     try {
@@ -180,8 +184,8 @@ export function TripScreen({
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const submitLock = useRef(false);
-  const recent = data.hints.length
-    ? data.hints
+  const recent = data.hints.some((h) => h.reg)
+    ? data.hints.filter((h) => h.reg)
     : data.vehicles.slice(0, 8).map((v) => ({
         reg: v.reg,
         vehicleId: v.id,
@@ -242,7 +246,11 @@ export function TripScreen({
             {t("cabin.draftRestored")}
           </Text>
           <Text className="text-lg font-strong text-foreground">
-            {[draft.reg && formatReg(draft.reg), draft.party?.name, draft.material?.name]
+            {[
+              draft.reg ? formatReg(draft.reg) : draft.customerVehicle && t("mobile.trip.customerVehicle"),
+              draft.party?.name,
+              draft.material?.name,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </Text>
@@ -263,12 +271,18 @@ export function TripScreen({
         </Card>
       </Screen>
     );
-  const vehicleOk = (typed: string) => /^[A-Z]{2}\d{1,2}[A-Z]{0,3}\d{1,4}$/.test(normalizeReg(typed));
   const quantityField = brass ? "brass" : "gross";
   const unitLabel = brass ? t(`units.${unit}`) : t("units.kg");
-  const nextStep = !draft.reg ? "vehicle" : !draft.party ? "party" : !draft.material ? "material" : "qty";
+  const nextStep =
+    !draft.reg && !draft.customerVehicle
+      ? "vehicle"
+      : !draft.party
+        ? "party"
+        : !draft.material
+          ? "material"
+          : "qty";
   const left = [
-    !draft.reg && t("trip.vehicle"),
+    !draft.reg && !draft.customerVehicle && t("trip.vehicle"),
     !draft.party && t("trip.customer"),
     !draft.material && t("trip.material"),
     !(brass ? reading.brass : reading.net) && (brass ? t("trip.quantity") : t("cabin.gross")),
@@ -333,13 +347,14 @@ export function TripScreen({
           </>
         }
       >
-        {draft.reg ? (
+        {draft.reg || draft.customerVehicle ? (
           <ListGroup>
             <ListRow
               testID="cabin-picked-vehicle"
               icon="truck"
               label={t("trip.vehicle")}
-              value={formatReg(draft.reg)}
+              value={draft.reg ? formatReg(draft.reg) : t("mobile.trip.customerVehicle")}
+              hint={draft.reg ? undefined : t("mobile.trip.customerVehicleHint")}
               detail={t("common.change")}
               onPress={() => open("vehicle")}
             />
@@ -362,6 +377,16 @@ export function TripScreen({
                 </ChipRow>
               </>
             )}
+            <Button
+              variant="outline"
+              icon="user"
+              testID="cabin-customer-vehicle"
+              title={t("mobile.trip.customerVehicle")}
+              onPress={() => {
+                setDraft({ ...draft, vehicle: null, reg: "", tare: "", customerVehicle: true });
+                setRestoredNote(false);
+              }}
+            />
           </Step>
         )}
         {draft.party ? (
@@ -382,7 +407,7 @@ export function TripScreen({
             />
           </ListGroup>
         ) : (
-          <Step n={2} title={t("trip.customer")} current={Boolean(draft.reg)}>
+          <Step n={2} title={t("trip.customer")} current={hasVehicle}>
             <SelectBox icon="user" placeholder={t("trip.selectCustomer")} onPress={() => open("party")} />
           </Step>
         )}
@@ -397,7 +422,7 @@ export function TripScreen({
             />
           </ListGroup>
         ) : (
-          <Step n={3} title={t("trip.material")} current={Boolean(draft.reg && draft.party)}>
+          <Step n={3} title={t("trip.material")} current={Boolean(hasVehicle && draft.party)}>
             <Choices
               options={data.materials.slice(0, 6).map((m) => ({ id: m.id, title: m.name }))}
               value={undefined}
@@ -433,7 +458,7 @@ export function TripScreen({
           )}
         </Step>
 
-        {draft.reg && (
+        {(draft.reg || draft.customerVehicle) && (
           <ListGroup title={more ? t("mobile.tripOptions") : undefined}>
             {more ? (
               [
@@ -552,7 +577,7 @@ export function TripScreen({
         })}
         add={{
           label: (typed) => t("mobile.add.plate", { plate: formatReg(typed) }),
-          valid: vehicleOk,
+          valid: isValidReg,
           hint: t("mobile.add.typePlate"),
           onAdd: (typed) => choose(normalizeReg(typed)),
         }}

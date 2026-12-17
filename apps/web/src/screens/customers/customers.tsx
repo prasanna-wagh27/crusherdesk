@@ -302,7 +302,11 @@ function LedgerDrawer({ party, onClose }: { party: Party; onClose: () => void })
                 rowKey={({ item }) => item.id}
                 columns={[
                   { key: "date", header: t("challan.date"), cell: ({ trip }) => f.date(trip.businessDate) },
-                  { key: "vehicle", header: t("challan.vehicle"), cell: ({ trip }) => trip.vehicleReg },
+                  {
+                    key: "vehicle",
+                    header: t("challan.vehicle"),
+                    cell: ({ trip }) => trip.vehicleReg ?? t("challan.customerVehicle"),
+                  },
                   { key: "material", header: t("web.trips.material"), cell: ({ item }) => item.materialName },
                   {
                     key: "qty",
