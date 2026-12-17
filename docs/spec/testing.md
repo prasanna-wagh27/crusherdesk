@@ -179,6 +179,8 @@ Fixes from the 17 Dec phone test. Pure logic is unit tested; layout needs a pass
 
 - [x] A trip in the customer's own truck saves with no vehicle number from the web and from a synced cabin push, creates no vehicle, and shows "ग्राहकाची गाडी" on the slip; a trip with neither a vehicle nor the flag is refused — `apps/api/test/lifecycle.test.ts`, `apps/mobile/test/units.test.ts`
 - [x] Bharat series numbers are accepted and shown as 22-BH-1234-AA; state numbers as MH-06-AT-8766 — `packages/shared/test/vehicle.test.ts`
+- [x] A new vehicle can be added with just its last 4 digits (8766), shown as typed, and a trip saves with it — `packages/shared/test/vehicle.test.ts`, `apps/api/test/rate-backfill.test.ts`
+- [ ] Cabin vehicle pick list: a "नवीन गाडी" button above the list focuses the number box; an incomplete number says what is accepted; matching trucks are listed above the add row — _typecheck only, needs a phone_
 - [ ] Every dropdown (trip, money, diesel, boulder, trips filters) opens the same pick list; no blue, yellow, peach or red decoration is left; extra material shows its unit — _typecheck and bundle only, needs a phone_
 
 ## Coverage gates
@@ -362,7 +364,7 @@ three trained operators.
 - [x] **8** Trip · Over the credit limit under Warn → Trip saved, warning returned, and `credit_override` audited and listed in Needs Attention — `apps/api/test/final-qa.test.ts`
 - [x] **9** Trip · Over limit, policy Block, online → Save refused `credit_limit_block` unless owner/partner overrides — `apps/api/test/trips.test.ts`
 - [x] **10** Trip · Credit goes over the limit while the phone is offline → Printed trip and its number are retained, with `credit_breach_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
-- [x] **11** Trip · Oversell under Block → Refused online. A printed offline trip keeps its number and shows `oversell_offline` in Needs Attention — `apps/api/test/final-qa.test.ts`
+- [x] **11** Trip · Oversell under Block → Refused online. A printed offline trip keeps its number and shows `oversell_offline` in Needs Attention. A material with no opening, production or adjustment entered is never checked (no warning, no block) — `apps/api/test/final-qa.test.ts`
 - [x] **12** Trip · Partial payment at the gate → `paid_now` recorded as a linked payment that posts the credit; remainder stays on ledger — `apps/api/test/trips.test.ts`
 - [x] **13** Trip · Edit after printing → Allowed for the creator, also after the day is counted; `edited_after_print`; reprint stamps DUPLICATE — `apps/api/test/lifecycle.test.ts`
 - [x] **14** Trip · Load rejected at site → Status rejected with reason; postings removed; optional diverted trip created and linked — `apps/api/test/lifecycle.test.ts`
@@ -400,6 +402,7 @@ three trained operators.
 - [x] **46** Stock · Material has no yield factor → Stock moves only on opening, sales and adjustments; low-stock alert hidden — `apps/api/test/reports.test.ts` (alert only with a yield; opening posting re-derived on edit), `apps/api/test/slice4-gaps.test.ts` (create, edit, zero, delete, restore), `apps/api/test/sync-entities.test.ts`
 - [x] **47** Masters · Material tons-per-brass changed → Past trips keep their snapshot factor; reports use each trip's own factor — `apps/api/test/reports.test.ts` (ton report adds 2 brass × 4.5 t and 2 brass × 4.0 t)
 - [x] **48** Masters · Rate changed with a back date → Only trips saved after the change use it; existing trips never re-price — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
+- [x] **48a** Masters · A customer's first rate for a material → their earlier open trips of it saved at ₹0 with no rate take it (totals, ledger, audit `rate_filled`; printed ones also `edited_after_print`); cancelled trips, other customers, loads already rated, and materials with a default rate are untouched — `apps/api/test/rate-backfill.test.ts`
 - [x] **49** Masters · Excel import with bad rows → Dry run lists row errors; commit is all-or-nothing per file — `apps/api/test/import.test.ts` (the dry run lists every row error as row, column and code only, no cell values, and writes nothing; a clash that appears after the dry run rolls the whole file back at commit; two commits at once import the file once), `apps/api/test/import-parse.test.ts` (cell parsers, xlsx reader, zip-bomb guard)
 - [x] **50** Roles · Operator tries a report URL on web → 403 forbidden — `apps/api/test/reports.test.ts` (all seven `/v1/reports/*`, dashboard, attention), `apps/api/test/permission-matrix.test.ts`, `apps/api/test/cashbook.test.ts`
 - [x] **51** Roles · Hide Money user calls an API directly → Money fields absent from the response — `apps/api/test/lifecycle.test.ts`, `apps/api/test/trips.test.ts`, `apps/api/test/sync.test.ts`, `apps/api/test/cashbook.test.ts`, `apps/api/test/permission-matrix.test.ts` (role × Hide Money for every Slice 4 endpoint; the other slices' endpoints are covered case by case)

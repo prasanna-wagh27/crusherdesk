@@ -24,8 +24,15 @@ describe("isValidReg", () => {
     expect(isValidReg("MH201234")).toBe(true);
     expect(isValidReg("22BH1234AA")).toBe(true);
   });
+  it("accepts just the last four digits, shown as typed", () => {
+    expect(isValidReg("8766")).toBe(true);
+    expect(isValidReg(" 87-66 ")).toBe(true);
+    expect(formatReg("8766")).toBe("8766");
+  });
   it("rejects partial numbers", () => {
     expect(isValidReg("MH")).toBe(false);
     expect(isValidReg("22BH12")).toBe(false);
+    expect(isValidReg("876")).toBe(false);
+    expect(isValidReg("87665")).toBe(false);
   });
 });

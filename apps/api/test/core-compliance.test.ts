@@ -309,6 +309,19 @@ it("uses the signed-in user's saved language and rejects unknown locales", async
 
 it("enforces trip photo proof and returns the plant's stock warning on REST and sync", async () => {
   await updateSettings(h, tenant, second, { photoRequired: { trip: true }, oversell: "warn" });
+  // Stock is kept for this material at the second plant: one brass counted, less than each sale.
+  await as(h, tenant, (tx) =>
+    tx.insert(schema.stockPostings).values({
+      id: op("trips", {}).entity_id,
+      accountId: tenant.accountId,
+      plantId: second,
+      materialId: material,
+      sourceType: "opening",
+      sourceId: material,
+      businessDate: businessDateIST(new Date()),
+      deltaBrassMilli: 1000,
+    }),
+  );
   try {
     const blocked = await call(h, owner, "POST", "/v1/trips", draft(second));
     expect(blocked.statusCode).toBe(400);

@@ -115,7 +115,10 @@ export function SelectionSheet({
         ? {
             add: plate
               ? {
-                  label: (typed: string) => t("mobile.add.plate", { plate: formatReg(normalizeReg(typed)) }),
+                  label: (typed: string) =>
+                    typed
+                      ? t("mobile.add.plate", { plate: formatReg(normalizeReg(typed)) })
+                      : t("mobile.add.vehicle"),
                   onAdd: add,
                   valid: isValidReg,
                   hint: t("mobile.add.typePlate"),

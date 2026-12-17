@@ -8,6 +8,7 @@ import Feather from "@expo/vector-icons/Feather";
 import {
   Children,
   type ComponentProps,
+  type ComponentRef,
   createContext,
   type ReactNode,
   type Ref,
@@ -307,7 +308,10 @@ type PickerProps = {
     label: (typed: string) => string;
     onAdd: (typed: string) => void;
     valid?: (typed: string) => boolean;
-    /** When the new item must be typed (a vehicle number), says so above the list. */
+    /**
+     * With `valid`, the new item is typed in the search box (a vehicle number): an add button
+     * above the list focuses it, showing this hint, which is repeated while the text isn't valid.
+     */
     hint?: string;
   };
   emptyText: string;
@@ -346,9 +350,30 @@ function PickerContents({
     : options;
   const exact = options.some((o) => key(o.title) === typed || key(o.id) === typed);
   const canAdd = !!add && !!typed && !exact && (add.valid?.(search) ?? true);
+  // A typed-in item (a vehicle number) that isn't complete yet: say what is accepted.
+  const typedInvalid = !!add?.valid && !!typed && !exact && !canAdd;
+  // gluestack types the field's ref as its props; at runtime it is the TextInput.
+  const field = useRef<ComponentRef<typeof InputField>>(null);
   function close() {
     setSearch("");
     onClose();
+  }
+  function addRow() {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          add?.onAdd(search.trim());
+          setSearch("");
+        }}
+        className="min-h-14 flex-row items-center gap-3 rounded-xl bg-primary-soft px-3 active:opacity-80"
+      >
+        <Icon name="plus" tone="primary" />
+        <Text className="flex-1 text-base font-strong text-accent-foreground">
+          {add?.label(search.trim())}
+        </Text>
+      </Pressable>
+    );
   }
   return (
     <DropdownMenu close={close} title={title}>
@@ -358,6 +383,7 @@ function PickerContents({
             <Icon name="search" tone="muted-foreground" />
           </InputSlot>
           <InputField
+            ref={field}
             value={search}
             onChangeText={setSearch}
             placeholder={searchPlaceholder}
@@ -373,30 +399,31 @@ function PickerContents({
         keyboardShouldPersistTaps="handled"
         style={{ flexShrink: 1, flexGrow: 0 }}
       >
-        {add && !typed && !shown.length && add.valid && !!add.hint && (
-          <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
-            <Icon name="plus-circle" tone="primary" />
-            <Text className="font-sans flex-1 text-base text-foreground">{add.hint}</Text>
-          </View>
+        {add && !typed && add.valid && (
+          // The new item is typed in the search box: this button takes the cabin there.
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => (field.current as unknown as TextInput | null)?.focus()}
+            className="min-h-14 flex-row items-center gap-3 rounded-xl bg-primary-soft px-3 py-2 active:opacity-80"
+          >
+            <Icon name="plus" tone="primary" />
+            <View className="flex-1">
+              <Text className="text-base font-strong text-accent-foreground">{add.label("")}</Text>
+              {!!add.hint && <Text className="font-sans text-sm text-muted-foreground">{add.hint}</Text>}
+            </View>
+          </Pressable>
         )}
         {add && !typed && !add.valid && (
           <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
         )}
-        {canAdd && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              add.onAdd(search.trim());
-              setSearch("");
-            }}
-            className="min-h-14 flex-row items-center gap-3 rounded-xl bg-primary-soft px-3 active:opacity-80"
-          >
-            <Icon name="plus" tone="primary" />
-            <Text className="flex-1 text-base font-strong text-accent-foreground">
-              {add.label(search.trim())}
-            </Text>
-          </Pressable>
+        {typedInvalid && !!add?.hint && (
+          <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
+            <Icon name="info" tone="muted-foreground" />
+            <Text className="font-sans flex-1 text-base text-foreground">{add.hint}</Text>
+          </View>
         )}
+        {/* Vehicles: matching trucks come first, so a short number doesn't add a twin by mistake. */}
+        {canAdd && !(vehicle && shown.length) && addRow()}
         {shown.map((o) => {
           const on = o.id === current;
           return (
@@ -429,7 +456,8 @@ function PickerContents({
             </Pressable>
           );
         })}
-        {!shown.length && !canAdd && (
+        {canAdd && vehicle && shown.length > 0 && addRow()}
+        {!shown.length && !canAdd && !typedInvalid && (
           <Text className="font-sans py-6 text-center text-base text-muted-foreground">{emptyText}</Text>
         )}
       </ScrollView>
