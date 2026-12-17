@@ -442,7 +442,11 @@ function ReportRows({ result }: { result: Awaited<ReturnType<typeof loadReport>>
             rows={result.data.vehicles}
             rowKey={(r) => `${r.vehicle_id}:${r.vehicle_reg}`}
             columns={[
-              { key: "vehicle", header: t("web.trips.vehicle"), cell: (r) => r.vehicle_reg ?? t("challan.customerVehicle") },
+              {
+                key: "vehicle",
+                header: t("web.trips.vehicle"),
+                cell: (r) => r.vehicle_reg ?? t("challan.customerVehicle"),
+              },
               { key: "trips", header: t("nav.trips"), cell: (r) => f.number(r.trips) },
               {
                 key: "freight",
