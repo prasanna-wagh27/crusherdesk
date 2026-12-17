@@ -73,7 +73,7 @@ function engineWith(api: ReturnType<typeof fakeApi>["api"]) {
     onIdentity: vi.fn(),
     onExit: vi.fn(async () => {}),
   });
-  return { engine, states };
+  return { engine, states, session };
 }
 
 /** A trip whose op carries a photo that has not uploaded yet, plus a gate payment that depends on it. */
@@ -237,6 +237,32 @@ it("a support case refused with 401 signs the operator out", async () => {
     engine.report({ id: "019afa9d-1000-7000-8000-0000000000c2", category: "print" });
     await vi.waitFor(() => expect(onExit).toHaveBeenCalledWith("expired"));
     expect(db().all("SELECT id FROM cabin_cases")).toHaveLength(1);
+  } finally {
+    await engine.stop();
+  }
+});
+
+it("switches language offline and keeps the latest selection through failed and stale identity refreshes", async () => {
+  const setLanguage = vi
+    .fn()
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockResolvedValue({ language: "hi" });
+  const { api } = fakeApi({ setLanguage });
+  const { engine, session } = engineWith(api);
+  try {
+    engine.chooseLanguage("en");
+    expect(session.me.user.language).toBe("en");
+    expect(JSON.parse(db().state("cabin.identity")!).user.language).toBe("en");
+    expect(setLanguage).not.toHaveBeenCalled();
+    engine.network(true);
+    await engine.tick();
+    expect(session.me.user.language).toBe("en");
+    expect(db().state("cabin.pendingLanguage")).toBe("en");
+    engine.chooseLanguage("hi");
+    await engine.tick();
+    expect(setLanguage).toHaveBeenLastCalledWith("hi");
+    expect(session.me.user.language).toBe("hi");
+    expect(db().state("cabin.pendingLanguage")).toBe("");
   } finally {
     await engine.stop();
   }

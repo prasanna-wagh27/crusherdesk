@@ -130,7 +130,7 @@ export function Workspace({
   const [changePin, setChangePin] = useState<"verify" | "new">();
   const [forgotPin, setForgotPin] = useState(false);
   const [languageError, setLanguageError] = useState(false);
-  const [languageBusy, setLanguageBusy] = useState(false);
+
   const [prefs, setPrefs] = useState<Pref>(() => {
     const raw = db.state("cabin.printer");
     const plant = session.me.plants.find((p) => p.id === plantId) ?? session.me.plants[0];
@@ -691,19 +691,15 @@ export function Workspace({
                 <SettingsScreen
                   t={t}
                   language={language}
-                  languageBusy={languageBusy}
+                  languageBusy={!engine?.active}
                   languageError={languageError}
                   setLanguage={(id) => {
-                    setLanguageBusy(true);
-                    setLanguageError(false);
-                    void session.api
-                      .setLanguage(id)
-                      .then(({ language }) => {
-                        session.me = { ...session.me, user: { ...session.me.user, language } };
-                        db.setState("cabin.identity", JSON.stringify(session.me));
-                      })
-                      .catch(() => setLanguageError(true))
-                      .finally(() => setLanguageBusy(false));
+                    try {
+                      engine?.chooseLanguage(id);
+                      setLanguageError(false);
+                    } catch {
+                      setLanguageError(true);
+                    }
                   }}
                   plants={plants}
                   selectedPlant={plant?.id}

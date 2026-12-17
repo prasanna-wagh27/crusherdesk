@@ -565,3 +565,4 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - `apps/mobile/test/remaining.test.ts` checks receipts, payments, expenses and handovers separately, including local saves before sync, an IST midnight boundary, deleted rows, cross-plant access, Hide Money and duplicate prevention after sync.
 - `apps/mobile/maestro/cabin-layout.yaml` opens the diesel register from More, switches machine and truck filters, opens New entry, returns to the list and checks the New Trip vehicle dropdown.
 - On Android, check the owner shortcuts, cash tabs, search and date range, the three trip filters and the vehicle and customer dropdowns. Verify that a new cash entry appears in its own tab and that closing a dropdown leaves the other fields intact.
+- `apps/mobile/test/engine-sync.test.ts` checks immediate offline language switching, local persistence and retry after a failed preference update.

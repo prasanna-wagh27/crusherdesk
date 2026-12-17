@@ -1,8 +1,8 @@
 {
   "register.count": "{n} नोंदी",
   "register.add": "नवी नोंद",
-  "register.in": "पैसे आले",
-  "register.out": "पैसे दिले",
+  "register.in": "जमा",
+  "register.out": "अदा",
   "register.expense": "दैनिक खर्च",
   "register.handover": "सुपूर्द",
   "register.all": "सर्व",

@@ -94,6 +94,7 @@ export function SettingsScreen({
           options={(["mr", "hi", "en"] as const).map((id) => ({
             id,
             title: translator(id)(`lang.${id}`),
+            testID: `cabin-language-${id}`,
             disabled: languageBusy,
           }))}
           value={language}

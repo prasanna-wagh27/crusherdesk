@@ -50,6 +50,11 @@ const LOGIN_KEY = "cabin.login";
 const DEVICE_KEY = "cabin.device";
 const WIPE_KEY = "cabin.wipe";
 const REPLICA = "cabin.identity";
+export const LANGUAGE_PENDING = "cabin.pendingLanguage";
+export function pendingLanguage(db: LocalDatabase) {
+  const value = db.state(LANGUAGE_PENDING);
+  return value === "hi" || value === "en" || value === "mr" ? value : undefined;
+}
 const REPLICA_SCHEMA = "cabin.replicaSchema";
 export const VERSION = "0.1.0";
 const pinWrites = new WeakMap<Vault, Promise<unknown>>();
@@ -240,6 +245,8 @@ export function sessionService(
     const opened = databases.open(device.id);
     try {
       installCabinTables(opened.db);
+      const selected = pendingLanguage(opened.db);
+      if (selected) identity.user.language = selected;
       const stored = opened.db.state(REPLICA);
       if (stored && replicaScope(JSON.parse(stored) as Me) !== replicaScope(identity))
         resetReplica(opened.db, identity);

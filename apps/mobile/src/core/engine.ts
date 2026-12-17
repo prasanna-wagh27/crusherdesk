@@ -24,6 +24,8 @@ import { addMedia, queueCase, sendCases, syncMedia } from "./background.ts";
 import { cleanupReceipts, rates } from "./catalog.ts";
 import {
   type CabinSession,
+  LANGUAGE_PENDING,
+  pendingLanguage,
   replicaScope,
   revoked,
   type SupportCase,
@@ -270,16 +272,28 @@ export function cabinEngine(input: {
           exit("scope", me);
           return;
         }
-        session.me = me;
-        const encoded = JSON.stringify(me);
+        const local = pendingLanguage(db);
+        session.me = local ? { ...me, user: { ...me.user, language: local } } : me;
+        const encoded = JSON.stringify(session.me);
         if (db.state("cabin.identity") !== encoded) {
           db.setState("cabin.identity", encoded);
-          input.onIdentity(me);
+          input.onIdentity(session.me);
         }
         // Photos first: ops that carry a photo stay in the outbox until it has uploaded.
         auxiliary();
         await loop();
         cleanupReceipts(db);
+        // Keep data sync independent of the preference endpoint. Retry on the next tick.
+        const selected = pendingLanguage(db);
+        if (selected && active) {
+          try {
+            const result = await api.setLanguage(selected);
+            if (result.language === selected && pendingLanguage(db) === selected)
+              db.setState(LANGUAGE_PENDING, "");
+          } catch {
+            /* The local choice remains authoritative until acknowledged. */
+          }
+        }
         initializing = false;
         healthy = true;
         auxiliary();
@@ -305,6 +319,17 @@ export function cabinEngine(input: {
       return active;
     },
     tick,
+    chooseLanguage(language: "mr" | "hi" | "en") {
+      if (!active) return;
+      const next = { ...session.me, user: { ...session.me.user, language } };
+      db.transaction(() => {
+        db.setState(LANGUAGE_PENDING, language);
+        db.setState("cabin.identity", JSON.stringify(next));
+      });
+      session.me = next;
+      update();
+      void tick();
+    },
     network(online: boolean) {
       connected = online;
       update();
