@@ -1,4 +1,5 @@
 import { formatQuantity } from "@crusherdesk/i18n";
+import { formatReg } from "@crusherdesk/shared";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
 import { Trend, Volume } from "../components/dispatch.tsx";
@@ -83,7 +84,8 @@ export function HomeScreen({
         {entries.slice(0, 5).map(({ id, row, receipt }) => {
           const item = receipt?.slip.items[0];
           const waiting = printer && Boolean(receipt && receipt.status !== "printed");
-          const reg = String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "—");
+          const plain = String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "");
+          const reg = plain ? formatReg(plain) : t("challan.customerVehicle");
           const party = String(row.partyName ?? receipt?.slip.partyName ?? "");
           const qty = item ? `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}` : "";
           return (
@@ -138,6 +140,6 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: palette.border,
   },
-  rowWaiting: { backgroundColor: "#FFF9E6" },
+  rowWaiting: { backgroundColor: palette.background },
   sub: { fontSize: 14, color: palette.secondary },
 });

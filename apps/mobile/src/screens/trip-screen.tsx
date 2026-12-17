@@ -8,7 +8,7 @@ import {
   UNIT_CODES,
 } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import {
   Button,
   Card,
@@ -23,7 +23,7 @@ import {
   SelectBox,
   Step,
 } from "../components/app.tsx";
-import { CabinButton, CabinSheet, CabinText, palette, type T } from "../components/cabin.tsx";
+import { CabinSheet, type T } from "../components/cabin.tsx";
 import { saleValue } from "../core/activity.ts";
 import type { catalog } from "../core/catalog.ts";
 import {
@@ -366,7 +366,7 @@ export function TripScreen({
               <>
                 <Text className="font-sans text-sm text-muted-foreground">{t("trip.recentVehicles")}</Text>
                 <ChipRow>
-                  {recent.slice(0, 4).map((row) => (
+                  {recent.slice(0, 8).map((row) => (
                     <Chip
                       key={row.reg}
                       testID={`cabin-vehicle-${row.reg}`}
@@ -496,7 +496,9 @@ export function TripScreen({
                   label={t("mobile.trip.moreMaterial")}
                   value={
                     draft.extras.length
-                      ? draft.extras.map((line) => `${line.material.name} ${line.quantity}`).join(", ")
+                      ? draft.extras
+                          .map((line) => `${line.material.name} ${line.quantity} ${t(`units.${unit}`)}`)
+                          .join(", ")
                       : undefined
                   }
                   placeholder="—"
@@ -814,32 +816,35 @@ function NumberSheet({
       />
       {freightFields}
       {sheet === "gate" && (
-        <View style={styles.row}>
+        <ChipRow>
           {(["cash", "upi"] as const).map((kind) => (
-            <CabinButton
+            <Chip
               key={kind}
               title={t(`payment.${kind}`)}
-              selected={method === kind}
-              style={styles.summary}
+              on={method === kind}
+              role="radio"
               onPress={() => onMethod(kind)}
             />
           ))}
-        </View>
+        </ChipRow>
       )}
       {(sheet === "tare" || sheet === "gate") && (
-        <CabinButton
+        <Button
+          variant="outline"
+          icon="camera"
           title={t(photo ? "trip.retake" : "trip.addPhoto")}
           disabled={!canPhoto}
           onPress={onPhoto}
         />
       )}
-      <CabinButton
-        tone="primary"
+      <Button
         title={t("cabin.confirm")}
         disabled={number !== "" && decimal(number, scale) === null}
         onPress={() => onSet(sheet, number)}
       />
-      {sheet !== "tare" && <CabinButton title={t("trip.removeMaterial")} onPress={() => onSet(sheet, "")} />}
+      {sheet !== "tare" && (
+        <Button variant="ghost" title={t("trip.removeMaterial")} onPress={() => onSet(sheet, "")} />
+      )}
     </CabinSheet>
   );
 }
@@ -865,21 +870,27 @@ function Extras({
   const [query, setQuery] = useState("");
   return (
     <CabinSheet title={t("cabin.chip.moreMaterial")} t={t} onClose={onClose}>
-      {items.map((item, index) => (
-        <CabinButton
-          // biome-ignore lint/suspicious/noArrayIndexKey: no child state, and extras are edited by position.
-          key={index}
-          title={`${item.material.name} · ${item.quantity} ${t(`units.${unit}`)}`}
-          hint={t("trip.removeMaterial")}
-          onPress={() => setItems((old) => old.filter((_, i) => i !== index))}
-        />
-      ))}
+      {items.length > 0 && (
+        <ListGroup>
+          {items.map((item, index) => (
+            <ListRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: no child state, and extras are edited by position.
+              key={index}
+              icon="package"
+              value={`${item.material.name} · ${item.quantity} ${t(`units.${unit}`)}`}
+              hint={t("trip.removeMaterial")}
+              chevron="x"
+              onPress={() => setItems((old) => old.filter((_, i) => i !== index))}
+            />
+          ))}
+        </ListGroup>
+      )}
       {choice ? (
         <>
-          <CabinText strong>{choice.name}</CabinText>
+          <Text className="font-strong text-lg text-foreground">{choice.name}</Text>
           <NumberInput value={qty} onChange={setQty} decimals={3} unit={t(`units.${unit}`)} />
-          <CabinButton
-            tone="primary"
+          <Button
+            icon="plus"
             title={t("trip.addMaterial")}
             disabled={!decimal(qty, 3)}
             onPress={() => {
@@ -896,126 +907,30 @@ function Extras({
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                style={styles.textInput}
                 accessibilityLabel={t("web.ops.find")}
                 placeholder={t("web.ops.find")}
-                placeholderTextColor={palette.secondary}
+                placeholderTextColorClassName="accent-muted-foreground"
+                className="min-h-14 rounded-xl border border-input bg-card px-4 font-sans text-base text-foreground"
               />
-              {materials
-                .filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
-                .slice(0, 30)
-                .map((m) => (
-                  <CabinButton key={m.id} title={m.name} onPress={() => setChoice(m)} />
-                ))}
+              <ListGroup>
+                {materials
+                  .filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
+                  .slice(0, 30)
+                  .map((m) => (
+                    <ListRow
+                      key={m.id}
+                      icon="package"
+                      value={m.name}
+                      chevron="plus"
+                      onPress={() => setChoice(m)}
+                    />
+                  ))}
+              </ListGroup>
             </>
           )}
-          <CabinButton tone="primary" title={t("cabin.confirm")} onPress={() => onSave(items)} />
+          <Button title={t("cabin.confirm")} onPress={() => onSave(items)} />
         </>
       )}
     </CabinSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  body: { flex: 1 },
-  steps: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
-  quote: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  step: { padding: 12, gap: 10 },
-  stepHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  badge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: palette.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
-  badgeText: { fontSize: 15, color: palette.secondary },
-  stepTitle: { fontSize: 16 },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  plate: { flexGrow: 1, flexBasis: "45%" },
-  pickedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-  },
-  pickedIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: palette.brandSoft,
-  },
-  pickedText: { flex: 1 },
-  pickedLabel: { fontSize: 13, color: palette.secondary },
-  pickedValue: { fontSize: 17 },
-  pickedChange: { flexDirection: "row", alignItems: "center", gap: 4 },
-  pickedChangeText: { color: palette.brand, fontSize: 14 },
-  material: { flexGrow: 1, flexBasis: "45%" },
-  picker: { alignItems: "flex-start", minHeight: 60 },
-  hint: { fontSize: 14, color: palette.secondary },
-  top: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 4,
-    minHeight: 64,
-    backgroundColor: palette.card,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  topTitle: { fontSize: 22 },
-  chip: { flexGrow: 1 },
-  readouts: { flexDirection: "row", gap: 8 },
-  readout: {
-    flex: 1,
-    minHeight: 72,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: "transparent",
-    backgroundColor: palette.background,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 6,
-  },
-  readLabel: { fontSize: 13, color: palette.secondary },
-  bigNumber: { fontSize: 40, lineHeight: 52 },
-  placeholder: { color: "#BDBDBD" },
-  readoutOn: { borderColor: palette.brand, backgroundColor: palette.brandSoft },
-  tare: { flex: 1, minHeight: 72 },
-  warningText: { color: palette.red, textAlign: "center" },
-  note: { color: palette.secondary, textAlign: "center" },
-  missingSlot: { minHeight: 28, justifyContent: "center" },
-  row: { flexDirection: "row", gap: 8 },
-  summary: { flex: 1 },
-  footer: {
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 10,
-    backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-  },
-  textInput: {
-    minHeight: 56,
-    borderWidth: 1.5,
-    borderColor: palette.border,
-    borderRadius: 8,
-    color: palette.text,
-    backgroundColor: palette.card,
-    fontSize: 16,
-    paddingHorizontal: 9,
-  },
-  numberModal: { fontSize: 28, textAlign: "center" },
-});

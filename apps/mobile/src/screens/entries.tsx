@@ -436,7 +436,9 @@ export function DieselScreen({
       onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
     });
   const targetName =
-    target === "truck" ? picked?.reg_no || draft.reg : machines.find((m) => m.id === draft.machinery)?.name;
+    target === "truck"
+      ? formatReg(picked?.reg_no || draft.reg || "")
+      : machines.find((m) => m.id === draft.machinery)?.name;
   const pumpName = pumps.find((p) => p.id === draft.pump)?.name;
   return (
     <Page
