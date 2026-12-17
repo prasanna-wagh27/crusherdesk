@@ -151,7 +151,7 @@ create table trips (STD, plant_id uuid not null, device_id uuid not null, series
   challan_no text,                                                  -- 'A1GR-003-000457'; null only while number pending
   business_date date not null, device_at timestamptz not null, server_at timestamptz,
   clock_drift boolean not null default false, status trip_status not null default 'entered',
-  vehicle_id uuid, vehicle_reg text not null, party_id uuid not null, party_name text not null,
+  vehicle_id uuid, vehicle_reg text /* null: customer's own truck */, party_id uuid not null, party_name text not null,
   site_id uuid, site_name text, gross_kg int, tare_kg int, net_kg int,
   weight_source text,                                               -- manual|slip_scan|capacity|weighbridge(Phase 2)
   freight_basis freight_basis not null default 'none', freight_payee freight_payee, transporter_id uuid,

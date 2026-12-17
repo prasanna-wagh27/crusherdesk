@@ -1,5 +1,5 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
-import { newId } from "@crusherdesk/shared";
+import { formatReg, newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, StyleSheet, Switch, View } from "react-native";
 import {
@@ -15,7 +15,6 @@ import {
   Icon,
   type IconName,
   palette,
-  pillColors,
   type T,
 } from "../components/cabin.tsx";
 import {
@@ -330,7 +329,12 @@ export function SavedReceipt({
           {receipt.slip.challanNo ?? t("cabin.numberPending")}
         </CabinText>
         <CabinText style={kit.muted}>
-          {[receipt.slip.vehicleReg, receipt.slip.partyName].filter(Boolean).join(" · ")}
+          {[
+            receipt.slip.vehicleReg ? formatReg(receipt.slip.vehicleReg) : t("challan.customerVehicle"),
+            receipt.slip.partyName,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </CabinText>
       </CabinCard>
       <Notice tone={state.tone} text={t(state.key)} />
@@ -506,19 +510,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  half: { flexGrow: 1, flexBasis: "45%" },
-  full: { flexBasis: "100%" },
   receipt: { gap: 10 },
   receiptCard: { padding: 16, gap: 4, alignItems: "center" },
   challan: { fontSize: 28, lineHeight: 38 },
-  alert: { borderColor: pillColors.danger.border, backgroundColor: pillColors.danger.bg },
+  alert: { borderColor: palette.border, backgroundColor: palette.card },
   entry: {
     gap: 6,
     padding: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: pillColors.danger.border,
+    borderColor: palette.border,
     backgroundColor: palette.card,
   },
   reason: { color: palette.red },

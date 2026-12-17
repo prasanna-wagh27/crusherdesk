@@ -1,3 +1,8 @@
+/**
+ * Layout pieces for the cabin work pages. Every piece is styled with the theme's classes (one orange,
+ * greys, red for errors, green for done), so the screens that use them need no styles of their own.
+ */
+import { formatReg } from "@crusherdesk/shared";
 import { type ReactNode, useState } from "react";
 import {
   type KeyboardTypeOptions,
@@ -8,20 +13,20 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import {
-  CabinButton,
-  CabinCard,
-  CabinText,
-  Icon,
-  type IconName,
-  palette,
-  pillColors,
-  type T,
-  type ToneName,
-  tones,
-} from "./cabin.tsx";
+import { Icon as ThemeIcon } from "./app.tsx";
+import { CabinButton, CabinText, type IconName, palette, type T, type ToneName } from "./cabin.tsx";
 
-/** A coloured rounded square with an icon: marks sections, list rows and choices at a glance. */
+/** Tone → classes. Only the brand tone is orange; green and red mean done and wrong; the rest are grey. */
+const toneClass = (tone: ToneName) =>
+  tone === "brand"
+    ? { soft: "bg-primary-soft", solid: "bg-primary", icon: "primary" as const }
+    : tone === "green"
+      ? { soft: "bg-muted", solid: "bg-success", icon: "success" as const }
+      : tone === "red"
+        ? { soft: "bg-muted", solid: "bg-destructive", icon: "destructive" as const }
+        : { soft: "bg-muted", solid: "bg-foreground", icon: "muted-foreground" as const };
+
+/** A rounded square with an icon that marks a section, list row or choice. */
 export function IconTile({
   icon,
   tone = "brand",
@@ -34,24 +39,16 @@ export function IconTile({
   /** Filled with the strong colour and a white icon (a picked choice). */
   solid?: boolean;
 }) {
-  const [strong, soft] = tones[tone];
+  const c = toneClass(tone);
   return (
     <View
-      style={{
-        width: size,
-        height: size,
-        borderRadius: size * 0.3,
-        backgroundColor: solid ? strong : soft,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
+      style={{ width: size, height: size, borderRadius: size * 0.3 }}
+      className={`items-center justify-center ${solid ? c.solid : c.soft}`}
     >
-      <Icon name={icon} size={Math.round(size * 0.5)} color={solid ? "#FFFFFF" : strong} />
+      <ThemeIcon name={icon} size={Math.round(size * 0.5)} tone={solid ? "primary-foreground" : c.icon} />
     </View>
   );
 }
-
-/** Shared layout for the cabin work pages, matching Home and the trip entry. */
 
 /** A page: big title, optional summary line, scrolling body and an optional action bar pinned at the bottom. */
 export function Page({
@@ -68,25 +65,25 @@ export function Page({
   children: ReactNode;
 }) {
   return (
-    <View style={[styles.flex, styles.page]}>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.titleRow}>
-          <View style={styles.flex}>
-            <CabinText strong accessibilityRole="header" style={styles.title}>
+    <View className="flex-1 bg-background">
+      <ScrollView contentContainerClassName="gap-4 px-4 pt-5 pb-8" keyboardShouldPersistTaps="handled">
+        <View className="flex-row items-center gap-2">
+          <View className="min-w-0 flex-1">
+            <CabinText strong accessibilityRole="header" style={{ fontSize: 24, lineHeight: 34 }}>
               {title}
             </CabinText>
-            {!!subtitle && <CabinText style={styles.subtitle}>{subtitle}</CabinText>}
+            {!!subtitle && <CabinText className="text-muted-foreground">{subtitle}</CabinText>}
           </View>
           {right}
         </View>
         {children}
       </ScrollView>
-      {footer && <View style={styles.footer}>{footer}</View>}
+      {footer && <View className="gap-2 border-t border-border bg-card px-4 pt-3 pb-4">{footer}</View>}
     </View>
   );
 }
 
-/** A white card with a heading, like a trip step without the number. */
+/** A white card with a heading. */
 export function Section({
   title,
   hint,
@@ -101,28 +98,27 @@ export function Section({
   right?: ReactNode;
   children?: ReactNode;
   style?: ViewProps["style"];
-  /** Coloured icon tile before the heading. */
   icon?: IconName;
   tone?: ToneName;
 }) {
   return (
-    <CabinCard style={[styles.section, style]}>
+    <View style={style} className="gap-2 rounded-2xl border border-border bg-card px-4 py-3">
       {(!!title || !!right) && (
-        <View style={styles.sectionHead}>
+        <View className="flex-row items-center gap-3">
           {icon && <IconTile icon={icon} tone={tone} size={34} />}
-          <View style={styles.flex}>
+          <View className="min-w-0 flex-1">
             {!!title && (
-              <CabinText strong style={styles.sectionTitle}>
+              <CabinText strong style={{ fontSize: 17 }}>
                 {title}
               </CabinText>
             )}
-            {!!hint && <CabinText style={styles.hint}>{hint}</CabinText>}
+            {!!hint && <CabinText className="text-sm text-muted-foreground">{hint}</CabinText>}
           </View>
           {right}
         </View>
       )}
       {children}
-    </CabinCard>
+    </View>
   );
 }
 
@@ -146,7 +142,7 @@ export function Segmented({
   onChange: (id: string) => void;
 }) {
   return (
-    <View style={styles.segmented} accessibilityRole="tablist">
+    <View accessibilityRole="tablist" className="flex-row gap-1 rounded-xl bg-muted p-1">
       {options.map((o) => {
         const on = o.id === value;
         return (
@@ -157,13 +153,15 @@ export function Segmented({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.id)}
-            style={[styles.segment, on && styles.segmentOn, o.disabled && styles.faded]}
+            className={`min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
+              on ? "bg-card shadow-sm" : ""
+            } ${o.disabled ? "opacity-40" : ""}`}
           >
-            {o.icon && <Icon name={o.icon} size={20} color={on ? palette.brand : palette.secondary} />}
+            {o.icon && <ThemeIcon name={o.icon} tone={on ? "primary" : "muted-foreground"} />}
             <CabinText
               strong={on}
               numberOfLines={2}
-              style={[styles.segmentText, { color: on ? palette.brand : palette.secondary }]}
+              className={`text-center text-sm ${on ? "text-foreground" : "text-muted-foreground"}`}
             >
               {o.title}
             </CabinText>
@@ -175,8 +173,8 @@ export function Segmented({
 }
 
 /**
- * Wrapping grid of choices (parties, vehicles, methods) instead of a sideways scroll. Long lists show
- * the first `limit` (the picked one always included) and a "See all" button.
+ * Wrapping grid of choices (parties, vehicles, methods). Long lists show the first `limit` (the picked
+ * one always included) and a "See all" button.
  */
 export function Choices({
   t,
@@ -199,8 +197,9 @@ export function Choices({
     ? [...options.slice(0, limit), ...options.slice(limit).filter((o) => o.id === value)]
     : options;
   if (options.length === 0) return null;
+  const basis = columns === 1 ? "100%" : columns === 2 ? "45%" : "30%";
   return (
-    <View style={styles.grid}>
+    <View className="flex-row flex-wrap gap-2">
       {shown.map((o) => (
         <CabinButton
           key={o.id}
@@ -212,7 +211,7 @@ export function Choices({
           selected={o.id === value}
           disabled={o.disabled}
           onPress={() => onChange(o.id)}
-          style={columns === 1 ? styles.full : columns === 2 ? styles.half : styles.third}
+          style={{ flexGrow: 1, flexBasis: basis }}
         />
       ))}
       {cut && (
@@ -220,13 +219,14 @@ export function Choices({
           ghost
           title={`${t("cabin.seeAll")} (${options.length})`}
           onPress={() => setAll(true)}
-          style={styles.full}
+          style={{ flexBasis: "100%" }}
         />
       )}
     </View>
   );
 }
 
+/** Quick actions as tiles in one white card. */
 export function ActionGrid({
   actions,
 }: {
@@ -234,7 +234,7 @@ export function ActionGrid({
 }) {
   if (actions.length === 0) return null;
   return (
-    <View style={styles.tiles}>
+    <View className="flex-row flex-wrap overflow-hidden rounded-2xl border border-border bg-card">
       {actions.map((a) => (
         <Pressable
           key={a.id}
@@ -242,11 +242,11 @@ export function ActionGrid({
           accessibilityRole="button"
           accessibilityLabel={a.title}
           onPress={a.onPress}
-          android_ripple={{ color: palette.border }}
-          style={[styles.tile, actions.length > 4 && { flexBasis: "30%" }]}
+          style={actions.length > 4 ? { flexBasis: "30%" } : undefined}
+          className="min-h-20 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 py-2 active:bg-muted"
         >
-          <Icon name={a.icon} size={22} color={palette.brand} />
-          <CabinText strong style={styles.tileText}>
+          <ThemeIcon name={a.icon} size={22} tone="primary" />
+          <CabinText strong className="text-center text-sm">
             {a.title}
           </CabinText>
         </Pressable>
@@ -280,35 +280,44 @@ export function FormField({
   style?: ViewProps["style"];
 }) {
   return (
-    <View style={[styles.field, style]}>
-      <CabinText strong style={styles.label}>
+    <View style={style} className="gap-1.5">
+      <CabinText strong className="text-sm text-muted-foreground">
         {label}
       </CabinText>
       <TextInput
         testID={testID}
-        style={[styles.input, big && styles.inputBig]}
         value={value}
         onChangeText={set}
         accessibilityLabel={label}
         placeholder={placeholder}
-        placeholderTextColor={palette.secondary}
+        placeholderTextColorClassName="accent-muted-foreground"
+        cursorColorClassName="accent-primary"
         maxLength={max}
         keyboardType={keyboard}
         autoCapitalize={caps ? "characters" : "sentences"}
+        className={`rounded-xl border border-input bg-card px-3 text-foreground focus:border-primary ${
+          big ? "min-h-16 font-strong text-2xl" : "min-h-14 font-sans text-base"
+        }`}
       />
     </View>
   );
 }
 
 export type NoticeTone = "success" | "danger" | "warning" | "secondary";
+const noticeClass: Record<NoticeTone, { box: string; text: string }> = {
+  success: { box: "border-success/30 bg-success/10", text: "text-success" },
+  danger: { box: "border-destructive/30 bg-destructive/10", text: "text-destructive" },
+  warning: { box: "border-primary/30 bg-primary-soft", text: "text-accent-foreground" },
+  secondary: { box: "border-border bg-muted", text: "text-foreground" },
+};
 
-/** Saved / failed / warning message in a coloured box, announced to screen readers. */
+/** Saved / failed / warning message in a tinted box, announced to screen readers. */
 export function Notice({ text, tone = "secondary" }: { text: string; tone?: NoticeTone }) {
   if (!text) return null;
-  const c = pillColors[tone];
+  const c = noticeClass[tone];
   return (
-    <View accessibilityRole="alert" style={[styles.notice, { backgroundColor: c.bg, borderColor: c.border }]}>
-      <CabinText strong style={{ color: c.fg }}>
+    <View accessibilityRole="alert" className={`rounded-xl border px-3 py-2.5 ${c.box}`}>
+      <CabinText strong className={c.text}>
         {text}
       </CabinText>
     </View>
@@ -329,45 +338,54 @@ export function Stat({
   sub?: string;
   tone?: "danger" | "warning" | "success";
   testID?: string;
-  /** Orange tile in the corner, as on the web dashboard. */
   icon?: IconName;
 }) {
   return (
-    <CabinCard style={styles.stat}>
-      <View style={styles.statHead}>
-        <CabinText strong numberOfLines={2} style={[styles.statLabel, styles.flex]}>
+    <View
+      style={{ flexGrow: 1, flexBasis: "45%" }}
+      className="gap-0.5 rounded-2xl border border-border bg-card px-4 py-3"
+    >
+      <View className="flex-row items-center gap-1">
+        <CabinText strong numberOfLines={2} className="min-w-0 flex-1 text-sm text-muted-foreground">
           {label}
         </CabinText>
-        {icon && (
-          <View style={styles.statIcon}>
-            <Icon name={icon} size={20} color={palette.brand} />
-          </View>
-        )}
+        {icon && <ThemeIcon name={icon} tone="muted-foreground" />}
       </View>
       <CabinText
         strong
         testID={testID}
         numberOfLines={1}
         adjustsFontSizeToFit
-        style={[styles.statValue, tone && { color: pillColors[tone].fg }]}
+        style={{ fontSize: 24, lineHeight: 34 }}
+        className={
+          tone === "danger" ? "text-destructive" : tone === "success" ? "text-success" : "text-foreground"
+        }
       >
         {value}
       </CabinText>
-      {!!sub && <CabinText style={styles.statLabel}>{sub}</CabinText>}
-    </CabinCard>
+      {!!sub && <CabinText className="text-sm text-muted-foreground">{sub}</CabinText>}
+    </View>
   );
 }
 
 export function StatGrid({ children }: { children: ReactNode }) {
-  return <View style={styles.stats}>{children}</View>;
+  return <View className="flex-row flex-wrap gap-2.5">{children}</View>;
 }
 
+const badgeClass = {
+  success: "bg-success/10 text-success",
+  danger: "bg-destructive/10 text-destructive",
+  warning: "bg-primary-soft text-accent-foreground",
+  primary: "bg-primary-soft text-accent-foreground",
+  secondary: "bg-muted text-muted-foreground",
+} as const;
+
 /** Small read-only status label (Printed, Not printed, Cancelled). */
-export function Badge({ title, tone }: { title: string; tone: keyof typeof pillColors }) {
-  const c = pillColors[tone];
+export function Badge({ title, tone }: { title: string; tone: keyof typeof badgeClass }) {
+  const [bg, fg] = badgeClass[tone].split(" ");
   return (
-    <View style={[styles.badge, { backgroundColor: c.bg, borderColor: c.border }]}>
-      <CabinText strong numberOfLines={1} style={{ color: c.fg, fontSize: 13 }}>
+    <View className={`self-start rounded-full px-2.5 py-0.5 ${bg}`}>
+      <CabinText strong numberOfLines={1} className={`text-xs ${fg}`}>
         {title}
       </CabinText>
     </View>
@@ -388,13 +406,17 @@ export function Row({
   right?: ReactNode;
   tone?: "warning";
   first?: boolean;
-  /** Icon tile or plate before the text. */
+  /** Icon tile before the text. */
   left?: ReactNode;
 }) {
   return (
-    <View style={[styles.row, !first && styles.rowLine, tone === "warning" && styles.rowWarning]}>
+    <View
+      className={`min-h-[60px] flex-row items-center gap-3 py-2 ${first ? "" : "border-t border-border"} ${
+        tone === "warning" ? "-mx-4 bg-primary-soft px-4" : ""
+      }`}
+    >
       {left}
-      <View style={styles.flex}>
+      <View className="min-w-0 flex-1">
         {typeof title === "string" ? (
           <CabinText strong numberOfLines={1}>
             {title}
@@ -403,7 +425,7 @@ export function Row({
           title
         )}
         {!!detail && (
-          <CabinText numberOfLines={2} style={styles.hint}>
+          <CabinText numberOfLines={2} className="text-sm text-muted-foreground">
             {detail}
           </CabinText>
         )}
@@ -413,27 +435,25 @@ export function Row({
   );
 }
 
-/** A truck number styled like an Indian commercial plate (yellow, black border). */
+/** A vehicle number as plain bold text: MH-06-AT-8766. */
 export function Plate({ reg }: { reg: string }) {
   return (
-    <View style={styles.plate}>
-      <CabinText strong numberOfLines={1} style={styles.plateText}>
-        {reg}
-      </CabinText>
-    </View>
+    <CabinText strong numberOfLines={1}>
+      {formatReg(reg)}
+    </CabinText>
   );
 }
 
-/** A coloured date heading over the rows of that day, with the day's total on the right. */
+/** A date heading over the rows of that day, with the day's total on the right. */
 export function DateBand({ title, right }: { title: string; right?: string }) {
   return (
-    <View style={styles.band} accessibilityRole="header">
-      <Icon name="calendar" size={18} color={palette.brand} />
-      <CabinText strong style={styles.bandTitle}>
+    <View accessibilityRole="header" className="mt-2 flex-row items-center gap-2 px-1">
+      <ThemeIcon name="calendar" size={16} tone="primary" />
+      <CabinText strong className="flex-1 text-base text-foreground">
         {title}
       </CabinText>
       {!!right && (
-        <CabinText strong numberOfLines={1} style={styles.bandRight}>
+        <CabinText strong numberOfLines={1} className="shrink text-sm text-muted-foreground">
           {right}
         </CabinText>
       )}
@@ -441,7 +461,7 @@ export function DateBand({ title, right }: { title: string; right?: string }) {
   );
 }
 
-/** A coloured summary card: what Save will record, read back in one place. */
+/** A summary card: what Save will record, read back in one place. */
 export function SummaryCard({
   icon,
   title,
@@ -455,12 +475,11 @@ export function SummaryCard({
   value?: string;
   tone?: ToneName;
 }) {
-  const [strong, soft] = tones[tone];
   return (
-    <View style={[styles.summary, { backgroundColor: soft, borderColor: strong }]}>
-      <IconTile icon={icon} tone={tone} solid size={42} />
-      <View style={styles.flex}>
-        <CabinText strong style={{ color: strong, fontSize: 14 }}>
+    <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-card p-4">
+      <IconTile icon={icon} tone={tone} size={42} />
+      <View className="min-w-0 flex-1">
+        <CabinText strong className="text-sm text-muted-foreground">
           {title}
         </CabinText>
         {lines.filter(Boolean).map((line) => (
@@ -470,7 +489,7 @@ export function SummaryCard({
         ))}
       </View>
       {!!value && (
-        <CabinText strong style={[styles.summaryValue, { color: strong }]}>
+        <CabinText strong style={{ fontSize: 20, lineHeight: 28 }}>
           {value}
         </CabinText>
       )}
@@ -484,141 +503,4 @@ export const kit = StyleSheet.create({
   grow: { flex: 1 },
   muted: { color: palette.secondary },
   center: { textAlign: "center" },
-});
-
-const styles = StyleSheet.create({
-  flex: { flex: 1, minWidth: 0 },
-  page: { backgroundColor: palette.background },
-  faded: { opacity: 0.4 },
-  body: { paddingHorizontal: 16, paddingTop: 18, gap: 12, paddingBottom: 24 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  title: { fontSize: 26, lineHeight: 36, letterSpacing: -0.45 },
-  subtitle: { fontSize: 15, color: palette.secondary },
-  footer: {
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 10,
-    backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-  },
-  section: { paddingHorizontal: 16, paddingVertical: 14, gap: 6 },
-  sectionHead: { flexDirection: "row", alignItems: "center", gap: 8 },
-  sectionTitle: { fontSize: 17 },
-  hint: { fontSize: 14, color: palette.secondary },
-  segmented: {
-    flexDirection: "row",
-    gap: 4,
-    padding: 4,
-    borderRadius: 14,
-    backgroundColor: "#EBEBEB",
-    borderWidth: 1,
-    borderColor: palette.border,
-  },
-  segment: {
-    flex: 1,
-    minHeight: 56,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-    gap: 2,
-  },
-  segmentOn: { backgroundColor: palette.card, borderWidth: 1.5, borderColor: palette.brand, elevation: 2 },
-  segmentText: { fontSize: 14, textAlign: "center" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  tiles: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-    borderRadius: 14,
-    overflow: "hidden",
-  },
-  tile: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 76,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 3,
-    paddingVertical: 8,
-    gap: 6,
-  },
-  tileText: { fontSize: 13, textAlign: "center" },
-  half: { flexGrow: 1, flexBasis: "45%" },
-  third: { flexGrow: 1, flexBasis: "30%" },
-  full: { flexBasis: "100%" },
-  field: { gap: 4 },
-  label: { fontSize: 14, color: palette.secondary },
-  input: {
-    minHeight: 56,
-    borderWidth: 1.5,
-    borderColor: palette.border,
-    borderRadius: 10,
-    color: palette.text,
-    backgroundColor: palette.card,
-    fontFamily: "CabinNoto",
-    fontSize: 17,
-    paddingHorizontal: 12,
-  },
-  inputBig: { minHeight: 64, fontSize: 26, fontFamily: "CabinNotoBold" },
-  notice: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
-  stats: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  stat: { flexGrow: 1, flexBasis: "45%", paddingHorizontal: 14, paddingVertical: 12, gap: 2 },
-  statLabel: { fontSize: 14, color: palette.secondary },
-  statHead: { flexDirection: "row", alignItems: "center", gap: 5 },
-  statIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: palette.brandSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  statValue: { fontSize: 25, lineHeight: 34, letterSpacing: -0.35 },
-  badge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-  },
-  row: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 60, paddingVertical: 8 },
-  band: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    backgroundColor: palette.brandSoft,
-    borderLeftWidth: 4,
-    borderLeftColor: palette.brand,
-  },
-  plate: {
-    alignSelf: "flex-start",
-    borderWidth: 2,
-    borderColor: "#1A1A1A",
-    backgroundColor: "#FFD84D",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 1,
-  },
-  plateText: { fontSize: 15, color: "#1A1A1A", letterSpacing: 0.5 },
-  bandTitle: { flex: 1, color: palette.brand, fontSize: 16 },
-  bandRight: { color: palette.text, fontSize: 14, flexShrink: 1 },
-  summary: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-    borderRadius: 16,
-    borderWidth: 1.5,
-  },
-  summaryValue: { fontSize: 20 },
-  rowLine: { borderTopWidth: 1, borderTopColor: palette.border },
-  rowWarning: { backgroundColor: "#FFF9E6", marginHorizontal: -14, paddingHorizontal: 14 },
 });

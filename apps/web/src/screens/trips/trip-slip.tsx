@@ -12,6 +12,7 @@ export function tripSlip(trip: Trip, identity: Identity, passNo?: string) {
   return buildSlipLayouts(
     {
       ...trip,
+      vehicleReg: trip.vehicleReg ?? "",
       plantName: plant.name,
       plantAddress: plant.address,
       royaltyPassNo: passNo,

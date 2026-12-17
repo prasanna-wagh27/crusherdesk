@@ -3,14 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "./src/index.ts",
+  "main": "./src/index",
   "scripts": {
     "dev": "expo start --dev-client",
     "android": "expo run:android",
     "build": "expo export --platform android",
     "eas-build-post-install": "node scripts/check-build-env.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "preview": "PREVIEW=1 EXPO_NO_WEB_SETUP=1 expo export --platform web --output-dir dist-preview"
   },
   "dependencies": {
     "@crusherdesk/api-client": "workspace:*",
@@ -19,7 +20,11 @@
     "@crusherdesk/print": "workspace:*",
     "@crusherdesk/shared": "workspace:*",
     "@crusherdesk/sync": "workspace:*",
+    "@expo/html-elements": "^0.12.5",
     "@expo/vector-icons": "^15.1.1",
+    "@gluestack-ui/core": "^5.0.18",
+    "@gluestack-ui/utils": "^5.0.6",
+    "@legendapp/motion": "^2.5.3",
     "@noble/hashes": "^2.0.1",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
@@ -39,21 +44,22 @@
     "expo-system-ui": "~6.0.9",
     "fast-png": "^8.0.0",
     "fflate": "0.8.3",
-    "nativewind": "4.2.7",
     "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-bluetooth-classic": "1.73.0-rc.17",
-    "react-native-css-interop": "0.2.7",
     "react-native-reanimated": "~4.1.7",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-view-shot": "4.0.3",
+    "react-native-web": "~0.21.4",
     "react-native-worklets": "0.5.1",
-    "tailwind-merge": "2.6.0"
+    "tailwind-merge": "2.6.0",
+    "uniwind": "^1.14.1"
   },
   "devDependencies": {
     "@babel/plugin-transform-react-jsx": "7.29.17",
     "@types/react": "~19.1.0",
     "babel-preset-expo": "~54.0.12",
-    "tailwindcss": "3.4.19"
+    "tailwindcss": "4.3.5"
   }
 }

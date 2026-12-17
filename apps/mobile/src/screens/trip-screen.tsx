@@ -1,25 +1,32 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
-import { challanSeriesPrefix, FREIGHT_PAYEES, normalizeReg, UNIT_CODES } from "@crusherdesk/shared";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
-  BigNumericPad,
-  CabinButton,
-  CabinCard,
-  CabinSheet,
-  CabinText,
+  challanSeriesPrefix,
+  FREIGHT_PAYEES,
+  formatReg,
+  isValidReg,
+  normalizeReg,
+  UNIT_CODES,
+} from "@crusherdesk/shared";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Text, TextInput, View } from "react-native";
+import {
+  Button,
+  Card,
+  Chip,
   ChipRow,
-  CloseButton,
-  Icon,
-  type IconName,
-  palette,
-  type T,
-} from "../components/cabin.tsx";
-import { SelectionSheet as Picker, SelectField } from "../components/selection.tsx";
+  Choices,
+  ListGroup,
+  ListRow,
+  NumberInput,
+  PickerSheet,
+  Screen,
+  SelectBox,
+  Step,
+} from "../components/app.tsx";
+import { CabinSheet, type T } from "../components/cabin.tsx";
 import { saleValue } from "../core/activity.ts";
 import type { catalog } from "../core/catalog.ts";
 import {
-  appendDigit,
   type Draft,
   decimal,
   draftStarted,
@@ -108,10 +115,8 @@ export function TripScreen({
   }, [draft, businessDate, keepDraft]);
   function startOver() {
     setDraft(emptyDraft());
-    setFinance(false);
     setPhoto(undefined);
     setGatePhoto(undefined);
-    setReplaceNext(true);
     setRestoredNote(false);
     setError("");
   }
@@ -131,15 +136,16 @@ export function TripScreen({
   const [gatePhoto, setGatePhoto] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [replaceNext, setReplaceNext] = useState(true);
   const [more, setMore] = useState(false);
-  const [finance, setFinance] = useState(false);
   const reading = measured(draft, plant.mode);
   const unit = plant.defaultUnit ?? "brass";
   const net = netInUnit(reading.net, plant, draft.material);
   const brass = plant.mode === "brass_only";
   const money = !hideMoney;
-  const enough = Boolean(draft.reg && draft.party && draft.material && (brass ? reading.brass : reading.net));
+  const hasVehicle = Boolean(draft.reg || draft.customerVehicle);
+  const enough = Boolean(
+    hasVehicle && draft.party && draft.material && (brass ? reading.brass : reading.net),
+  );
   const quote = useMemo(() => {
     if (!enough || hideMoney) return;
     try {
@@ -164,8 +170,6 @@ export function TripScreen({
     }
   }, [draft, plant, prices, enough, canDiscount, hideMoney]);
   const preview = quote?.preview;
-  const hasRate = preview?.lines.some((line) => line.rate > 0) ?? false;
-  const showCharges = hasRate || finance || Boolean(draft.discount || draft.freight || draft.gate);
   const canSave = enough && !quote?.issue;
   const prefix = challanSeriesPrefix(
     plant.code,
@@ -180,15 +184,8 @@ export function TripScreen({
   const update = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const submitLock = useRef(false);
-  const scroll = useRef<ScrollView>(null);
-  const ready = Boolean(draft.reg && draft.party && draft.material);
-  useEffect(() => {
-    if (!ready || restoredNote) return;
-    const frame = requestAnimationFrame(() => scroll.current?.scrollToEnd({ animated: more || finance }));
-    return () => cancelAnimationFrame(frame);
-  }, [ready, restoredNote, more, finance]);
-  const recent = data.hints.length
-    ? data.hints
+  const recent = data.hints.some((h) => h.reg)
+    ? data.hints.filter((h) => h.reg)
     : data.vehicles.slice(0, 8).map((v) => ({
         reg: v.reg,
         vehicleId: v.id,
@@ -201,7 +198,8 @@ export function TripScreen({
   // Four picks in order (vehicle, customer, material, quantity); nothing is filled in from earlier trips.
   function choose(reg: string) {
     const vehicle = data.vehicles.find((v) => v.reg === reg) ?? null;
-    setDraft((old) => selectVehicle(vehicle, reg, old));
+    const after = selectVehicle(vehicle, reg, draft);
+    setDraft(after);
     setRestoredNote(false);
     setSheet(undefined);
   }
@@ -228,7 +226,6 @@ export function TripScreen({
         setDraft(emptyDraft());
         setPhoto(undefined);
         setGatePhoto(undefined);
-        setReplaceNext(true);
         onReceipt(receipt);
       })
       .catch((error: unknown) =>
@@ -241,497 +238,448 @@ export function TripScreen({
         setBusy(false);
       });
   }
-  function enter(key: string) {
-    const field = brass ? "brass" : "gross";
-    update(field, appendDigit(replaceNext ? "" : draft[field], key, brass ? 3 : 0));
-    setReplaceNext(false);
-    setError("");
-  }
-
-  const step = (n: number, title: string, done: boolean, children: ReactNode) => (
-    <CabinCard style={styles.step}>
-      <View style={styles.stepHead}>
-        <View style={[styles.badge, done && styles.badgeDone]}>
-          {done ? (
-            <Icon name="check" size={16} color="#FFFFFF" />
-          ) : (
-            <CabinText strong style={styles.badgeText}>
-              {n}
-            </CabinText>
-          )}
-        </View>
-        <CabinText strong style={styles.stepTitle}>
-          {title}
-        </CabinText>
-      </View>
-      {children}
-    </CabinCard>
-  );
-  // What to do next, shown above Save until the trip is complete.
-  const missing = !draft.reg
-    ? "trip.selectVehicle"
-    : !draft.party
-      ? "trip.selectCustomer"
-      : !draft.material
-        ? "trip.selectMaterial"
-        : brass
-          ? "trip.enterQty"
-          : "cabin.gross";
-
   if (restoredNote)
     return (
-      <View style={styles.body}>
-        <View style={styles.top}>
-          <CloseButton label={t("common.close")} onPress={onClose} />
-          <CabinText strong style={styles.topTitle}>
-            {t("trip.title")}
-          </CabinText>
-        </View>
-        <ScrollView contentContainerStyle={styles.steps}>
-          <CabinCard style={styles.step}>
-            <CabinText testID="cabin-draft-restored">{t("cabin.draftRestored")}</CabinText>
-            <CabinText>
-              {[draft.reg, draft.party?.name, draft.material?.name].filter(Boolean).join(" · ")}
-            </CabinText>
-            {draft.material && (brass ? draft.brass : draft.gross) ? (
-              <CabinText strong>
-                {brass
-                  ? [draft.brass, t(`units.${unit}`)].join(" ")
-                  : [
-                      t("cabin.gross"),
-                      draft.gross,
-                      t("units.kg"),
-                      reading.net ? [t("cabin.net"), reading.net, t("units.kg")].join(" ") : "",
-                    ].join(" ")}
-              </CabinText>
-            ) : null}
-            {draft.extras.map((line) => (
-              <CabinText key={line.material.id}>
-                {[line.material.name, line.quantity, t(`units.${unit}`)].join(" · ")}
-              </CabinText>
-            ))}
-            <View style={styles.wrap}>
-              <CabinButton title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} height={56} />
-              <CabinButton title={t("cabin.draftStartOver")} onPress={startOver} height={56} />
-            </View>
-          </CabinCard>
-        </ScrollView>
-      </View>
+      <Screen title={t("trip.title")} onClose={onClose} closeLabel={t("common.close")}>
+        <Card>
+          <Text testID="cabin-draft-restored" className="font-sans text-base text-foreground">
+            {t("cabin.draftRestored")}
+          </Text>
+          <Text className="text-lg font-strong text-foreground">
+            {[
+              draft.reg ? formatReg(draft.reg) : draft.customerVehicle && t("mobile.trip.customerVehicle"),
+              draft.party?.name,
+              draft.material?.name,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+          {draft.material && (brass ? draft.brass : draft.gross) ? (
+            <Text className="font-sans text-base text-foreground">
+              {brass
+                ? [draft.brass, t(`units.${unit}`)].join(" ")
+                : [t("cabin.gross"), draft.gross, t("units.kg")].join(" ")}
+            </Text>
+          ) : null}
+          {draft.extras.map((line) => (
+            <Text key={line.material.id} className="font-sans text-base text-foreground">
+              {[line.material.name, line.quantity, t(`units.${unit}`)].join(" · ")}
+            </Text>
+          ))}
+          <Button title={t("cabin.draftKeep")} onPress={() => setRestoredNote(false)} />
+          <Button variant="outline" title={t("cabin.draftStartOver")} onPress={startOver} />
+        </Card>
+      </Screen>
     );
+  const quantityField = brass ? "brass" : "gross";
+  const unitLabel = brass ? t(`units.${unit}`) : t("units.kg");
+  const nextStep =
+    !draft.reg && !draft.customerVehicle
+      ? "vehicle"
+      : !draft.party
+        ? "party"
+        : !draft.material
+          ? "material"
+          : "qty";
+  const left = [
+    !draft.reg && !draft.customerVehicle && t("trip.vehicle"),
+    !draft.party && t("trip.customer"),
+    !draft.material && t("trip.material"),
+    !(brass ? reading.brass : reading.net) && (brass ? t("trip.quantity") : t("cabin.gross")),
+  ].filter(Boolean);
+  const amount = preview && preview.value !== null ? formatPaise(preview.value) : undefined;
+  const setMoney = (value: string) => (value ? `₹ ${value}` : undefined);
   return (
-    <View style={styles.body} accessibilityLabel={t("trip.title")}>
-      <View style={styles.top}>
-        <CloseButton label={t("common.close")} onPress={onClose} />
-        <CabinText strong accessibilityRole="header" style={styles.topTitle}>
-          {t("trip.title")}
-        </CabinText>
-      </View>
-      <ScrollView ref={scroll} contentContainerStyle={styles.steps} keyboardShouldPersistTaps="handled">
-        {draft.reg ? (
-          <Picked
-            t={t}
-            icon="truck"
-            label={t("trip.vehicle")}
-            value={displayPlate(draft.reg)}
-            testID="cabin-picked-vehicle"
-            onPress={() => {
-              open("vehicle");
-            }}
-          />
-        ) : (
-          step(
-            1,
-            t("trip.vehicle"),
-            Boolean(draft.reg),
-            <>
-              <SelectField
-                title={t("trip.selectVehicle")}
-                icon="truck"
-                empty
-                onPress={() => open("vehicle")}
-              />
-              {!!recent.length && <CabinText style={styles.hint}>{t("trip.recentTap")}</CabinText>}
-              <View style={styles.wrap}>
-                {recent.slice(0, 4).map((row) => (
-                  <CabinButton
-                    key={row.reg}
-                    testID={`cabin-vehicle-${row.reg}`}
-                    title={displayPlate(row.reg)}
-                    selected={draft.reg === row.reg}
-                    onPress={() => choose(row.reg)}
-                    height={56}
-                    style={styles.plate}
-                  />
-                ))}
-              </View>
-            </>,
-          )
-        )}
-        {draft.party ? (
-          <Picked
-            t={t}
-            icon="user"
-            label={t("trip.customer")}
-            value={draft.party.name}
-            hint={
-              draft.party.credit === "block"
-                ? t("cabin.creditBlockShort")
-                : draft.party.credit === "warn"
-                  ? t("cabin.creditWarn")
-                  : draft.site?.name
-            }
-            onPress={() => open("party")}
-          />
-        ) : (
-          step(
-            2,
-            t("trip.customer"),
-            Boolean(draft.party),
-            <SelectField
-              title={t("trip.selectCustomer")}
-              icon="user"
-              empty
-              disabled={!draft.reg}
-              onPress={() => open("party")}
-            />,
-          )
-        )}
-        {draft.material ? (
-          <Picked
-            t={t}
-            icon="layers"
-            label={t("trip.material")}
-            value={draft.material.name}
-            onPress={() => open("material")}
-          />
-        ) : (
-          draft.party &&
-          step(
-            3,
-            t("trip.material"),
-            Boolean(draft.material),
-            <View style={styles.wrap}>
-              {data.materials.slice(0, 6).map((material) => (
-                <CabinButton
-                  key={material.id}
-                  title={material.name}
-                  selected={draft.material?.id === material.id}
-                  disabled={!draft.party}
-                  height={56}
-                  style={styles.material}
-                  onPress={() => {
-                    update("material", material);
-                    setError("");
-                  }}
-                />
-              ))}
-              {data.materials.length > 6 && (
-                <CabinButton
-                  title={t("cabin.seeAll")}
-                  onPress={() => open("material")}
-                  style={styles.material}
-                />
-              )}
-            </View>,
-          )
-        )}
-        {ready &&
-          step(
-            4,
-            brass ? t(`units.${unit}`) : t("cabin.gross"),
-            Boolean(brass ? reading.brass : reading.net),
-            <>
-              <View style={styles.readouts}>
-                <View
-                  style={[styles.readout, (brass ? draft.brass : draft.gross) !== "" && styles.readoutOn]}
-                >
-                  <CabinText style={styles.readLabel}>{t(brass ? `units.${unit}` : "cabin.gross")}</CabinText>
-                  <CabinText
-                    strong
-                    testID="cabin-qty"
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    style={[styles.bigNumber, !(brass ? draft.brass : draft.gross) && styles.placeholder]}
-                  >
-                    {(brass ? draft.brass : draft.gross) || "0"}
-                  </CabinText>
-                </View>
-                {!brass && (
-                  <CabinButton
-                    title={draft.tare || "—"}
-                    hint={t("cabin.tare")}
-                    label={t("cabin.editTare")}
-                    onPress={() => open("tare")}
-                    style={styles.tare}
-                  />
-                )}
-                {!brass && (
-                  <View style={styles.readout}>
-                    <CabinText style={styles.readLabel}>
-                      {net !== null ? t(`units.${unit}`) : t("cabin.net")}
-                    </CabinText>
-                    <CabinText
-                      strong
-                      accessibilityLabel={t("cabin.net")}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.55}
-                      style={styles.bigNumber}
-                    >
-                      {net !== null ? formatQuantity(net) : (reading.net ?? "—")}
-                    </CabinText>
-                  </View>
-                )}
-              </View>
-              <BigNumericPad t={t} decimal={brass} onKey={enter} />
-            </>,
-          )}
-        {ready && (
-          <CabinButton
-            icon={more ? "minus" : "plus"}
-            title={t(money && showCharges ? "mobile.cabin.optional" : "mobile.tripOptions")}
-            label={t(money && showCharges ? "mobile.cabin.optional" : "mobile.tripOptions")}
-            onPress={() => setMore(!more)}
-            style={styles.picker}
-          />
-        )}
-        {(more ||
-          Boolean(draft.freight || draft.discount || draft.gate || draft.pass || draft.extras.length)) && (
-          <View style={styles.wrap}>
-            {money && !showCharges && (
-              <CabinButton
-                title={t("mobile.tripCharges")}
-                onPress={() => setFinance(true)}
-                style={styles.chip}
-              />
+    <View className="flex-1" accessibilityLabel={t("trip.title")}>
+      <Screen
+        title={t("trip.title")}
+        onClose={onClose}
+        closeLabel={t("common.close")}
+        footer={
+          <>
+            {!!(quote?.issue || error) && (
+              <Text accessibilityRole="alert" className="text-base font-strong text-destructive">
+                {t(quote?.issue || error)}
+              </Text>
             )}
-            {money && showCharges && (
-              <>
-                <CabinButton
-                  title={t("cabin.chip.freight")}
-                  selected={Boolean(draft.freight)}
-                  onPress={() => open("freight")}
-                  style={styles.chip}
-                />
-                {canDiscount && (hasRate || Boolean(draft.discount)) && (
-                  <CabinButton
-                    title={t("cabin.chip.discount")}
-                    selected={Boolean(draft.discount)}
-                    onPress={() => open("discount")}
-                    style={styles.chip}
-                  />
+            {!error && clockUnknown && (
+              <Text testID="cabin-clock-unknown" className="font-sans text-sm text-muted-foreground">
+                {t("cabin.clockUnknown")}
+              </Text>
+            )}
+            {!error && (storageWarning || (enough && !numbered)) && (
+              <Text className="font-sans text-sm text-muted-foreground">
+                {t(
+                  storageWarning
+                    ? photosAllowed
+                      ? "cabin.storageWarning"
+                      : "cabin.photosPaused"
+                    : "cabin.numberPending",
                 )}
+              </Text>
+            )}
+            {enough ? (
+              <View className="flex-row items-center justify-between gap-3">
+                <Text numberOfLines={1} className="flex-1 text-base font-strong text-foreground">
+                  {[
+                    draft.material?.name,
+                    brass
+                      ? `${draft.brass} ${unitLabel}`
+                      : net !== null && `${formatQuantity(net)} ${t(`units.${unit}`)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+                {!!amount && <Text className="text-xl font-strong text-foreground">{amount}</Text>}
+              </View>
+            ) : (
+              <Text className="text-center font-sans text-base text-muted-foreground">
+                {t("mobile.trip.left")}: {left.join(", ")}
+              </Text>
+            )}
+            <Button
+              title={t(busy ? "cabin.working" : "cabin.save")}
+              icon="check"
+              testID="cabin-trip-submit"
+              onPress={submit}
+              disabled={!canSave || busy}
+            />
+          </>
+        }
+      >
+        {draft.reg || draft.customerVehicle ? (
+          <ListGroup>
+            <ListRow
+              testID="cabin-picked-vehicle"
+              icon="truck"
+              label={t("trip.vehicle")}
+              value={draft.reg ? formatReg(draft.reg) : t("mobile.trip.customerVehicle")}
+              hint={draft.reg ? undefined : t("mobile.trip.customerVehicleHint")}
+              detail={t("common.change")}
+              onPress={() => open("vehicle")}
+            />
+          </ListGroup>
+        ) : (
+          <Step n={1} title={t("trip.vehicle")} current>
+            <SelectBox icon="truck" placeholder={t("trip.selectVehicle")} onPress={() => open("vehicle")} />
+            {!!recent.length && (
+              <>
+                <Text className="font-sans text-sm text-muted-foreground">{t("trip.recentVehicles")}</Text>
+                <ChipRow>
+                  {recent.slice(0, 8).map((row) => (
+                    <Chip
+                      key={row.reg}
+                      testID={`cabin-vehicle-${row.reg}`}
+                      title={formatReg(row.reg)}
+                      onPress={() => choose(row.reg)}
+                    />
+                  ))}
+                </ChipRow>
               </>
             )}
-            <CabinButton
-              title={t("cabin.chip.moreMaterial")}
-              selected={draft.extras.length > 0}
-              onPress={() => open("extras")}
-              style={styles.chip}
+            <Button
+              variant="outline"
+              icon="user"
+              testID="cabin-customer-vehicle"
+              title={t("mobile.trip.customerVehicle")}
+              onPress={() => {
+                setDraft({ ...draft, vehicle: null, reg: "", tare: "", customerVehicle: true });
+                setRestoredNote(false);
+              }}
             />
-            {(!money || showCharges) && (
-              <CabinButton
-                title={t("cabin.chip.cashReceived")}
-                selected={Boolean(draft.gate)}
-                onPress={() => open("gate")}
-                style={styles.chip}
-              />
-            )}
-            {plant.royaltyMode === "per_trip" && (
-              <CabinButton
-                title={t("cabin.chip.pass")}
-                selected={Boolean(draft.pass)}
-                onPress={() => open("pass")}
-                style={styles.chip}
-              />
-            )}
-            {draft.party && (
-              <CabinButton
-                title={`+ ${t("trip.site")}`}
-                selected={Boolean(draft.site)}
-                onPress={() => open("site")}
-                style={styles.chip}
-              />
-            )}
-            <CabinButton
-              title={t(photo ? "trip.retake" : "cabin.scanSlip")}
-              disabled={!photosAllowed}
-              onPress={() => scanSlip()}
-              style={styles.chip}
-            />
-          </View>
+          </Step>
         )}
-        {preview && !error && (
-          <View style={styles.quote}>
-            <View style={styles.summary}>
-              {preview.lines.map((l, position) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: read-only lines can repeat a material and quantity.
-                <CabinText key={position} style={styles.hint}>
-                  {[l.material.name, formatQuantity(l.qty), t(`units.${l.material.unit}`)].join(" ")}
-                  {l.rate ? ` × ${formatPaise(l.rate)}` : ""}
-                </CabinText>
-              ))}
-              {preview.lines.some((l) => !l.rate) && (
-                <CabinText strong style={styles.hint}>
-                  {t(preview.value === null ? "mobile.noRate" : "mobile.partial")}
-                </CabinText>
-              )}
-            </View>
-            {preview.value !== null && (
-              <CabinText strong style={styles.topTitle}>
-                {formatPaise(preview.value)}
-              </CabinText>
-            )}
-          </View>
-        )}
-      </ScrollView>
-      <View style={styles.footer}>
-        {!!(quote?.issue || error) && (
-          <CabinText strong accessibilityRole="alert" style={styles.warningText}>
-            {t(quote?.issue || error)}
-          </CabinText>
-        )}
-        {!error && clockUnknown && (
-          <CabinText testID="cabin-clock-unknown" style={styles.note}>
-            {t("cabin.clockUnknown")}
-          </CabinText>
-        )}
-        {!error && (storageWarning || (enough && !numbered)) && (
-          <CabinText style={styles.note}>
-            {t(
-              storageWarning
-                ? photosAllowed
-                  ? "cabin.storageWarning"
-                  : "cabin.photosPaused"
-                : "cabin.numberPending",
-            )}
-          </CabinText>
-        )}
-        {/* Fixed-height slot: the hint vanishing must not resize the footer and shift the keypad under the finger. */}
-        {!error && (
-          <View style={styles.missingSlot}>
-            {!enough && (
-              <CabinText strong style={styles.note}>
-                {t(missing, { unit: t(`units.${unit}`) })}
-              </CabinText>
-            )}
-          </View>
-        )}
-        <CabinButton
-          height={60}
-          tone="primary"
-          title={t(busy ? "cabin.working" : "cabin.save")}
-          testID="cabin-trip-submit"
-          onPress={submit}
-          loading={busy}
-          disabled={!canSave}
-        />
-      </View>
-
-      {sheet === "vehicle" && (
-        <Picker
-          t={t}
-          title={t("trip.selectVehicle")}
-          placeholder={t("mobile.cabin.plateSearch")}
-          close={() => setSheet(undefined)}
-          plate
-          current={draft.reg}
-          options={data.vehicles.map((v) => {
-            const last = recent.find((r) => r.reg === v.reg)?.partyName;
-            return {
-              id: v.reg,
-              title: displayPlate(v.reg),
-              hint: last ? `${t("mobile.cabin.lastTrip")} · ${last}` : undefined,
-            };
-          })}
-          add={(reg) => choose(normalizeReg(reg))}
-          choose={choose}
-        />
-      )}
-      {sheet === "party" &&
-        (creating !== undefined && customerEditor ? (
-          customerEditor(
-            creating,
-            () => setCreating(undefined),
-            (id) => setAdded(id),
-          )
-        ) : (
-          <Picker
-            title={t("trip.selectCustomer")}
-            placeholder={t("trip.searchCustomer")}
-            current={draft.party?.id}
-            t={t}
-            addLabel={t("Add customer")}
-            icon="user"
-            add={customerEditor ? setCreating : undefined}
-            close={() => setSheet(undefined)}
-            options={data.parties.map((p) => ({
-              id: p.id,
-              title: p.name,
-              hint: [
-                p.credit === "block"
+        {draft.party ? (
+          <ListGroup>
+            <ListRow
+              icon="user"
+              label={t("trip.customer")}
+              value={draft.party.name}
+              hint={
+                draft.party.credit === "block"
                   ? t("cabin.creditBlockShort")
-                  : p.credit === "warn"
+                  : draft.party.credit === "warn"
                     ? t("cabin.creditWarn")
-                    : "",
-                p.address,
-                p.phone,
-              ]
-                .filter(Boolean)
-                .join(" · "),
-            }))}
-            choose={(id) => {
-              const party = data.parties.find((p) => p.id === id);
-              if (!party) return;
-              setDraft((old) => selectParty(old, party, old.material));
-              setSheet(undefined);
+                    : (draft.site?.name ?? draft.party.address ?? undefined)
+              }
+              detail={t("common.change")}
+              onPress={() => open("party")}
+            />
+          </ListGroup>
+        ) : (
+          <Step n={2} title={t("trip.customer")} current={hasVehicle}>
+            <SelectBox icon="user" placeholder={t("trip.selectCustomer")} onPress={() => open("party")} />
+          </Step>
+        )}
+        {draft.material ? (
+          <ListGroup>
+            <ListRow
+              icon="layers"
+              label={t("trip.material")}
+              value={draft.material.name}
+              detail={t("common.change")}
+              onPress={() => open("material")}
+            />
+          </ListGroup>
+        ) : (
+          <Step n={3} title={t("trip.material")} current={Boolean(hasVehicle && draft.party)}>
+            <Choices
+              options={data.materials.slice(0, 6).map((m) => ({ id: m.id, title: m.name }))}
+              value={undefined}
+              onChange={(id) => {
+                update("material", data.materials.find((m) => m.id === id) ?? null);
+                setError("");
+              }}
+            />
+            {data.materials.length > 6 && (
+              <Button variant="ghost" title={t("cabin.seeAll")} onPress={() => open("material")} />
+            )}
+          </Step>
+        )}
+        <Step n={4} title={brass ? t("trip.quantity") : t("cabin.gross")} current={nextStep === "qty"}>
+          <NumberInput
+            testID="cabin-qty"
+            value={draft[quantityField]}
+            onChange={(value) => {
+              update(quantityField, value);
+              setError("");
             }}
+            unit={unitLabel}
+            decimals={brass ? 3 : 0}
           />
-        ))}
-      {sheet === "material" && (
-        <Picker
-          title={t("trip.material")}
-          t={t}
-          close={() => setSheet(undefined)}
-          options={data.materials.map((material) => ({ id: material.id, title: material.name }))}
-          choose={(id) => {
-            update("material", data.materials.find((m) => m.id === id)!);
-            setSheet(undefined);
-          }}
-        />
-      )}
-      {sheet === "site" && (
-        <Picker
-          title={t("trip.site")}
-          t={t}
-          close={() => setSheet(undefined)}
-          options={[
-            { id: "", title: t("trip.noSite") },
-            ...data.sites
-              .filter((site) => site.partyId === draft.party?.id)
-              .map((site) => ({ id: site.id, title: site.name })),
-          ]}
-          choose={(id) => {
-            update("site", data.sites.find((s) => s.id === id) ?? null);
-            setSheet(undefined);
-          }}
-        />
-      )}
-      {sheet === "pass" && (
-        <Picker
-          title={t("challan.pass")}
-          t={t}
-          close={() => setSheet(undefined)}
-          options={[
-            { id: "", title: t("trip.noRoyalty") },
-            ...data.passes.map((pass) => ({ id: pass.id, title: pass.no })),
-          ]}
-          choose={(id) => {
-            update("pass", data.passes.find((p) => p.id === id) ?? null);
-            setSheet(undefined);
-          }}
-        />
-      )}
+          {!brass && (
+            <View className="flex-row items-center justify-between gap-3">
+              <Chip title={`${t("cabin.tare")}: ${draft.tare || "—"}`} onPress={() => open("tare")} />
+              <Text className="text-base font-strong text-foreground">
+                {t("cabin.net")}:{" "}
+                {net !== null ? `${formatQuantity(net)} ${t(`units.${unit}`)}` : (reading.net ?? "—")}
+              </Text>
+            </View>
+          )}
+        </Step>
+
+        {(draft.reg || draft.customerVehicle) && (
+          <ListGroup title={more ? t("mobile.tripOptions") : undefined}>
+            {more ? (
+              [
+                money && (
+                  <ListRow
+                    key="freight"
+                    icon="navigation"
+                    label={t("trip.freight")}
+                    value={setMoney(draft.freight)}
+                    placeholder="—"
+                    onPress={() => open("freight")}
+                  />
+                ),
+                money && canDiscount && (
+                  <ListRow
+                    key="discount"
+                    icon="percent"
+                    label={t("trip.discount")}
+                    value={setMoney(draft.discount)}
+                    placeholder="—"
+                    onPress={() => open("discount")}
+                  />
+                ),
+                <ListRow
+                  key="gate"
+                  icon="credit-card"
+                  label={t("mobile.trip.cash")}
+                  value={setMoney(draft.gate)}
+                  placeholder="—"
+                  onPress={() => open("gate")}
+                />,
+                <ListRow
+                  key="extras"
+                  icon="plus-square"
+                  label={t("mobile.trip.moreMaterial")}
+                  value={
+                    draft.extras.length
+                      ? draft.extras
+                          .map((line) => `${line.material.name} ${line.quantity} ${t(`units.${unit}`)}`)
+                          .join(", ")
+                      : undefined
+                  }
+                  placeholder="—"
+                  onPress={() => open("extras")}
+                />,
+                draft.party && (
+                  <ListRow
+                    key="site"
+                    icon="map-pin"
+                    label={t("trip.site")}
+                    value={draft.site?.name}
+                    placeholder="—"
+                    onPress={() => open("site")}
+                  />
+                ),
+                plant.royaltyMode === "per_trip" && (
+                  <ListRow
+                    key="pass"
+                    icon="file-text"
+                    label={t("challan.pass")}
+                    value={draft.pass?.no}
+                    placeholder="—"
+                    onPress={() => open("pass")}
+                  />
+                ),
+                photosAllowed && (
+                  <ListRow
+                    key="photo"
+                    icon="camera"
+                    label={t("cabin.scanSlip")}
+                    value={photo ? t("trip.photoAdded") : undefined}
+                    placeholder="—"
+                    onPress={() => scanSlip()}
+                  />
+                ),
+              ].filter(Boolean)
+            ) : (
+              <ListRow
+                icon="sliders"
+                value={t("mobile.tripOptions")}
+                hint={t("trip.extras")}
+                chevron="chevron-down"
+                onPress={() => setMore(true)}
+              />
+            )}
+          </ListGroup>
+        )}
+        {preview && !error && preview.lines.length > 1 && (
+          <View className="gap-1 px-1">
+            {preview.lines.map((l, position) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: read-only lines can repeat a material and quantity.
+              <Text key={position} className="font-sans text-sm text-muted-foreground">
+                {[l.material.name, formatQuantity(l.qty), t(`units.${l.material.unit}`)].join(" ")}
+                {l.rate ? ` × ${formatPaise(l.rate)}` : ""}
+              </Text>
+            ))}
+          </View>
+        )}
+      </Screen>
+
+      <PickerSheet
+        open={sheet === "vehicle"}
+        vehicle
+        icon="truck"
+        title={t("trip.selectVehicle")}
+        searchPlaceholder={t("mobile.cabin.plateSearch")}
+        emptyText={t("mobile.add.plateHint")}
+        current={draft.reg}
+        onClose={() => setSheet(undefined)}
+        onChoose={choose}
+        options={data.vehicles.map((v) => {
+          const last = recent.find((r) => r.reg === v.reg)?.partyName;
+          return {
+            id: v.reg,
+            title: formatReg(v.reg),
+            hint: last ? `${t("mobile.cabin.lastTrip")} · ${last}` : undefined,
+          };
+        })}
+        add={{
+          label: (typed) => t("mobile.add.plate", { plate: formatReg(typed) }),
+          valid: isValidReg,
+          hint: t("mobile.add.typePlate"),
+          onAdd: (typed) => choose(normalizeReg(typed)),
+        }}
+      />
+      <PickerSheet
+        open={sheet === "party" && !(creating !== undefined && customerEditor)}
+        icon="user"
+        title={t("trip.selectCustomer")}
+        searchPlaceholder={t("trip.searchCustomer")}
+        emptyText={t("mobile.add.none")}
+        current={draft.party?.id}
+        onClose={() => setSheet(undefined)}
+        options={data.parties.map((p) => ({
+          id: p.id,
+          title: p.name,
+          hint: [
+            p.credit === "block"
+              ? t("cabin.creditBlockShort")
+              : p.credit === "warn"
+                ? t("cabin.creditWarn")
+                : "",
+            p.address,
+            p.phone,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }))}
+        add={
+          customerEditor
+            ? {
+                label: (typed) => (typed ? t("mobile.add.named", { name: typed }) : t("Add customer")),
+                onAdd: (typed) => setCreating(typed),
+              }
+            : undefined
+        }
+        onChoose={(id) => {
+          const party = data.parties.find((p) => p.id === id);
+          if (!party) return;
+          const after = selectParty(draft, party, draft.material);
+          setDraft(after);
+          setSheet(undefined);
+        }}
+      />
+      {sheet === "party" &&
+        creating !== undefined &&
+        customerEditor?.(
+          creating,
+          () => setCreating(undefined),
+          (id) => setAdded(id),
+        )}
+      <PickerSheet
+        open={sheet === "material"}
+        icon="layers"
+        title={t("trip.material")}
+        searchPlaceholder={t("common.search")}
+        emptyText={t("mobile.add.none")}
+        current={draft.material?.id}
+        onClose={() => setSheet(undefined)}
+        options={data.materials.map((material) => ({ id: material.id, title: material.name }))}
+        onChoose={(id) => {
+          const after = { ...draft, material: data.materials.find((m) => m.id === id) ?? null };
+          setDraft(after);
+          setError("");
+          setSheet(undefined);
+        }}
+      />
+      <PickerSheet
+        open={sheet === "site"}
+        title={t("trip.site")}
+        searchPlaceholder={t("common.search")}
+        emptyText={t("mobile.add.none")}
+        current={draft.site?.id ?? ""}
+        onClose={() => setSheet(undefined)}
+        options={[
+          { id: "", title: t("trip.noSite") },
+          ...data.sites
+            .filter((site) => site.partyId === draft.party?.id)
+            .map((site) => ({ id: site.id, title: site.name })),
+        ]}
+        onChoose={(id) => {
+          update("site", data.sites.find((s) => s.id === id) ?? null);
+          setSheet(undefined);
+        }}
+      />
+      <PickerSheet
+        open={sheet === "pass"}
+        title={t("challan.pass")}
+        searchPlaceholder={t("common.search")}
+        emptyText={t("mobile.add.none")}
+        current={draft.pass?.id ?? ""}
+        onClose={() => setSheet(undefined)}
+        options={[
+          { id: "", title: t("trip.noRoyalty") },
+          ...data.passes.map((pass) => ({ id: pass.id, title: pass.no })),
+        ]}
+        onChoose={(id) => {
+          update("pass", data.passes.find((p) => p.id === id) ?? null);
+          setSheet(undefined);
+        }}
+      />
       {(sheet === "tare" || sheet === "freight" || sheet === "discount" || sheet === "gate") && (
         <NumberSheet
           t={t}
@@ -742,10 +690,10 @@ export function TripScreen({
               <>
                 <ChipRow>
                   {(["fixed", "per_unit", "per_ton_km"] as const).map((id) => (
-                    <CabinButton
+                    <Chip
                       key={id}
                       title={t(`web.trips.freight.${id}`)}
-                      selected={(draft.freightBasis ?? "fixed") === id}
+                      on={(draft.freightBasis ?? "fixed") === id}
                       onPress={() => update("freightBasis", id)}
                     />
                   ))}
@@ -753,10 +701,10 @@ export function TripScreen({
                 {draft.freightBasis === "per_unit" && (
                   <ChipRow>
                     {UNIT_CODES.map((unit) => (
-                      <CabinButton
+                      <Chip
                         key={unit}
                         title={t(`units.${unit}`)}
-                        selected={(draft.freightUnit ?? "ton") === unit}
+                        on={(draft.freightUnit ?? "ton") === unit}
                         onPress={() => update("freightUnit", unit)}
                       />
                     ))}
@@ -764,7 +712,7 @@ export function TripScreen({
                 )}
                 {draft.freightBasis === "per_ton_km" && (
                   <TextInput
-                    className="min-h-14 rounded-lg border border-border px-3 text-foreground"
+                    className="font-sans min-h-14 rounded-lg border border-border px-3 text-foreground"
                     keyboardType="decimal-pad"
                     accessibilityLabel={t("web.trips.distance")}
                     placeholder={t("web.trips.distance")}
@@ -774,10 +722,10 @@ export function TripScreen({
                 )}
                 <ChipRow>
                   {FREIGHT_PAYEES.map((id) => (
-                    <CabinButton
+                    <Chip
                       key={id}
                       title={t(`web.reports.payee.${id}`)}
-                      selected={(draft.freightPayee ?? "own") === id}
+                      on={(draft.freightPayee ?? "own") === id}
                       onPress={() => update("freightPayee", id)}
                     />
                   ))}
@@ -785,18 +733,18 @@ export function TripScreen({
                 {draft.freightPayee === "transporter" && (
                   <ChipRow>
                     {data.transporters.map((p) => (
-                      <CabinButton
+                      <Chip
                         key={p.id}
                         title={p.name}
-                        selected={draft.transporter === p.id}
+                        on={draft.transporter === p.id}
                         onPress={() => update("transporter", p.id)}
                       />
                     ))}
                   </ChipRow>
                 )}
-                <CabinButton
+                <Chip
                   title={t("web.trips.billFreight")}
-                  selected={draft.freightBilled ?? true}
+                  on={draft.freightBilled ?? true}
                   onPress={() => update("freightBilled", !(draft.freightBilled ?? true))}
                 />
               </>
@@ -857,49 +805,46 @@ function NumberSheet({
   freightFields?: ReactNode;
 }) {
   const [number, setNumber] = useState(value);
-  const [replace, setReplace] = useState(true);
   const scale = sheet === "tare" ? 0 : 2;
   return (
     <CabinSheet title={t(`cabin.number.${sheet}`)} t={t} onClose={onClose}>
-      <CabinText strong style={styles.numberModal}>
-        {number || "—"}
-      </CabinText>
+      <NumberInput
+        value={number}
+        onChange={setNumber}
+        decimals={scale}
+        unit={sheet === "tare" ? t("units.kg") : "₹"}
+      />
       {freightFields}
       {sheet === "gate" && (
-        <View style={styles.row}>
+        <ChipRow>
           {(["cash", "upi"] as const).map((kind) => (
-            <CabinButton
+            <Chip
               key={kind}
               title={t(`payment.${kind}`)}
-              selected={method === kind}
-              style={styles.summary}
+              on={method === kind}
+              role="radio"
               onPress={() => onMethod(kind)}
             />
           ))}
-        </View>
+        </ChipRow>
       )}
       {(sheet === "tare" || sheet === "gate") && (
-        <CabinButton
+        <Button
+          variant="outline"
+          icon="camera"
           title={t(photo ? "trip.retake" : "trip.addPhoto")}
           disabled={!canPhoto}
           onPress={onPhoto}
         />
       )}
-      <BigNumericPad
-        t={t}
-        decimal={scale > 0}
-        onKey={(key) => {
-          setNumber((n) => appendDigit(replace ? "" : n, key, scale));
-          setReplace(false);
-        }}
-      />
-      <CabinButton
-        tone="primary"
+      <Button
         title={t("cabin.confirm")}
         disabled={number !== "" && decimal(number, scale) === null}
         onPress={() => onSet(sheet, number)}
       />
-      {sheet !== "tare" && <CabinButton title={t("trip.removeMaterial")} onPress={() => onSet(sheet, "")} />}
+      {sheet !== "tare" && (
+        <Button variant="ghost" title={t("trip.removeMaterial")} onPress={() => onSet(sheet, "")} />
+      )}
     </CabinSheet>
   );
 }
@@ -923,24 +868,29 @@ function Extras({
   const [choice, setChoice] = useState<Material>();
   const [qty, setQty] = useState("");
   const [query, setQuery] = useState("");
-  const quantityLabel = `${choice?.name ?? ""} · ${qty || "—"} ${t(`units.${unit}`)}`;
   return (
     <CabinSheet title={t("cabin.chip.moreMaterial")} t={t} onClose={onClose}>
-      {items.map((item, index) => (
-        <CabinButton
-          // biome-ignore lint/suspicious/noArrayIndexKey: no child state, and extras are edited by position.
-          key={index}
-          title={`${item.material.name} · ${item.quantity} ${t(`units.${unit}`)}`}
-          hint={t("trip.removeMaterial")}
-          onPress={() => setItems((old) => old.filter((_, i) => i !== index))}
-        />
-      ))}
+      {items.length > 0 && (
+        <ListGroup>
+          {items.map((item, index) => (
+            <ListRow
+              // biome-ignore lint/suspicious/noArrayIndexKey: no child state, and extras are edited by position.
+              key={index}
+              icon="package"
+              value={`${item.material.name} · ${item.quantity} ${t(`units.${unit}`)}`}
+              hint={t("trip.removeMaterial")}
+              chevron="x"
+              onPress={() => setItems((old) => old.filter((_, i) => i !== index))}
+            />
+          ))}
+        </ListGroup>
+      )}
       {choice ? (
         <>
-          <CabinText strong>{quantityLabel}</CabinText>
-          <BigNumericPad t={t} decimal onKey={(key) => setQty((old) => appendDigit(old, key, 3))} />
-          <CabinButton
-            tone="primary"
+          <Text className="font-strong text-lg text-foreground">{choice.name}</Text>
+          <NumberInput value={qty} onChange={setQty} decimals={3} unit={t(`units.${unit}`)} />
+          <Button
+            icon="plus"
             title={t("trip.addMaterial")}
             disabled={!decimal(qty, 3)}
             onPress={() => {
@@ -957,182 +907,30 @@ function Extras({
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                style={styles.textInput}
                 accessibilityLabel={t("web.ops.find")}
                 placeholder={t("web.ops.find")}
-                placeholderTextColor={palette.secondary}
+                placeholderTextColorClassName="accent-muted-foreground"
+                className="min-h-14 rounded-xl border border-input bg-card px-4 font-sans text-base text-foreground"
               />
-              {materials
-                .filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
-                .slice(0, 30)
-                .map((m) => (
-                  <CabinButton key={m.id} title={m.name} onPress={() => setChoice(m)} />
-                ))}
+              <ListGroup>
+                {materials
+                  .filter((m) => m.name.toLowerCase().includes(query.toLowerCase()))
+                  .slice(0, 30)
+                  .map((m) => (
+                    <ListRow
+                      key={m.id}
+                      icon="package"
+                      value={m.name}
+                      chevron="plus"
+                      onPress={() => setChoice(m)}
+                    />
+                  ))}
+              </ListGroup>
             </>
           )}
-          <CabinButton tone="primary" title={t("cabin.confirm")} onPress={() => onSave(items)} />
+          <Button title={t("cabin.confirm")} onPress={() => onSave(items)} />
         </>
       )}
     </CabinSheet>
   );
 }
-
-/**
- * A choice already made (vehicle, customer, material): label, the picked value and "Change". Shown as a
- * compact summary card, so it never looks like an empty search box still waiting for input.
- */
-function Picked({
-  t,
-  icon,
-  label,
-  value,
-  hint,
-  onPress,
-  testID,
-}: {
-  t: T;
-  icon: IconName;
-  label: string;
-  value: string;
-  hint?: string | undefined;
-  onPress: () => void;
-  testID?: string;
-}) {
-  return (
-    <Pressable
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${value}. ${t("common.change")}`}
-      onPress={onPress}
-      android_ripple={{ color: palette.brandSoft }}
-      style={styles.pickedRow}
-    >
-      <View style={styles.pickedIcon}>
-        <Icon name={icon} size={20} color={palette.brand} />
-      </View>
-      <View style={styles.pickedText}>
-        <CabinText style={styles.pickedLabel}>{label}</CabinText>
-        <CabinText strong numberOfLines={2} style={styles.pickedValue}>
-          {value}
-        </CabinText>
-        {!!hint && (
-          <CabinText numberOfLines={1} style={styles.pickedLabel}>
-            {hint}
-          </CabinText>
-        )}
-      </View>
-      <View style={styles.pickedChange}>
-        <Icon name="edit-2" size={16} color={palette.brand} />
-        <CabinText strong style={styles.pickedChangeText}>
-          {t("common.change")}
-        </CabinText>
-      </View>
-    </Pressable>
-  );
-}
-
-const displayPlate = (plate: string) =>
-  plate.replace(/^([A-Z]{2})(\d{2})([A-Z]{1,3})(\d{1,4})$/, "$1 $2 $3 $4");
-const styles = StyleSheet.create({
-  body: { flex: 1 },
-  steps: { paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
-  quote: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 4 },
-  step: { padding: 12, gap: 10 },
-  stepHead: { flexDirection: "row", alignItems: "center", gap: 10 },
-  badge: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1,
-    borderColor: palette.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  badgeDone: { backgroundColor: palette.brand, borderColor: palette.brand },
-  badgeText: { fontSize: 15, color: palette.secondary },
-  stepTitle: { fontSize: 16 },
-  wrap: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  plate: { flexGrow: 1, flexBasis: "45%" },
-  pickedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: 64,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-  },
-  pickedIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: palette.brandSoft,
-  },
-  pickedText: { flex: 1 },
-  pickedLabel: { fontSize: 13, color: palette.secondary },
-  pickedValue: { fontSize: 17 },
-  pickedChange: { flexDirection: "row", alignItems: "center", gap: 4 },
-  pickedChangeText: { color: palette.brand, fontSize: 14 },
-  material: { flexGrow: 1, flexBasis: "45%" },
-  picker: { alignItems: "flex-start", minHeight: 60 },
-  hint: { fontSize: 14, color: palette.secondary },
-  top: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 4,
-    minHeight: 64,
-    backgroundColor: palette.card,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  topTitle: { fontSize: 22 },
-  chip: { flexGrow: 1 },
-  readouts: { flexDirection: "row", gap: 8 },
-  readout: {
-    flex: 1,
-    minHeight: 72,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: "transparent",
-    backgroundColor: palette.background,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 6,
-  },
-  readLabel: { fontSize: 13, color: palette.secondary },
-  bigNumber: { fontSize: 40, lineHeight: 52 },
-  placeholder: { color: "#BDBDBD" },
-  readoutOn: { borderColor: palette.brand, backgroundColor: palette.brandSoft },
-  tare: { flex: 1, minHeight: 72 },
-  warningText: { color: palette.red, textAlign: "center" },
-  note: { color: palette.secondary, textAlign: "center" },
-  missingSlot: { minHeight: 28, justifyContent: "center" },
-  row: { flexDirection: "row", gap: 8 },
-  summary: { flex: 1 },
-  footer: {
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 10,
-    backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-  },
-  textInput: {
-    minHeight: 56,
-    borderWidth: 1.5,
-    borderColor: palette.border,
-    borderRadius: 8,
-    color: palette.text,
-    backgroundColor: palette.card,
-    fontSize: 16,
-    paddingHorizontal: 9,
-  },
-  numberModal: { fontSize: 28, textAlign: "center" },
-});

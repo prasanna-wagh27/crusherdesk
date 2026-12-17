@@ -128,3 +128,12 @@ it("an extra line that converts to nothing, or is blank, is refused", () => {
     "cabin.invalidWeight",
   );
 });
+
+it("a trip in the customer's own truck needs no vehicle number and says so on the slip", () => {
+  const plant = { ...base, mode: "brass_only" as const };
+  const saved = trip(plant, { reg: "", customerVehicle: true, brass: "2" });
+  expect(saved.payload).toMatchObject({ customer_vehicle: true });
+  expect(saved.payload.vehicle_reg).toBeUndefined();
+  expect(saved.slip.vehicleReg).toBe("");
+  expect(() => trip(plant, { reg: "", brass: "2" })).toThrow();
+});

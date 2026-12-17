@@ -1892,5 +1892,13 @@
   "mobile.diesel.pump": "पंप",
   "mobile.diesel.choosePump": "पंप चुनें (वैकल्पिक)",
   "web.settings.boulder_tons_per_brass_milli": "बोल्डर: 1 ब्रास = कितने टन",
-  "web.error.tonsPerBrass": "1 से 10 टन के बीच लिखें"
+  "web.error.tonsPerBrass": "1 से 10 टन के बीच लिखें",
+  "mobile.trip.next": "आगे",
+  "mobile.trip.left": "अभी भरना है",
+  "mobile.trip.cash": "नकद जमा",
+  "mobile.trip.moreMaterial": "और माल",
+  "mobile.add.typePlate": "नई गाड़ी? ऊपर गाड़ी नंबर लिखें, जैसे MH-06-AT-8766",
+  "challan.customerVehicle": "ग्राहक की गाड़ी",
+  "mobile.trip.customerVehicle": "ग्राहक की अपनी गाड़ी",
+  "mobile.trip.customerVehicleHint": "गाड़ी नंबर की ज़रूरत नहीं"
 }

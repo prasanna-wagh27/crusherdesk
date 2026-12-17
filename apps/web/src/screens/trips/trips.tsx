@@ -174,7 +174,7 @@ export function TripsScreen() {
                   <span className="font-semibold">{row.challanNo ?? t("web.trips.pendingNumber")}</span>
                   <span className="truncate text-sm">{row.partyName}</span>
                   <span className="text-sm text-muted-foreground">
-                    {row.vehicleReg} · {f.date(row.businessDate)}
+                    {row.vehicleReg ?? t("challan.customerVehicle")} · {f.date(row.businessDate)}
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
@@ -198,7 +198,11 @@ export function TripsScreen() {
                 ),
               },
               { key: "date", header: t("challan.date"), cell: (row) => f.date(row.businessDate) },
-              { key: "vehicle", header: t("web.trips.vehicle"), cell: (row) => row.vehicleReg },
+              {
+                key: "vehicle",
+                header: t("web.trips.vehicle"),
+                cell: (row) => row.vehicleReg ?? t("challan.customerVehicle"),
+              },
               { key: "party", header: t("web.trips.customer"), cell: (row) => row.partyName },
               {
                 key: "plant",
@@ -321,7 +325,8 @@ function FindUnsigned() {
           {lookup.data && (
             <div className="mt-4 grid gap-3">
               <p>
-                {lookup.data.challan_no} · {lookup.data.vehicle_reg} · {lookup.data.party_name}
+                {lookup.data.challan_no} · {lookup.data.vehicle_reg ?? t("challan.customerVehicle")} ·{" "}
+                {lookup.data.party_name}
               </p>
               {sign.isSuccess ? (
                 <StatusBadge tone="success">{t("web.trips.status.signed")}</StatusBadge>
@@ -431,7 +436,7 @@ function TripDetails({
       <FormDrawer
         open
         title={trip.challanNo ?? t("web.trips.pendingNumber")}
-        description={`${trip.partyName} · ${trip.vehicleReg} · ${f.date(trip.businessDate)}`}
+        description={`${trip.partyName} · ${trip.vehicleReg ?? t("challan.customerVehicle")} · ${f.date(trip.businessDate)}`}
         onOpenChange={(open) => {
           if (!open && !action.isPending && !print.isPending) onClose();
         }}

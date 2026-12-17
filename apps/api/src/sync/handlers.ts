@@ -532,7 +532,8 @@ async function webEditPayload(tx: Tx, member: Member, trip: TripRow, changes: un
   return {
     plant_id: trip.plantId,
     vehicle_id: trip.vehicleId ?? undefined,
-    vehicle_reg: trip.vehicleReg,
+    vehicle_reg: trip.vehicleReg ?? undefined,
+    customer_vehicle: !trip.vehicleId && !trip.vehicleReg ? true : undefined,
     party_id: trip.partyId,
     site_id: trip.siteId ?? undefined,
     gross_kg: edit.gross_kg ?? trip.grossKg ?? undefined,

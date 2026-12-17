@@ -8,7 +8,6 @@ import {
   pickDay,
   rangeLabel,
   shiftMonth,
-  weekday,
 } from "../core/dates.ts";
 import { CabinButton, CabinSheet, CabinText, Icon, palette, type T } from "./cabin.tsx";
 import { Choices, IconTile } from "./kit.tsx";
@@ -38,16 +37,16 @@ export function RangeField({
       android_ripple={{ color: palette.brandSoft }}
       style={[styles.field, disabled && { opacity: 0.55 }]}
     >
-      <IconTile icon="calendar" tone="blue" solid size={42} />
+      <IconTile icon="calendar" tone="brand" size={42} />
       <View style={{ flex: 1 }}>
-        <CabinText strong style={{ color: palette.blue }}>
+        <CabinText strong style={{ color: palette.text }}>
           {preset ? t(preset.label) : t("cabin.customDates")}
         </CabinText>
         <CabinText strong style={{ fontSize: 17 }}>
           {rangeLabel(from, to, t)}
         </CabinText>
       </View>
-      <Icon name="chevron-down" color={palette.blue} size={20} />
+      <Icon name="chevron-down" color={palette.secondary} size={20} />
     </Pressable>
   );
 }
@@ -140,7 +139,7 @@ export function RangeSheet({
         </View>
         <View style={styles.week}>
           {[1, 2, 3, 4, 5, 6, 0].map((d) => (
-            <CabinText key={d} style={[styles.dayName, d === 0 && { color: palette.red }]}>
+            <CabinText key={d} style={styles.dayName}>
               {days[d]}
             </CabinText>
           ))}
@@ -172,7 +171,6 @@ export function RangeSheet({
                     strong={end || day === today}
                     style={[
                       styles.dayText,
-                      weekday(day) === 0 && { color: palette.red },
                       inside && { color: palette.brand },
                       end && { color: "#FFFFFF" },
                       day === today && !end && styles.today,
@@ -200,8 +198,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 14,
     borderWidth: 1.5,
-    borderColor: palette.blue,
-    backgroundColor: palette.blueSoft,
+    borderColor: palette.brand,
+    backgroundColor: palette.brandSoft,
   },
   footer: { padding: 12, gap: 8, borderTopWidth: 1, borderTopColor: palette.border },
   readout: { textAlign: "center", fontSize: 17 },

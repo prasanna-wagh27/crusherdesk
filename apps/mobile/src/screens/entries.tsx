@@ -1,26 +1,16 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
-import { businessDateIST, can, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
+import { businessDateIST, can, formatReg, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { trustedNow } from "@crusherdesk/sync";
 import { useEffect, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
-import {
-  BigNumericPad,
-  CabinButton,
-  CabinSheet,
-  CabinText,
-  Icon,
-  type IconName,
-  palette,
-  type ToneName,
-  tones,
-} from "../components/cabin.tsx";
+import { DataRow, DayGroup, NumberInput } from "../components/app.tsx";
+import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
 import { RangeField, RangeSheet } from "../components/dates.tsx";
 import {
   Choices,
   DateBand,
   FormField,
-  IconTile,
   kit,
   Notice,
   Page,
@@ -56,7 +46,6 @@ import {
   savePass,
   todayFuel,
 } from "../core/operations.ts";
-import { appendDigit } from "../core/trip.ts";
 import { MachineEditor, PartyEditor } from "./masters.tsx";
 import { type EntryProps, PhotoButton, useOperation } from "./operations.tsx";
 
@@ -189,7 +178,6 @@ export function CashScreen({
       </Page>
     );
   const look = CASH_LOOK[kind];
-  const [strong, soft] = tones[look.tone];
   const kinds: SelectOption[] = [
     ...actions.map((key) => ({
       id: key,
@@ -360,13 +348,7 @@ export function CashScreen({
         </>
       )}
       <Section title={t("common.amount")} icon={look.icon} tone={look.tone}>
-        <View style={[styles.readout, { backgroundColor: soft, borderColor: strong }]}>
-          <CabinText strong style={[styles.amount, { color: amount ? strong : palette.secondary }]}>
-            {["₹", amount || "0"].join(" ")}
-          </CabinText>
-          {!amount && <CabinText style={[styles.small, kit.muted]}>{t("cabin.positiveAmount")}</CabinText>}
-        </View>
-        <BigNumericPad t={t} decimal onKey={(key) => setAmount((value) => appendDigit(value, key, 2))} />
+        <NumberInput value={amount} onChange={setAmount} decimals={2} unit="₹" testID="cabin-cash-amount" />
       </Section>
       {kind !== "handover" && (
         <Section title={t("trip.paidVia")} icon="credit-card" tone="blue">
@@ -454,7 +436,9 @@ export function DieselScreen({
       onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
     });
   const targetName =
-    target === "truck" ? picked?.reg_no || draft.reg : machines.find((m) => m.id === draft.machinery)?.name;
+    target === "truck"
+      ? formatReg(picked?.reg_no || draft.reg || "")
+      : machines.find((m) => m.id === draft.machinery)?.name;
   const pumpName = pumps.find((p) => p.id === draft.pump)?.name;
   return (
     <Page
@@ -697,6 +681,20 @@ export function DieselScreen({
           result={setPhoto}
         />
       )}
+      {entries.length > 0 && (
+        <DayGroup title={t("cabin.diesel.today")} total={`${formatQuantity(litres)} L`}>
+          {entries.slice(0, 5).map((e) => (
+            <DataRow
+              key={e.id}
+              icon={e.machine ? "tool" : "truck"}
+              title={(e.machine ? e.name : formatReg(e.name)) || "—"}
+              struck={e.cancelled}
+              value={`${formatQuantity(e.litresMilli)} L`}
+            />
+          ))}
+          <DataRow icon="list" title={t("mobile.diesel.log")} onPress={() => setLog(true)} />
+        </DayGroup>
+      )}
     </Page>
   );
 }
@@ -763,54 +761,37 @@ function DieselLog({
         ]}
         value={`${formatQuantity(total)} L`}
       />
-      {!rows.length && (
-        <View style={styles.emptyBox}>
-          <IconTile icon="droplet" tone="purple" size={52} />
-          <CabinText strong style={kit.center}>
-            {t("mobile.diesel.none")}
-          </CabinText>
-        </View>
-      )}
+      {!rows.length && <Notice tone="secondary" text={t("mobile.diesel.none")} />}
       {byDate(rows, (r) => r.date).map((group) => (
-        <View key={group.date} style={styles.group}>
-          <DateBand
-            title={dayLabel(group.date, today, t)}
-            right={`${formatQuantity(
-              group.rows.filter((r) => !r.cancelled).reduce((n, r) => n + r.litresMilli, 0),
-            )} L`}
-          />
-          <Section>
-            {group.rows.map((e, i) => (
-              <View key={e.id} style={[styles.logRow, i > 0 && styles.rowLine]}>
-                <IconTile icon={e.machine ? "tool" : "truck"} tone={e.machine ? "blue" : "brand"} size={38} />
-                <View style={kit.grow}>
-                  <CabinText strong numberOfLines={1} style={e.cancelled && styles.struck}>
-                    {e.name || "—"}
-                  </CabinText>
-                  <CabinText style={styles.detail} numberOfLines={2}>
-                    {[
-                      e.odometer !== null
-                        ? `${e.odometer} km`
-                        : e.hoursTenth !== null
-                          ? `${e.hoursTenth / 10} h`
-                          : "",
-                      e.amountPaise === null ? "" : formatPaise(e.amountPaise),
-                      e.payMethod ? t(`cabin.diesel.pay.${e.payMethod}`) : "",
-                      e.cancelled ? t("web.boulder.status.cancelled") : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </CabinText>
-                </View>
-                <View style={styles.litres}>
-                  <CabinText strong style={[styles.litresText, e.cancelled && styles.struck]}>
-                    {[formatQuantity(e.litresMilli), "L"].join(" ")}
-                  </CabinText>
-                </View>
-              </View>
-            ))}
-          </Section>
-        </View>
+        <DayGroup
+          key={group.date}
+          title={dayLabel(group.date, today, t)}
+          total={`${formatQuantity(
+            group.rows.filter((r) => !r.cancelled).reduce((n, r) => n + r.litresMilli, 0),
+          )} L`}
+        >
+          {group.rows.map((e) => (
+            <DataRow
+              key={e.id}
+              icon={e.machine ? "tool" : "truck"}
+              title={(e.machine ? e.name : formatReg(e.name)) || "—"}
+              struck={e.cancelled}
+              hint={[
+                e.odometer !== null
+                  ? `${e.odometer} km`
+                  : e.hoursTenth !== null
+                    ? `${e.hoursTenth / 10} h`
+                    : "",
+                e.amountPaise === null ? "" : formatPaise(e.amountPaise),
+                e.payMethod ? t(`cabin.diesel.pay.${e.payMethod}`) : "",
+                e.cancelled ? t("web.boulder.status.cancelled") : "",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              value={`${formatQuantity(e.litresMilli)} L`}
+            />
+          ))}
+        </DayGroup>
       ))}
     </Page>
   );
@@ -819,9 +800,9 @@ function DieselLog({
 // ---------------------------------------------------------------- Boulder & DigiTP
 
 const BASES = [
-  { id: "per_ton", icon: "bar-chart-2", title: "mobile.boulder.byTon" },
   { id: "per_brass", icon: "box", title: "mobile.boulder.byBrass" },
   { id: "per_trip", icon: "truck", title: "mobile.boulder.byTrip" },
+  { id: "per_ton", icon: "bar-chart-2", title: "mobile.boulder.byTon" },
 ] as const;
 type Basis = (typeof BASES)[number]["id"];
 
@@ -833,7 +814,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
   const [draft, setDraft] = useState<BoulderDraft>({
     reg: "",
     supplier: "",
-    mode: BASES.some((b) => b.id === savedBasis) ? (savedBasis as Basis) : "per_ton",
+    mode: BASES.some((b) => b.id === savedBasis) ? (savedBasis as Basis) : "per_brass",
     bulk: false,
     trips: "",
     tons: "",
@@ -1013,16 +994,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
                 <Row
                   key={load.id}
                   first={i === 0}
-                  title={
-                    <View style={styles.plateLine}>
-                      <View style={styles.plate}>
-                        <CabinText strong style={styles.plateText}>
-                          {load.reg || "—"}
-                        </CabinText>
-                      </View>
-                      {!!load.entry && <CabinText style={styles.detail}>{load.entry}</CabinText>}
-                    </View>
-                  }
+                  title={[formatReg(load.reg) || "—", load.entry].filter(Boolean).join(" · ")}
                   detail={[
                     load.gross != null && load.tare != null ? `${load.gross} − ${load.tare} kg` : "",
                     load.status === "cancelled"
@@ -1035,9 +1007,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
                     .join(" · ")}
                   right={
                     load.tons != null ? (
-                      <CabinText strong style={{ color: palette.brand }}>
-                        {[formatQuantity(load.tons), t("cabin.ton")].join(" ")}
-                      </CabinText>
+                      <CabinText strong>{[formatQuantity(load.tons), t("cabin.ton")].join(" ")}</CabinText>
                     ) : undefined
                   }
                 />
@@ -1062,7 +1032,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
             label={t("trip.vehicle")}
             icon="truck"
             empty={!draft.reg}
-            title={draft.reg || t("trip.selectVehicle")}
+            title={formatReg(draft.reg) || t("trip.selectVehicle")}
             hint={
               truckTons !== null
                 ? t("mobile.boulder.truckTons", { tons: formatQuantity(truckTons) })
@@ -1195,14 +1165,14 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
                   />
                 </View>
                 {preview?.tonsMilli != null && (
-                  <View style={[styles.note, styles.noteGreen]}>
-                    <Icon name="check-circle" color={palette.green} size={20} />
-                    <CabinText strong style={{ color: palette.green }}>
-                      {[`${t("cabin.boulder.net")}:`, formatQuantity(preview.tonsMilli), t("cabin.ton")].join(
-                        " ",
-                      )}
-                    </CabinText>
-                  </View>
+                  <Notice
+                    tone="success"
+                    text={[
+                      `${t("cabin.boulder.net")}:`,
+                      formatQuantity(preview.tonsMilli),
+                      t("cabin.ton"),
+                    ].join(" ")}
+                  />
                 )}
               </>
             )}
@@ -1226,28 +1196,18 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
                   keyboard={numberKeyboard(3)}
                   big
                 />
-                <View style={[styles.note, styles.noteBlue]}>
-                  <Icon name="info" color={palette.blue} size={20} />
-                  <CabinText style={{ color: palette.blue, flex: 1 }}>
-                    {t("mobile.boulder.brassRule", { tons: formatQuantity(perBrass) })}
-                  </CabinText>
-                </View>
+                <Notice text={t("mobile.boulder.brassRule", { tons: formatQuantity(perBrass) })} />
               </>
             )}
             {basis === "per_trip" && (
               <>
-                <View style={[styles.note, truckTons !== null ? styles.noteGreen : styles.noteAmber]}>
-                  <Icon
-                    name={truckTons !== null ? "check-circle" : "info"}
-                    color={truckTons !== null ? palette.green : palette.amber}
-                    size={20}
-                  />
-                  <CabinText style={{ color: truckTons !== null ? palette.green : palette.amber, flex: 1 }}>
-                    {truckTons !== null
+                <Notice
+                  text={
+                    truckTons !== null
                       ? t("mobile.boulder.truckTons", { tons: formatQuantity(truckTons) })
-                      : t("mobile.boulder.tonsUnknown")}
-                  </CabinText>
-                </View>
+                      : t("mobile.boulder.tonsUnknown")
+                  }
+                />
                 {typeTons ? (
                   <FormField
                     label={`${t("cabin.ton")} · ${t("mobile.add.optional")}`}
@@ -1284,12 +1244,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
               )}
             </Section>
           )}
-          {ownQuarry && (
-            <View style={[styles.note, styles.noteGreen]}>
-              <Icon name="home" color={palette.green} size={20} />
-              <CabinText style={{ color: palette.green, flex: 1 }}>{t("mobile.boulder.ownHint")}</CabinText>
-            </View>
-          )}
+          {ownQuarry && <Notice text={t("mobile.boulder.ownHint")} />}
           <CabinButton
             icon={open === "transport" ? "minus" : "plus"}
             title={t("cabin.boulder.transport")}
@@ -1350,7 +1305,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
             <SummaryCard
               icon="download"
               title={t("mobile.boulder.summary")}
-              lines={[`${draft.reg} · ${supplierName ?? t("cabin.ownQuarry")}`, qtyText(preview)]}
+              lines={[`${formatReg(draft.reg)} · ${supplierName ?? t("cabin.ownQuarry")}`, qtyText(preview)]}
               value={
                 !ownQuarry && !hideMoney && preview.amountPaise !== null
                   ? formatPaise(preview.amountPaise)
@@ -1447,51 +1402,5 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
 }
 
 const styles = StyleSheet.create({
-  readout: {
-    minHeight: 76,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  amount: { fontSize: 36, lineHeight: 46 },
-  small: { fontSize: 13, textAlign: "center" },
-  note: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  noteGreen: { backgroundColor: palette.greenSoft },
-  noteBlue: { backgroundColor: palette.blueSoft },
-  noteAmber: { backgroundColor: palette.amberSoft },
   group: { gap: 8 },
-  logRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 8 },
-  rowLine: { borderTopWidth: 1, borderTopColor: palette.border },
-  detail: { fontSize: 14, color: palette.secondary },
-  litres: {
-    minWidth: 72,
-    alignItems: "center",
-    borderRadius: 10,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    backgroundColor: palette.purpleSoft,
-  },
-  litresText: { color: palette.purple, fontSize: 16 },
-  struck: { textDecorationLine: "line-through", color: palette.secondary },
-  emptyBox: { alignItems: "center", gap: 12, paddingVertical: 28 },
-  plateLine: { flexDirection: "row", alignItems: "center", gap: 8 },
-  plate: {
-    borderWidth: 2,
-    borderColor: "#1A1A1A",
-    backgroundColor: "#FFD84D",
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  plateText: { fontSize: 15, color: "#1A1A1A", letterSpacing: 0.5 },
 });

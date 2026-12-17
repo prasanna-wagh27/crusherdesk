@@ -1,0 +1,1 @@
+ALTER TABLE "trips" ALTER COLUMN "vehicle_reg" DROP NOT NULL;

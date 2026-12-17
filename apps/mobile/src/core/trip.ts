@@ -79,6 +79,8 @@ type Pass = { id: string; no: string };
 export interface Draft {
   vehicle: Vehicle | null;
   reg: string;
+  /** The customer came in their own truck: no vehicle number. */
+  customerVehicle?: boolean;
   party: Party | null;
   site: { id: string; name: string } | null;
   material: Material | null;
@@ -121,6 +123,7 @@ export const draftKey = (plantId: string) => `cabin.tripDraft:${plantId}`;
 export const draftStarted = (draft: Draft) =>
   Boolean(
     draft.reg ||
+      draft.customerVehicle ||
       draft.party ||
       draft.material ||
       draft.gross ||
@@ -168,6 +171,7 @@ export function unpackDraft(
     ...emptyDraft(),
     vehicle: data.vehicles.find((v) => v.id === id(old.vehicle)) ?? null,
     reg: text(old.reg),
+    customerVehicle: old.customerVehicle === true && !text(old.reg),
     party,
     site,
     material: material(old.material),
@@ -212,6 +216,7 @@ export function selectVehicle(
     ...draft,
     vehicle,
     reg: normalizeReg(vehicle?.reg ?? registration),
+    customerVehicle: false,
     tare: vehicle?.tare?.toString() ?? "",
   };
 }
@@ -317,8 +322,8 @@ type TripInput = {
 export function quoteTrip(input: TripInput) {
   const { draft, plant, hideMoney, now } = input;
   const { party, material, vehicle } = draft;
-  const reg = normalizeReg(draft.reg);
-  if (!reg || !party || !material) throw new TripIssue("cabin.incomplete");
+  const reg = draft.customerVehicle ? "" : normalizeReg(draft.reg);
+  if ((!reg && !draft.customerVehicle) || !party || !material) throw new TripIssue("cabin.incomplete");
   if (party.credit === "block" && !input.canOverrideCredit) throw new TripIssue("cabin.creditBlock");
   const quantity = measured(draft, plant.mode);
   const mainQuantity = plant.mode === "weighbridge" ? quantity.net : quantity.brass;
@@ -442,7 +447,8 @@ export function prepareTrip(input: TripInput) {
   const payload: ClientRow = {
     plant_id: plant.id,
     vehicle_id: vehicle?.id,
-    vehicle_reg: vehicle ? undefined : reg,
+    vehicle_reg: vehicle || !reg ? undefined : reg,
+    customer_vehicle: reg ? undefined : true,
     party_id: party.id,
     site_id: draft.site?.id,
     gross_kg: quantity.gross ?? undefined,
@@ -556,7 +562,7 @@ export function saveTrip(
         id: trip.id,
         plantId: input.plant.id,
         businessDate: trip.businessDate,
-        vehicleReg: trip.slip.vehicleReg,
+        vehicleReg: trip.slip.vehicleReg || null,
         partyId: trip.payload.party_id,
         partyName: trip.slip.partyName,
       },

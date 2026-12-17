@@ -176,6 +176,21 @@ describe("1: a new vehicle typed at the gate", () => {
   });
 });
 
+describe("customer's own vehicle", () => {
+  it("saves a trip with no vehicle number, online and offline; one without either is refused", async () => {
+    const vehicles = await count("vehicles", "true");
+    const res = await webTrip(owner, { vehicle_reg: undefined, customer_vehicle: true });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().trip).toMatchObject({ vehicleReg: null, vehicleId: null });
+    const own = tripOp({ vehicle_reg: undefined, customer_vehicle: true });
+    const [r] = await push(h, opA, [own]);
+    expect(r!.status).toBe("applied");
+    expect((await tripRow(own.entity_id))!.vehicleReg).toBeNull();
+    expect(await count("vehicles", "true")).toBe(vehicles);
+    expect((await webTrip(owner, { vehicle_reg: undefined })).statusCode).toBe(400);
+  });
+});
+
 describe("17: duplicate trip warning (same vehicle + customer + material within 20 min)", () => {
   const plate = (n: number) => `MH20DU${String(n).padStart(4, "0")}`;
   const web = (reg: string, atMinutesAgo: number, material = ids.m1) =>

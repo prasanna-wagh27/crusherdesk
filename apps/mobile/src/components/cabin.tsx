@@ -14,35 +14,47 @@ import {
   type ViewProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { withUniwind } from "uniwind";
 import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
 
+const TokenIcon = withUniwind(Feather);
+type Token = "foreground" | "muted-foreground" | "primary" | "primary-foreground" | "destructive" | "success";
+const Glyph = ({ name, size = 22, tone = "foreground" }: { name: IconName; size?: number; tone?: Token }) => (
+  <TokenIcon name={name} size={size} colorClassName={`accent-${tone}`} />
+);
+
+/**
+ * The app's colours, the same values as the theme tokens in global.css: one orange, greys, green for
+ * done and red for wrong. The old blue, purple and amber now read as grey, so nothing adds a colour.
+ */
 export const palette = {
-  background: "#F5F5F5",
+  background: "#F6F6F6",
   card: "#FFFFFF",
-  border: "#E5E5E5",
+  border: "#E2E2E2",
   text: "#161616",
   secondary: "#626262",
   brand: "#F76B15",
   brandSoft: "#FFF4E8",
   green: "#218358",
-  greenSoft: "#E6F4EC",
+  greenSoft: "#EEF6F1",
   red: "#CE2C31",
-  redSoft: "#FDECEC",
-  amber: "#8A5A00",
-  amberSoft: "#FFF3D6",
-  blue: "#1F5FAD",
-  blueSoft: "#E8F0FB",
-  purple: "#6B3FA0",
-  purpleSoft: "#F1EAFA",
+  redSoft: "#FDEEEE",
+  amber: "#626262",
+  amberSoft: "#F0F0F0",
+  blue: "#626262",
+  blueSoft: "#F0F0F0",
+  purple: "#626262",
+  purpleSoft: "#F0F0F0",
 };
 
 /** Colour pairs (strong, soft) for icon tiles, date bands and coloured cards. */
 export const tones = {
   brand: [palette.brand, palette.brandSoft],
-  green: [palette.green, palette.greenSoft],
-  red: [palette.red, palette.redSoft],
+  // Icon tiles never colour by kind: only the orange brand tile stands out, the rest are grey.
+  green: [palette.secondary, palette.amberSoft],
+  red: [palette.secondary, palette.amberSoft],
   amber: [palette.amber, palette.amberSoft],
   blue: [palette.blue, palette.blueSoft],
   purple: [palette.purple, palette.purpleSoft],
@@ -144,7 +156,7 @@ export function CabinButton({
         </CabinText>
       </View>
       {!!hint && (
-        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-secondary"}>
+        <CabinText numberOfLines={1} className={colored ? "text-white" : "text-muted-foreground"}>
           {hint}
         </CabinText>
       )}
@@ -217,9 +229,9 @@ export function BigNumericPad({
 }
 
 export const pillColors = {
-  success: { bg: "#EDFAF3", border: "#B4E5CB", fg: palette.green },
-  danger: { bg: "#FFF0F0", border: "#FFCDCE", fg: palette.red },
-  warning: { bg: "#FFF9E6", border: "#F5D98B", fg: palette.amber },
+  success: { bg: palette.greenSoft, border: "#CFE6D8", fg: palette.green },
+  danger: { bg: palette.redSoft, border: "#F5CFD0", fg: palette.red },
+  warning: { bg: palette.brandSoft, border: "#FED7AA", fg: "#CC4E00" },
   primary: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brand },
   secondary: { bg: palette.card, border: palette.border, fg: palette.secondary },
 };
@@ -250,19 +262,22 @@ export function StatusPill({
   onPress: () => void;
   testID: string;
 }) {
-  const c = pillColors[tone];
+  const bad = tone === "danger";
+  const good = tone === "success";
   return (
     <Pressable
       testID={testID}
       accessibilityRole="button"
       onPress={onPress}
       hitSlop={8}
-      style={[styles.pill, { backgroundColor: c.bg, borderColor: c.border }]}
+      className="h-10 shrink flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3 active:bg-muted"
     >
-      <View style={[styles.dot, { backgroundColor: c.fg }]} />
-      <CabinText strong numberOfLines={1} style={{ color: c.fg, fontSize: 14 }}>
+      <View
+        className={`size-2 rounded-full ${bad ? "bg-destructive" : good ? "bg-success" : "bg-muted-foreground"}`}
+      />
+      <Text numberOfLines={1} className="font-strong text-sm text-foreground">
         {title}
-      </CabinText>
+      </Text>
     </Pressable>
   );
 }
@@ -285,35 +300,34 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       accessibilityRole="tab"
       accessibilityState={{ selected: tab.selected }}
       onPress={tab.onPress}
-      style={styles.tab}
+      className="flex-1 items-center justify-center gap-0.5"
     >
-      {tab.selected && <View style={styles.tabMark} />}
-      <Icon name={tab.icon} size={24} color={tab.selected ? palette.brand : palette.secondary} />
-      <CabinText
-        strong={tab.selected}
+      {tab.selected && <View className="absolute top-0 right-1/4 left-1/4 h-[3px] rounded-full bg-primary" />}
+      <Glyph name={tab.icon} size={24} tone={tab.selected ? "primary" : "muted-foreground"} />
+      <Text
         numberOfLines={1}
-        style={{ fontSize: 13, color: tab.selected ? palette.brand : palette.secondary }}
+        className={`text-[13px] ${tab.selected ? "font-strong text-primary" : "font-sans text-muted-foreground"}`}
       >
         {tab.title}
-      </CabinText>
+      </Text>
     </Pressable>
   );
   return (
-    <View style={styles.tabBar}>
+    <View className="h-[72px] flex-row border-t border-border bg-card">
       {tabs.slice(0, half).map(item)}
       <Pressable
         testID={main.testID}
         accessibilityRole="button"
         accessibilityState={{ selected: main.selected }}
         onPress={main.onPress}
-        style={styles.tab}
+        className="flex-1 items-center justify-center gap-0.5"
       >
-        <View style={styles.plus}>
-          <Icon name="plus" size={28} color="#FFFFFF" />
+        <View className="h-[34px] w-12 items-center justify-center rounded-xl bg-primary">
+          <Glyph name="plus" size={28} tone="primary-foreground" />
         </View>
-        <CabinText strong numberOfLines={1} style={{ fontSize: 13, color: palette.brand }}>
+        <Text numberOfLines={1} className="font-strong text-[13px] text-primary">
           {main.title}
-        </CabinText>
+        </Text>
       </Pressable>
       {tabs.slice(half).map(item)}
     </View>
@@ -342,24 +356,27 @@ export function ScreenShell({
 }) {
   const sync = syncPill(state);
   return (
-    <SafeAreaView style={styles.shell} edges={["top", "left", "right", "bottom"]}>
-      <View style={styles.header}>
+    <SafeAreaView className="flex-1 bg-card" edges={["top", "left", "right", "bottom"]}>
+      <View className="min-h-[60px] flex-row items-center gap-1.5 border-b border-border bg-card px-3.5">
         <Pressable
           testID={place?.onSwitch ? "cabin-plant-switch" : "cabin-place"}
           accessibilityLabel={place?.onSwitch ? t("cabin.choosePlant") : undefined}
           disabled={!place?.onSwitch}
           onPress={place?.onSwitch}
-          style={styles.place}
+          className="min-h-14 flex-1 flex-row items-center gap-2"
         >
           <Image source={LOGO_IMAGE} style={styles.logo} />
-          <View style={styles.flex}>
-            <CabinText strong numberOfLines={1} style={styles.plantName}>
-              {place ? `${place.plant}${place.onSwitch ? " ▾" : ""}` : "CrusherDesk"}
-            </CabinText>
+          <View className="flex-1">
+            <View className="flex-row items-center gap-1">
+              <Text numberOfLines={1} className="shrink font-strong text-base text-foreground">
+                {place ? place.plant : "CrusherDesk"}
+              </Text>
+              {!!place?.onSwitch && <Glyph name="chevron-down" size={18} tone="muted-foreground" />}
+            </View>
             {!!place?.company && (
-              <CabinText numberOfLines={1} style={styles.company}>
+              <Text numberOfLines={1} className="font-sans text-xs text-muted-foreground">
                 {place.company}
-              </CabinText>
+              </Text>
             )}
           </View>
         </Pressable>
@@ -379,7 +396,7 @@ export function ScreenShell({
         />
       </View>
       {/* SDK 54 is edge-to-edge: the window no longer shrinks for the keyboard, so long forms move up here. */}
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <KeyboardAvoidingView className="flex-1" behavior="padding">
         {children}
       </KeyboardAvoidingView>
       {tabs}
@@ -406,11 +423,9 @@ export class PageGuard extends Component<
     if (!this.state.failed) return this.props.children;
     const { t, home } = this.props;
     return (
-      <View style={styles.loading} accessibilityRole="alert">
-        <Icon name="alert-triangle" size={36} color={palette.amber} />
-        <CabinText strong style={styles.loadingText}>
-          {t("cabin.pageError")}
-        </CabinText>
+      <View className="flex-1 items-center justify-center gap-3.5 bg-card p-6" accessibilityRole="alert">
+        <Glyph name="alert-triangle" size={36} tone="muted-foreground" />
+        <Text className="text-center font-strong text-base text-foreground">{t("cabin.pageError")}</Text>
         <CabinButton tone="primary" icon="home" title={t("cabin.tab.home")} onPress={home} />
       </View>
     );
@@ -426,10 +441,9 @@ export function CloseButton({ label, onPress }: { label: string; onPress: () => 
       testID="cabin-close"
       onPress={onPress}
       hitSlop={4}
-      android_ripple={{ color: palette.background }}
-      style={styles.close}
+      className="size-14 items-center justify-center rounded-xl active:bg-muted"
     >
-      <Icon name="x" size={30} color={palette.text} />
+      <Glyph name="x" size={28} />
     </Pressable>
   );
 }
@@ -437,9 +451,13 @@ export function CloseButton({ label, onPress }: { label: string; onPress: () => 
 /** Full-area spinner with an optional line under it, for anything that loads in the background. */
 export function Loading({ text }: { text?: string }) {
   return (
-    <View style={styles.loading} accessibilityRole="progressbar" accessibilityLabel={text}>
-      <ActivityIndicator size="large" color={palette.brand} />
-      {!!text && <CabinText style={styles.loadingText}>{text}</CabinText>}
+    <View
+      className="flex-1 items-center justify-center gap-3.5 bg-card p-6"
+      accessibilityRole="progressbar"
+      accessibilityLabel={text}
+    >
+      <ActivityIndicator size="large" colorClassName="accent-primary" />
+      {!!text && <Text className="text-center font-sans text-base text-muted-foreground">{text}</Text>}
     </View>
   );
 }
@@ -461,23 +479,23 @@ export function CabinSheet({
 }) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={styles.overlay}>
-        <KeyboardAvoidingView behavior="padding" style={styles.lift}>
+      <SafeAreaView className="flex-1 justify-end bg-black/40">
+        <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end">
           <View
-            style={[
-              styles.sheet,
-              !!search && { height: "88%", borderTopLeftRadius: 24, borderTopRightRadius: 24 },
-            ]}
+            className={`max-h-[92%] rounded-t-3xl bg-card pb-2 ${search ? "h-[88%]" : ""}`}
             accessibilityViewIsModal
           >
-            <View style={styles.sheetHead}>
-              <CabinText strong accessibilityRole="header" style={styles.heading}>
+            <View className="items-center pt-2">
+              <View className="h-1 w-10 rounded-full bg-border" />
+            </View>
+            <View className="min-h-14 flex-row items-center justify-between gap-2 pr-1.5 pl-4">
+              <Text accessibilityRole="header" className="flex-1 font-strong text-lg text-foreground">
                 {title}
-              </CabinText>
+              </Text>
               <CloseButton label={t("common.close")} onPress={onClose} />
             </View>
             {search}
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetBody}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2.5 px-4 pb-4">
               {children}
             </ScrollView>
             {footer}
@@ -488,8 +506,6 @@ export function CabinSheet({
   );
 }
 const styles = StyleSheet.create({
-  shell: { flex: 1, backgroundColor: palette.card },
-  flex: { flex: 1 },
   text: { fontFamily: "CabinNoto", fontSize: 16, fontVariant: ["tabular-nums"], includeFontPadding: false },
   bold: { fontFamily: "CabinNotoBold" },
   chipRow: { flexGrow: 0, flexShrink: 0, minHeight: 56 },
@@ -497,30 +513,8 @@ const styles = StyleSheet.create({
   keypad: { flexShrink: 0, gap: 3 },
   keyRow: { flexDirection: "row", gap: 4 },
   digit: { fontSize: 24, lineHeight: 32 },
-  pill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    height: 40,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    flexShrink: 1,
-  },
   ghost: { borderWidth: 0, backgroundColor: "transparent" },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 60,
-    paddingHorizontal: 14,
-    backgroundColor: palette.card,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  place: { flex: 1, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 56 },
   logo: {
     width: 30,
     height: 30,
@@ -529,67 +523,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  plantName: { fontSize: 16 },
-  company: { fontSize: 12, color: palette.secondary },
-  tabBar: {
-    flexDirection: "row",
-    height: 72,
-    backgroundColor: palette.card,
-    borderTopWidth: 1,
-    borderTopColor: palette.border,
-  },
-  tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2 },
-  tabMark: {
-    position: "absolute",
-    top: 0,
-    left: "25%",
-    right: "25%",
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: palette.brand,
-  },
-  plus: {
-    width: 48,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: palette.brand,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },
-  lift: { flex: 1, justifyContent: "flex-end" },
-  sheet: {
-    maxHeight: "92%",
-    backgroundColor: palette.card,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderColor: palette.border,
-  },
-  sheetHead: {
-    minHeight: 64,
-    paddingHorizontal: 13,
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 8,
-    justifyContent: "space-between",
-  },
-  heading: { flex: 1, fontSize: 20 },
-  close: {
-    width: 56,
-    height: 56,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  loading: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 14,
-    padding: 24,
-    backgroundColor: palette.card,
-  },
-  loadingText: { color: palette.secondary, textAlign: "center" },
   buttonLine: {
     flexDirection: "row",
     alignItems: "center",
@@ -599,5 +532,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
-  sheetBody: { padding: 12, gap: 8 },
 });

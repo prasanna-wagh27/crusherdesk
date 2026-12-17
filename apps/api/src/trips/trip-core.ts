@@ -48,6 +48,8 @@ export const TripInput = z.object({
   plant_id: z.uuid(),
   vehicle_id: z.uuid().optional(),
   vehicle_reg: z.string().trim().min(1).max(20).optional(),
+  /** The customer came in their own truck: no vehicle number is recorded. */
+  customer_vehicle: z.boolean().optional(),
   party_id: z.uuid(),
   site_id: z.uuid().optional(),
   gross_kg: positive.optional(),
@@ -210,17 +212,20 @@ export async function resolveTrip(
 
   // Vehicle: picked, or typed (normalized and linked when the master exists).
   const reg = input.vehicle_reg ? normalizeReg(input.vehicle_reg) : null;
-  if (!input.vehicle_id && !reg) throw invalid("vehicle_reg", "required");
-  const [vehicle] = await tx
-    .select()
-    .from(schema.vehicles)
-    .where(
-      and(
-        eq(schema.vehicles.accountId, accountId),
-        isNull(schema.vehicles.deletedAt),
-        input.vehicle_id ? eq(schema.vehicles.id, input.vehicle_id) : eq(schema.vehicles.regNo, reg!),
-      ),
-    );
+  if (!input.vehicle_id && !reg && !input.customer_vehicle) throw invalid("vehicle_reg", "required");
+  const [vehicle] =
+    input.vehicle_id || reg
+      ? await tx
+          .select()
+          .from(schema.vehicles)
+          .where(
+            and(
+              eq(schema.vehicles.accountId, accountId),
+              isNull(schema.vehicles.deletedAt),
+              input.vehicle_id ? eq(schema.vehicles.id, input.vehicle_id) : eq(schema.vehicles.regNo, reg!),
+            ),
+          )
+      : [];
   if (input.vehicle_id && !vehicle) throw new AppError("not_found", { entity: "vehicle" });
   // Scenario 1: a plate typed at the gate becomes a vehicle master (normalized), so it shows up
   // as a recent chip and syncs down. Owner type is unknown at the gate; customer trucks are the
@@ -373,7 +378,7 @@ export async function resolveTrip(
   const tripValues = {
     plantId: plant.id,
     vehicleId: vehicleRow?.id ?? null,
-    vehicleReg: vehicleRow?.regNo ?? reg!,
+    vehicleReg: vehicleRow?.regNo ?? reg,
     partyId: party.id,
     partyName: party.name,
     siteId: input.site_id ?? null,
@@ -627,7 +632,7 @@ export async function hasRecentDuplicate(
       and(
         eq(t.accountId, accountId),
         eq(t.plantId, r.plant.id),
-        eq(t.vehicleReg, r.tripValues.vehicleReg),
+        r.tripValues.vehicleReg ? eq(t.vehicleReg, r.tripValues.vehicleReg) : isNull(t.vehicleReg),
         eq(t.partyId, r.party.id),
         isNull(t.deletedAt),
         notInArray(t.status, ["cancelled", "rejected"]),

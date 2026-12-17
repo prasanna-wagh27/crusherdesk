@@ -108,7 +108,7 @@ export function buildSlipLayouts(
   };
   pair("challan.challanNo", trip.challanNo, true);
   pair("challan.date", formatISTDateTime(trip.deviceAt, settings.challan_lang));
-  pair("challan.vehicle", trip.vehicleReg);
+  pair("challan.vehicle", trip.vehicleReg || t("challan.customerVehicle"));
   pair("challan.customer", trip.partyName, true);
   if (trip.siteName) pair("challan.site", trip.siteName);
   rows.push({ type: "rule" });

@@ -1,3 +1,82 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "uniwind";
+
+/*
+ * CrusherDesk design tokens. One brand colour (orange), ink and greys for everything else,
+ * red and green only for status. Screens use these utility names, never raw colours.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --background: 246 246 246;
+      --card: 255 255 255;
+      --foreground: 22 22 22;
+      --muted: 240 240 240;
+      --muted-foreground: 98 98 98;
+      --border: 226 226 226;
+      --input: 214 214 214;
+      --ring: 247 107 21;
+      --primary: 247 107 21;
+      --primary-foreground: 255 255 255;
+      --primary-soft: 255 244 232;
+      --secondary: 240 240 240;
+      --secondary-foreground: 22 22 22;
+      --accent: 255 244 232;
+      --accent-foreground: 204 78 0;
+      --popover: 255 255 255;
+      --popover-foreground: 22 22 22;
+      --destructive: 206 44 49;
+      --success: 33 131 88;
+    }
+    @variant dark {
+      --background: 246 246 246;
+      --card: 255 255 255;
+      --foreground: 22 22 22;
+      --muted: 240 240 240;
+      --muted-foreground: 98 98 98;
+      --border: 226 226 226;
+      --input: 214 214 214;
+      --ring: 247 107 21;
+      --primary: 247 107 21;
+      --primary-foreground: 255 255 255;
+      --primary-soft: 255 244 232;
+      --secondary: 240 240 240;
+      --secondary-foreground: 22 22 22;
+      --accent: 255 244 232;
+      --accent-foreground: 204 78 0;
+      --popover: 255 255 255;
+      --popover-foreground: 22 22 22;
+      --destructive: 206 44 49;
+      --success: 33 131 88;
+    }
+  }
+}
+
+@theme inline {
+  --color-background: rgb(var(--background));
+  --color-card: rgb(var(--card));
+  --color-foreground: rgb(var(--foreground));
+  --color-muted: rgb(var(--muted));
+  --color-muted-foreground: rgb(var(--muted-foreground));
+  --color-border: rgb(var(--border));
+  --color-input: rgb(var(--input));
+  --color-ring: rgb(var(--ring));
+  --color-primary: rgb(var(--primary));
+  --color-primary-foreground: rgb(var(--primary-foreground));
+  --color-primary-soft: rgb(var(--primary-soft));
+  --color-secondary: rgb(var(--secondary));
+  --color-secondary-foreground: rgb(var(--secondary-foreground));
+  --color-accent: rgb(var(--accent));
+  --color-accent-foreground: rgb(var(--accent-foreground));
+  --color-popover: rgb(var(--popover));
+  --color-popover-foreground: rgb(var(--popover-foreground));
+  --color-destructive: rgb(var(--destructive));
+  --color-success: rgb(var(--success));
+  --color-warning: rgb(138 90 0);
+}
+
+/* Noto Sans Devanagari, loaded in App.tsx: regular for body text, bold for labels and values. */
+@theme {
+  --font-sans: "CabinNoto";
+  --font-strong: "CabinNotoBold";
+}

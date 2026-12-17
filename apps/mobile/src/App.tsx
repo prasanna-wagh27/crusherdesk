@@ -8,6 +8,7 @@ import { StatusBar, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.android.ts";
 import { Loading } from "./components/cabin.tsx";
+import { GluestackUIProvider } from "./components/ui/gluestack-ui-provider/index.tsx";
 import {
   type CabinSession,
   CompanyRequired,
@@ -46,7 +47,9 @@ export function App() {
       {/* The app is edge-to-edge on a white header: dark status bar icons keep the clock and battery visible. */}
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
       {fontsReady ? (
-        <Access />
+        <GluestackUIProvider mode="light">
+          <Access />
+        </GluestackUIProvider>
       ) : (
         <View className="flex-1 items-center justify-center bg-background p-4">
           <Text className="text-base text-foreground">

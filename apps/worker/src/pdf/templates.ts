@@ -21,6 +21,7 @@ const T = {
   customer: { mr: "ग्राहक", hi: "ग्राहक", en: "Customer" },
   site: { mr: "साइट", hi: "साइट", en: "Site" },
   vehicle: { mr: "वाहन", hi: "वाहन", en: "Vehicle" },
+  customerVehicle: { mr: "ग्राहकाची गाडी", hi: "ग्राहक की गाड़ी", en: "Customer's vehicle" },
   item: { mr: "माल", hi: "माल", en: "Item" },
   qty: { mr: "प्रमाण", hi: "मात्रा", en: "Qty" },
   rate: { mr: "दर", hi: "दर", en: "Rate" },
@@ -195,7 +196,7 @@ export interface ChallanDoc {
   plant: Party;
   challanNo: string | null;
   businessDate: string;
-  vehicleReg: string;
+  vehicleReg: string | null;
   partyName: string;
   siteName: string | null;
   reprint: boolean;
@@ -239,7 +240,7 @@ export function challanHtml(d: ChallanDoc): string {
     `<div class="head"><div><h1>${esc(d.plant.name)}</h1><div class="muted">${esc(d.plant.address)}</div></div>
 <div class="r"><h2>${t(l, "challan")} ${esc(d.challanNo)}</h2><div>${t(l, "date")}: ${dmy(d.businessDate)}</div>
 <span class="tag">${d.reprint ? t(l, "duplicate") : t(l, "original")}</span></div></div>
-<div class="meta"><div>${t(l, "customer")}: <b>${esc(d.partyName)}</b></div><div>${t(l, "vehicle")}: <b>${esc(d.vehicleReg)}</b></div>
+<div class="meta"><div>${t(l, "customer")}: <b>${esc(d.partyName)}</b></div><div>${t(l, "vehicle")}: <b>${esc(d.vehicleReg ?? t(l, "customerVehicle"))}</b></div>
 <div>${d.siteName ? `${t(l, "site")}: ${esc(d.siteName)}` : ""}</div><div>${t(l, "payMode")}: ${esc(PAY[d.payMode]?.[l] ?? d.payMode)}</div></div>
 ${weights}
 <table><thead><tr><th>${t(l, "item")}</th><th class="n">${t(l, "qty")}</th>${
@@ -297,7 +298,7 @@ export interface DailySalesDoc {
     date: string;
     challanNo: string | null;
     party: string;
-    vehicle: string;
+    vehicle: string | null;
     status: string;
     totalPaise: number;
   }[];
@@ -309,7 +310,7 @@ export function dailySalesHtml(d: DailySalesDoc): string {
   const rows = d.rows
     .map(
       (r) =>
-        `<tr><td>${dmy(r.date)}</td><td>${esc(r.challanNo)}</td><td>${esc(r.party)}</td><td>${esc(r.vehicle)}</td><td>${esc(r.status)}</td><td class="n">${inr(r.totalPaise)}</td></tr>`,
+        `<tr><td>${dmy(r.date)}</td><td>${esc(r.challanNo)}</td><td>${esc(r.party)}</td><td>${esc(r.vehicle ?? "—")}</td><td>${esc(r.status)}</td><td class="n">${inr(r.totalPaise)}</td></tr>`,
     )
     .join("");
   return page(
@@ -361,7 +362,7 @@ export function customerTripsHtml(d: {
   rows: {
     date: string;
     challan: string | null;
-    vehicle: string;
+    vehicle: string | null;
     material: string;
     quantity: number;
     unit: string;
@@ -375,7 +376,7 @@ export function customerTripsHtml(d: {
   const rows = d.rows
     .map(
       (r) =>
-        `<tr><td>${dmy(r.date)}</td><td>${esc(r.challan)}</td><td>${esc(r.vehicle)}</td><td>${esc(r.material)}</td><td class="n">${qty(r.quantity)} ${esc(r.unit)}</td><td class="n">${inr(r.rate)}</td></tr>`,
+        `<tr><td>${dmy(r.date)}</td><td>${esc(r.challan)}</td><td>${esc(r.vehicle ?? "—")}</td><td>${esc(r.material)}</td><td class="n">${qty(r.quantity)} ${esc(r.unit)}</td><td class="n">${inr(r.rate)}</td></tr>`,
     )
     .join("");
   return page(

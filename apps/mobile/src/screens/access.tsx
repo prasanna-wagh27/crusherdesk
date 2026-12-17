@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 56,
     borderWidth: 1,
-    borderColor: "#D4D4D4",
+    borderColor: palette.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     color: palette.text,
@@ -590,7 +590,7 @@ const styles = StyleSheet.create({
   },
   pinHead: { alignItems: "center", gap: 6, marginBottom: 6 },
   dots: { flexDirection: "row", justifyContent: "center", gap: 14 },
-  pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#BDBDBD" },
+  pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: palette.secondary },
   pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
   pinMessage: { minHeight: 32, justifyContent: "center" },
   checking: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },

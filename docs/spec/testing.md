@@ -175,6 +175,12 @@ Fixes from the 17 Dec phone test. Pure logic is unit tested; layout needs a pass
 - [ ] Customers: Add customer is the orange button for every role; customer rows carry a green / amber / red icon by balance; a customer's trips are grouped under coloured date bands with the truck number as a yellow plate and the challan small; Call and WhatsApp are green — _typecheck only, needs a phone_
 - [ ] No emoji or symbol glyphs on cabin screens: keypad delete, done steps and ticks are icons — _typecheck only, needs a phone_
 
+## Customer's own vehicle, Bharat numbers and one pick list
+
+- [x] A trip in the customer's own truck saves with no vehicle number from the web and from a synced cabin push, creates no vehicle, and shows "ग्राहकाची गाडी" on the slip; a trip with neither a vehicle nor the flag is refused — `apps/api/test/lifecycle.test.ts`, `apps/mobile/test/units.test.ts`
+- [x] Bharat series numbers are accepted and shown as 22-BH-1234-AA; state numbers as MH-06-AT-8766 — `packages/shared/test/vehicle.test.ts`
+- [ ] Every dropdown (trip, money, diesel, boulder, trips filters) opens the same pick list; no blue, yellow, peach or red decoration is left; extra material shows its unit — _typecheck and bundle only, needs a phone_
+
 ## Coverage gates
 
 `pnpm test:coverage` runs every package's tests (`vitest.config.mts`, one project per app/package, one merged v8 report in `coverage/`) and fails below:
