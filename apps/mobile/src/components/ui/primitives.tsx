@@ -8,15 +8,16 @@ import { twMerge } from "tailwind-merge";
 const cn = (...values: ClassValue[]) => twMerge(clsx(values));
 
 const buttonVariants = cva(
-  "min-h-14 items-center justify-center rounded-xl border border-border px-3 active:opacity-80",
+  "min-h-14 items-center justify-center rounded-xl border border-input px-3 active:opacity-80",
   {
     variants: {
       variant: {
         primary: "border-primary bg-primary",
         secondary: "bg-card",
-        success: "border-success bg-success",
+        // One action colour: success and warning buttons are orange too; only delete-type actions are red.
+        success: "border-primary bg-primary",
         danger: "border-destructive bg-destructive",
-        warning: "border-warning bg-warning",
+        warning: "border-primary bg-primary",
       },
     },
     defaultVariants: { variant: "secondary" },
@@ -34,7 +35,7 @@ export function Button({
       className={cn(
         buttonVariants({ variant }),
         props.disabled &&
-          (variant && variant !== "secondary" ? "opacity-40" : "border-border bg-background opacity-60"),
+          (variant && variant !== "secondary" ? "opacity-50" : "border-border bg-muted opacity-60"),
         className,
       )}
       {...props}

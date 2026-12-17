@@ -1,22 +1,13 @@
-import { normalizeReg } from "@crusherdesk/shared";
+import { formatReg, normalizeReg } from "@crusherdesk/shared";
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
-import {
-  CabinButton,
-  CabinSheet,
-  CabinText,
-  Icon,
-  type IconName,
-  palette,
-  type T,
-  type ToneName,
-  tones,
-} from "./cabin.tsx";
+import { Pressable, TextInput, View } from "react-native";
+import { Icon } from "./app.tsx";
+import { CabinButton, CabinSheet, CabinText, type IconName, type T, type ToneName } from "./cabin.tsx";
 import { IconTile } from "./kit.tsx";
 
 /**
  * A dropdown: a labelled box showing the current choice; tapping it opens a SelectionSheet.
- * Empty boxes have a dashed orange border so the next thing to fill stands out.
+ * An empty box shows its placeholder in grey with an orange chevron.
  */
 export function SelectField({
   title,
@@ -49,22 +40,27 @@ export function SelectField({
       disabled={disabled}
       testID={testID}
       onPress={onPress}
-      style={[styles.field, empty && styles.fieldEmpty, disabled && { opacity: 0.55 }]}
-      android_ripple={{ color: palette.brandSoft }}
+      className={`min-h-16 flex-row items-center gap-3 rounded-xl border border-input bg-card px-3 py-2 active:bg-muted ${
+        disabled ? "opacity-50" : ""
+      }`}
     >
-      <IconTile icon={icon} tone={tone} solid={!empty} size={40} />
-      <View style={{ flex: 1 }}>
-        {!!label && <CabinText style={styles.caption}>{label}</CabinText>}
-        <CabinText strong numberOfLines={2} style={empty ? { color: palette.brand } : undefined}>
+      <IconTile icon={icon} tone={empty ? "blue" : tone} size={40} />
+      <View className="min-w-0 flex-1">
+        {!!label && <CabinText className="text-sm text-muted-foreground">{label}</CabinText>}
+        <CabinText
+          strong={!empty}
+          numberOfLines={2}
+          className={empty ? "text-muted-foreground" : "text-foreground"}
+        >
           {title}
         </CabinText>
         {!!hint && (
-          <CabinText numberOfLines={1} style={styles.hint}>
+          <CabinText numberOfLines={1} className="text-sm text-muted-foreground">
             {hint}
           </CabinText>
         )}
       </View>
-      <Icon name="chevron-down" color={empty ? palette.brand : palette.secondary} size={20} />
+      <Icon name="chevron-down" tone={empty ? "primary" : "muted-foreground"} />
     </Pressable>
   );
 }
@@ -72,9 +68,9 @@ export function SelectField({
 export type SelectOption = { id: string; title: string; hint?: string; icon?: IconName; tone?: ToneName };
 
 /**
- * The list behind a dropdown: search on top, one row per choice, the picked one ticked and tinted.
- * With `add`, an orange "Add new" button sits at the bottom, and a search that finds nothing offers
- * to add what was typed.
+ * The list behind a dropdown: search on top, one row per choice, the picked one ticked. With `add`,
+ * an orange "Add new" button sits at the bottom, and a search that finds nothing offers to add what
+ * was typed.
  */
 export function SelectionSheet({
   t,
@@ -98,6 +94,7 @@ export function SelectionSheet({
   choose: (id: string) => void;
   close: () => void;
   placeholder?: string;
+  /** Vehicle numbers: shown as MH-06-AT-8766, searched without spaces or dashes. */
   plate?: boolean;
   /** Called with the search text. For plates, only a new valid plate can be added. */
   add?: (term: string) => void;
@@ -121,19 +118,13 @@ export function SelectionSheet({
   const canAdd = !!add && (!plate || plateOk);
   const addTitle =
     plate && plateOk
-      ? t("mobile.add.plate", { plate: normalizeReg(search) ?? search.trim() })
+      ? t("mobile.add.plate", { plate: formatReg(normalizeReg(search) ?? search.trim()) })
       : search.trim() && !matches.length
         ? t("mobile.add.named", { name: search.trim() })
         : (addLabel ?? t("mobile.add.new"));
   const addButton =
     canAdd && add ? (
-      <CabinButton
-        tone="primary"
-        icon="plus"
-        height={58}
-        title={addTitle}
-        onPress={() => add(search.trim())}
-      />
+      <CabinButton tone="primary" icon="plus" title={addTitle} onPress={() => add(search.trim())} />
     ) : undefined;
   return (
     <CabinSheet
@@ -142,18 +133,20 @@ export function SelectionSheet({
       onClose={close}
       search={
         searchable && (
-          <View style={styles.search}>
-            <Icon name="search" color={palette.brand} size={19} />
+          <View className="mx-4 mb-2 flex-row items-center gap-2.5 rounded-xl border border-input bg-background px-3">
+            <Icon name="search" size={19} tone="muted-foreground" />
             <TextInput
               testID={testID}
               autoCapitalize={plate ? "characters" : "words"}
+              autoCorrect={false}
               maxLength={plate ? 20 : 120}
               value={search}
               onChangeText={setSearch}
-              style={styles.input}
               placeholder={label}
               accessibilityLabel={label}
-              placeholderTextColor={palette.secondary}
+              placeholderTextColorClassName="accent-muted-foreground"
+              cursorColorClassName="accent-primary"
+              className="min-h-14 flex-1 font-sans text-base text-foreground"
             />
             {search.length > 0 && (
               <Pressable
@@ -162,122 +155,63 @@ export function SelectionSheet({
                 hitSlop={10}
                 onPress={() => setSearch("")}
               >
-                <Icon name="x" size={18} />
+                <Icon name="x" size={18} tone="muted-foreground" />
               </Pressable>
             )}
           </View>
         )
       }
-      footer={matches.length > 0 && addButton ? <View style={styles.footer}>{addButton}</View> : undefined}
+      footer={
+        matches.length > 0 && addButton ? (
+          <View className="border-t border-border px-4 pt-3 pb-2">{addButton}</View>
+        ) : undefined
+      }
     >
-      {matches.slice(0, 80).map((o) => {
-        const on = o.id === current;
-        const [strong] = tones[o.tone ?? "brand"];
-        return (
-          <Pressable
-            key={o.id}
-            accessibilityRole="button"
-            accessibilityState={{ selected: on }}
-            android_ripple={{ color: palette.brandSoft }}
-            onPress={() => choose(o.id)}
-            style={[styles.row, on && styles.rowOn]}
-          >
-            {plate ? (
-              <View style={[styles.plate, on && { borderColor: palette.brand }]}>
-                <CabinText strong style={styles.plateText}>
-                  {o.title}
-                </CabinText>
-              </View>
-            ) : (
-              (o.icon ?? icon) && <IconTile icon={(o.icon ?? icon)!} tone={o.tone} size={38} solid={on} />
-            )}
-            <View style={{ flex: 1 }}>
-              {!plate && (
-                <CabinText strong numberOfLines={2} style={on ? { color: strong } : undefined}>
-                  {o.title}
-                </CabinText>
-              )}
-              {!!o.hint && <CabinText style={styles.hint}>{o.hint}</CabinText>}
-            </View>
-            <Icon
-              name={on ? "check-circle" : "chevron-right"}
-              color={on ? palette.brand : palette.secondary}
-              size={20}
-            />
-          </Pressable>
-        );
-      })}
+      {matches.length > 0 && (
+        <View className="overflow-hidden rounded-2xl border border-border">
+          {matches.slice(0, 80).map((o, i) => {
+            const on = o.id === current;
+            const rowIcon = o.icon ?? icon;
+            return (
+              <Pressable
+                key={o.id}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                onPress={() => choose(o.id)}
+                className={`min-h-16 flex-row items-center gap-3 px-3 py-2 active:bg-muted ${
+                  i ? "border-t border-border" : ""
+                } ${on ? "bg-primary-soft" : "bg-card"}`}
+              >
+                {!plate && rowIcon && <IconTile icon={rowIcon} tone={on ? "brand" : "blue"} size={38} />}
+                <View className="min-w-0 flex-1">
+                  <CabinText strong numberOfLines={2} style={plate ? { fontSize: 17 } : undefined}>
+                    {plate ? formatReg(o.title) : o.title}
+                  </CabinText>
+                  {!!o.hint && <CabinText className="text-sm text-muted-foreground">{o.hint}</CabinText>}
+                </View>
+                {on && <Icon name="check" tone="primary" />}
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
       {matches.length > 80 && (
-        <CabinText style={styles.hint}>{t("cabin.morePartiesSearch", { n: matches.length - 80 })}</CabinText>
+        <CabinText className="text-sm text-muted-foreground">
+          {t("cabin.morePartiesSearch", { n: matches.length - 80 })}
+        </CabinText>
       )}
       {matches.length === 0 && (
-        <View style={styles.empty}>
-          <IconTile icon={search ? "search" : (icon ?? "inbox")} tone="amber" size={52} />
-          <CabinText strong style={styles.emptyText}>
+        <View className="items-center gap-3 px-2 py-6">
+          <IconTile icon={search ? "search" : (icon ?? "inbox")} tone="blue" size={52} />
+          <CabinText strong className="text-center">
             {search ? t("mobile.add.notFound", { name: search.trim() }) : (empty ?? t("mobile.add.none"))}
           </CabinText>
           {addButton}
           {!addButton && !!add && plate && !!search && (
-            <CabinText style={styles.hint}>{t("mobile.add.plateHint")}</CabinText>
+            <CabinText className="text-sm text-muted-foreground">{t("mobile.add.plateHint")}</CabinText>
           )}
         </View>
       )}
     </CabinSheet>
   );
 }
-const styles = StyleSheet.create({
-  field: {
-    minHeight: 64,
-    borderWidth: 1.5,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    alignItems: "center",
-    flexDirection: "row",
-    gap: 12,
-  },
-  fieldEmpty: { borderStyle: "dashed", borderColor: palette.brand, backgroundColor: palette.brandSoft },
-  caption: { fontSize: 13, color: palette.secondary },
-  search: {
-    marginHorizontal: 14,
-    marginBottom: 8,
-    paddingHorizontal: 14,
-    borderWidth: 1.5,
-    borderRadius: 12,
-    borderColor: palette.brand,
-    backgroundColor: palette.brandSoft,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-  },
-  input: { flex: 1, minHeight: 56, fontFamily: "CabinNoto", fontSize: 16, color: palette.text },
-  row: {
-    minHeight: 64,
-    flexDirection: "row",
-    alignItems: "center",
-    borderRadius: 12,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    gap: 12,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.card,
-  },
-  rowOn: { borderColor: palette.brand, borderWidth: 1.5, backgroundColor: palette.brandSoft },
-  plate: {
-    borderWidth: 2,
-    borderColor: "#1A1A1A",
-    backgroundColor: "#FFD84D",
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    maxWidth: "70%",
-  },
-  plateText: { fontSize: 16, letterSpacing: 0.5, color: "#1A1A1A" },
-  hint: { color: palette.secondary, fontSize: 14 },
-  empty: { alignItems: "center", gap: 12, paddingVertical: 24, paddingHorizontal: 8 },
-  emptyText: { textAlign: "center", fontSize: 16 },
-  footer: { padding: 12, borderTopWidth: 1, borderTopColor: palette.border },
-});

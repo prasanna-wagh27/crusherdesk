@@ -18,24 +18,28 @@ import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
 
+/**
+ * The app's colours, the same values as the theme tokens in global.css: one orange, greys, green for
+ * done and red for wrong. The old blue, purple and amber now read as grey, so nothing adds a colour.
+ */
 export const palette = {
-  background: "#F5F5F5",
+  background: "#F6F6F6",
   card: "#FFFFFF",
-  border: "#E5E5E5",
+  border: "#E2E2E2",
   text: "#161616",
   secondary: "#626262",
   brand: "#F76B15",
   brandSoft: "#FFF4E8",
   green: "#218358",
-  greenSoft: "#E6F4EC",
+  greenSoft: "#EEF6F1",
   red: "#CE2C31",
-  redSoft: "#FDECEC",
-  amber: "#8A5A00",
-  amberSoft: "#FFF3D6",
-  blue: "#1F5FAD",
-  blueSoft: "#E8F0FB",
-  purple: "#6B3FA0",
-  purpleSoft: "#F1EAFA",
+  redSoft: "#FDEEEE",
+  amber: "#626262",
+  amberSoft: "#F0F0F0",
+  blue: "#626262",
+  blueSoft: "#F0F0F0",
+  purple: "#626262",
+  purpleSoft: "#F0F0F0",
 };
 
 /** Colour pairs (strong, soft) for icon tiles, date bands and coloured cards. */
@@ -217,9 +221,9 @@ export function BigNumericPad({
 }
 
 export const pillColors = {
-  success: { bg: "#EDFAF3", border: "#B4E5CB", fg: palette.green },
-  danger: { bg: "#FFF0F0", border: "#FFCDCE", fg: palette.red },
-  warning: { bg: "#FFF9E6", border: "#F5D98B", fg: palette.amber },
+  success: { bg: palette.greenSoft, border: "#CFE6D8", fg: palette.green },
+  danger: { bg: palette.redSoft, border: "#F5CFD0", fg: palette.red },
+  warning: { bg: palette.brandSoft, border: "#FED7AA", fg: "#CC4E00" },
   primary: { bg: palette.brandSoft, border: "#FED7AA", fg: palette.brand },
   secondary: { bg: palette.card, border: palette.border, fg: palette.secondary },
 };
@@ -556,24 +560,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000088" },
+  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "#00000066" },
   lift: { flex: 1, justifyContent: "flex-end" },
   sheet: {
     maxHeight: "92%",
     backgroundColor: palette.card,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderColor: palette.border,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingBottom: 8,
   },
   sheetHead: {
     minHeight: 64,
-    paddingHorizontal: 13,
+    paddingLeft: 16,
+    paddingRight: 6,
     alignItems: "center",
     flexDirection: "row",
     gap: 8,
     justifyContent: "space-between",
   },
-  heading: { flex: 1, fontSize: 20 },
+  heading: { flex: 1, fontSize: 19 },
   close: {
     width: 56,
     height: 56,
@@ -599,5 +604,5 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
-  sheetBody: { padding: 12, gap: 8 },
+  sheetBody: { paddingHorizontal: 16, paddingBottom: 16, gap: 10 },
 });
