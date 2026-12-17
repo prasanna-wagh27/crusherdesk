@@ -8,6 +8,7 @@ import { CashEntryRow, ListSection, Panel } from "../components/blocks.tsx";
 import type { T } from "../components/cabin.tsx";
 import { RangeSheet } from "../components/dates.tsx";
 import { Search } from "../components/dispatch.tsx";
+import { raised } from "../components/ui/primitives.tsx";
 import { byDate, dayLabel, rangeLabel } from "../core/dates.ts";
 import { type CashKind, cashLog, fuelLog } from "../core/operations.ts";
 import type { CabinSession } from "../core/session.ts";
@@ -122,7 +123,7 @@ export function Register({
         <Pressable
           accessibilityRole="button"
           onPress={() => setDates(true)}
-          style={{ elevation: 1 }}
+          style={raised}
           className="min-h-14 flex-row items-center gap-3 rounded-xl border border-border bg-card px-4 active:bg-muted"
         >
           <Icon name="calendar" tone="primary" />

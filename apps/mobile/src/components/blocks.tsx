@@ -3,13 +3,11 @@
  * pieces inside them, two-column list rows. Screens compose these instead of styling primitives inline.
  */
 import { Children, type ReactNode } from "react";
-import { Pressable, ScrollView, StyleSheet, View, type ViewProps } from "react-native";
+import { Pressable, ScrollView, View, type ViewProps } from "react-native";
 import { cashTone, quickColumns } from "../core/cabin-ui.ts";
 import { Icon } from "./app.tsx";
 import { CabinText, type IconName } from "./cabin.tsx";
-
-/** Android draws `elevation`; the hairline keeps the edge crisp where the shadow is faint. */
-const raised = StyleSheet.create({ card: { elevation: 1 } }).card;
+import { raised } from "./ui/primitives.tsx";
 
 /** A white card on the canvas: hairline border plus light Android elevation. */
 export function Panel({ style, className, ...props }: ViewProps & { className?: string }) {
@@ -153,7 +151,7 @@ export function FilterPillBar({ pills, clear }: { pills: FilterPill[]; clear?: F
       keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       className="-mx-4 grow-0"
-      contentContainerClassName="gap-2 px-4"
+      contentContainerClassName="gap-2 px-4 py-1.5"
     >
       {all.map((p) => {
         const isClear = p === clear;

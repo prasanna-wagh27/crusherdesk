@@ -317,7 +317,7 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       <Glyph name={tab.icon} size={23} tone={tab.selected ? "primary" : "muted-foreground"} />
       <Text
         numberOfLines={1}
-        className={`text-xs ${tab.selected ? "font-strong text-accent-foreground" : "font-sans text-muted-foreground"}`}
+        className={`text-xs leading-5 ${tab.selected ? "font-strong text-accent-foreground" : "font-sans text-muted-foreground"}`}
       >
         {tab.title}
       </Text>
@@ -340,7 +340,7 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
         >
           <Glyph name="plus" size={24} tone="primary-foreground" />
         </View>
-        <Text numberOfLines={1} className="font-strong text-xs text-accent-foreground">
+        <Text numberOfLines={1} className="font-strong text-xs leading-5 text-accent-foreground">
           {main.title}
         </Text>
       </Pressable>

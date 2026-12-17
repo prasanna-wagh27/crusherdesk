@@ -339,9 +339,9 @@ export function TodayScreen({
                       }
                     />
                   ))}
-                {mismatch && <Notice tone="warning" text={t("cabin.ocrMismatch")} />}
+                {mismatch && <Notice flat tone="warning" text={t("cabin.ocrMismatch")} />}
                 {printer && editWaiting && receipt && (
-                  <Notice tone="secondary" text={t("cabin.printAfterEdit")} />
+                  <Notice flat tone="secondary" text={t("cabin.printAfterEdit")} />
                 )}
                 {openRow && (canPrint || canEndTrip(session, row)) && (
                   <View style={kit.pair}>

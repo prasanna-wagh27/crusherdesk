@@ -16,6 +16,7 @@ import {
 import { Icon as ThemeIcon } from "./app.tsx";
 import { KpiCard, KpiGrid, Panel, QuickActionGrid } from "./blocks.tsx";
 import { CabinButton, CabinText, type IconName, palette, type T, type ToneName } from "./cabin.tsx";
+import { raised } from "./ui/primitives.tsx";
 
 /** Tone → classes. Only the brand tone is orange; green and red mean done and wrong; the rest are grey. */
 const toneClass = (tone: ToneName) =>
@@ -154,9 +155,9 @@ export function Segmented({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.id)}
-            style={on ? raisedPill : undefined}
+            style={on ? raised : undefined}
             className={`min-h-12 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
-              on ? "bg-card shadow-sm" : ""
+              on ? "bg-card" : ""
             }`}
           >
             {o.icon && <ThemeIcon name={o.icon} tone={on ? "primary" : "muted-foreground"} />}
@@ -289,12 +290,23 @@ const noticeClass: Record<NoticeTone, { box: string; text: string }> = {
   secondary: { box: "border-border bg-muted", text: "text-foreground" },
 };
 
-/** Saved / failed / warning message in a tinted box, announced to screen readers. */
-export function Notice({ text, tone = "secondary" }: { text: string; tone?: NoticeTone }) {
+/**
+ * Saved / failed / warning message in a tinted box, announced to screen readers. `flat` drops the
+ * border (tint only) for a notice inside a bordered card: no nested borders.
+ */
+export function Notice({
+  text,
+  tone = "secondary",
+  flat,
+}: {
+  text: string;
+  tone?: NoticeTone;
+  flat?: boolean;
+}) {
   if (!text) return null;
   const c = noticeClass[tone];
   return (
-    <View accessibilityRole="alert" className={`rounded-xl border px-3 py-2.5 ${c.box}`}>
+    <View accessibilityRole="alert" className={`rounded-xl px-3 py-2.5 ${flat ? "" : "border"} ${c.box}`}>
       <CabinText strong className={c.text}>
         {text}
       </CabinText>
@@ -456,8 +468,6 @@ export function SummaryCard({
     </Panel>
   );
 }
-
-const raisedPill = { elevation: 1 } as const;
 
 export const kit = StyleSheet.create({
   /** Two items side by side in a row. */

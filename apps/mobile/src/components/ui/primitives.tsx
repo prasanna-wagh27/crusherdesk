@@ -51,7 +51,7 @@ export function Card({ className, ...props }: ComponentProps<typeof View>) {
     <View
       className={cn("rounded-2xl border border-border bg-card", className)}
       {...props}
-      style={[raised.card, props.style]}
+      style={[raised, props.style]}
     />
   );
 }
@@ -60,4 +60,5 @@ export function Text({ className, ...props }: ComponentProps<typeof NativeText>)
   return <NativeText className={cn("text-base text-foreground", className)} {...props} />;
 }
 
-const raised = StyleSheet.create({ card: { elevation: 1 } });
+/** Light Android elevation for white cards and raised pills; iOS shadow utilities do nothing on Android. */
+export const raised = StyleSheet.create({ card: { elevation: 1 } }).card;

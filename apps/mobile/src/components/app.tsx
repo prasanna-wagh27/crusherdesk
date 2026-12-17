@@ -32,11 +32,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
 import { ButtonText, Button as UIButton } from "./ui/button/index.tsx";
 import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
+import { raised } from "./ui/primitives.tsx";
 
 export type IconName = ComponentProps<typeof Feather>["name"];
 const StyledIcon = withUniwind(Feather);
-/** Cards: hairline plus light Android elevation (iOS shadow utilities do nothing on Android). */
-const raised = { elevation: 1 } as const;
 // Tailwind scans complete class names when building the Android bundle.
 const iconColors = {
   foreground: "accent-foreground",
@@ -252,6 +251,7 @@ export function SelectBox({
   icon,
   onPress,
   disabled,
+  open,
   testID,
 }: {
   value?: string | undefined;
@@ -260,6 +260,8 @@ export function SelectBox({
   hint?: string | undefined;
   onPress: () => void;
   disabled?: boolean;
+  /** Its picker is showing: orange border, as on a focused input. */
+  open?: boolean;
   testID?: string;
 }) {
   const press = useDropdownPress(onPress);
@@ -267,12 +269,17 @@ export function SelectBox({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={value ?? placeholder}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ disabled, expanded: !!open }}
       disabled={disabled}
       onPress={press}
       testID={testID}
-      className={`min-h-14 flex-row items-center gap-3 rounded-xl px-4 py-2 ${
-        disabled ? "bg-disabled" : "bg-muted active:bg-track"
+      // Always a 1.5px border (transparent at rest) so focusing does not shift the layout.
+      className={`min-h-14 flex-row items-center gap-3 rounded-xl border-[1.5px] px-4 py-2 ${
+        disabled
+          ? "border-transparent bg-disabled"
+          : open
+            ? "border-primary bg-primary-soft"
+            : "border-transparent bg-muted active:border-primary active:bg-track"
       }`}
     >
       {icon && <Icon name={icon} tone={value ? "primary" : "muted-foreground"} />}
@@ -478,31 +485,6 @@ function PickerContents({
   );
 }
 
-export function FilterDropdown({
-  title,
-  active,
-  onPress,
-}: {
-  title: string;
-  active: boolean;
-  onPress: () => void;
-}) {
-  const press = useDropdownPress(onPress);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={press}
-      className={`min-h-14 min-w-0 flex-1 flex-row items-center justify-between gap-1 rounded-xl border px-2 ${active ? "border-primary bg-primary-soft" : "border-input bg-card"}`}
-    >
-      <Text numberOfLines={1} className="shrink font-strong text-sm text-foreground">
-        {title}
-      </Text>
-      <Icon name="chevron-down" size={16} tone={active ? "primary" : "muted-foreground"} />
-    </Pressable>
-  );
-}
-
 /** A tap-to-toggle chip: borderless grey when off; orange tint with a crisp orange border when on. */
 export function Chip({
   title,
@@ -614,11 +596,19 @@ export function NumberInput({
   decimals?: number;
   testID?: string;
 }) {
+  const [focused, setFocused] = useState(false);
   return (
-    <View className="h-16 flex-row items-center rounded-xl bg-muted px-4">
+    // Always a 1.5px border (transparent at rest) so focusing does not shift the layout.
+    <View
+      className={`h-16 flex-row items-center rounded-xl border-[1.5px] px-4 ${
+        focused ? "border-primary bg-primary-soft" : "border-transparent bg-muted"
+      }`}
+    >
       <TextInput
         value={value}
         onChangeText={(text) => onChange(cleanNumber(text, decimals))}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         keyboardType={decimals ? "decimal-pad" : "number-pad"}
         placeholder={placeholder}
         testID={testID}

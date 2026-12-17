@@ -363,7 +363,12 @@ export function TripScreen({
           />
         ) : (
           <FormStepCard n={1} title={t("trip.vehicle")} state="current">
-            <SelectBox icon="truck" placeholder={t("trip.selectVehicle")} onPress={() => open("vehicle")} />
+            <SelectBox
+              icon="truck"
+              placeholder={t("trip.selectVehicle")}
+              open={sheet === "vehicle"}
+              onPress={() => open("vehicle")}
+            />
             {!!recent.length && (
               <>
                 <Text className="font-sans text-sm text-muted-foreground">{t("trip.recentVehicles")}</Text>
@@ -403,7 +408,12 @@ export function TripScreen({
           />
         ) : (
           <FormStepCard n={2} title={t("trip.customer")} state={hasVehicle ? "current" : "todo"}>
-            <SelectBox icon="user" placeholder={t("trip.selectCustomer")} onPress={() => open("party")} />
+            <SelectBox
+              icon="user"
+              placeholder={t("trip.selectCustomer")}
+              open={sheet === "party"}
+              onPress={() => open("party")}
+            />
           </FormStepCard>
         )}
         {draft.material ? (
