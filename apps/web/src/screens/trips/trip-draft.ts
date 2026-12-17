@@ -1,5 +1,12 @@
 import type { TripCreate } from "@crusherdesk/api-client";
-import { convertQty, netKg, priceTrip, type RateType, type UnitCode } from "@crusherdesk/shared";
+import {
+  convertQty,
+  netKg,
+  priceTrip,
+  type RateType,
+  tonsPerBrass,
+  type UnitCode,
+} from "@crusherdesk/shared";
 import type { PlantInfo, PlantPrintSettings } from "@/lib/identity.ts";
 import { invalidInput, scaled } from "../operations.tsx";
 
@@ -7,7 +14,7 @@ export type Material = {
   id: string;
   label: string;
   sellUnit: UnitCode;
-  tonsPerBrassMilli: number;
+  tonsPerBrassMilli: number | null;
   gstBp?: number;
   defaultRatePaise?: number;
   royaltyRatePaise?: number;
@@ -102,11 +109,16 @@ export function buildDraft(input: {
         ? multiple
           ? undefined
           : net !== undefined
-            ? convertQty(net, "ton", material.sellUnit, material.tonsPerBrassMilli)
+            ? convertQty(net, "ton", material.sellUnit, tonsPerBrass(material.tonsPerBrassMilli))
             : vehicle.capacity
-              ? convertQty(vehicle.capacity, "brass", material.sellUnit, material.tonsPerBrassMilli)
+              ? convertQty(
+                  vehicle.capacity,
+                  "brass",
+                  material.sellUnit,
+                  tonsPerBrass(material.tonsPerBrassMilli),
+                )
               : undefined
-        : convertQty(manualQty, unit, material.sellUnit, material.tonsPerBrassMilli);
+        : convertQty(manualQty, unit, material.sellUnit, tonsPerBrass(material.tonsPerBrassMilli));
     if (qty === undefined || qty <= 0) throw invalidInput([draftField.qty(index)]);
     const manualRate = !hideMoney && rate ? requiredAmount(rate, 2, 0, draftField.rate(index)) : undefined;
     return { material, qty, unit, manualQty, manualRate, rate: input.rates[index] };
@@ -141,7 +153,7 @@ export function buildDraft(input: {
           return {
             qtyMilli: qty,
             unit: material.sellUnit,
-            tonsPerBrassMilli: material.tonsPerBrassMilli,
+            tonsPerBrassMilli: tonsPerBrass(material.tonsPerBrassMilli),
             rateType: rate?.type ?? "ex_plant",
             ratePaise,
             gstBp: material.gstBp ?? 0,

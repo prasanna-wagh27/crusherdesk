@@ -164,7 +164,7 @@ export const tripItems = pgTable(
       .references(() => trips.id, { onDelete: "cascade" }),
     materialId: uuid().notNull(),
     materialName: text().notNull(),
-    hsn: text().notNull(),
+    hsn: text(),
     qtyMilli: big().notNull(),
     unit: unitCode().notNull(),
     qtyBrassMilli: big().notNull(),

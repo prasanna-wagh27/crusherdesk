@@ -87,9 +87,9 @@ const fields: Record<Entity, Spec[]> = {
     { name: "name_en", max: 120 },
     { name: "plant_id", type: "plant" },
     { name: "sell_unit", ...units, initial: "brass" },
-    { name: "tons_per_brass_milli", blank: "omit", ...qty },
+    { name: "tons_per_brass_milli", ...qty },
     { name: "default_rate_paise", blank: "zero", ...money },
-    { name: "hsn", blank: "omit", initial: "2517", max: 8 },
+    { name: "hsn", max: 8 },
     // Percent on screen, basis points stored: "18" → 1800, "2.5" → 250.
     { name: "gst_bp", blank: "zero", scale: 2, initial: "5", range: [0, 2800, "gst_range"] },
     { name: "royalty_rate_paise", ...money },

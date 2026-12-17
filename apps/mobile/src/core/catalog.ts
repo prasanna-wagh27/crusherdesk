@@ -1,4 +1,5 @@
 import type { LocalDatabase } from "@crusherdesk/local-db";
+import { DEFAULT_TONS_PER_BRASS_MILLI } from "@crusherdesk/shared";
 import type { Plant } from "./trip.ts";
 import { type Hint, type Material, type Party, receiptOf, type Vehicle } from "./trip.ts";
 
@@ -29,7 +30,7 @@ export function catalog(db: LocalDatabase, plant: Plant, language: string) {
     WHERE deleted_at IS NULL AND type = 'customer' AND active = 1 ORDER BY name`);
   const materials = db.all<Material>(
     `SELECT id, CASE WHEN ? = 'en' THEN coalesce(name_en, name_mr) ELSE name_mr END AS name,
-    sell_unit AS unit, tons_per_brass_milli AS factor, default_rate_paise AS rate, gst_bp AS gst, royalty_rate_paise AS royalty
+    sell_unit AS unit, coalesce(tons_per_brass_milli, ${DEFAULT_TONS_PER_BRASS_MILLI}) AS factor, default_rate_paise AS rate, gst_bp AS gst, royalty_rate_paise AS royalty
     FROM materials WHERE deleted_at IS NULL AND active = 1 AND (plant_id IS NULL OR plant_id = ?) ORDER BY name`,
     language,
     plant.id,
