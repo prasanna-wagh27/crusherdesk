@@ -139,11 +139,13 @@ export function SelectBox({
   value,
   placeholder,
   hint,
+  icon,
   onPress,
   disabled,
   testID,
 }: {
   value?: string | undefined;
+  icon?: IconName;
   placeholder: string;
   hint?: string | undefined;
   onPress: () => void;
@@ -162,6 +164,7 @@ export function SelectBox({
         disabled ? "border-border opacity-50" : "border-input"
       }`}
     >
+      {icon && <Icon name={icon} tone={value ? "primary" : "muted-foreground"} />}
       <View className="flex-1">
         <Text
           numberOfLines={1}
@@ -573,4 +576,38 @@ export function cleanNumber(text: string, decimals: number) {
   const [whole = "", ...rest] = digits.split(".");
   if (!decimals || !rest.length) return whole.slice(0, 7);
   return `${whole.slice(0, 7)}.${rest.join("").slice(0, decimals)}`;
+}
+
+/**
+ * A numbered step card of a form filled in order. `current` marks the step to do now with an orange
+ * number; the others stay grey.
+ */
+export function Step({
+  n,
+  title,
+  current,
+  children,
+}: {
+  n: number;
+  title: string;
+  current?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <View className={`gap-4 rounded-2xl border bg-card p-4 ${current ? "border-primary" : "border-border"}`}>
+      <View className="flex-row items-center gap-3">
+        <View
+          className={`h-8 w-8 items-center justify-center rounded-full ${current ? "bg-primary" : "bg-muted"}`}
+        >
+          <Text
+            className={`text-sm font-strong ${current ? "text-primary-foreground" : "text-muted-foreground"}`}
+          >
+            {n}
+          </Text>
+        </View>
+        <Text className="text-base font-strong text-foreground">{title}</Text>
+      </View>
+      {children}
+    </View>
+  );
 }
