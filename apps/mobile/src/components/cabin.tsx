@@ -13,7 +13,7 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { Button, Card, Text } from "./ui/primitives.tsx";
@@ -341,8 +341,13 @@ export function ScreenShell({
   children: ReactNode;
 }) {
   const sync = syncPill(state);
+  const insets = useSafeAreaInsets();
+  // Insets come from the app-wide provider, not a native SafeAreaView: opening a sheet (a separate
+  // Android window) must never re-measure this screen and squeeze the tab bar up under the header.
   return (
-    <SafeAreaView style={styles.shell} edges={["top", "left", "right", "bottom"]}>
+    <View
+      style={[styles.shell, { paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }]}
+    >
       <View style={styles.header}>
         <Pressable
           testID={place?.onSwitch ? "cabin-plant-switch" : "cabin-place"}
@@ -382,8 +387,8 @@ export function ScreenShell({
       <KeyboardAvoidingView style={styles.flex} behavior="padding">
         {children}
       </KeyboardAvoidingView>
-      {tabs}
-    </SafeAreaView>
+      <View style={[styles.tabDock, { paddingBottom: insets.bottom }]}>{tabs}</View>
+    </View>
   );
 }
 
@@ -459,9 +464,29 @@ export function CabinSheet({
   footer?: ReactNode;
   children: ReactNode;
 }) {
+  const insets = useSafeAreaInsets();
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <SafeAreaView style={styles.overlay}>
+    // Edge-to-edge on purpose: the dim covers the whole screen and the sheet keeps clear of the
+    // status and navigation bars through the same insets as the screen behind it.
+    <Modal
+      visible
+      transparent
+      statusBarTranslucent
+      navigationBarTranslucent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: insets.top + 8,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <KeyboardAvoidingView behavior="padding" style={styles.lift}>
           <View
             style={[
@@ -483,7 +508,7 @@ export function CabinSheet({
             {footer}
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </View>
     </Modal>
   );
 }
@@ -538,6 +563,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: palette.border,
   },
+  tabDock: { flexShrink: 0, backgroundColor: palette.card },
   tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2 },
   tabMark: {
     position: "absolute",

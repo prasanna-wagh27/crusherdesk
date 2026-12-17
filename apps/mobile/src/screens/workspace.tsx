@@ -481,7 +481,7 @@ export function Workspace({
     }));
   if (closing) return <Loading text={t("cabin.working")} />;
   return (
-    <View className="flex-1 bg-background">
+    <View style={{ flex: 1, backgroundColor: palette.card }}>
       <ScreenShell
         t={t}
         printOnline={prefs.address ? printOnline : null}
