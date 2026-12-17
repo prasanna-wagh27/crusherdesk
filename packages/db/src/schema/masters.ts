@@ -25,9 +25,9 @@ export const materials = pgTable(
     nameMr: text().notNull(),
     nameEn: text(),
     sellUnit: unitCode().notNull().default("brass"),
-    tonsPerBrassMilli: integer().notNull(), // 4500 = 4.5 t per brass
+    tonsPerBrassMilli: integer(), // 4500 = 4.5 t per brass; null = standard 4.5 t
     defaultRatePaise: big().notNull(),
-    hsn: text().notNull().default("2517"),
+    hsn: text(),
     gstBp: integer().notNull().default(500),
     royaltyRatePaise: big(), // per brass: 60000 stone, 20000 M-Sand
     yieldBp: integer(),

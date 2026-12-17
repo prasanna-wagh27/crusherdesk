@@ -34,8 +34,8 @@ interface MasterRow {
   capacityBrassMilli?: number | null;
   tareKg?: number | null;
   sellUnit?: string;
-  hsn?: string;
-  tonsPerBrassMilli?: number;
+  hsn?: string | null;
+  tonsPerBrassMilli?: number | null;
   name?: string;
   phone?: string | null;
   regNo?: string;
@@ -185,8 +185,9 @@ function MasterForm({
         name_mr: f.name_mr,
         ...((row || f.rate) && { default_rate_paise: Math.round(Number(f.rate) * 100) }),
         ...((row || f.gst) && { gst_bp: Math.round(Number(f.gst) * 100) }),
-        ...(f.tons_per_brass && { tons_per_brass_milli: Math.round(Number(f.tons_per_brass) * 1000) }),
-        ...(f.hsn && { hsn: f.hsn }),
+        // Blank stays blank: a cleared field saves as empty (null = standard 4.5 t for conversions).
+        tons_per_brass_milli: f.tons_per_brass ? Math.round(Number(f.tons_per_brass) * 1000) : null,
+        hsn: f.hsn.trim() || null,
       };
     return {
       type: partyType(kind),
@@ -302,18 +303,11 @@ function MasterForm({
                 />
               </Field>
               <Field label="HSN" htmlFor={`${prefix}m-hsn`}>
-                <Input
-                  id={`${prefix}m-hsn`}
-                  placeholder="2517"
-                  pattern="\d{4,8}"
-                  value={f.hsn}
-                  onChange={set("hsn")}
-                />
+                <Input id={`${prefix}m-hsn`} pattern="\d{4,8}" value={f.hsn} onChange={set("hsn")} />
               </Field>
               <Field label="Tons per brass" htmlFor={`${prefix}m-tpb`}>
                 <Input
                   id={`${prefix}m-tpb`}
-                  placeholder="4.5"
                   type="number"
                   min={0.001}
                   step="0.001"

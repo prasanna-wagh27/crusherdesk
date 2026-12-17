@@ -86,8 +86,8 @@ create type rate_type as enum ('ex_plant','material_plus_freight');
 
 create table materials (STD, plant_id uuid,                         -- null = all plants
   name_mr text not null, name_en text, sell_unit unit_code not null default 'brass',
-  tons_per_brass_milli int not null, default_rate_paise bigint not null,
-  hsn text not null default '2517', gst_bp int not null default 500,
+  tons_per_brass_milli int, default_rate_paise bigint not null,         -- migration 0017: blank = standard 4.5 t for conversions
+  hsn text, gst_bp int not null default 500,                         -- migration 0017: no default, blank stays blank
   royalty_rate_paise bigint,                                        -- per brass: 60000 stone, 20000 M-Sand
   yield_bp int, opening_stock_milli bigint not null default 0, low_stock_milli bigint,
   active boolean not null default true);
@@ -180,7 +180,7 @@ create index on trips (account_id, server_seq);
 create index on trips (account_id, status) where status in ('printed','entered');
 
 create table trip_items (STD, trip_id uuid not null references trips(id) on delete cascade,
-  material_id uuid not null, material_name text not null, hsn text not null,
+  material_id uuid not null, material_name text not null, hsn text,   -- null when the material has no HSN
   qty_milli bigint not null, unit unit_code not null, qty_brass_milli bigint not null, qty_ton_milli bigint not null,
   tons_per_brass_milli int not null, rate_id uuid, rate_type rate_type not null, rate_paise bigint not null,
   gross_paise bigint not null,                                      -- roundDiv(qty*rate,1000)

@@ -328,7 +328,8 @@ describe("the other sheets", () => {
     expect(mats.find((m) => m.nameMr === "Plain stone")).toMatchObject({
       sellUnit: "brass",
       defaultRatePaise: 0,
-      tonsPerBrassMilli: 4500,
+      tonsPerBrassMilli: null,
+      hsn: null,
     });
   });
 

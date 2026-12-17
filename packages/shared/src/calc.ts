@@ -9,6 +9,13 @@ import { assertSafeInt, MILLI, mulRoundDiv, safeSum } from "./money.ts";
 
 type CreditPolicyValue = "off" | "warn" | "block";
 
+/** Standard tons per brass, used when a material leaves its own factor blank. */
+export const DEFAULT_TONS_PER_BRASS_MILLI = 4500;
+
+/** A material's own tons per brass, or the standard 4.5 t when it has none. */
+export const tonsPerBrass = (milli: number | null | undefined): number =>
+  milli ?? DEFAULT_TONS_PER_BRASS_MILLI;
+
 /** Brass per one unit, as an exact fraction [num, den]: 1 brass = 100 cft = tonsPerBrass t. */
 function brassPerUnit(unit: UnitCode, tonsPerBrassMilli: number): [number, number] {
   if (unit === "brass") return [1, 1];

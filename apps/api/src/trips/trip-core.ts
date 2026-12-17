@@ -19,6 +19,7 @@ import {
   stripFields,
   TRIP_ITEM_MONEY_FIELDS,
   TRIP_MONEY_FIELDS,
+  tonsPerBrass,
   UnitCode,
 } from "@crusherdesk/shared";
 import {
@@ -288,7 +289,7 @@ export async function resolveTrip(
     const m = materialById.get(it.material_id)!;
     const o = kept[k];
     const unit = o ? o.unit : m.sellUnit;
-    const tpb = o ? o.tonsPerBrassMilli : m.tonsPerBrassMilli;
+    const tpb = o ? o.tonsPerBrassMilli : tonsPerBrass(m.tonsPerBrassMilli);
     let qtyMilli: number;
     if (it.qty_milli !== undefined) {
       qtyMilli = convertQty(it.qty_milli, it.unit ?? unit, unit, tpb);

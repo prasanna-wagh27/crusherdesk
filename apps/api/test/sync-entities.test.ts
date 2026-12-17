@@ -130,6 +130,24 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
     expect(await count("audit_log", `entity_id = '${m.entity_id}'`)).toBe(2);
   });
 
+  it("a new material keeps tons per brass and HSN blank; clearing them on edit saves them as empty", async () => {
+    const m = op("materials", { name_mr: "Blank Stone" });
+    expect(await first(owner, m)).toMatchObject({ status: "applied", version: 1 });
+    const read = async () =>
+      (
+        await as(h, T, (tx) => tx.select().from(schema.materials).where(eq(schema.materials.id, m.entity_id)))
+      )[0]!;
+    expect(await read()).toMatchObject({ tonsPerBrassMilli: null, hsn: null, defaultRatePaise: 0 });
+    expect(await first(owner, upsertOf(m, 1, { tons_per_brass_milli: 4200, hsn: "2517" }))).toMatchObject({
+      status: "applied",
+    });
+    expect(await read()).toMatchObject({ tonsPerBrassMilli: 4200, hsn: "2517" });
+    expect(await first(owner, upsertOf(m, 2, { tons_per_brass_milli: null, hsn: null }))).toMatchObject({
+      status: "applied",
+    });
+    expect(await read()).toMatchObject({ tonsPerBrassMilli: null, hsn: null });
+  });
+
   it("operators and Hide Money members cannot touch materials or rate cards; bad payloads are validation errors", async () => {
     expect(await first(op1, material())).toMatchObject({ status: "rejected", code: "forbidden" });
     expect(await first(opHM, material())).toMatchObject({ status: "rejected", code: "forbidden" });

@@ -566,3 +566,8 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - `apps/mobile/maestro/cabin-layout.yaml` opens the diesel register from More, switches machine and truck filters, opens New entry, returns to the list and checks the New Trip vehicle dropdown.
 - On Android, check the owner shortcuts, cash tabs, search and date range, the three trip filters and the vehicle and customer dropdowns. Verify that a new cash entry appears in its own tab and that closing a dropdown leaves the other fields intact.
 - `apps/mobile/test/engine-sync.test.ts` checks immediate offline language switching, local persistence and retry after a failed preference update.
+
+### Material tons per brass and HSN start blank
+
+- [x] A material created without tons per brass or HSN keeps both blank, and clearing them on edit saves them as empty — `apps/api/test/sync-entities.test.ts`, `apps/api/test/import.test.ts`
+- [x] A trip on a material with blank tons per brass converts at the standard 4.5 t and keeps HSN empty on the line — `apps/api/test/trips.test.ts`

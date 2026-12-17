@@ -461,3 +461,21 @@ describe("POST /v1/trips: Hide Money", () => {
     expect(stored).toMatchObject({ pricingSource: "server", totalPaise: 980_000 });
   });
 });
+
+describe("materials with blank tons per brass and HSN", () => {
+  it("a material with blank tons per brass and HSN converts at the standard 4.5 t and keeps HSN empty", async () => {
+    const blank = newId();
+    await withTenant(dbh.db, ids.account, (tx) =>
+      tx
+        .insert(schema.materials)
+        .values({ id: blank, accountId: ids.account, nameMr: "Blank", defaultRatePaise: 0 }),
+    );
+    const res = await post(
+      ownerHeaders,
+      trip({ items: [{ material_id: blank }], gross_kg: 24_750, tare_kg: 9_000 }),
+    );
+    expect(res.statusCode).toBe(201);
+    // 15.75 t ÷ 4.5 t/brass = 3.5 brass
+    expect(res.json().items[0]).toMatchObject({ qtyMilli: 3500, tonsPerBrassMilli: 4500, hsn: null });
+  });
+});
