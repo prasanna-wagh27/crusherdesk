@@ -164,6 +164,11 @@ export function SelectionSheet({
       footer={
         matches.length > 0 && addButton ? (
           <View className="border-t border-border px-4 pt-3 pb-2">{addButton}</View>
+        ) : plate && add && !search ? (
+          <View className="flex-row items-center gap-2 border-t border-border px-4 pt-3 pb-2">
+            <Icon name="plus-circle" size={20} tone="primary" />
+            <CabinText className="flex-1">{t("mobile.add.typePlate")}</CabinText>
+          </View>
         ) : undefined
       }
     >

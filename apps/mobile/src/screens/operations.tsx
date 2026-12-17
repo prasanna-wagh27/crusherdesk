@@ -1,5 +1,5 @@
 import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
-import { addDays, businessDateIST, can } from "@crusherdesk/shared";
+import { addDays, businessDateIST, can, formatReg } from "@crusherdesk/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -239,123 +239,140 @@ export function TodayScreen({
           <CabinText style={kit.muted}>{t("trips.empty")}</CabinText>
         </Section>
       )}
-      {entries.length > 0 && (
-        <CabinCard style={styles.money}>
-          {entries.slice(0, limit).map(({ id, row, receipt, mismatch }, index) => {
-            const ref = row.challanNo ?? receipt?.slip.challanNo;
-            const status = tripStatus(row.status, printer);
-            const when = String(row.deviceAt ?? receipt?.slip.deviceAt ?? "");
-            const time = Number.isFinite(Date.parse(when))
-              ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
-              : "";
-            const mode = entryValue(row, receipt) === null ? null : (row.payMode ?? receipt?.slip.payMode);
-            const amount = entryValue(row, receipt);
-            const openRow = expanded === id;
-            const items = (receipt?.slip.items ?? []).map((item) =>
-              [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(" · "),
-            );
-            const ended = endedTrip(row.status);
-            // A slip printed before a quantity change uploads would show the old figures, so it waits, and says why.
-            const editWaiting =
-              printer &&
-              openRow &&
-              !ended &&
-              session.db.one(
-                "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
-                id,
-              ) !== undefined;
-            const canPrint = printer && Boolean(receipt?.slip.challanNo && !ended && !editWaiting);
-            return (
-              <View
-                key={id}
-                style={[
-                  styles.trip,
-                  index > 0 && styles.divider,
-                  openRow && styles.openRow,
-                  ended && styles.ended,
-                ]}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: openRow }}
-                  onPress={() => setExpanded(openRow ? undefined : id)}
-                  style={styles.tripHead}
+      {byDate(entries.slice(0, limit), (e) => String(e.row.businessDate ?? "")).map((group) => (
+        <View key={group.date || "unknown"} style={styles.day}>
+          {!!group.date && (
+            <DateBand
+              title={dayLabel(group.date, today, t)}
+              right={t("common.trips", { n: group.rows.filter((e) => !endedTrip(e.row.status)).length })}
+            />
+          )}
+          <CabinCard style={styles.money}>
+            {group.rows.map(({ id, row, receipt, mismatch }, index) => {
+              const ref = row.challanNo ?? receipt?.slip.challanNo;
+              const status = tripStatus(row.status, printer);
+              const when = String(row.deviceAt ?? receipt?.slip.deviceAt ?? "");
+              const time = Number.isFinite(Date.parse(when))
+                ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
+                : "";
+              const mode = entryValue(row, receipt) === null ? null : (row.payMode ?? receipt?.slip.payMode);
+              const amount = entryValue(row, receipt);
+              const openRow = expanded === id;
+              const items = (receipt?.slip.items ?? []).map((item) =>
+                [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(
+                  " · ",
+                ),
+              );
+              const ended = endedTrip(row.status);
+              // A slip printed before a quantity change uploads would show the old figures, so it waits, and says why.
+              const editWaiting =
+                printer &&
+                openRow &&
+                !ended &&
+                session.db.one(
+                  "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
+                  id,
+                ) !== undefined;
+              const canPrint = printer && Boolean(receipt?.slip.challanNo && !ended && !editWaiting);
+              return (
+                <View
+                  key={id}
+                  style={[
+                    styles.trip,
+                    index > 0 && styles.divider,
+                    openRow && styles.openRow,
+                    ended && styles.ended,
+                  ]}
                 >
-                  <View style={styles.flex}>
-                    <CabinText strong style={styles.detail} numberOfLines={openRow ? undefined : 1}>
-                      {String(row.partyName ?? receipt?.slip.partyName ?? row.vehicleReg ?? "—")}
-                    </CabinText>
-                    <CabinText numberOfLines={openRow ? undefined : 2}>
-                      {[row.vehicleReg ?? receipt?.slip.vehicleReg, ...items].filter(Boolean).join(" · ")}
-                    </CabinText>
-                    <CabinText style={kit.muted}>
-                      {[range === "week" && row.businessDate, time, ref ?? t("cabin.numberPending")]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </CabinText>
-                  </View>
-                  <View style={styles.owedBox}>
-                    {showMoney && amount !== null && <CabinText strong>{formatPaise(amount)}</CabinText>}
-                    {showMoney && typeof mode === "string" && !ended && (
-                      <Badge title={t(`payment.${mode}`)} tone={mode === "credit" ? "warning" : "success"} />
-                    )}
-                    {(ended || openRow || (printer && !mode)) && (
-                      <Badge title={t(status.key)} tone={status.tone} />
-                    )}
-                  </View>
-                </Pressable>
-                {openRow &&
-                  showMoney &&
-                  receipt?.slip.items.map((item, i) => (
-                    <Row
-                      first
-                      key={JSON.stringify([
-                        item.materialName,
-                        item.unit,
-                        item.qtyMilli,
-                        Array.isArray(receipt.payload.items) ? receipt.payload.items[i]?.id : undefined,
-                      ])}
-                      title={item.materialName}
-                      detail={`${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`}
-                      right={
-                        item.ratePaise ? (
-                          <CabinText strong>
-                            {[formatPaise(item.ratePaise), t(`units.${item.unit}`)].join(" / ")}
-                          </CabinText>
-                        ) : undefined
-                      }
-                    />
-                  ))}
-                {mismatch && <Notice tone="warning" text={t("cabin.ocrMismatch")} />}
-                {printer && editWaiting && receipt && (
-                  <Notice tone="secondary" text={t("cabin.printAfterEdit")} />
-                )}
-                {openRow && (canPrint || canEndTrip(session, row)) && (
-                  <View style={kit.pair}>
-                    {canPrint && receipt && (
-                      <CabinButton
-                        tone="secondary"
-                        disabled={printing}
-                        title={t(receipt.status === "entered" ? "cabin.print" : "cabin.reprint")}
-                        onPress={() => onPrint(receipt)}
-                        style={kit.grow}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: openRow }}
+                    onPress={() => setExpanded(openRow ? undefined : id)}
+                    style={styles.tripHead}
+                  >
+                    <View style={styles.flex}>
+                      <CabinText strong style={styles.detail} numberOfLines={openRow ? undefined : 1}>
+                        {String(
+                          row.partyName ??
+                            receipt?.slip.partyName ??
+                            (formatReg(String(row.vehicleReg ?? "")) || "—"),
+                        )}
+                      </CabinText>
+                      <CabinText numberOfLines={openRow ? undefined : 2}>
+                        {[formatReg(String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "")), ...items]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </CabinText>
+                      <CabinText style={kit.muted}>
+                        {[time, ref ?? t("cabin.numberPending")].filter(Boolean).join(" · ")}
+                      </CabinText>
+                    </View>
+                    <View style={styles.owedBox}>
+                      {showMoney && amount !== null && <CabinText strong>{formatPaise(amount)}</CabinText>}
+                      {showMoney && typeof mode === "string" && !ended && (
+                        <Badge
+                          title={t(`payment.${mode}`)}
+                          tone={mode === "credit" ? "warning" : "success"}
+                        />
+                      )}
+                      {(ended || openRow || (printer && !mode)) && (
+                        <Badge title={t(status.key)} tone={status.tone} />
+                      )}
+                    </View>
+                  </Pressable>
+                  {openRow &&
+                    showMoney &&
+                    receipt?.slip.items.map((item, i) => (
+                      <Row
+                        first
+                        key={JSON.stringify([
+                          item.materialName,
+                          item.unit,
+                          item.qtyMilli,
+                          Array.isArray(receipt.payload.items) ? receipt.payload.items[i]?.id : undefined,
+                        ])}
+                        title={item.materialName}
+                        detail={`${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`}
+                        right={
+                          item.ratePaise ? (
+                            <CabinText strong>
+                              {[formatPaise(item.ratePaise), t(`units.${item.unit}`)].join(" / ")}
+                            </CabinText>
+                          ) : undefined
+                        }
                       />
-                    )}
-                    {canEndTrip(session, row) && (
-                      <CabinButton
-                        title={`⋯ ${t("nav.more")}`}
-                        label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
-                        onPress={() => setMenu(id)}
-                        style={canPrint ? styles.more : kit.grow}
-                      />
-                    )}
-                  </View>
-                )}
-              </View>
-            );
-          })}
-        </CabinCard>
-      )}
+                    ))}
+                  {mismatch && <Notice tone="warning" text={t("cabin.ocrMismatch")} />}
+                  {printer && editWaiting && receipt && (
+                    <Notice tone="secondary" text={t("cabin.printAfterEdit")} />
+                  )}
+                  {openRow && (canPrint || canEndTrip(session, row)) && (
+                    <View style={kit.pair}>
+                      {canPrint && receipt && (
+                        <CabinButton
+                          tone="secondary"
+                          disabled={printing}
+                          title={t(receipt.status === "entered" ? "cabin.print" : "cabin.reprint")}
+                          onPress={() => onPrint(receipt)}
+                          style={kit.grow}
+                        />
+                      )}
+                      {canEndTrip(session, row) && (
+                        <CabinButton
+                          title={`⋯ ${t("nav.more")}`}
+                          label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
+                          onPress={() => setMenu(id)}
+                          style={canPrint ? styles.more : kit.grow}
+                        />
+                      )}
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+          </CabinCard>
+        </View>
+      ))}
       {entries.length > limit && <CabinButton title={t("nav.more")} onPress={() => setLimit(limit + 40)} />}
       {menu && (
         <CabinSheet t={t} title={t("nav.more")} onClose={() => setMenu(undefined)}>
@@ -1480,6 +1497,7 @@ function customerBalance(t: T, paise: number) {
 }
 
 const styles = StyleSheet.create({
+  day: { gap: 8 },
   flex: { flex: 1, minWidth: 0 },
   trip: { paddingHorizontal: 16, paddingVertical: 13, gap: 6 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: -6 },

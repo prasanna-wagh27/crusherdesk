@@ -217,6 +217,8 @@ export function PickerSheet({
     label: (typed: string) => string;
     onAdd: (typed: string) => void;
     valid?: (typed: string) => boolean;
+    /** When the new item must be typed (a vehicle number), says so above the list. */
+    hint?: string;
   };
   emptyText: string;
   /** Vehicle numbers: search ignores spaces and dashes and types capitals. */
@@ -257,6 +259,15 @@ export function PickerSheet({
           />
         </Input>
         <ActionsheetScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-1">
+          {add && !typed && add.valid && !!add.hint && (
+            <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3 py-3">
+              <Icon name="plus-circle" tone="primary" />
+              <Text className="font-sans flex-1 text-base text-foreground">{add.hint}</Text>
+            </View>
+          )}
+          {add && !typed && !add.valid && (
+            <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
+          )}
           {canAdd && (
             <Pressable
               accessibilityRole="button"
@@ -300,9 +311,6 @@ export function PickerSheet({
           })}
           {!shown.length && !canAdd && (
             <Text className="font-sans py-6 text-center text-base text-muted-foreground">{emptyText}</Text>
-          )}
-          {!options.length && add && !typed && (
-            <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
           )}
         </ActionsheetScrollView>
       </ActionsheetContent>

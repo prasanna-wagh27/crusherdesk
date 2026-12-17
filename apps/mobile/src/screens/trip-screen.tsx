@@ -553,6 +553,7 @@ export function TripScreen({
         add={{
           label: (typed) => t("mobile.add.plate", { plate: formatReg(typed) }),
           valid: vehicleOk,
+          hint: t("mobile.add.typePlate"),
           onAdd: (typed) => choose(normalizeReg(typed)),
         }}
       />

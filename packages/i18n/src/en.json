@@ -1896,5 +1896,6 @@
   "mobile.trip.next": "Next",
   "mobile.trip.left": "Still to fill",
   "mobile.trip.cash": "Cash received",
-  "mobile.trip.moreMaterial": "Another material"
+  "mobile.trip.moreMaterial": "Another material",
+  "mobile.add.typePlate": "New vehicle? Type its number above, like MH-06-AT-8766"
 }
