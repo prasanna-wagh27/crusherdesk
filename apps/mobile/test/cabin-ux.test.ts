@@ -18,6 +18,7 @@ import {
   brassToTonsMilli,
   fuelLog,
   saveBoulder,
+  saveFuel,
   todayFuel,
 } from "../src/core/operations.ts";
 import type { CabinSession } from "../src/core/session.ts";
@@ -258,6 +259,18 @@ describe("diesel log", () => {
       extra.machine ?? null,
       extra.amount ?? null,
     );
+
+  it("includes offline saves until the server row arrives, without double counting", () => {
+    const s = session();
+    fuel("first", "2026-12-17", { reg: "MH12AA0001", litres: 30_000 });
+    const id = saveFuel(s, plantId, { target: "truck", reg: "MH12AA0002", litres: "15" }, now);
+    const total = () => todayFuel(s, plantId, now).reduce((sum, row) => sum + row.litresMilli, 0);
+    expect(total()).toBe(45_000);
+    expect(fuelLog(s, "other", "2026-12-17", "2026-12-17")).toEqual([]);
+    expect(fuelLog(s, plantId, "2026-12-17", "2026-12-17", "machine")).toEqual([]);
+    fuel(id, "2026-12-17", { reg: "MH12AA0002", litres: 15_000 });
+    expect(total()).toBe(45_000);
+  });
 
   it("lists a date range newest first, by trucks or machines, with amounts only for money viewers", () => {
     fixture.db.replace("machinery", { id: "m1", name: "JCB", plantId });

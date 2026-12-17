@@ -685,10 +685,25 @@ export function fuelLog(
     .all<Record<string, unknown>>(
       `SELECT f.id, f.business_date, f.litres_milli, f.amount_paise, f.pay_method, f.status, f.odometer_km,
          f.hour_meter_tenth, f.machinery_id, COALESCE(f.vehicle_reg, v.reg_no, m.name) AS name
-       FROM fuel_entries f
+       FROM (
+         SELECT id, plant_id, business_date, device_at, vehicle_id, vehicle_reg, machinery_id,
+                litres_milli, amount_paise, pay_method, status, odometer_km, hour_meter_tenth
+         FROM fuel_entries WHERE deleted_at IS NULL
+         UNION ALL
+         SELECT entity_id, json_extract(optimistic_row,'$.plantId'), json_extract(optimistic_row,'$.businessDate'),
+                json_extract(optimistic_row,'$.deviceAt'), json_extract(optimistic_row,'$.vehicleId'),
+                json_extract(optimistic_row,'$.vehicleReg'), json_extract(optimistic_row,'$.machineryId'),
+                json_extract(optimistic_row,'$.litresMilli'), json_extract(optimistic_row,'$.amountPaise'),
+                json_extract(optimistic_row,'$.payMethod'), json_extract(optimistic_row,'$.status'),
+                json_extract(optimistic_row,'$.odometerKm'), json_extract(optimistic_row,'$.hourMeterTenth')
+         FROM outbox o
+         WHERE entity = 'fuel_entries' AND action = 'upsert' AND optimistic_row IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM fuel_entries WHERE id = o.entity_id)
+           AND sequence = (SELECT MAX(sequence) FROM outbox WHERE entity = o.entity AND entity_id = o.entity_id)
+       ) f
        LEFT JOIN vehicles v ON v.id = f.vehicle_id
        LEFT JOIN machinery m ON m.id = f.machinery_id
-       WHERE f.plant_id = ? AND f.business_date BETWEEN ? AND ? AND f.deleted_at IS NULL
+       WHERE f.plant_id = ? AND f.business_date BETWEEN ? AND ?
          AND (? IS NULL OR (f.machinery_id IS NOT NULL) = (? = 'machine'))
        ORDER BY f.business_date DESC, f.device_at DESC, f.id DESC`,
       plant,
