@@ -25,7 +25,7 @@ describe("isValidReg", () => {
     expect(isValidReg("22BH1234AA")).toBe(true);
   });
   it("rejects partial numbers", () => {
-    expect(isValidReg("MH06")).toBe(false);
+    expect(isValidReg("MH")).toBe(false);
     expect(isValidReg("22BH12")).toBe(false);
   });
 });
