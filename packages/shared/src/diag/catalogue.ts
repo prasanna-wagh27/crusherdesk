@@ -29,6 +29,8 @@ export const DIAG_EVENTS = {
   "infra.http.request": { keys: { method: HTTP_METHODS, route: "code", status: "count", dur_ms: "ms" } },
   "infra.http.error": { keys: { route: "code", status: "count", code: "code", error_class: "code" } },
   "infra.diag.partitions": { keys: { created: "count", dur_ms: "ms" } },
+  // An error event from a long-lived client (database pool, job worker) that would otherwise crash the process.
+  "infra.error": { keys: { source: "code", error_class: "code", code: "code" } },
   "auth.login.ok": { keys: { method: { enum: ["phone", "email"] } } },
   "auth.login.failed": { keys: { method: { enum: ["phone", "email"] }, code: "code" } },
   "job.start": { keys: { queue: "code", job_id: "code", attempt: "count" } },

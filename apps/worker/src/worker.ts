@@ -19,6 +19,8 @@ const { db, close: closeDb } = createDb({
   connectionString: env.DATABASE_URL,
   max: 4,
   applicationName: "crusherdesk-worker",
+  onError: (error) =>
+    logEvent(log, "error", "infra.error", { source: "db.pool", error_class: error.name, code: error.code }),
 });
 // BullMQ workers need maxRetriesPerRequest: null on their blocking connection.
 const connection = new Redis(env.VALKEY_URL, { maxRetriesPerRequest: null });
@@ -173,7 +175,15 @@ const workers = [
   ),
 ];
 
+// A Redis blip emits "error" on queues and workers; with no listener Node would crash the process.
+for (const q of [diagQueue, purgeQueue, nightlyQueue])
+  q.on("error", (err) =>
+    logEvent(log, "error", "infra.error", { source: `queue.${q.name}`, error_class: err.name }),
+  );
 for (const w of workers) {
+  w.on("error", (err) => {
+    logEvent(log, "error", "infra.error", { source: `worker.${w.name}`, error_class: err.name });
+  });
   w.on("failed", (job, err) => {
     logEvent(log, "error", "job.failed", {
       queue: w.name,

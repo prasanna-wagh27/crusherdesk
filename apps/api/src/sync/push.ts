@@ -85,7 +85,8 @@ function rejectCode(err: unknown): ErrorCode | null {
   if (code === "23505") return "duplicate_key";
   if (code === "23503") return "not_found";
   if (typeof code === "string" && /^2[23][0-9A-Z]{3}$/.test(code)) return "validation";
-  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof SyntaxError) return "internal";
+  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof SyntaxError)
+    return "internal";
   return null;
 }
 

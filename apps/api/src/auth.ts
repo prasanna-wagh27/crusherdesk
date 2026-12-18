@@ -105,7 +105,13 @@ export function createAuth(cfg: AuthConfig) {
       otpSignIn(tf),
       bearer(),
     ],
-    session: { additionalFields: { loginMethod: { type: "string", required: false, input: false } } },
+    // Spec logging-security "Session length": 30 days sliding for the app (bearer token), refreshed once a
+    // day of use. Browser sessions are cut at 12 h by loadMember (member.ts).
+    session: {
+      expiresIn: 30 * 24 * 60 * 60,
+      updateAge: 24 * 60 * 60,
+      additionalFields: { loginMethod: { type: "string", required: false, input: false } },
+    },
     advanced: { useSecureCookies: cfg.production },
   });
 }

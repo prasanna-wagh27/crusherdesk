@@ -583,3 +583,13 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 
 - [x] A material created without tons per brass or HSN keeps both blank, and clearing them on edit saves them as empty — `apps/api/test/sync-entities.test.ts`, `apps/api/test/import.test.ts`
 - [x] A trip on a material with blank tons per brass converts at the standard 4.5 t and keeps HSN empty on the line — `apps/api/test/trips.test.ts`
+
+## Pre-go-live review fixes (Android, sync, backend)
+
+- [x] A required proof photo is waived while storage pauses photos: cash, boulder and diesel entries save with `photo_skipped` — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/cabin-ux.test.ts`
+- [x] A failed push still pulls, then reports the error — `packages/sync/test/sync.test.ts`
+- [x] Number top-ups skip series the login may not number, and one refused series does not stop the rest — `packages/sync/test/sync.test.ts`
+- [x] A photo that can never upload (file gone, server refusal) leaves the queue; one blocked by a server outage keeps retrying — `packages/sync/test/background.test.ts`
+- [x] Trusted time counts across deep sleep and ignores a phone clock set back — `packages/sync/test/clock.test.ts`
+- [ ] Server: `photo_skipped` accepted with the owner flag; unknown handler errors reject one op (`internal`); data errors (class 22/23) reject as `validation`; 5 wrong passwords lock that login for 15 min; closed accounts refused; browser sessions end after 12 h — API tests not yet written (need Postgres + Valkey)
+- [ ] On a real Android phone: printer scan with screen off mid-scan, Bluetooth permission set to "don't ask again", Bluetooth off, camera kill-and-restore of the slip photo, print on the New Architecture build

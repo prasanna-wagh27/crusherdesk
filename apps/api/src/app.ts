@@ -116,7 +116,12 @@ export async function buildApp(deps: AppDeps) {
   app.get("/v1/openapi.json", { schema: { hide: true } }, async () => app.swagger());
 
   await app.register(healthRoutes, { db: deps.db, redis: deps.redis });
-  await app.register(authRoutes, { auth: deps.auth, baseURL: deps.env.PUBLIC_API_URL, db: deps.db });
+  await app.register(authRoutes, {
+    auth: deps.auth,
+    baseURL: deps.env.PUBLIC_API_URL,
+    db: deps.db,
+    redis: deps.redis,
+  });
   const otp: OtpProvider =
     deps.env.OTP_PROVIDER === "minimoth"
       ? createMiniMothOtp({

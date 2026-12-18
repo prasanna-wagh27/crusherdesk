@@ -90,6 +90,7 @@ export function reportRange(
   return { from, to };
 }
 
+const WEB_SESSION_MS = 12 * 60 * 60 * 1000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function webHeaders(req: FastifyRequest): Headers {
@@ -106,8 +107,16 @@ export async function loadMember(
   req: FastifyRequest,
   opts: { requireDevice: boolean } = { requireDevice: true },
 ): Promise<Member> {
-  const session = await deps.auth.api.getSession({ headers: webHeaders(req) });
+  const headers = webHeaders(req);
+  const session = await deps.auth.api.getSession({ headers });
   if (!session) throw new AppError("unauthorized");
+  // Browsers (cookie sessions; the app sends a bearer token) sign in again after 12 h, so a shared office
+  // PC doesn't stay signed in for weeks. The session is ended, so the web's next check shows sign-in.
+  const bearer = /^Bearer\s/i.test(req.headers.authorization ?? "");
+  if (!bearer && Date.now() - new Date(session.session.createdAt).getTime() > WEB_SESSION_MS) {
+    await deps.auth.api.signOut({ headers }).catch(() => undefined);
+    throw new AppError("unauthorized", { reason: "session_expired" });
+  }
 
   const found = await deps.db.execute<{
     account_id: string;
@@ -133,7 +142,9 @@ export async function loadMember(
   }
   if (live.length !== 1) throw new AppError("forbidden");
   const { account_id: accountId, user_id: userId, account_status: accountStatus } = live[0]!;
-  if (accountStatus === "suspended") throw new AppError("forbidden", { reason: "account_suspended" });
+  // A closed company is shut like a suspended one: no reads, writes or logins.
+  if (accountStatus === "suspended" || accountStatus === "closed")
+    throw new AppError("forbidden", { reason: "account_suspended" });
 
   const header = req.headers["x-device-id"];
   const deviceId = typeof header === "string" && UUID_RE.test(header) ? header : null;

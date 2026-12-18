@@ -185,6 +185,7 @@ export function otpErrorKey(error: unknown): string | null {
   if (reason === "not_registered") return "login.notRegistered";
   if (reason === "otp_cooldown") return "login.otpWait";
   if (reason === "otp_locked") return "login.otpLocked";
+  if (reason === "password_locked") return "login.passwordLocked";
   if (keys.includes("otp_invalid")) return "login.otpInvalid";
   if (error.code === "validation") return "login.mobileInvalid";
   if (

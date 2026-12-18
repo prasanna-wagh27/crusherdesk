@@ -959,6 +959,7 @@
   "login.mobileInvalid": "Enter a 10-digit mobile number.",
   "login.notRegistered": "This mobile number is not registered. Ask your owner to add you.",
   "login.otpInvalid": "Wrong or expired OTP.",
+  "login.passwordLocked": "Too many wrong passwords. Try again in 15 minutes or use OTP.",
   "login.otpLocked": "Too many wrong tries. Try again in 15 minutes or use your password.",
   "login.otpWait": "Please wait a minute before asking for a new OTP.",
   "login.otpBusy": "OTP could not be sent now. Try again later or use your password.",

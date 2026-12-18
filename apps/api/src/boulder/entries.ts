@@ -166,14 +166,16 @@ export async function saveBoulderEntry(
   if (!can(member, "boulder.create", p.plant_id) || !member.plantIds.includes(p.plant_id))
     throw new AppError("forbidden");
   if (hiddenMoney(member, p)) throw new AppError("forbidden", { reason: "hide_money" });
-  if ((p.paid_now_paise ?? 0) > 0 && !p.supplier_id)
-    throw new AppError("validation", { fields: ["payload/paid_now_paise"], keys: ["own_quarry_no_payment"] });
   if (p.status === "cancelled" && !p.cancelled_reason)
     throw new AppError("validation", { keys: ["reason_required"] });
 
   const existing = (await findRow(tx, schema.boulderEntries as never, accountId, args.entityId)) as
     | BoulderRow
     | undefined;
+  // Checked on the value that will be saved: an edit that drops the supplier and leaves out paid_now
+  // keeps the saved amount (below), which the database's boulder_paid_now_chk would refuse.
+  if ((p.paid_now_paise ?? existing?.paidNowPaise ?? 0) > 0 && !p.supplier_id)
+    throw new AppError("validation", { fields: ["payload/paid_now_paise"], keys: ["own_quarry_no_payment"] });
   const stamp = new Date(p.device_at);
   const businessDate = existing?.businessDate ?? businessDateIST(stamp);
   if (existing) {

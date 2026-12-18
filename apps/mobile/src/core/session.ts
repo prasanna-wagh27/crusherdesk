@@ -277,7 +277,11 @@ export function sessionService(
     ): Promise<{ kind: "totp" } | { kind: "ready"; session: CabinSession }> {
       await finishWipe();
       const action = authCredentials(id, password);
-      const response = await apiWith().auth(action.path, "POST", action.body);
+      const response = await apiWith()
+        .auth(action.path, "POST", action.body)
+        .catch((error: unknown) => {
+          throw otpErrorKey(error) === "login.passwordLocked" ? new Error("login.passwordLocked") : error;
+        });
       const body = (await response.clone().json()) as { twoFactorRedirect?: boolean };
       if (body.twoFactorRedirect) return { kind: "totp" };
       return { kind: "ready", session: await authenticated(response) };

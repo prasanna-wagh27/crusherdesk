@@ -34,7 +34,9 @@ export async function registeredAuthUser(db: Db, phone: string): Promise<string 
   const found = await db.execute<{ active: boolean; account_status: string }>(
     sql`select active, account_status from member_accounts(${u.id})`,
   );
-  return found.rows.some((r) => r.active && r.account_status !== "suspended") ? u.id : null;
+  return found.rows.some((r) => r.active && r.account_status !== "suspended" && r.account_status !== "closed")
+    ? u.id
+    : null;
 }
 
 /**
