@@ -133,6 +133,24 @@ it("enrolls the owner via the real browser auth routes, then accepts a fresh cod
   });
   expect(recovery.statusCode).toBe(200);
   expect(recovery.headers["cache-control"]).toBe("no-store");
+
+  // The Android app: its HTTP stack replays the two-factor cookie without an Origin, and it reads the
+  // bearer token from set-auth-token.
+  const appChallenge = await h.app.inject({
+    method: "POST",
+    url: "/v1/auth/sign-in/phone-number",
+    payload: { phoneNumber: org.ownerPhone, password: PASSWORD },
+  });
+  expect(appChallenge.json()).toMatchObject({ twoFactorRedirect: true });
+  const fresh = await h.auth.api.generateTOTP({ body: { secret } });
+  const app = await h.app.inject({
+    method: "POST",
+    url: "/v1/auth/two-factor/verify-totp",
+    headers: { cookie: cookies(appChallenge) },
+    payload: { code: fresh.code },
+  });
+  expect(app.statusCode).toBe(200);
+  expect(app.headers["set-auth-token"]).toBeTruthy();
 });
 
 it("uses the plant role setting for closing and a scoped override for trip creation", async () => {
