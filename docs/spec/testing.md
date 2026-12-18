@@ -603,3 +603,7 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - [x] Trusted time counts across deep sleep and ignores a phone clock set back — `packages/sync/test/clock.test.ts`
 - [ ] Server: `photo_skipped` accepted with the owner flag; unknown handler errors reject one op (`internal`); data errors (class 22/23) reject as `validation`; 5 wrong passwords lock that login for 15 min; closed accounts refused; browser sessions end after 12 h — API tests not yet written (need Postgres + Valkey)
 - [ ] On a real Android phone: printer scan with screen off mid-scan, Bluetooth permission set to "don't ask again", Bluetooth off, camera kill-and-restore of the slip photo, print on the New Architecture build
+
+### Operator customer pricing
+
+`apps/api/test/sync-entities.test.ts` covers creating and revising today’s customer rate, rejecting duplicate and stale writes, and blocking Hide Money, default rates, plant changes, backdating and freight changes.

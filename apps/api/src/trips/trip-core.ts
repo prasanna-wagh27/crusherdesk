@@ -196,7 +196,7 @@ export async function resolveTrip(
       ),
     );
   if (!plant) throw new AppError("not_found", { entity: "plant" });
-  // Members without trip.price (operators by default) trip at the rates the owner or accountant set:
+  // Members without trip.price use the applicable rate card:
   // no typed rate that differs from the looked-up one, and no new or changed discount. Hide Money
   // members send no money at all (assertNoHiddenMoney).
   const priceLocked = !member.hideMoney && !can(member, "trip.price", plant.id);

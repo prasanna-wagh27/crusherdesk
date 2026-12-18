@@ -92,8 +92,8 @@ export function catalog(db: LocalDatabase, plant: Plant, language: string) {
 }
 
 export function rates(db: LocalDatabase, plantId: string) {
-  return db.all<Parameters<typeof import("./trip.ts").prepareTrip>[0]["rates"][number]>(
-    `SELECT id, plant_id AS plantId,
+  return db.all<Parameters<typeof import("./trip.ts").prepareTrip>[0]["rates"][number] & { version: number }>(
+    `SELECT id, version, plant_id AS plantId,
     party_id AS partyId, site_id AS siteId, material_id AS materialId, type, rate_paise AS ratePaise, effective_from AS effectiveFrom
     FROM rates WHERE deleted_at IS NULL AND (plant_id IS NULL OR plant_id = ?) ORDER BY id`,
     plantId,

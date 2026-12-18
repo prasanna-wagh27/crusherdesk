@@ -1,6 +1,6 @@
 import type { SyncOperation } from "@crusherdesk/api-client";
 import { formatPaise } from "@crusherdesk/i18n";
-import { businessDateIST, can, lookupRate, newId } from "@crusherdesk/shared";
+import { businessDateIST, can, canSetCustomerRate, lookupRate, newId } from "@crusherdesk/shared";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -232,7 +232,15 @@ export function RateEditor(props: Props & { plant: Plant }) {
   const [material, select] = useState<Material>();
   const [input, setInput] = useState("");
   const member = session.me.membership;
-  if (member.hideMoney || !(can(member, "rates.manage") || can(member, "settings"))) return null;
+  if (
+    member.hideMoney ||
+    !(
+      can(member, "rates.manage") ||
+      can(member, "settings") ||
+      (customer && canSetCustomerRate(member, plant.id))
+    )
+  )
+    return null;
   const today = businessDateIST(new Date());
   const list = expanded
     ? session.db.all<Material>(
@@ -292,7 +300,7 @@ export function RateEditor(props: Props & { plant: Plant }) {
           input={input}
           set={setInput}
           today={today}
-          exists={records.some(
+          existing={records.find(
             (r) =>
               r.materialId === material.id &&
               r.plantId === plant.id &&
@@ -313,11 +321,11 @@ function NewRate(
     input: string;
     set: (v: string) => void;
     today: string;
-    exists: boolean;
+    existing: ReturnType<typeof rates>[number] | undefined;
     close: () => void;
   },
 ) {
-  const { t, customer, plant, material, input, set, today, exists, close } = props;
+  const { t, customer, plant, material, input, set, today, existing, close } = props;
   const { save, feedback, busy, retry } = useMasterSave(props, close);
   const paise = decimal(input, 2);
   return (
@@ -329,7 +337,7 @@ function NewRate(
       }}
     >
       <Row first title={customer?.name ?? plant.name} detail={today} />
-      {exists ? (
+      {existing && (!customer || existing.type !== "ex_plant") ? (
         <Notice tone="warning" text={t("mobile.noPriceEdit")} />
       ) : (
         <>
@@ -355,7 +363,8 @@ function NewRate(
                   op_id: newId(),
                   action: "upsert",
                   entity: "rates",
-                  entity_id: newId(),
+                  entity_id: existing?.id ?? newId(),
+                  base_version: existing?.version,
                   payload: {
                     plant_id: plant.id,
                     material_id: material.id,

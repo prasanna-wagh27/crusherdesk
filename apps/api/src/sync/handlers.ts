@@ -7,6 +7,7 @@ import {
   CaptureMethod,
   CreditPolicy,
   can,
+  canSetCustomerRate,
   exceedsCreditLimit,
   FreightRateBasis,
   formatChallanNo,
@@ -212,7 +213,7 @@ const FreightRatePayload = z
   })
   .refine((p) => p.basis !== "per_unit" || Boolean(p.unit), { path: ["unit"], message: "required" });
 
-/** Rows with rates, rate cards or tax factors are for owners (and partners they allow), never Hide Money. */
+/** Hide Money members cannot write prices or tax factors. */
 function noHiddenMoney(member: Member) {
   if (member.hideMoney) throw new AppError("forbidden", { reason: "hide_money" });
 }
@@ -432,9 +433,51 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const t = spec.table as StdTable;
   const { member } = ctx;
   const { accountId, userId } = member;
-  if (spec.perm && ![spec.perm].flat().some((action) => can(member, action))) throw new AppError("forbidden");
-  const row = await spec.row(op.payload, member, tx);
   const existing = await findRow(tx, t, accountId, op.entity_id);
+  const restricted = spec.perm && ![spec.perm].flat().some((action) => can(member, action));
+  if (restricted) {
+    if (op.entity !== "rates" || member.role !== "operator") throw new AppError("forbidden");
+    const p = parse(RatePayload, op.payload);
+    if (
+      !p.plant_id ||
+      !p.party_id ||
+      p.site_id ||
+      (p.type ?? "ex_plant") !== "ex_plant" ||
+      p.freight_rate_paise != null ||
+      !p.rate_paise ||
+      p.effective_from !== businessDateIST(new Date()) ||
+      !canSetCustomerRate(member, p.plant_id)
+    )
+      throw new AppError("forbidden");
+    ownPlant(member, p.plant_id);
+    // Under the tenant write lock, require the exact current row when revising today's price.
+    const r = schema.rates;
+    const [current] = await tx
+      .select()
+      .from(r)
+      .where(
+        and(
+          eq(r.accountId, accountId),
+          eq(r.plantId, p.plant_id),
+          eq(r.partyId, p.party_id),
+          eq(r.materialId, p.material_id),
+          isNull(r.siteId),
+          eq(r.effectiveFrom, p.effective_from),
+          isNull(r.deletedAt),
+        ),
+      )
+      .limit(1);
+    if (
+      current &&
+      (current.id !== op.entity_id ||
+        current.version !== op.base_version ||
+        current.type !== "ex_plant" ||
+        current.freightRatePaise != null)
+    )
+      throw new AppError("forbidden");
+    if (!current && (existing || op.base_version != null)) throw new AppError("forbidden");
+  }
+  const row = await spec.row(op.payload, member, tx);
 
   if (!existing) {
     if (!spec.perm && !can(member, "trip.create") && !can(member, "settings"))

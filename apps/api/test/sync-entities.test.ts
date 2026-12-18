@@ -1,5 +1,5 @@
 import { schema } from "@crusherdesk/db";
-import { newId } from "@crusherdesk/shared";
+import { businessDateIST, newId } from "@crusherdesk/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -148,7 +148,40 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
     expect(await read()).toMatchObject({ tonsPerBrassMilli: null, hsn: null });
   });
 
-  it("operators and Hide Money members cannot touch materials or rate cards; bad payloads are validation errors", async () => {
+  it("operators can set and revise only today's plant customer price without changing defaults", async () => {
+    const payload = {
+      plant_id: plants.main,
+      material_id: ids.plain,
+      party_id: ids.customer,
+      rate_paise: 120000,
+      effective_from: businessDateIST(new Date()),
+      type: "ex_plant",
+    };
+    const rate = op("rates", payload);
+    expect(await first(opHM, op("rates", payload))).toMatchObject({ code: "forbidden" });
+    const saved = await first(op1, rate);
+    expect(saved.status).toBe("applied");
+    const revise = (over: Json) =>
+      op(
+        "rates",
+        { ...payload, rate_paise: 130000, ...over },
+        { entity_id: rate.entity_id, base_version: saved.version },
+      );
+    for (const over of [
+      { plant_id: null },
+      { party_id: null },
+      { plant_id: plants.bulk },
+      { effective_from: "2020-01-01" },
+      { freight_rate_paise: 1 },
+    ])
+      expect(await first(op1, revise(over))).toMatchObject({ code: "forbidden" });
+    expect(await first(op1, op("rates", payload))).toMatchObject({ code: "forbidden" });
+    expect(await first(op1, revise({}))).toMatchObject({ status: "applied" });
+    expect(await first(op1, revise({}))).toMatchObject({ code: "forbidden" });
+    expect(await sum("rates", "rate_paise", `id = '${rate.entity_id}'`)).toBe(130000);
+  });
+
+  it("operators and Hide Money members cannot touch materials or default rate cards; bad payloads are validation errors", async () => {
     expect(await first(op1, material())).toMatchObject({ status: "rejected", code: "forbidden" });
     expect(await first(opHM, material())).toMatchObject({ status: "rejected", code: "forbidden" });
     expect(await first(owner, material({ tons_per_brass_milli: -1 }))).toMatchObject({

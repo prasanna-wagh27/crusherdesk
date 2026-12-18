@@ -16,8 +16,7 @@ const DEFAULTS = {
   "expense.create": [true, true, true, false],
   "trip.edit.own": [true, true, true, false], // before day close, inside history window
   "trip.edit.any": [true, true, false, false],
-  // Typing a rate other than the plant's rate for that material, or giving a discount. Operators trip at
-  // the rates the owner or accountant set (third pass, item 4).
+  // Overriding the applicable rate on a single trip or giving a discount.
   "trip.price": [true, true, false, true],
   "rates.manage": [true, "if_allowed", false, true], // per-material sale rates; `settings` also allows it
   "trip.sign": [true, true, true, false],
@@ -75,6 +74,11 @@ const ROLE_COLUMN: Record<RoleCode, 0 | 1 | 2 | 3> = { owner: 0, partner: 1, ope
 export interface PermissionSubject {
   role: RoleCode;
   permissions?: Record<string, unknown> | null;
+}
+
+/** Cabin operators can set customer prices at plants where they enter trips. */
+export function canSetCustomerRate(member: PermissionSubject & { hideMoney: boolean }, plantId: string) {
+  return member.role === "operator" && !member.hideMoney && can(member, "trip.create", plantId);
 }
 
 /** Overrides in memberships.permissions ({"trip.create": false}) apply to every role but owner. */

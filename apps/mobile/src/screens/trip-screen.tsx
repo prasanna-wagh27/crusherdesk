@@ -150,7 +150,7 @@ export function TripScreen({
   data: Data;
   prices: Parameters<typeof quoteTrip>[0]["rates"];
   hideMoney: boolean;
-  /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
+  /** The discount chip requires permission to override trip pricing. */
   canDiscount?: boolean;
   /** The preview checks credit with the same permission the save uses. */
   canOverrideCredit?: boolean;

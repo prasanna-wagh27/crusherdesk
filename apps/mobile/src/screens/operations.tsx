@@ -1460,9 +1460,7 @@ export function CustomerShare({
           )}
         </>
       )}
-      {money && plant && (
-        <RateEditor session={session} engine={engine} plant={plant} t={t} customer={current} />
-      )}
+      {plant && <RateEditor session={session} engine={engine} plant={plant} t={t} customer={current} />}
       {statements && (
         <>
           {notice}
