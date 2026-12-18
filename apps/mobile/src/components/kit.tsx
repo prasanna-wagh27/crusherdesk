@@ -172,7 +172,7 @@ export function Segmented({
     <View
       accessibilityRole="tablist"
       style={smooth}
-      className="flex-row gap-1 rounded-xl bg-foreground/5 p-1"
+      className="flex-row gap-0.5 rounded-[14px] bg-foreground/5 p-1"
     >
       {options.map((o) => {
         const on = o.id === value;
@@ -184,19 +184,21 @@ export function Segmented({
             accessibilityState={{ selected: on, disabled: o.disabled }}
             disabled={o.disabled}
             onPress={() => onChange(o.id)}
-            // 32 px segment inside the 4 px track: the slop brings the touch area to 48 px.
-            hitSlop={{ top: 8, bottom: 8 }}
+            // 42 px pill inside the 4 px track: the slop brings the touch area to 48 px.
+            hitSlop={{ top: 3, bottom: 3 }}
             style={on ? shadow.segment : undefined}
-            className={`min-h-8 flex-1 items-center justify-center gap-0.5 rounded-lg px-1 ${
+            className={`min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[10px] px-1.5 ${
               on ? "bg-card" : ""
             }`}
           >
-            {o.icon && <ThemeIcon name={o.icon} tone={on ? "primary" : "muted-foreground"} />}
+            {o.icon && <ThemeIcon name={o.icon} size={17} tone={on ? "foreground" : "muted-foreground"} />}
             <CabinText
-              medium={on}
+              strong={on}
               numberOfLines={2}
-              style={{ fontSize: 13 }}
-              className={`text-center ${
+              // Android's default line breaking under-measures Devanagari next to an icon and drops line 2.
+              textBreakStrategy="simple"
+              style={{ fontSize: 14 }}
+              className={`shrink text-center ${
                 o.disabled ? "text-disabled-foreground" : on ? "text-foreground" : "text-muted-foreground"
               }`}
             >

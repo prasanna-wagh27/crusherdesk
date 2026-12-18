@@ -25,6 +25,7 @@ import { CheckIcon } from "phosphor-react-native/src/icons/Check";
 import { CheckCircleIcon } from "phosphor-react-native/src/icons/CheckCircle";
 import { CheckSquareIcon } from "phosphor-react-native/src/icons/CheckSquare";
 import { ClockIcon } from "phosphor-react-native/src/icons/Clock";
+import { ClockCounterClockwiseIcon } from "phosphor-react-native/src/icons/ClockCounterClockwise";
 import { CreditCardIcon } from "phosphor-react-native/src/icons/CreditCard";
 import { CubeIcon } from "phosphor-react-native/src/icons/Cube";
 import { DeviceMobileIcon } from "phosphor-react-native/src/icons/DeviceMobile";
@@ -61,6 +62,7 @@ import { SlidersIcon } from "phosphor-react-native/src/icons/Sliders";
 import { SquareIcon } from "phosphor-react-native/src/icons/Square";
 import { SquaresFourIcon } from "phosphor-react-native/src/icons/SquaresFour";
 import { StackIcon } from "phosphor-react-native/src/icons/Stack";
+import { SunIcon } from "phosphor-react-native/src/icons/Sun";
 import { TagIcon } from "phosphor-react-native/src/icons/Tag";
 import { TrashIcon } from "phosphor-react-native/src/icons/Trash";
 import { TrayIcon } from "phosphor-react-native/src/icons/Tray";
@@ -94,6 +96,8 @@ export const glyphs = {
   "chevron-right": CaretRightIcon,
   "chevron-up": CaretUpIcon,
   clock: ClockIcon,
+  history: ClockCounterClockwiseIcon,
+  sun: SunIcon,
   "credit-card": CreditCardIcon,
   delete: BackspaceIcon,
   download: DownloadSimpleIcon,

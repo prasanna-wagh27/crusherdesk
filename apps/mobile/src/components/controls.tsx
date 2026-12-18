@@ -13,14 +13,20 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useR
 import {
   type KeyboardTypeOptions,
   Modal,
-  Switch as NativeSwitch,
   Pressable,
   ScrollView,
   TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
-import Animated, { Easing, FadeIn, FadeInDown, FadeOutDown } from "react-native-reanimated";
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOutDown,
+  useAnimatedStyle,
+  withTiming,
+} from "react-native-reanimated";
 import { stepQty, tableRows } from "../core/cabin-ui.ts";
 import { Chip, focusRing, Icon, type IconName } from "./app.tsx";
 import { ListSection, PartyRow } from "./blocks.tsx";
@@ -283,10 +289,47 @@ export function RadioGroup({
   );
 }
 
-/**
- * An on/off setting: label (and hint) on the left, the phone's own switch on the right. Tapping the
- * label toggles it too. The native switch brings the platform's motion and accessibility for free.
- */
+/** A 52 × 32 on/off switch: full orange track when on, a white knob that slides across. */
+export function Toggle({
+  value,
+  onChange,
+  disabled,
+  label,
+  hint,
+  testID,
+}: {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+  label: string;
+  hint?: string;
+  testID?: string;
+}) {
+  const knob = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: withTiming(value ? 20 : 0, { duration: 160, easing: Easing.out(Easing.quad) }) },
+    ],
+  }));
+  return (
+    <Pressable
+      testID={testID}
+      accessibilityRole="switch"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ checked: value, disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!value)}
+      hitSlop={8}
+      className={`h-8 w-[52px] justify-center rounded-full px-[3px] ${
+        value ? "bg-primary" : "bg-faint/45"
+      } ${disabled ? "opacity-50" : ""}`}
+    >
+      <Animated.View style={[shadow.segment, knob]} className="size-[26px] rounded-full bg-card" />
+    </Pressable>
+  );
+}
+
+/** An on/off setting: label (and hint) on the left, the switch on the right. Tapping the label toggles it too. */
 export function SwitchRow({
   label,
   hint,
@@ -322,18 +365,13 @@ export function SwitchRow({
           </CabinText>
         )}
       </View>
-      <NativeSwitch
+      <Toggle
         testID={testID}
-        accessibilityLabel={label}
-        accessibilityHint={hint}
+        label={label}
+        hint={hint}
         value={value}
-        onValueChange={onChange}
+        onChange={onChange}
         disabled={disabled}
-        trackColor={{ false: palette.input, true: palette.brand }}
-        thumbColor={palette.card}
-        // react-native-web colours the "on" thumb from this prop instead (web preview only).
-        {...{ activeThumbColor: palette.card }}
-        ios_backgroundColor={palette.input}
       />
     </Pressable>
   );

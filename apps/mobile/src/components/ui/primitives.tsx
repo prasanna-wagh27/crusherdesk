@@ -25,7 +25,7 @@ export const shadow = {
   /** Text fields and dropdowns at rest: a faint inner shadow along the top edge. */
   field: { boxShadow: "inset 0px 1px 2px rgba(9, 9, 11, 0.04)" },
   /** The active segment of a segmented control. */
-  segment: { boxShadow: "0px 1px 3px rgba(0, 0, 0, 0.10)" },
+  segment: { boxShadow: "0px 1px 2px rgba(17, 24, 39, 0.08), 0px 0px 0px 1px rgba(17, 24, 39, 0.06)" },
   /** Bottom bar: a soft shadow cast upwards instead of a top line. */
   bar: { boxShadow: "0px -2px 12px rgba(9, 9, 11, 0.04)" },
   /** Primary buttons. */

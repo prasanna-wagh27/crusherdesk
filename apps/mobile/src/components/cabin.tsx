@@ -272,13 +272,13 @@ export function CabinButton({
       onPress={onPress}
       disabled={disabled}
       busy={loading}
-      style={[{ minHeight: height }, style]}
+      style={[{ minHeight: height }, icon && styles.iconPad, style]}
     >
-      <View style={styles.buttonLine}>
+      <View style={[styles.buttonLine, icon && styles.iconGap]}>
         {loading ? (
           <ActivityIndicator color={filled ? "#FFFFFF" : palette.brand} />
         ) : (
-          icon && <Icon name={icon} size={18} color={ink} />
+          icon && <Icon name={icon} size={20} color={ink} />
         )}
         <CabinText
           strong={filled}
@@ -748,4 +748,7 @@ const styles = StyleSheet.create({
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
   label: { flexShrink: 1 },
+  // Icon buttons: 12 left, 20 icon, 6 gap (4 plus the label's 2 px inset), 16 right.
+  iconPad: { paddingLeft: 12, paddingRight: 16 },
+  iconGap: { gap: 4 },
 });

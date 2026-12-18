@@ -1,7 +1,7 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
 import { formatReg, newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
-import { Linking, Pressable, StyleSheet, Switch, View } from "react-native";
+import { Linking, Pressable, StyleSheet, View } from "react-native";
 import {
   bluetoothSettings,
   discoverPrinters,
@@ -18,6 +18,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
+import { Toggle } from "../components/controls.tsx";
 import {
   Badge,
   Choices,
@@ -578,14 +579,12 @@ export function FeatureSettings({
           first
           title={<CabinText strong>{t("cabin.boulderIntake")}</CabinText>}
           right={
-            <Switch
+            <Toggle
               testID="cabin-intake-toggle"
-              accessibilityLabel={t("cabin.boulderIntake")}
-              thumbColor={palette.card}
-              trackColor={{ true: palette.brand }}
+              label={t("cabin.boulderIntake")}
               disabled={saving}
               value={boulder}
-              onValueChange={(next) => {
+              onChange={(next) => {
                 setFailed(false);
                 setSaving(true);
                 void changeBoulder(next)
@@ -602,13 +601,11 @@ export function FeatureSettings({
         title={<CabinText strong>{t("mobile.cabin.autoPrint")}</CabinText>}
         detail={t("mobile.cabin.autoHint")}
         right={
-          <Switch
+          <Toggle
             testID="cabin-auto-print"
-            accessibilityLabel={t("mobile.cabin.autoPrint")}
-            thumbColor={palette.card}
-            trackColor={{ true: palette.brand }}
+            label={t("mobile.cabin.autoPrint")}
             value={prefs.autoPrint === true}
-            onValueChange={(next) => save({ ...prefs, autoPrint: next })}
+            onChange={(next) => save({ ...prefs, autoPrint: next })}
           />
         }
       />

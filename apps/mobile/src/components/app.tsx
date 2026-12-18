@@ -158,7 +158,7 @@ export function Button({
       isDisabled={disabled}
       onPress={onPress}
       testID={testID}
-      className={disabled ? `bg-disabled border-disabled ${className ?? ""}` : className}
+      className={`${icon ? "gap-1.5 pl-3 pr-4 " : ""}${disabled ? "bg-disabled border-disabled " : ""}${className ?? ""}`}
     >
       {icon && (
         <Icon
@@ -584,11 +584,11 @@ export function Check({
       className="min-h-11 flex-row items-center gap-3"
     >
       <View
-        className={`size-5 items-center justify-center rounded-[6px] border-[1.5px] ${
-          value ? "border-primary bg-primary" : "border-input bg-card"
+        className={`size-[26px] items-center justify-center rounded-[7px] border-[1.5px] ${
+          value ? "border-primary bg-primary" : "border-faint bg-card"
         }`}
       >
-        {value && <Icon name="check" size={14} tone="primary-foreground" />}
+        {value && <Icon name="check" size={17} weight="bold" tone="primary-foreground" />}
       </View>
       <Text className="font-sans flex-1 text-[15px] leading-6 text-foreground">{label}</Text>
     </Pressable>

@@ -8,7 +8,7 @@ type Summary = ReturnType<typeof activity>;
 export function Search({ label, value, set }: { label: string; value: string; set: (s: string) => void }) {
   return (
     <View style={s.search}>
-      <Icon name="search" color={palette.secondary} size={19} />
+      <Icon name="search" color={palette.secondary} size={21} />
       <TextInput
         accessibilityLabel={label}
         placeholder={label}
@@ -20,8 +20,14 @@ export function Search({ label, value, set }: { label: string; value: string; se
         returnKeyType="search"
       />
       {!!value && (
-        <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => set("")} hitSlop={14}>
-          <Icon name="x" size={18} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          onPress={() => set("")}
+          hitSlop={4}
+          style={s.clear}
+        >
+          <Icon name="x" size={20} />
         </Pressable>
       )}
     </View>
@@ -154,13 +160,13 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
     backgroundColor: "white",
-    borderRadius: 13,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    paddingLeft: 16,
+    paddingRight: 6,
   },
-  input: { flex: 1, minWidth: 0, fontFamily: "CabinNoto", fontSize: 15, color: palette.text, minHeight: 56 },
+  input: { flex: 1, minWidth: 0, fontFamily: "CabinNoto", fontSize: 15, color: palette.text, minHeight: 52 },
+  clear: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   columns: { flexDirection: "row", alignItems: "flex-end", gap: 5 },
   column: { flex: 1, alignItems: "center", gap: 4 },
   bar: { width: "75%", borderTopLeftRadius: 6, borderTopRightRadius: 6 },

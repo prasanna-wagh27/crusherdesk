@@ -202,7 +202,13 @@ export function TodayScreen({
     >
       <Segmented
         value={range}
-        options={["today", "yesterday", "week"].map((id) => ({ id, title: t(`trips.${id}`) }))}
+        options={(
+          [
+            ["today", "sun"],
+            ["yesterday", "history"],
+            ["week", "calendar"],
+          ] as const
+        ).map(([id, icon]) => ({ id, icon, title: t(`trips.${id}`) }))}
         onChange={(id) => {
           setRange(id);
           setExpanded(undefined);
