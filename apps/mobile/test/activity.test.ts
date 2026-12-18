@@ -111,6 +111,7 @@ describe("quantity-only dispatch and current pricing", () => {
     expect(summary.materials.find((m) => m.unit === "brass")).toMatchObject({
       qty: 4500,
       parties: new Set(["a", "b"]),
+      trips: new Set(["one", "two"]),
     });
     expect(summary.materials.find((m) => m.unit === "ton")?.qty).toBe(2000);
     expect(dispatches(db(), ["p"], date, date, "b")).toHaveLength(1);

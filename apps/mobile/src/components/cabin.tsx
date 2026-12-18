@@ -1,5 +1,4 @@
-import Feather from "@expo/vector-icons/Feather";
-import { Component, type ComponentProps, type ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -18,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { figureRuns, syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
 import { DropdownScope, Icon as Glyph } from "./app.tsx";
+import { glyphs, type IconName, type IconWeight } from "./icons.tsx";
 import { AnimatedPressable, Button, Card, shadow, Text, usePressScale } from "./ui/primitives.tsx";
 
 /**
@@ -72,7 +72,8 @@ export function num(size: number, weight: NumWeight = "Bold", lineHeight = Math.
     fontSize: size,
     lineHeight,
     letterSpacing: -0.025 * size,
-    fontVariant: ["tabular-nums"],
+    // No tabular-nums: Android measures text without it but draws with it, so an amount sized to its
+    // content is cut off ("₹2,0…").
     includeFontPadding: false,
   };
 }
@@ -181,17 +182,20 @@ export type ToneName = keyof typeof tones;
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 type Tone = "primary" | "secondary" | "soft" | "success" | "danger" | "warning";
 
-export type IconName = ComponentProps<typeof Feather>["name"];
+export type { IconName };
 export function Icon({
   name,
   size = 22,
   color = palette.text,
+  weight = "regular",
 }: {
   name: IconName;
   size?: number;
   color?: string;
+  weight?: IconWeight;
 }) {
-  return <Feather name={name} size={size} color={color} />;
+  const Svg = glyphs[name];
+  return <Svg size={size} color={color} weight={weight} />;
 }
 
 /**
@@ -281,8 +285,9 @@ export function CabinButton({
           medium={!filled}
           numberOfLines={lines}
           textBreakStrategy="simple"
-          style={[styles.shrink, { fontSize: 15.5, paddingHorizontal: 2, color: ink }]}
-          className="text-center"
+          // With an icon the label sits right after it; a centred, min-width label left a gap between them.
+          style={[icon ? styles.label : styles.shrink, { fontSize: 15.5, paddingHorizontal: 2, color: ink }]}
+          className={icon ? undefined : "text-center"}
         >
           {title}
         </CabinText>
@@ -345,7 +350,7 @@ export function BigNumericPad({
                 onPress={() => onKey(key)}
               >
                 {key === "⌫" ? (
-                  <Feather name="delete" size={26} color={palette.text} />
+                  <Icon name="delete" size={26} />
                 ) : (
                   <CabinText strong style={styles.digit}>
                     {key}
@@ -416,10 +421,10 @@ export type Tab = {
   icon: IconName;
 };
 /**
- * Bottom tabs: a white 64 px bar casting a soft shadow upwards (no top line). The active tab's icon
- * and label are orange, the icon a little larger; inactive ones are grey. Feather icons are a font,
- * so stroke width can't change: size and colour carry the difference. New trip, the action used all
- * day, is a 48 px orange squircle lifted above the bar, its label on the same line as the others.
+ * Bottom tabs: a white 68 px bar casting a soft shadow upwards (no top line). 30 px regular Phosphor
+ * icons; the active tab's icon and label are orange with a 3 px orange bar along the bottom edge;
+ * inactive ones are grey. New trip, the action used all day, is a 48 px orange squircle lifted above the bar, its
+ * label on the same line as the others.
  * The safe area under the bar is padded by `ScreenShell`, which is white too.
  */
 export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
@@ -433,19 +438,21 @@ export function TabBar({ tabs, main }: { tabs: Tab[]; main: Tab }) {
       onPress={tab.onPress}
       className="flex-1 items-center justify-center gap-1"
     >
-      <View className="h-7 w-12 items-center justify-center">
-        <Glyph name={tab.icon} size={tab.selected ? 22 : 20} tone={tab.selected ? "primary" : "subtle"} />
+      {/* Regular Phosphor icons: the selected one and its label orange with a bar under them. */}
+      <View className="h-10 w-16 items-center justify-center">
+        <Glyph name={tab.icon} size={30} tone={tab.selected ? "primary" : "subtle"} />
       </View>
       <Text
         numberOfLines={1}
-        className={`text-[11px] leading-4 ${tab.selected ? "font-mid text-accent-foreground" : "font-sans text-subtle"}`}
+        className={`text-[12px] leading-[18px] ${tab.selected ? "font-mid text-accent-foreground" : "font-sans text-subtle"}`}
       >
         {tab.title}
       </Text>
+      {tab.selected && <View className="absolute bottom-0 h-[3px] w-16 rounded-t-sm bg-primary" />}
     </Pressable>
   );
   return (
-    <View style={shadow.bar} className="h-16 flex-row bg-card px-1">
+    <View style={shadow.bar} className="h-[68px] flex-row bg-card px-1">
       {tabs.slice(0, half).map(item)}
       <MainTab tab={main} />
       {tabs.slice(half).map(item)}
@@ -464,7 +471,7 @@ function MainTab({ tab }: { tab: Tab }) {
       onPress={tab.onPress}
       onPressIn={pressIn}
       onPressOut={pressOut}
-      className="flex-1 items-center gap-0.5"
+      className="flex-1 items-center gap-2.5"
     >
       <AnimatedPressable
         accessible={false}
@@ -474,7 +481,7 @@ function MainTab({ tab }: { tab: Tab }) {
       >
         <Glyph name="plus" size={24} tone="primary-foreground" />
       </AnimatedPressable>
-      <Text numberOfLines={1} className="font-sans text-[11px] leading-4 text-subtle">
+      <Text numberOfLines={1} className="font-sans text-[12px] leading-[18px] text-subtle">
         {tab.title}
       </Text>
     </Pressable>
@@ -627,6 +634,8 @@ export function CabinSheet({
   title,
   t,
   onClose,
+  icon,
+  danger,
   children,
 }: {
   title: string;
@@ -634,6 +643,13 @@ export function CabinSheet({
   onClose: () => void;
   search?: ReactNode;
   footer?: ReactNode;
+  /**
+   * A question (sign out, delete): a round × floats above the sheet, and a big centred icon and title
+   * open it instead of the header row.
+   */
+  icon?: IconName;
+  /** Red icon circle, for questions that remove something. */
+  danger?: boolean;
   children: ReactNode;
 }) {
   const padding = useWindowPadding();
@@ -648,22 +664,50 @@ export function CabinSheet({
     >
       <View className="flex-1 justify-end bg-black/40" style={padding}>
         <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end">
+          {icon && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("common.close")}
+              onPress={onClose}
+              className="mb-4 size-12 items-center justify-center self-center rounded-full bg-card active:bg-muted"
+            >
+              <Icon name="x" size={24} />
+            </Pressable>
+          )}
           <View
             className={`max-h-[92%] rounded-t-3xl bg-card pb-2 ${search ? "h-[88%]" : ""}`}
             accessibilityViewIsModal
           >
-            <View className="items-center pt-2">
-              <View className="h-1 w-10 rounded-full bg-border" />
-            </View>
-            <View className="min-h-14 flex-row items-center justify-between gap-2 pr-1.5 pl-4">
-              <Text
-                accessibilityRole="header"
-                className="flex-1 font-strong text-[17px] leading-7 text-foreground"
-              >
-                {title}
-              </Text>
-              <CloseButton label={t("common.close")} onPress={onClose} />
-            </View>
+            {icon ? (
+              <View className="items-center gap-3 px-6 pt-7 pb-2">
+                <View
+                  className={`size-16 items-center justify-center rounded-full ${danger ? "bg-destructive-soft" : "bg-primary-soft"}`}
+                >
+                  <Icon name={icon} size={30} color={danger ? palette.red : palette.brand} />
+                </View>
+                <Text
+                  accessibilityRole="header"
+                  className="text-center font-strong text-[19px] leading-7 text-foreground"
+                >
+                  {title}
+                </Text>
+              </View>
+            ) : (
+              <>
+                <View className="items-center pt-2">
+                  <View className="h-1 w-10 rounded-full bg-border" />
+                </View>
+                <View className="min-h-14 flex-row items-center justify-between gap-2 pr-1.5 pl-4">
+                  <Text
+                    accessibilityRole="header"
+                    className="flex-1 font-strong text-[17px] leading-7 text-foreground"
+                  >
+                    {title}
+                  </Text>
+                  <CloseButton label={t("common.close")} onPress={onClose} />
+                </View>
+              </>
+            )}
             {search}
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-2.5 px-4 pb-4">
               {children}
@@ -703,4 +747,5 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   shrink: { flexShrink: 1, minWidth: "35%" },
+  label: { flexShrink: 1 },
 });

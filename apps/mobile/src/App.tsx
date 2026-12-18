@@ -1,7 +1,6 @@
 import type { Me } from "@crusherdesk/api-client";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
 import { drainFileCleanup, rejectedCount, unsentCount } from "@crusherdesk/sync";
-import Feather from "@expo/vector-icons/Feather";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusBar, Text, View } from "react-native";
@@ -47,7 +46,6 @@ export function App() {
     InterMedium: require("../assets/Inter-Medium.ttf"),
     InterSemiBold: require("../assets/Inter-SemiBold.ttf"),
     InterBold: require("../assets/Inter-Bold.ttf"),
-    ...Feather.font,
   });
   const [attempt, setAttempt] = useState(0);
   return (

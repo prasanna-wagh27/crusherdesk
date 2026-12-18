@@ -3,7 +3,6 @@
  * (`pnpm --filter @crusherdesk/mobile preview`). Not part of the Android app.
  */
 import { translator } from "@crusherdesk/i18n";
-import Feather from "@expo/vector-icons/Feather";
 import { useFonts } from "expo-font";
 import { View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -93,7 +92,6 @@ export function Preview() {
     InterMedium: require("../../assets/Inter-Medium.ttf"),
     InterSemiBold: require("../../assets/Inter-SemiBold.ttf"),
     InterBold: require("../../assets/Inter-Bold.ttf"),
-    ...Feather.font,
   });
   if (!ready) return null;
   return (

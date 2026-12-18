@@ -545,7 +545,7 @@ export function Workspace({
                   id: "more",
                   testID: "cabin-more",
                   title: t("nav.more"),
-                  icon: "more-horizontal",
+                  icon: "grid",
                   selected: pages || !["home", "today", "customers"].includes(page),
                   onPress: openPages,
                 },
@@ -757,7 +757,13 @@ export function Workspace({
                   rates={
                     plant &&
                     engine && (
-                      <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
+                      <RateEditor
+                        key={`rates-${plant.id}`}
+                        t={t}
+                        engine={engine}
+                        session={session}
+                        plant={plant}
+                      />
                     )
                   }
                   features={
@@ -988,7 +994,13 @@ export function Workspace({
         </CabinSheet>
       )}
       {signingOut && !locked && engine && (
-        <CabinSheet t={t} title={t("cabin.signOut")} onClose={() => setSigningOut(false)}>
+        <CabinSheet
+          t={t}
+          title={t("cabin.signOut")}
+          icon="log-out"
+          danger
+          onClose={() => setSigningOut(false)}
+        >
           <Notice
             tone={signOutWarning.blocked ? "warning" : "secondary"}
             text={t(signOutWarning.key, signOutWarning.vars)}

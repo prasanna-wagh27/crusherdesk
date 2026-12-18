@@ -4,10 +4,8 @@
  */
 
 import { normalizeReg } from "@crusherdesk/shared";
-import Feather from "@expo/vector-icons/Feather";
 import {
   Children,
-  type ComponentProps,
   type ComponentRef,
   createContext,
   type ReactNode,
@@ -31,12 +29,19 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
 import { type DropdownAnchor as Anchor, dropdownPosition } from "../core/cabin-ui.ts";
+import { glyphs, type IconName, type IconWeight } from "./icons.tsx";
 import { ButtonText, Button as UIButton } from "./ui/button/index.tsx";
 import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
 import { raised, shadow, smooth } from "./ui/primitives.tsx";
 
-export type IconName = ComponentProps<typeof Feather>["name"];
-const StyledIcon = withUniwind(Feather);
+export type { IconName };
+
+// Phosphor glyphs take `color`; Uniwind fills it from `colorClassName`.
+const glyph = (props: { name: IconName; size: number; weight: IconWeight; color?: string }) => {
+  const Glyph = glyphs[props.name];
+  return <Glyph size={props.size} weight={props.weight} color={props.color} />;
+};
+const StyledIcon = withUniwind(glyph);
 // Tailwind scans complete class names when building the Android bundle.
 const iconColors = {
   foreground: "accent-foreground",
@@ -52,17 +57,19 @@ const iconColors = {
   "accent-foreground": "accent-accent-foreground",
 } as const;
 
-/** A Feather icon coloured by a theme class: `tone="primary"` → the brand orange. */
+/** A Phosphor icon coloured by a theme class: `tone="primary"` → the brand orange. */
 export function Icon({
   name,
   size = 20,
   tone = "foreground",
+  weight = "regular",
 }: {
   name: IconName;
   size?: number;
   tone?: keyof typeof iconColors;
+  weight?: IconWeight;
 }) {
-  return <StyledIcon name={name} size={size} colorClassName={iconColors[tone]} />;
+  return <StyledIcon name={name} size={size} weight={weight} colorClassName={iconColors[tone]} />;
 }
 
 /** Full-height screen: title bar with ×, scrolling body, and a fixed footer (a StickyFormFooter). */

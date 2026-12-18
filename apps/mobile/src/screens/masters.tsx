@@ -20,8 +20,9 @@ import {
 // price and unit changes wait until this phone has uploaded everything, so challan and ledger agree.
 import { pendingCount } from "@crusherdesk/sync";
 import { useRef, useState } from "react";
-import { Pressable, View } from "react-native";
-import { ListSection } from "../components/blocks.tsx";
+import { Modal, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ListSection, Panel, Tag } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinSheet,
@@ -32,9 +33,11 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
-import { Choices, FormField, kit, Notice, Page, Row, Section, Segmented } from "../components/kit.tsx";
+import { Choices, FormField, IconTile, kit, Notice, Page, Row, Segmented } from "../components/kit.tsx";
+import { raised } from "../components/ui/primitives.tsx";
 import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
+import { dayLabel } from "../core/dates.ts";
 import type { Engine } from "../core/engine.ts";
 import type { CabinSession } from "../core/session.ts";
 import { decimal, materialPayload, type Plant, rupees } from "../core/trip.ts";
@@ -250,9 +253,11 @@ export function MachineEditor(
 }
 
 type Material = { id: string; name: string; unit: string; rate: number | null };
+
 export function RateEditor(props: Props & { plant: Plant }) {
   const { t, session, plant, customer } = props;
-  const [expanded, toggle] = useState(false);
+  const [open, setOpen] = useState(false);
+  const insets = useSafeAreaInsets();
   const [material, select] = useState<Material>();
   const [input, setInput] = useState("");
   const member = session.me.membership;
@@ -266,75 +271,141 @@ export function RateEditor(props: Props & { plant: Plant }) {
   )
     return null;
   const today = businessDateIST(new Date());
-  const list = expanded
-    ? session.db.all<Material>(
-        `SELECT id,CASE WHEN ?='en' THEN coalesce(name_en,name_mr) ELSE name_mr END AS name,sell_unit AS unit,default_rate_paise AS rate FROM materials WHERE active=1 AND deleted_at IS NULL AND (plant_id IS NULL OR plant_id=?) ORDER BY name`,
-        session.me.user.language ?? "mr",
-        plant.id,
-      )
-    : [];
-  const records = expanded ? rates(session.db, plant.id) : [];
+  // Read on every render: the row's summary needs them, and the lists are a few dozen rows at most.
+  const list = session.db.all<Material>(
+    `SELECT id,CASE WHEN ?='en' THEN coalesce(name_en,name_mr) ELSE name_mr END AS name,sell_unit AS unit,default_rate_paise AS rate FROM materials WHERE active=1 AND deleted_at IS NULL AND (plant_id IS NULL OR plant_id=?) ORDER BY name`,
+    session.me.user.language ?? "mr",
+    plant.id,
+  );
+  const records = rates(session.db, plant.id);
   const current = (m: Material) =>
     lookupRate(
       records.filter((r) => r.materialId === m.id),
       { plantId: plant.id, partyId: customer?.id ?? "", siteId: null, businessDate: today },
     );
+  // The customer's own rate, as opposed to the plant's standard rate that applies to everyone else.
+  const own = (m: Material) => !!customer && current(m)?.partyId === customer.id;
+  const owned = customer ? list.filter(own).length : 0;
+  const title = t(customer ? "trip.rateCustomer" : "mobile.rates");
+  const summary = customer
+    ? t(owned ? "mobile.rate.ownCount" : "mobile.rate.allGeneral", { n: owned })
+    : plant.name;
   return (
     <>
-      <CabinButton
-        title={t(customer ? "trip.rateCustomer" : "mobile.rates")}
-        icon="tag"
-        hint={plant.name}
-        onPress={() => toggle(!expanded)}
-      />
-      {expanded && (
-        <Section title={t(customer ? "trip.rateCustomer" : "mobile.rates")} hint={t("mobile.optional")}>
-          {!list.length && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
-          {list.map((m, i) => {
-            const rate = current(m)?.ratePaise ?? m.rate;
-            return (
-              <Pressable
-                accessibilityRole="button"
-                key={m.id}
-                onPress={() => {
-                  select(m);
-                  setInput("");
-                }}
-              >
-                <Row
-                  first={!i}
-                  title={m.name}
-                  detail={t(`units.${m.unit}`)}
-                  right={
-                    <View style={kit.pair}>
-                      <Money value={rate ? formatPaise(rate) : "—"} size={16} />
-                      <Icon name="edit-2" size={16} color={palette.brand} />
+      {/* One button on the page; the rates themselves open on their own screen. */}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setOpen(true)}
+        className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 active:bg-muted"
+        style={raised}
+      >
+        <IconTile icon="tag" size={44} />
+        <View className="min-w-0 flex-1">
+          <CabinText strong style={{ fontSize: 16.5 }}>
+            {title}
+          </CabinText>
+          <CabinText style={{ fontSize: 14, color: palette.subtle }}>{summary}</CabinText>
+        </View>
+        <Icon name="chevron-right" size={22} color={palette.subtle} />
+      </Pressable>
+      <Modal
+        visible={open}
+        animationType="slide"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => (material ? select(undefined) : setOpen(false))}
+      >
+        <View
+          className="flex-1 bg-background"
+          style={{ paddingTop: insets.top, paddingBottom: insets.bottom }}
+        >
+          <Page
+            title={title}
+            subtitle={summary}
+            back={{ label: t("common.back"), onPress: () => setOpen(false) }}
+          >
+            {!list.length && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
+            {!!list.length && (
+              <Panel>
+                {/* One block per material, price first: the rate and बदल करा on top, the material under a hairline. */}
+                {list.map((m, i) => {
+                  const rate = current(m)?.ratePaise ?? m.rate;
+                  const mine = own(m);
+                  const per = `/ ${t(`units.${m.unit}`)}`;
+                  return (
+                    <View key={m.id} className={`gap-3 px-4 py-4 ${i ? "border-t border-border" : ""}`}>
+                      <View className="flex-row items-center gap-3">
+                        <View className="min-w-0 flex-1 flex-row items-baseline gap-1.5">
+                          <Money
+                            value={rate ? formatPaise(rate) : "—"}
+                            size={24}
+                            lineHeight={32}
+                            color={customer && !mine ? palette.secondary : palette.text}
+                          />
+                          <CabinText
+                            numberOfLines={1}
+                            style={{ fontSize: 15, flexShrink: 0, color: palette.subtle }}
+                          >
+                            {per}
+                          </CabinText>
+                        </View>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={`${m.name} ${t("mobile.newRate")}`}
+                          onPress={() => {
+                            select(m);
+                            setInput("");
+                          }}
+                          className="h-11 w-[124px] flex-row items-center justify-center gap-1.5 rounded-xl border border-primary-border bg-primary-soft active:bg-primary-border"
+                        >
+                          <Icon name="edit-2" size={16} color={palette.brandInk} />
+                          <CabinText
+                            strong
+                            numberOfLines={1}
+                            style={{ fontSize: 15, color: palette.brandInk }}
+                          >
+                            {t("common.edit")}
+                          </CabinText>
+                        </Pressable>
+                      </View>
+                      <View className="h-px bg-border" />
+                      <View className="flex-row items-center gap-2">
+                        <Icon name="package" size={20} color={palette.secondary} />
+                        <CabinText strong numberOfLines={1} style={{ fontSize: 16, flexShrink: 1 }}>
+                          {m.name}
+                        </CabinText>
+                        <Tag
+                          title={t(mine ? "mobile.rate.own" : "mobile.rate.general")}
+                          tone={mine ? "info" : "neutral"}
+                        />
+                      </View>
                     </View>
-                  }
-                />
-              </Pressable>
-            );
-          })}
-        </Section>
-      )}
-      {material && (
-        <NewRate
-          {...props}
-          material={material}
-          input={input}
-          set={setInput}
-          today={today}
-          existing={records.find(
-            (r) =>
-              r.materialId === material.id &&
-              r.plantId === plant.id &&
-              r.partyId === (customer?.id ?? null) &&
-              r.siteId === null &&
-              r.effectiveFrom === today,
-          )}
-          close={() => select(undefined)}
-        />
-      )}
+                  );
+                })}
+              </Panel>
+            )}
+          </Page>
+        </View>
+        {material && (
+          <NewRate
+            {...props}
+            material={material}
+            input={input}
+            set={setInput}
+            today={today}
+            rate={current(material)?.ratePaise ?? material.rate}
+            existing={records.find(
+              (r) =>
+                r.materialId === material.id &&
+                r.plantId === plant.id &&
+                r.partyId === (customer?.id ?? null) &&
+                r.siteId === null &&
+                r.effectiveFrom === today,
+            )}
+            close={() => select(undefined)}
+          />
+        )}
+      </Modal>
     </>
   );
 }
@@ -346,10 +417,12 @@ function NewRate(
     set: (v: string) => void;
     today: string;
     existing: ReturnType<typeof rates>[number] | undefined;
+    /** The rate that applies today, shown so the operator sees what they are replacing. */
+    rate: number | null;
     close: () => void;
   },
 ) {
-  const { t, customer, plant, material, input, set, today, existing, close } = props;
+  const { t, customer, plant, material, input, set, today, existing, rate, close } = props;
   const { save, feedback, busy, retry } = useMasterSave(props, close);
   const paise = decimal(input, 2);
   const waiting = pendingCount(props.session.db) > 0;
@@ -361,7 +434,12 @@ function NewRate(
         if (!busy) close();
       }}
     >
-      <Row first title={customer?.name ?? plant.name} detail={today} />
+      <Row
+        first
+        title={customer?.name ?? plant.name}
+        detail={dayLabel(today, today, t)}
+        right={rate ? <Money value={formatPaise(rate)} size={16} color={palette.secondary} /> : undefined}
+      />
       {existing && (!customer || existing.type !== "ex_plant") ? (
         <Notice tone="warning" text={t("mobile.noPriceEdit")} />
       ) : (

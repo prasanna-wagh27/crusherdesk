@@ -137,7 +137,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 14,
     minHeight: 60,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: palette.border,
   },
   rowWaiting: { backgroundColor: palette.background },
