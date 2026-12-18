@@ -70,7 +70,13 @@ function rewrite(payload: Record<string, unknown>, aliases: Map<string, string>)
   return { payload: out, refs };
 }
 
-/** AppErrors, unique/foreign-key violations and math range errors reject one op; anything else is a bug. */
+/**
+ * Errors that will fail the same way on every retry reject just that op, so one bad entry cannot hold
+ * the device's queue (it lands on the owner's Needs Attention): AppErrors, unique/foreign-key
+ * violations, other data errors (Postgres class 22 and 23: checks, lengths, overflow), math range
+ * errors and handler bugs (`internal`). Anything else (connection, timeout, deadlock) may pass on a
+ * retry, so it fails the whole push and the device sends the op again.
+ */
 function rejectCode(err: unknown): ErrorCode | null {
   if (err instanceof AppError) return err.code;
   if (err instanceof RangeError || err instanceof UnsafeIntegerError) return "validation";
@@ -78,6 +84,8 @@ function rejectCode(err: unknown): ErrorCode | null {
   const code = pg.cause?.code ?? pg.code;
   if (code === "23505") return "duplicate_key";
   if (code === "23503") return "not_found";
+  if (typeof code === "string" && /^2[23][0-9A-Z]{3}$/.test(code)) return "validation";
+  if (err instanceof TypeError || err instanceof ReferenceError || err instanceof SyntaxError) return "internal";
   return null;
 }
 
@@ -233,7 +241,7 @@ export async function pushOps(
     }
     logEvent(
       deps.log,
-      result.status === "rejected" ? "warn" : "debug",
+      result.code === "internal" ? "error" : result.status === "rejected" ? "warn" : "debug",
       "sync.push.op",
       {
         entity: raw.entity,

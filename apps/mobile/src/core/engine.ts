@@ -115,6 +115,14 @@ export function cabinEngine(input: {
       historyDays: () => session.me.membership.historyDays,
       numberBlocks: () =>
         session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.create", id)),
+      // The same rule the server applies to top-ups (devices.ts), so a plant this login can't enter at
+      // never answers `forbidden` and marks sync unhealthy on every tick.
+      numberSeries: (series) =>
+        can(
+          session.me.membership,
+          series.kind === "boulder_in" ? "boulder.create" : "trip.create",
+          series.plant_id,
+        ),
       now,
     },
   );
@@ -231,6 +239,15 @@ export function cabinEngine(input: {
         await drainFileCleanup(db, (id, path) => files.remove(id, path));
         const queued = queuedPhotos();
         const errors = await uploadPhotos(db, api, files, now());
+        // A photo that could never upload was given up so its entry still syncs: keep a technical trace.
+        for (const failed of errors.filter((e) => e.gaveUp))
+          buffer({
+            evt: "db.write",
+            lvl: "warn",
+            session_id: sessionId,
+            entity_ids: [failed.id],
+            data: { entity: "photo_queue", op: "give_up" },
+          });
         const lost = errors.find(({ error }) => revoked(error) || sessionExpired(error));
         if (lost) throw lost.error;
         if (queuedPhotos() < queued && pendingCount(db) > 0) again();

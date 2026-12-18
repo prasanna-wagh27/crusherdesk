@@ -21,6 +21,8 @@ export function createSyncLoop(
   options: {
     historyDays: () => number | null;
     numberBlocks?: () => boolean;
+    /** Series this login may number: dispatch series need trip.create, boulder slips boulder.create. */
+    numberSeries?: (series: { plant_id: string; kind: string | null }) => boolean;
     now?: () => number;
     wait?: (milliseconds: number) => Promise<void>;
   },
@@ -32,16 +34,24 @@ export function createSyncLoop(
   let lastPush = -Infinity;
 
   async function run() {
-    while (pendingCount(db) > 0) {
-      const gap = PUSH_GAP_MS - (now() - lastPush);
-      if (gap > 0) await wait(gap);
-      lastPush = now();
-      // Zero sent: every pending op waits for a photo. Pull and top up anyway; a later run pushes them.
-      if ((await pushBatch(db, api)) === 0) break;
+    // A failed upload must not also stop downloads: the phone still gets the server's changes, and
+    // the upload error is reported once the pull has run.
+    let pushFailed: { error: unknown } | undefined;
+    try {
+      while (pendingCount(db) > 0) {
+        const gap = PUSH_GAP_MS - (now() - lastPush);
+        if (gap > 0) await wait(gap);
+        lastPush = now();
+        // Zero sent: every pending op waits for a photo. Pull and top up anyway; a later run pushes them.
+        if ((await pushBatch(db, api)) === 0) break;
+      }
+    } catch (error) {
+      pushFailed = { error };
     }
     await pullAll(db, api);
     pruneHistory(db, options.historyDays(), new Date(now()));
-    if (options.numberBlocks?.() ?? true) await topUpNumberBlocks(db, api);
+    if (options.numberBlocks?.() ?? true) await topUpNumberBlocks(db, api, undefined, options.numberSeries);
+    if (pushFailed) throw pushFailed.error;
   }
 
   // Call upon a save, connectivity/focus changes and on the interval while online.

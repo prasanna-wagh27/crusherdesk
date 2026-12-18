@@ -92,14 +92,30 @@ interface Queued extends Owner {
 
 type UploadApi = Pick<ApiClient, "upload" | "putFile" | "confirmUpload">;
 
-/** Call separately from record sync. A failure leaves the same attachment ID queued with backoff. */
+/**
+ * Failures that repeat forever: the photo file is gone or changed on the phone, or the server refused
+ * the photo (a 4xx other than sign-in, timeout and rate limits). Everything else, including any
+ * network error, is retried.
+ */
+const refused = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![401, 408, 429].includes(error.status);
+
+/**
+ * Call separately from record sync. A failure that can pass later leaves the same attachment ID queued
+ * with backoff. One that can't is given up (`gaveUp`): the photo leaves the queue so the entry it holds
+ * back is pushed (the server flags a required photo that never arrived) and the phone can sign out.
+ */
 export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: PhotoFiles, now = Date.now()) {
   const rows = db.all<Queued>(
     "SELECT * FROM photo_queue WHERE next_attempt_at <= ? ORDER BY next_attempt_at, id LIMIT 20",
     now,
   );
-  const failures: { id: string; error: unknown }[] = [];
+  const failures: { id: string; error: unknown; gaveUp?: boolean }[] = [];
   for (const photo of rows) {
+    let unreadable = false;
     try {
       const opts = { traceId: photo.trace_id };
       const { id, owner_id, owner_type, plant_id, kind } = photo;
@@ -115,8 +131,14 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
       }
       if (upload) {
         if (upload.id !== id) throw new Error("Upload response did not preserve attachment ID");
-        const bytes = await files.read(photo.local_path);
-        if (bytes.byteLength !== photo.bytes) throw new Error("Queued photo bytes changed");
+        const bytes = await files.read(photo.local_path).catch((error: unknown) => {
+          unreadable = true;
+          throw error;
+        });
+        if (bytes.byteLength !== photo.bytes) {
+          unreadable = true;
+          throw new Error("Queued photo bytes changed");
+        }
         await api.putFile(upload.upload_url, bytes, "image/jpeg", opts);
       }
       await api.confirmUpload(id, opts);
@@ -131,6 +153,12 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
         db.run("DELETE FROM photo_queue WHERE id = ?", id);
       });
     } catch (error) {
+      if (unreadable || refused(error)) {
+        db.run("DELETE FROM photo_queue WHERE id = ?", photo.id);
+        await files.remove(photo.id, photo.local_path).catch(() => undefined);
+        failures.push({ id: photo.id, error, gaveUp: true });
+        continue;
+      }
       const delay = Math.min(60 * 60_000, 5000 * 2 ** Math.min(photo.attempts, 10));
       db.run(
         "UPDATE photo_queue SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ?",

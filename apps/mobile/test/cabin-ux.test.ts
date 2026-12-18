@@ -238,7 +238,7 @@ describe("boulder saved in brass", () => {
   });
 
   it("needs the required photo, unless storage paused photos: then it saves with photo_skipped", () => {
-    const draft = { reg: "MH12AB1234", supplier: "", mode: "per_ton", trips: "", tons: "10", rate: "" };
+    const draft = { reg: "MH12AB1234", supplier: "", mode: "per_ton" as const, trips: "", tons: "10", rate: "" };
     const strict = session({ photoRequired: { boulder: true } });
     expect(() => saveBoulder(strict, plantId, draft, now, { id: "b1" })).toThrow("cabin.photoRequired");
     saveBoulder(strict, plantId, draft, now, { id: "b2", skipped: true });

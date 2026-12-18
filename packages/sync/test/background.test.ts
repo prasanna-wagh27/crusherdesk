@@ -131,6 +131,37 @@ it("uploads over a signed URL with a stable ID and tracks cached files for purge
   });
 });
 
+it("gives up a photo that can never upload, so the entry it holds back still syncs", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, { id: "gone", now: 0 });
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "refused",
+    now: 0,
+  });
+  files.read.mockRejectedValueOnce(new Error("file not found"));
+  api.upload.mockRejectedValueOnce(new ApiError(403, "forbidden", "errors.forbidden", {}, "trace", null));
+  const failures = await uploadPhotos(mem.db, api, files, 0);
+  expect(failures.map((f) => [f.id, f.gaveUp])).toEqual([
+    ["gone", true],
+    ["refused", true],
+  ]);
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([]);
+});
+
+it("keeps retrying a photo while the server is down", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "photo",
+    now: 0,
+  });
+  api.upload.mockRejectedValueOnce(new ApiError(503, "http_error", "errors.http_error", {}, "trace", null));
+  const [failure] = await uploadPhotos(mem.db, api, files, 0);
+  expect(failure?.gaveUp).toBeUndefined();
+  expect(mem.db.one("SELECT attempts FROM photo_queue")).toEqual({ attempts: 1 });
+});
+
 it("recovers a completed upload after losing the confirmation reply", async () => {
   const files = photoFiles();
   const api = photoApi();
