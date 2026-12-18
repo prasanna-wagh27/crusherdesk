@@ -8,7 +8,7 @@ import { LangProvider } from "../src/lib/i18n.tsx";
 import { memberPasswordProblem } from "../src/screens/admin/settings.tsx";
 import { invalidInput, Select } from "../src/screens/operations.tsx";
 import { TextField } from "../src/screens/records.tsx";
-import { tripEditOps } from "../src/screens/trips/trip-edit.ts";
+import { tripEditBody } from "../src/screens/trips/trip-edit.ts";
 
 const en = translator("en");
 const caught = (run: () => unknown) => {
@@ -63,17 +63,26 @@ it("names the trip edit fields that are wrong, with tare above gross explained",
     grossKg: 30_000,
     discountPaise: 0,
     items: [{ id: "item-1", qtyMilli: 1000, ratePaise: 100 }],
-  } as unknown as Parameters<typeof tripEditOps>[0];
+  } as unknown as Parameters<typeof tripEditBody>[0];
+  const picks = {
+    partyId: "p",
+    siteId: null,
+    lines: [{ key: "item-1", id: "item-1", materialId: "m" }],
+    payMode: "credit" as const,
+    reasonCode: "wrong_quantity",
+  };
   const form = (values: Record<string, string>) => {
     const data = new FormData();
     for (const [k, v] of Object.entries(values)) data.set(k, v);
     return data;
   };
-  const ok = { gross: "30000", tare: "10000", "item-1": "1", "rate-item-1": "1", discount: "0" };
-  const over = caught(() => tripEditOps(trip, form({ ...ok, tare: "40000" }), false, false));
+  const ok = { gross: "30000", tare: "10000", "qty-item-1": "1", "rate-item-1": "1", discount: "0" };
+  const over = caught(() => tripEditBody(trip, form({ ...ok, tare: "40000" }), picks, true));
   expect([...fieldErrors(en, over)]).toEqual([["tare", "Empty weight must be less than the loaded weight."]]);
-  const several = caught(() => tripEditOps(trip, form({ ...ok, "item-1": "", discount: "x" }), false, false));
-  expect([...fieldErrors(en, several).keys()]).toEqual(["item-1", "discount"]);
+  const several = caught(() =>
+    tripEditBody(trip, form({ ...ok, "qty-item-1": "", discount: "x" }), picks, true),
+  );
+  expect([...fieldErrors(en, several).keys()]).toEqual(["qty-item-1", "discount"]);
 });
 
 it("accepts an operator PIN of 6 digits or a password of 8+, nothing shorter", () => {

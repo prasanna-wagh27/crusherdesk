@@ -1,6 +1,6 @@
 import { type ApiClient, ApiError, type Trip } from "@crusherdesk/api-client";
 import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
-import { ERROR_HTTP_STATUS, newId, TRIP_STATUSES } from "@crusherdesk/shared";
+import { ERROR_HTTP_STATUS, TRIP_STATUSES } from "@crusherdesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -23,8 +23,8 @@ import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { QueryFailure, Select } from "../operations.tsx";
-import { RecordDrawer, TextField, upsert, useSaveRecords } from "../records.tsx";
-import { tripEditOps } from "./trip-edit.ts";
+import { upsert } from "../records.tsx";
+import { BinTripForm, TripEditDrawer, TripHistoryPanel } from "./trip-change.tsx";
 import { TripEntry } from "./trip-entry.tsx";
 import { useTripPrint } from "./trip-slip.tsx";
 
@@ -386,7 +386,6 @@ function TripDetails({
     ),
     enabled: exit === "reject" && Boolean(diversionSearch.trim()),
   });
-  const remove = useSaveRecords([["trips"], ["bin"], ["reports"], ["dashboard"]], onClose);
   const job = useTripPrint();
   const action = useMutation({
     mutationFn: (name: TripAction) => changeTrip(api, trip.id, name, reason.trim(), diversion || undefined),
@@ -426,11 +425,24 @@ function TripDetails({
     else setReprint(paper);
   }
   const live = trip.status !== "cancelled" && trip.status !== "rejected";
+  // Any trip of the plant the member may see (the list stops at their history window), not only their own.
   const editable =
-    allowed(identity, "trip.edit.any", trip.plantId) ||
-    (trip.createdBy === identity.userId && allowed(identity, "trip.edit.own", trip.plantId));
+    allowed(identity, "trip.edit.any", trip.plantId) || allowed(identity, "trip.edit.own", trip.plantId);
+  const binnable = !trip.invoiceId && allowed(identity, "trip.bin", trip.plantId);
+  const auditor =
+    !identity.hideMoney && allowed(identity, "reports.view") && ["owner", "partner"].includes(identity.role);
   const printable = live && trip.challanNo !== null;
-  if (editing) return <TripEdit trip={trip} onClose={() => setEditing(false)} onSaved={onClose} />;
+  if (editing)
+    return (
+      <TripEditDrawer
+        trip={trip}
+        onClose={() => setEditing(false)}
+        onSaved={(updated) => {
+          onChange(updated);
+          setEditing(false);
+        }}
+      />
+    );
   return (
     <>
       <FormDrawer
@@ -552,7 +564,7 @@ function TripDetails({
                 )}
               </>
             )}
-            {!trip.invoiceId && !identity.hideMoney && allowed(identity, "record.delete") && (
+            {binnable && (
               <Button variant="outline" onClick={() => setConfirmDelete(true)}>
                 {t("web.bin.deleteTrip")}
               </Button>
@@ -639,29 +651,8 @@ function TripDetails({
               </Button>
             </form>
           )}
-          {confirmDelete && (
-            <div className="grid gap-2 border-t pt-3">
-              <p>{t("trips.deleteSub")}</p>
-              <Button
-                variant="destructive"
-                disabled={remove.isPending}
-                onClick={() =>
-                  remove.mutate([
-                    {
-                      op_id: newId(),
-                      entity: "trips",
-                      entity_id: trip.id,
-                      action: "delete",
-                      base_version: trip.version,
-                    },
-                  ])
-                }
-              >
-                {t(remove.retrying ? "web.ops.retry" : "web.bin.confirmDelete")}
-              </Button>
-              {remove.isError && <p role="alert">{errorText(t, remove.error)}</p>}
-            </div>
-          )}
+          {confirmDelete && <BinTripForm trip={trip} onBinned={onClose} />}
+          {auditor && <TripHistoryPanel key={trip.version} tripId={trip.id} />}
           {(action.isError || print.isError) && (
             <p role="alert">{errorText(t, action.error ?? print.error)}</p>
           )}
@@ -669,84 +660,5 @@ function TripDetails({
       </FormDrawer>
       {job.document}
     </>
-  );
-}
-
-function TripEdit({ trip, onClose, onSaved }: { trip: Trip; onClose: () => void; onSaved: () => void }) {
-  const t = useT();
-  const { identity } = useReady();
-  // Rate and discount are for members with trip.price; operators edit quantities and weights only.
-  const pricing = !identity.hideMoney && allowed(identity, "trip.price", trip.plantId);
-  const [error, setError] = useState<unknown>();
-  const save = useSaveRecords([["trips"], ["reports"], ["dashboard"], ["attention"]], onSaved);
-  return (
-    <RecordDrawer
-      title={t("web.work.edit")}
-      onClose={onClose}
-      error={error ?? save.error}
-      busy={save.isPending}
-      action={save.retrying ? t("web.ops.retry") : undefined}
-      onSave={(form) => {
-        let ops: ReturnType<typeof tripEditOps>;
-        try {
-          ops = tripEditOps(trip, form, !pricing, save.retrying);
-        } catch (invalid) {
-          setError(invalid);
-          return;
-        }
-        setError(undefined);
-        save.mutate(ops);
-      }}
-    >
-      <fieldset className="grid gap-3" disabled={save.isPending || save.retrying}>
-        {trip.grossKg !== null && (
-          <>
-            <TextField
-              name="gross"
-              label={t("cabin.gross")}
-              inputMode="numeric"
-              defaultValue={trip.grossKg}
-              required
-            />
-            <TextField
-              name="tare"
-              label={t("cabin.tare")}
-              inputMode="numeric"
-              defaultValue={trip.tareKg ?? ""}
-              required
-            />
-          </>
-        )}
-        {trip.items.map((item) => (
-          <div key={item.id} className="grid gap-2">
-            <TextField
-              name={item.id}
-              label={`${item.materialName} · ${t(`units.${item.unit}`)}`}
-              inputMode="decimal"
-              defaultValue={item.qtyMilli / 1000}
-              required
-            />
-            {pricing && (
-              <TextField
-                name={`rate-${item.id}`}
-                label={t("web.trips.rate")}
-                inputMode="decimal"
-                defaultValue={(item.ratePaise ?? 0) / 100}
-                required
-              />
-            )}
-          </div>
-        ))}
-        {pricing && (
-          <TextField
-            name="discount"
-            label={t("challan.discount")}
-            inputMode="decimal"
-            defaultValue={(trip.discountPaise ?? 0) / 100}
-            required
-          />
-        )}
-      </fieldset>
-    </RecordDrawer>
   );
 }

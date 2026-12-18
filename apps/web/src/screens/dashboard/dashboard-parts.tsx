@@ -162,7 +162,9 @@ function AttentionRow({ item, plantName }: { item: AttentionItem; plantName: Pla
         {[
           plantName(item.plant_id),
           item.difference_paise !== undefined ? f.paise(item.difference_paise) : "",
-          item.entity === "fuel_entries" ? labelOr(t, "web.attn.code", item.code) : "",
+          item.entity === "fuel_entries" || item.code === "reason_not_given"
+            ? labelOr(t, "web.attn.code", item.code)
+            : "",
         ]
           .filter(Boolean)
           .join(" · ") || labelOr(t, "web.attn.entity", item.entity)}

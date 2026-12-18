@@ -1,45 +1,86 @@
-import type { SyncOperation, Trip } from "@crusherdesk/api-client";
+import type { Trip, TripEdit } from "@crusherdesk/api-client";
+import type { PayMode } from "@crusherdesk/shared";
 import { invalidInput, scaled } from "../operations.tsx";
-import { upsert, value } from "../records.tsx";
+import { value } from "../records.tsx";
+
+/** What the edit form picks with buttons (not typed): vehicle, customer, materials, pay mode, reason. */
+export interface EditPicks {
+  /** The plate (normalised), `null` for the customer's own truck; `undefined` keeps the saved one. */
+  vehicle?: string | null;
+  partyId: string;
+  siteId: string | null;
+  /** One per line, in order; `key` names its form inputs, `id` is a saved line's id (none for a new line). */
+  lines: { key: string; id?: string; materialId: string }[];
+  payMode: PayMode;
+  reasonCode: string;
+}
 
 /**
- * Operations for a web trip edit. While a save is being retried the form is locked (a disabled
- * fieldset leaves its inputs out of FormData), so a retry sends nothing new: the pending operations
- * kept by useSaveRecords are pushed again under the same op ID.
+ * The PATCH /v1/trips/:id body of a web edit. Quantities, rates and money are exact integers (milli,
+ * paise); a blank rate keeps the saved one (or looks it up for a new material), a blank discount keeps
+ * it, and a blank gate amount lets the server use the new total. `pricing` members (money, trip.price)
+ * may type rates and a discount; Hide Money members send quantities only.
  */
-export function tripEditOps(
-  trip: Trip,
-  form: FormData,
-  hideMoney: boolean,
-  retrying: boolean,
-): SyncOperation[] {
-  if (retrying) return [];
-  const items = trip.items.map((item) => ({
-    id: item.id,
-    qty_milli: scaled(value(form, item.id), 3),
-    rate_paise: hideMoney ? undefined : scaled(value(form, `rate-${item.id}`), 2),
+export function tripEditBody(trip: Trip, form: FormData, picks: EditPicks, pricing: boolean): TripEdit {
+  const typed = (name: string, decimals: 0 | 2 | 3) => {
+    const text = value(form, name);
+    return text === "" ? undefined : (scaled(text, decimals) ?? Number.NaN);
+  };
+  const items = picks.lines.map((line) => ({
+    ...(line.id ? { id: line.id } : {}),
+    material_id: line.materialId,
+    qty_milli: typed(`qty-${line.key}`, 3),
+    rate_paise: pricing ? typed(`rate-${line.key}`, 2) : undefined,
   }));
-  const gross = scaled(value(form, "gross"), 0);
-  const tare = scaled(value(form, "tare"), 0);
-  const discount = hideMoney ? undefined : scaled(value(form, "discount"), 2);
   const weighed = trip.grossKg !== null;
-  const tareOver = weighed && Boolean(gross && tare && tare > gross);
-  const bad = [
-    ...items.flatMap((item) => [
-      !item.qty_milli && item.id,
-      !hideMoney && item.rate_paise === undefined && `rate-${item.id}`,
+  const gross = weighed ? typed("gross", 0) : undefined;
+  const tare = weighed ? typed("tare", 0) : undefined;
+  const discount = pricing ? typed("discount", 2) : undefined;
+  const gate = picks.payMode === "credit" ? undefined : typed("gate", 2);
+  const reasonNote = value(form, "reasonNote");
+  const bad = (n: number | undefined, required = false) =>
+    n === undefined ? required : !Number.isSafeInteger(n) || n < 0;
+  const tareOver = weighed && gross !== undefined && tare !== undefined && tare > gross;
+  const fields = [
+    ...picks.lines.flatMap((line, k) => [
+      (bad(items[k]!.qty_milli, true) || items[k]!.qty_milli === 0) && `qty-${line.key}`,
+      bad(items[k]!.rate_paise) && `rate-${line.key}`,
     ]),
-    weighed && !gross && "gross",
-    weighed && (!tare || tareOver) && "tare",
-    !hideMoney && discount === undefined && "discount",
+    weighed && (bad(gross, true) || gross === 0) && "gross",
+    weighed && (bad(tare, true) || tare === 0 || tareOver) && "tare",
+    bad(discount) && "discount",
+    bad(gate, picks.payMode === "partial") && "gate",
+    !picks.reasonCode && "reason",
+    picks.reasonCode === "other" && !reasonNote && "reasonNote",
   ].filter((name): name is string => Boolean(name));
-  if (bad.length) throw invalidInput(bad, tareOver && bad.length === 1 ? ["tare_exceeds_gross"] : []);
-  return [
-    upsert(
-      "trips",
-      { web_edit: { items, gross_kg: gross, tare_kg: tare, discount_paise: discount } },
-      trip.id,
-      trip.version,
-    ),
-  ];
+  if (picks.lines.length === 0) fields.push("material");
+  if (fields.length)
+    throw invalidInput(fields, tareOver && fields.length === 1 ? ["tare_exceeds_gross"] : []);
+  return {
+    base_version: trip.version,
+    reason: {
+      code: picks.reasonCode as TripEdit["reason"]["code"],
+      ...(reasonNote ? { note: reasonNote } : {}),
+    },
+    changes: {
+      items: items.map(({ rate_paise, qty_milli, ...item }) => ({
+        ...item,
+        qty_milli: qty_milli!,
+        ...(rate_paise === undefined ? {} : { rate_paise }),
+      })),
+      ...(gross === undefined ? {} : { gross_kg: gross }),
+      ...(tare === undefined ? {} : { tare_kg: tare }),
+      ...(discount === undefined ? {} : { discount_paise: discount }),
+      ...(picks.vehicle === undefined || picks.vehicle === trip.vehicleReg
+        ? {}
+        : picks.vehicle === null
+          ? { customer_vehicle: true, vehicle_id: null, vehicle_reg: null }
+          : { vehicle_id: null, vehicle_reg: picks.vehicle }),
+      ...(picks.partyId === trip.partyId ? {} : { party_id: picks.partyId }),
+      ...(picks.siteId === trip.siteId ? {} : { site_id: picks.siteId }),
+      ...(picks.payMode === trip.payMode ? {} : { pay_mode: picks.payMode }),
+      ...(gate === undefined ? {} : { gate_payment: { amount_paise: gate } }),
+      note: value(form, "note") || null,
+    },
+  };
 }
