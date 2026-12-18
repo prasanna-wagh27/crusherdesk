@@ -13,6 +13,7 @@ import { shareAsync } from "expo-sharing";
 import { defaultDatabaseDirectory, deleteDatabaseAsync, openDatabaseSync } from "expo-sqlite";
 import { Linking, type Permission, PermissionsAndroid, Platform } from "react-native";
 import Bluetooth from "react-native-bluetooth-classic";
+import { type CapturePurpose, type CaptureTarget, routeRecovered } from "../core/capture.ts";
 import type { Files } from "../core/engine.ts";
 import { PRINTER_CONNECT_MS, PRINTER_WRITE_MS, type PrinterPort, within } from "../core/printer.ts";
 import type { DatabasePort, Vault } from "../core/session.ts";
@@ -114,20 +115,43 @@ export function imageFiles(device: string): Files {
   };
 }
 
-export async function takePhoto(device: string, active: () => boolean) {
+const captureNote = (device: string) => new File(folder(device), "capture.json");
+
+export async function takePhoto(device: string, active: () => boolean, target?: CaptureTarget) {
   if (!(await requestCameraPermissionsAsync()).granted) throw new Error("cabin.cameraPermission");
-  // quality 1 skips the picker's own re-encode; compress() is the only one.
-  const capture = await launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
-  if (capture.canceled) return undefined;
-  const shot = capture.assets[0]!;
-  return preservePhoto(device, shot, active);
+  const note = captureNote(device);
+  if (target) {
+    folder(device).create({ intermediates: true, idempotent: true });
+    note.write(JSON.stringify({ ...target, at: Date.now() }));
+  }
+  try {
+    // quality 1 skips the picker's own re-encode; compress() is the only one.
+    const capture = await launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    if (capture.canceled) return undefined;
+    const shot = capture.assets[0]!;
+    return preservePhoto(device, shot, active);
+  } finally {
+    if (note.exists) note.delete();
+  }
 }
 
-/** A photo whose app was closed by Android while the camera was open (common on 2–3 GB phones). */
-export async function pendingPhoto(device: string, active: () => boolean) {
+/**
+ * A photo whose app was closed by Android while the camera was open (common on 2–3 GB phones). It is
+ * handed back with the field it was taken for, and only when that matches the trip on screen.
+ */
+export async function pendingPhoto(
+  device: string,
+  active: () => boolean,
+  expect: Omit<CaptureTarget, "purpose">,
+): Promise<{ photo: string; purpose: CapturePurpose } | undefined> {
+  const note = captureNote(device);
+  const raw = note.exists ? note.textSync() : null;
+  if (note.exists) note.delete();
   const pending = await getPendingResultAsync();
   if (!pending || !("assets" in pending) || pending.canceled || !pending.assets[0]) return undefined;
-  return preservePhoto(device, pending.assets[0], active);
+  const purpose = routeRecovered(raw, expect);
+  const photo = preservePhoto(device, pending.assets[0], () => active() && purpose !== undefined);
+  return photo && purpose ? { photo, purpose } : undefined;
 }
 
 export function preservePhoto(

@@ -1630,6 +1630,7 @@
   "cabin.todaySales": "आज की बिक्री",
   "cabin.tripQuantity": "ट्रिप की संख्या",
   "cabin.scanSlip": "पर्ची स्कैन करें",
+  "cabin.gatePhoto": "गेट की रसीद की फ़ोटो",
   "web.settings.supplierAddress": "आपूर्तिकर्ता का पता",
   "web.settings.supplierGstin": "आपूर्तिकर्ता का जीएसटीआईएन",
   "web.error.supplierTaxDetails": "कर चालान जारी करने से पहले सेटिंग्स में इस प्लांट का आपूर्तिकर्ता पता और मान्य जीएसटीआईएन भरें।",

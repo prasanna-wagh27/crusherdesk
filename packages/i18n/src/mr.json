@@ -1630,6 +1630,7 @@
   "cabin.todaySales": "आजची विक्री",
   "cabin.tripQuantity": "ट्रिपची संख्या",
   "cabin.scanSlip": "पावती स्कॅन करा",
+  "cabin.gatePhoto": "गेटवरील पावतीचा फोटो",
   "web.settings.supplierAddress": "पुरवठादाराचा पत्ता",
   "web.settings.supplierGstin": "पुरवठादाराचा जीएसटीआयएन",
   "web.error.supplierTaxDetails": "कर बिल काढण्यापूर्वी सेटिंग्जमध्ये या प्लांटचा पुरवठादार पत्ता आणि वैध जीएसटीआयएन भरा.",

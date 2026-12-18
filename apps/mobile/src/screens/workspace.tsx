@@ -670,8 +670,22 @@ export function Workspace({
                       prefix,
                     ) !== undefined
                   }
-                  capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
-                  recoverPhoto={() => pendingPhoto(session.device.id, () => engine.active)}
+                  capturePhoto={(target) =>
+                    takePhoto(session.device.id, () => engine.active, {
+                      ...target,
+                      plantId: plant.id,
+                      userId: session.me.user.id,
+                      deviceId: session.device.id,
+                    })
+                  }
+                  recoverPhoto={(draftId) =>
+                    pendingPhoto(session.device.id, () => engine.active, {
+                      draftId,
+                      plantId: plant.id,
+                      userId: session.me.user.id,
+                      deviceId: session.device.id,
+                    })
+                  }
                   onClose={() => go("home")}
                   businessDate={businessDateIST(new Date())}
                   savedDraft={db.state(draftKey(plant.id))}

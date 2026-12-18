@@ -93,20 +93,59 @@ interface Queued extends Owner {
 type UploadApi = Pick<ApiClient, "upload" | "putFile" | "confirmUpload">;
 
 /**
- * Failures that repeat forever: the photo file is gone or changed on the phone, or the server refused
- * the photo (a 4xx other than sign-in, timeout and rate limits). Everything else, including any
- * network error, is retried.
+ * Failures that repeat forever: the server refused the photo (a 4xx other than sign-in, permission,
+ * timeout, an expired upload URL and rate limits). Everything else, including any network error,
+ * 5xx and storage hiccup, is retried with backoff.
  */
 const refused = (error: unknown) =>
   error instanceof ApiError &&
   error.status >= 400 &&
   error.status < 500 &&
-  ![401, 408, 429].includes(error.status);
+  ![401, 403, 408, 410, 429].includes(error.status);
+
+/** Only a file that is confirmed gone is lost; a busy or locked file system can be read later. */
+const missingFile = (error: unknown) => {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  return (
+    e?.code === "ENOENT" ||
+    (typeof e?.message === "string" && /ENOENT|no such file|does not exist/i.test(e.message))
+  );
+};
+
+/**
+ * Gives a photo up for good in one transaction: every queued or turned-down entry that waited for it
+ * drops the photo from `proof_ids` and carries `photo_skipped`, so the server flags a required photo
+ * instead of rejecting with `photo_required` (it ignores the flag where the photo is optional). Rows
+ * queued by older builds are plain JSON and are rewritten the same way.
+ */
+export function giveUpPhoto(db: LocalDatabase, id: string) {
+  db.transaction(() => {
+    for (const table of ["outbox", "rejected_ops"] as const) {
+      const key = table === "outbox" ? "sequence" : "op_id";
+      const rows = db.all<{ key: string | number; payload: string }>(
+        `SELECT ${key} AS key, payload FROM ${table} t
+          WHERE ${table === "outbox" ? "state = 'pending' AND " : ""}EXISTS (
+            SELECT 1 FROM json_each(t.payload, '$.proof_ids') proof WHERE proof.value = ?)`,
+        id,
+      );
+      for (const row of rows) {
+        const payload = JSON.parse(row.payload) as { proof_ids?: string[] };
+        const proof = (payload.proof_ids ?? []).filter((value) => value !== id);
+        db.run(
+          `UPDATE ${table} SET payload = ? WHERE ${key} = ?`,
+          JSON.stringify({ ...payload, proof_ids: proof.length ? proof : undefined, photo_skipped: true }),
+          row.key,
+        );
+      }
+    }
+    db.run("DELETE FROM photo_queue WHERE id = ?", id);
+  });
+}
 
 /**
  * Call separately from record sync. A failure that can pass later leaves the same attachment ID queued
- * with backoff. One that can't is given up (`gaveUp`): the photo leaves the queue so the entry it holds
- * back is pushed (the server flags a required photo that never arrived) and the phone can sign out.
+ * with backoff. One that can't is given up (`gaveUp`, see `giveUpPhoto`) so the entry it held back is
+ * pushed with `photo_skipped` and the phone can sign out.
  */
 export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: PhotoFiles, now = Date.now()) {
   const rows = db.all<Queued>(
@@ -132,7 +171,7 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
       if (upload) {
         if (upload.id !== id) throw new Error("Upload response did not preserve attachment ID");
         const bytes = await files.read(photo.local_path).catch((error: unknown) => {
-          unreadable = true;
+          unreadable = missingFile(error);
           throw error;
         });
         if (bytes.byteLength !== photo.bytes) {
@@ -154,7 +193,7 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
       });
     } catch (error) {
       if (unreadable || refused(error)) {
-        db.run("DELETE FROM photo_queue WHERE id = ?", photo.id);
+        giveUpPhoto(db, photo.id);
         await files.remove(photo.id, photo.local_path).catch(() => undefined);
         failures.push({ id: photo.id, error, gaveUp: true });
         continue;

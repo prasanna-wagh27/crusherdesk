@@ -32,7 +32,7 @@ import {
   sessionExpired,
   VERSION,
 } from "./session.ts";
-import { type Draft, type Plant, type Receipt, saveTrip, TripIssue } from "./trip.ts";
+import { type Draft, missingPhotos, type Plant, type Receipt, saveTrip, TripIssue } from "./trip.ts";
 
 export interface EngineState {
   online: boolean;
@@ -377,11 +377,14 @@ export function cabinEngine(input: {
             trip: !!plant.photoRequired?.trip && !photo && paused,
             gate: !!draft.gate && !!plant.photoRequired?.payment && !gatePhoto && paused,
           };
-          if (
-            (plant.photoRequired?.trip && !photo && !skipped.trip) ||
-            (draft.gate && plant.photoRequired?.payment && !gatePhoto && !skipped.gate)
-          )
-            throw new TripIssue("cabin.photoRequired");
+          const missing = missingPhotos({
+            draft,
+            required: plant.photoRequired,
+            photosAllowed: !paused,
+            photo,
+            gatePhoto,
+          });
+          if (missing.trip || missing.gate) throw new TripIssue("cabin.photoRequired");
           const id = newId();
           const gateId = newId();
           const traceId = newId();

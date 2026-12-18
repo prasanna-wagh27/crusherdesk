@@ -1630,6 +1630,7 @@
   "cabin.todaySales": "Today's sales",
   "cabin.tripQuantity": "Number of trips",
   "cabin.scanSlip": "Scan weigh slip",
+  "cabin.gatePhoto": "Gate receipt photo",
   "web.settings.supplierAddress": "Supplier address",
   "web.settings.supplierGstin": "Supplier GSTIN",
   "web.error.supplierTaxDetails": "Add the supplier address and a valid GSTIN for this plant in Settings before issuing a tax invoice.",

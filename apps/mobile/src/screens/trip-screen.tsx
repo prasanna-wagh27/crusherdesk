@@ -4,6 +4,7 @@ import {
   FREIGHT_PAYEES,
   formatReg,
   isValidReg,
+  newId,
   normalizeReg,
   UNIT_CODES,
 } from "@crusherdesk/shared";
@@ -25,14 +26,17 @@ import {
 import { FormStepCard, StickyFormFooter } from "../components/blocks.tsx";
 import { CabinSheet, type T } from "../components/cabin.tsx";
 import { saleValue } from "../core/activity.ts";
+import type { CapturePurpose } from "../core/capture.ts";
 import type { catalog } from "../core/catalog.ts";
 import {
   type Draft,
   decimal,
+  draftIdOf,
   draftStarted,
   emptyDraft,
   type Material,
   measured,
+  missingPhotos,
   netInUnit,
   type Plant,
   packDraft,
@@ -101,9 +105,10 @@ export function TripScreen({
   storageWarning: boolean;
   clockUnknown?: boolean;
   onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
-  capturePhoto: () => Promise<string | undefined>;
-  /** A photo taken just before Android closed the app; it goes back on the restored trip. */
-  recoverPhoto?: () => Promise<string | undefined>;
+  /** `target` is written down before the camera opens so a photo recovered after a restart finds its field. */
+  capturePhoto: (target: { purpose: CapturePurpose; draftId: string }) => Promise<string | undefined>;
+  /** A photo taken just before Android closed the app; it goes back to its own field of the same trip. */
+  recoverPhoto?: (draftId: string) => Promise<{ photo: string; purpose: CapturePurpose } | undefined>;
   onReceipt: (receipt: Receipt) => void;
   /** The × in the trip header: back to Home. */
   onClose: () => void;
@@ -118,15 +123,19 @@ export function TripScreen({
   const [draft, setDraft] = useState<Draft>(() => restored ?? emptyDraft());
   const [restoredNote, setRestoredNote] = useState(Boolean(restored));
   const kept = useRef(savedDraft ?? "");
+  const [draftId, setDraftId] = useState(
+    () => (businessDate ? draftIdOf(savedDraft, businessDate) : undefined) ?? newId(),
+  );
   useEffect(() => {
     if (!keepDraft || !businessDate) return;
-    const packed = draftStarted(draft) ? packDraft(draft, businessDate) : "";
+    const packed = draftStarted(draft) ? packDraft(draft, businessDate, draftId) : "";
     if (packed === kept.current) return;
     kept.current = packed;
     keepDraft(packed || null);
-  }, [draft, businessDate, keepDraft]);
+  }, [draft, businessDate, keepDraft, draftId]);
   function startOver() {
     setDraft(emptyDraft());
+    setDraftId(newId());
     setPhoto(undefined);
     setGatePhoto(undefined);
     setRestoredNote(false);
@@ -150,9 +159,9 @@ export function TripScreen({
   useEffect(() => {
     if (!photosAllowed || !recoverPhoto) return;
     let live = true;
-    void recoverPhoto()
+    void recoverPhoto(draftId)
       .then((found) => {
-        if (found && live) setPhoto(found);
+        if (found && live) (found.purpose === "gate" ? setGatePhoto : setPhoto)(found.photo);
       })
       .catch(() => undefined);
     return () => {
@@ -197,8 +206,14 @@ export function TripScreen({
   }, [draft, plant, prices, enough, canDiscount, canOverrideCredit, hideMoney]);
   const preview = quote?.preview;
   // A photo the plant requires is a step like the others: shown open and named in what's left (spec §25.1).
-  const photoMissing = Boolean(plant.photoRequired?.trip) && photosAllowed && !photo;
-  const ready = enough && !photoMissing;
+  const { trip: photoMissing, gate: gatePhotoMissing } = missingPhotos({
+    draft,
+    required: plant.photoRequired,
+    photosAllowed,
+    photo,
+    gatePhoto,
+  });
+  const ready = enough && !photoMissing && !gatePhotoMissing;
   const canSave = ready && !quote?.issue;
   const prefix = challanSeriesPrefix(
     plant.code,
@@ -233,7 +248,12 @@ export function TripScreen({
     setSheet(undefined);
   }
   function scanSlip(forGate = false) {
-    void capturePhoto()
+    // The draft and its id are kept first, so a restart mid-camera brings back the same trip.
+    if (keepDraft && businessDate) {
+      kept.current = packDraft(draft, businessDate, draftId);
+      keepDraft(kept.current);
+    }
+    void capturePhoto({ purpose: forGate ? "gate" : "trip", draftId })
       .then((result) => {
         if (result) (forGate ? setGatePhoto : setPhoto)(result);
       })
@@ -253,6 +273,7 @@ export function TripScreen({
         kept.current = "";
         keepDraft?.(null);
         setDraft(emptyDraft());
+        setDraftId(newId());
         setPhoto(undefined);
         setGatePhoto(undefined);
         onReceipt(receipt);
@@ -316,6 +337,7 @@ export function TripScreen({
     !draft.material && t("trip.material"),
     !(brass ? reading.brass : reading.net) && (brass ? t("trip.quantity") : t("cabin.gross")),
     photoMissing && t("cabin.scanSlip"),
+    gatePhotoMissing && t("cabin.gatePhoto"),
   ].filter(Boolean);
   const amount = preview && preview.value !== null ? formatPaise(preview.value) : undefined;
   const partyHint =

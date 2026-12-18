@@ -14,8 +14,9 @@ export async function plantWorkflows(tx: Tx, member: Member, plant: string) {
 }
 
 /**
- * A required proof photo must be uploaded first. A phone whose storage paused photos sends
- * `photo_skipped`: the entry is accepted with the `photo_skipped` flag for the owner's Needs Attention.
+ * A required proof photo must be uploaded first. A phone whose storage paused photos, or whose photo
+ * could never upload (given up by the photo queue), sends `photo_skipped`: the entry is accepted with
+ * the `photo_skipped` flag for the owner's Needs Attention. The flag means nothing for optional photos.
  */
 export async function requireProof(
   tx: Tx,

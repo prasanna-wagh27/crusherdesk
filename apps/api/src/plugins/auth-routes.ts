@@ -28,6 +28,10 @@ function toWebRequest(req: FastifyRequest, baseURL: string): Request {
 const PASSWORD_PATHS = new Set(["/v1/auth/sign-in/email", "/v1/auth/sign-in/phone-number"]);
 const MAX_PASSWORD_FAILURES = 5;
 const PASSWORD_WINDOW_S = 15 * 60;
+/** INCR and the first EXPIRE in one step: a crash in between can never leave a counter without TTL. */
+export const COUNT_FAILURE = `local n = redis.call("INCR", KEYS[1])
+if n == 1 or redis.call("TTL", KEYS[1]) < 0 then redis.call("EXPIRE", KEYS[1], ARGV[1]) end
+return n`;
 function loginKey(req: FastifyRequest): string | null {
   if (req.method !== "POST" || !PASSWORD_PATHS.has(req.url.split("?")[0]!)) return null;
   const body = (typeof req.body === "object" && req.body) as { email?: unknown; phoneNumber?: unknown };
@@ -53,7 +57,7 @@ export async function authRoutes(
         throw new AppError("rate_limited", { reason: "password_locked" });
       const res = await opts.auth.handler(toWebRequest(req, opts.baseURL));
       if (failKey && res.status === 401) {
-        if ((await opts.redis.incr(failKey)) === 1) await opts.redis.expire(failKey, PASSWORD_WINDOW_S);
+        await opts.redis.eval(COUNT_FAILURE, 1, failKey, PASSWORD_WINDOW_S);
       } else if (failKey && res.ok) await opts.redis.del(failKey);
       if (before && res.ok)
         await opts.db
