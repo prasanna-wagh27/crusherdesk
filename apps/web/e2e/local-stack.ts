@@ -158,9 +158,10 @@ export default async function localStack() {
         }
         const accountId = account.accountId;
         await withTenantWrite(handle.db, accountId, async (tx) => {
-          await tx
-            .insert(schema.parties)
-            .values({ id: newId(), accountId, name: "Patil Builders", type: "customer" });
+          await tx.insert(schema.parties).values([
+            { id: newId(), accountId, name: "Patil Builders", type: "customer" },
+            { id: newId(), accountId, name: "Shinde Infra", type: "customer" },
+          ]);
           await tx
             .insert(schema.vehicles)
             .values({ id: newId(), accountId, regNo: "MH12AB1234", tareKg: 3000, ownerType: "hired" });

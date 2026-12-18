@@ -129,7 +129,47 @@ test("closes the cash day with a reason and reopens it with a fresh authenticato
   await expect(page.getByText("Day open", { exact: true })).toBeVisible();
 });
 
-test("moves a trip to the bin with a reason; trips never purge and restore with a reason", async ({ page }) => {
+test("a Hide Money operator edits the owner's trip with a reason; the owner sees who, why and what", async ({
+  page,
+  browser,
+}) => {
+  await login(page, PHONES.operations, "/trips");
+  const trip = await enterTrip(page, false);
+  const cabin = await browser.newPage();
+  await login(cabin, PHONES.hidden, "/trips");
+  await cabin.getByText(trip.challanNo, { exact: true }).filter({ visible: true }).first().click();
+  await dialog(cabin).getByRole("button", { name: "Edit", exact: true }).click();
+  let box = dialog(cabin);
+  // The selected customer is a button labelled by its field; pressing it opens the search.
+  await expect(box.getByLabel("Customer", { exact: true })).toHaveText(/Patil Builders/);
+  await box.getByLabel("Customer", { exact: true }).click();
+  await box.getByLabel("Customer", { exact: true }).fill("Shinde");
+  await box.getByRole("button", { name: "Shinde Infra", exact: true }).click();
+  await box.getByLabel("Reason", { exact: true }).click();
+  await cabin.getByRole("menuitemradio", { name: "Wrong customer" }).click();
+  const saved = cabin.waitForResponse(
+    (r) => r.url().endsWith(`/v1/trips/${trip.id}`) && r.request().method() === "PATCH",
+  );
+  await box.getByRole("button", { name: "Save changes" }).click();
+  const response = await saved;
+  expect(response.status(), await response.text()).toBe(200);
+  box = dialog(cabin);
+  await expect(box.getByText(/Shinde Infra/).first()).toBeVisible();
+  await cabin.keyboard.press("Escape");
+  // The list refreshes without a reload.
+  await expect(cabin.getByText("Shinde Infra").filter({ visible: true }).first()).toBeVisible();
+  await cabin.close();
+  await page.goto("/trips");
+  await page.getByText(trip.challanNo, { exact: true }).filter({ visible: true }).first().click();
+  box = dialog(page);
+  await expect(box.getByText(/Edited · .* · by Cabin/)).toBeVisible();
+  await expect(box.getByText("Wrong customer", { exact: true })).toBeVisible();
+  await expect(box.getByText("Customer: Patil Builders → Shinde Infra")).toBeVisible();
+});
+
+test("moves a trip to the bin with a reason; trips never purge and restore with a reason", async ({
+  page,
+}) => {
   await login(page, PHONES.purge, "/trips");
   const trip = await enterTrip(page, false);
   await dialog(page).getByRole("button", { name: "Move trip to recycle bin" }).click();
