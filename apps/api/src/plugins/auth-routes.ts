@@ -12,6 +12,11 @@ function toWebRequest(req: FastifyRequest, baseURL: string): Request {
     if (value === undefined) continue;
     for (const v of Array.isArray(value) ? value : [value]) headers.append(key, v);
   }
+  // The Android app's HTTP stack replays cookies (an old session, the two-factor step's cookie) without
+  // an Origin, which Better Auth refuses as CSRF (403 MISSING_OR_NULL_ORIGIN). CSRF needs a browser, and
+  // browsers always send Origin on POST, so a request without one is the app talking to its own server;
+  // a foreign Origin is still refused.
+  if (!headers.has("origin")) headers.set("origin", new URL(baseURL).origin);
   const hasBody = req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined;
   return new Request(new URL(req.url, baseURL), {
     method: req.method,

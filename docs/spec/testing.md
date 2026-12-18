@@ -118,6 +118,7 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Android camera recovery: what the photo is for (trip or gate payment, draft, plant, user, device) is written before the camera opens; a recovered photo goes only to that field of the same draft, and stale, mismatched or cancelled results are deleted — `apps/mobile/test/photo-capture.test.ts` _(the native camera restart needs a phone)_
 - [x] Save stays off while a required gate receipt photo is missing (waived while storage pauses photos, never for an optional photo), using the same rule as the save — `apps/mobile/test/photo-capture.test.ts`
 - [x] 5 wrong passwords lock the number for 15 minutes; the count and its expiry are one atomic Valkey script (a counter without TTL is repaired), success clears it — `apps/api/test/password-lockout.test.ts`
+- [x] The app signs in with a password even when Android replays a cookie from an earlier login (no Origin), and an owner's two-factor step works from the app (cookie replayed, no Origin); a cookie with a foreign Origin is still refused, and tests run Better Auth's Origin/CSRF check as production does — `apps/api/test/password-lockout.test.ts`, `apps/api/test/core-compliance.test.ts`
 - [x] Camera permission denied for good: the sheet explains it and opens the app's Android settings instead of a dead Allow button, and re-reads the permission on return — `apps/mobile/test/screens.test.ts` _(settings round trip needs a phone)_
 - [x] Owner dashboard reloads when another plant or "all plants" is chosen (no stale plant's figures shown meanwhile); locked PIN, Hide Money, operators and plants outside the login are refused, also when the PIN locks mid-request — `apps/mobile/test/remaining.test.ts`
 - [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
@@ -607,3 +608,11 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 ### Operator customer pricing
 
 `apps/api/test/sync-entities.test.ts` covers creating and revising today’s customer rate, rejecting duplicate and stale writes, and blocking Hide Money, default rates, plant changes, backdating and freight changes.
+
+### Operator customers and materials
+
+- [x] Operators correct any customer's name, phone and village; GSTIN, state, GST, credit terms, active and type are refused, another customer's number is a clean rejection, and the owner's fields stay as saved — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
+- [x] Operators add a material to their plant and change its name, unit and price; all-plant materials, other plants, moving a material, owner fields (HSN, GST, royalty, yield, stock, active) and Hide Money are refused — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
+- [x] The phone's material form: price shown as rupees reads the same paise back (a comma counts as the point); a new material is sent with this plant, an edit sends the name and only what changed so an unsynced phone never rewinds the owner's unit or price; a name-only edit keeps the stored unit, price, phone and village on the server — `apps/mobile/test/units.test.ts`, `apps/api/test/sync-entities.test.ts`
+- [x] A price or unit change (material, or a customer's price) waits while this phone has unsent entries, because the server prices a queued trip when it arrives; a rename or a new material does not wait; an edit with a blank price cannot be saved — `apps/mobile/src/screens/masters.tsx` (guard on `pendingCount`, tested in `packages/sync`), `apps/mobile/test/units.test.ts`
+- [ ] On a phone (new APK): operator edits a customer from Customers → customer → Edit; operator and owner add and edit a material from Settings → Materials; the new material appears on New trip after sync

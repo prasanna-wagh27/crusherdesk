@@ -263,6 +263,45 @@ export function selectParty(
   return { ...draft, party, site, material };
 }
 
+/** Paise as a price field shows it ("2800.50"), in integer math; `decimal(…, 2)` reads it back. */
+export function rupees(paise: number) {
+  return `${Math.trunc(paise / 100)}.${String(paise % 100).padStart(2, "0")}`;
+}
+
+export type MaterialForm = { nameMr: string; nameEn: string; unit: UnitCode; price: string };
+/**
+ * Sync payload of the phone's material form, or null while it cannot be saved. A new material gets
+ * this plant and every field (a blank price starts at 0). An edit sends the name (the server needs it)
+ * and only what changed, so a phone that has not synced yet never rewinds the owner's unit or price.
+ * A comma is read as the decimal point (some Android keypads only offer one).
+ */
+export function materialPayload(
+  form: MaterialForm,
+  stored: { nameEn: string | null; unit: UnitCode; rate: number } | undefined,
+  plantId: string,
+): Record<string, unknown> | null {
+  const typed = form.price.trim().replace(",", ".");
+  const paise = typed ? decimal(typed, 2) : undefined;
+  const nameMr = form.nameMr.trim();
+  // An edit shows the stored price, so a blank field is a mistake rather than "keep it".
+  if (!nameMr || paise === null || (stored && paise === undefined)) return null;
+  const nameEn = form.nameEn.trim() || null;
+  if (!stored)
+    return {
+      plant_id: plantId,
+      name_mr: nameMr,
+      name_en: nameEn,
+      sell_unit: form.unit,
+      ...(paise === undefined ? {} : { default_rate_paise: paise }),
+    };
+  return {
+    name_mr: nameMr,
+    ...(nameEn !== stored.nameEn ? { name_en: nameEn } : {}),
+    ...(form.unit !== stored.unit ? { sell_unit: form.unit } : {}),
+    ...(paise !== undefined && paise !== stored.rate ? { default_rate_paise: paise } : {}),
+  };
+}
+
 export function decimal(value: string, scale: 0 | 1 | 2 | 3) {
   if (!/^\d+(?:\.\d+)?$/.test(value)) return null;
   const [integer, fraction = ""] = value.split(".");

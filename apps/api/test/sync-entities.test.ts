@@ -181,7 +181,7 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
     expect(await sum("rates", "rate_paise", `id = '${rate.entity_id}'`)).toBe(130000);
   });
 
-  it("operators and Hide Money members cannot touch materials or default rate cards; bad payloads are validation errors", async () => {
+  it("operators cannot add an all-plant material or set its owner fields, Hide Money members cannot touch materials, neither touches default rate cards; bad payloads are validation errors", async () => {
     expect(await first(op1, material())).toMatchObject({ status: "rejected", code: "forbidden" });
     expect(await first(opHM, material())).toMatchObject({ status: "rejected", code: "forbidden" });
     expect(await first(owner, material({ tons_per_brass_milli: -1 }))).toMatchObject({
@@ -195,6 +195,139 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
     const rate = op("rates", { material_id: ids.plain, rate_paise: 1, effective_from: "2026-01-01" });
     expect(await first(op1, rate)).toMatchObject({ code: "forbidden" });
     expect(await first(opHM, rate)).toMatchObject({ code: "forbidden" });
+  });
+
+  it("operators add and edit a material of their plant: name, unit and price only", async () => {
+    const mine = op("materials", {
+      plant_id: plants.main,
+      name_mr: "ऑपरेटर खडी",
+      sell_unit: "ton",
+      default_rate_paise: 250_000,
+    });
+    const added = await first(op1, mine);
+    expect(added).toMatchObject({ status: "applied" });
+    const edit = (payload: Json, version = added.version as number) =>
+      op("materials", payload, { entity_id: mine.entity_id, base_version: version });
+    const renamed = await first(
+      op1,
+      edit({
+        name_mr: "ऑपरेटर खडी 20mm",
+        name_en: "Operator 20mm",
+        sell_unit: "brass",
+        default_rate_paise: 260_000,
+      }),
+    );
+    expect(renamed).toMatchObject({ status: "applied" });
+    const [row] = await as(h, T, (tx) =>
+      tx.select().from(schema.materials).where(eq(schema.materials.id, mine.entity_id)),
+    );
+    expect(row).toMatchObject({
+      plantId: plants.main,
+      nameMr: "ऑपरेटर खडी 20mm",
+      nameEn: "Operator 20mm",
+      sellUnit: "brass",
+      defaultRatePaise: 260_000,
+      gstBp: 500,
+      openingStockMilli: 0,
+      active: true,
+      hsn: null,
+    });
+
+    // The phone sends only what changed: a name-only edit keeps the stored unit and price.
+    const nameOnly = await first(op1, edit({ name_mr: "ऑपरेटर खडी 20mm" }, renamed.version as number));
+    expect(nameOnly).toMatchObject({ status: "applied" });
+    expect(
+      await sum("materials", "default_rate_paise", `id = '${mine.entity_id}' and sell_unit = 'brass'`),
+    ).toBe(260_000);
+
+    const elsewhere = await addPlant(h, T, "E9");
+    const allPlants = await seedMaterial(h, T, "All-plant Stone");
+    const refused = [
+      op("materials", { name_mr: "सर्व प्लांट", default_rate_paise: 1 }), // all plants
+      op("materials", { plant_id: null, name_mr: "सर्व प्लांट" }),
+      op("materials", { plant_id: elsewhere, name_mr: "दुसरा प्लांट" }), // not their plant
+      op("materials", { plant_id: plants.main, name_mr: "HSN", hsn: "2517" }),
+      op("materials", { plant_id: plants.main, name_mr: "Stock", opening_stock_milli: 5_000 }),
+      op("materials", { plant_id: plants.main, name_mr: "Off", active: false }),
+      edit({ name_mr: "GST", gst_bp: 1800 }, renamed.version as number),
+      edit({ name_mr: "Moved", plant_id: plants.bulk }, renamed.version as number),
+      op("materials", { name_mr: "Renamed all-plant" }, { entity_id: allPlants, base_version: 1 }),
+    ];
+    for (const o of refused)
+      expect(await first(op1, o)).toMatchObject({ status: "rejected", code: "forbidden" });
+    expect(
+      await first(opHM, op("materials", { plant_id: plants.main, name_mr: "Hidden", default_rate_paise: 1 })),
+    ).toMatchObject({ code: "forbidden" });
+    expect(await count("materials", `id = '${allPlants}' and name_mr = 'All-plant Stone'`)).toBe(1);
+    expect(await sum("materials", "gst_bp", `id = '${mine.entity_id}'`)).toBe(500);
+  });
+
+  it("operators correct any customer's name, phone and village; GSTIN, credit and type stay with the owner", async () => {
+    const c = op("parties", {
+      type: "customer",
+      name: "Kale",
+      phone: "+919811100001",
+      gstin: "27AAAAA0000A1Z5",
+      credit_limit_paise: 5_000_000,
+      credit_days: 15,
+    });
+    const created = await first(owner, c);
+    const supplier = await seedParty(h, T, "Contact Supplier", { type: "supplier" });
+    expect(created).toMatchObject({ status: "applied" });
+    let version = created.version as number;
+    const contact = (payload: Json) =>
+      op("parties", { type: "customer", ...payload }, { entity_id: c.entity_id, base_version: version });
+    const fixed = await first(
+      op1,
+      contact({ name: "Kale Patil", phone: "+919811100002", address: "Wagholi" }),
+    );
+    expect(fixed).toMatchObject({ status: "applied" });
+    version = fixed.version as number;
+    const hidden = await first(
+      opHM,
+      contact({ name: "Kale Patil", phone: "+919811100002", address: "Wagholi Gaon" }),
+    );
+    expect(hidden).toMatchObject({ status: "applied" });
+    version = hidden.version as number;
+    for (const over of [
+      { name: "x", gstin: "27BBBBB0000B1Z5" },
+      { name: "x", state_code: "27" },
+      { name: "x", gst_enabled: true },
+      { name: "x", credit_limit_paise: 1 },
+      { name: "x", credit_days: 0 },
+      { name: "x", credit_policy: "off" },
+      { name: "x", active: false },
+      { name: "x", type: "supplier" },
+    ])
+      expect(await first(op1, contact(over))).toMatchObject({ status: "rejected", code: "forbidden" });
+    expect(
+      await first(
+        op1,
+        op("parties", { type: "supplier", name: "Renamed" }, { entity_id: supplier, base_version: 1 }),
+      ),
+    ).toMatchObject({ code: "forbidden" });
+    // A name-only edit keeps the stored phone and village.
+    const named = await first(op1, contact({ name: "Kale Patil" }));
+    expect(named).toMatchObject({ status: "applied" });
+    version = named.version as number;
+    // Another customer's number is refused as a clean rejection, never a server error.
+    await seedParty(h, T, "Other Kale", { phone: "+919811100009" });
+    expect(await first(op1, contact({ name: "Kale Patil", phone: "+919811100009" }))).toMatchObject({
+      status: "rejected",
+    });
+    const [row] = await as(h, T, (tx) =>
+      tx.select().from(schema.parties).where(eq(schema.parties.id, c.entity_id)),
+    );
+    expect(row).toMatchObject({
+      type: "customer",
+      name: "Kale Patil",
+      phone: "+919811100002",
+      address: "Wagholi Gaon",
+      gstin: "27AAAAA0000A1Z5",
+      creditLimitPaise: 5_000_000,
+      creditDays: 15,
+      active: true,
+    });
   });
 
   it("a site belongs to a customer; any trip creator may add one; the next trip carries its name", async () => {
