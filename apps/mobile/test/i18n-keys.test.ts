@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dictionaries } from "@crusherdesk/i18n";
+import { PAY_MODES, TRIP_BIN_REASONS, TRIP_EDIT_REASONS } from "@crusherdesk/shared";
 import { describe, expect, it } from "vitest";
 
 /** Every fixed `t("key")` in the app must exist in all three languages, or the screen shows the raw key. */
@@ -22,6 +23,13 @@ const built = [
   ),
   "mobile.cash.from",
   "mobile.cash.to",
+  // Trip edit and Move to Bin sheets: reason chips, pay mode tabs, and the errors they raise.
+  ...[...TRIP_EDIT_REASONS, ...TRIP_BIN_REASONS].map((k) => `tripChange.reason.${k}`),
+  ...PAY_MODES.map((k) => `payment.${k}`),
+  "trip.needVehicle",
+  "trip.pickMaterial",
+  "cabin.positiveAmount",
+  "tripChange.pickReason",
 ];
 
 describe("translations", () => {

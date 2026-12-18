@@ -1146,6 +1146,39 @@ describe("trip edit and Move to Bin on the phone", () => {
     ).toThrow("cabin.cannotChange");
   });
 
+  it("edits a customer's-own-truck trip without a plate, and never blanks a saved plate", () => {
+    const lines = [{ id: "line", materialId: "stone", quantity: "1.5" }];
+    expect(() =>
+      editCabinTrip(session(), tripId, { vehicleReg: " ", lines, reason: { code: "wrong_quantity" } }),
+    ).toThrow("trip.needVehicle");
+    expect(() =>
+      editCabinTrip(session(), tripId, {
+        lines: [{ materialId: "", quantity: "1" }],
+        reason: { code: "wrong_material" },
+      }),
+    ).toThrow("trip.pickMaterial");
+    expect(() =>
+      editCabinTrip(session(), tripId, {
+        lines,
+        payMode: "partial",
+        reason: { code: "payment_mode_change" },
+      }),
+    ).toThrow("cabin.positiveAmount");
+    db().replace("trips", { ...readLocalRow(db(), "trips", tripId)!, vehicleId: null, vehicleReg: null });
+    editCabinTrip(session(), tripId, { vehicleReg: "", lines, reason: { code: "wrong_quantity" } });
+    expect(operations()).toEqual([
+      {
+        entity: "trips",
+        body: {
+          cabin_edit: {
+            items: [{ id: "line", material_id: "stone", qty_milli: 1500 }],
+            reason: { code: "wrong_quantity" },
+          },
+        },
+      },
+    ]);
+  });
+
   it("refuses trips outside the history window, invoiced trips and accountants", () => {
     const row = readLocalRow(db(), "trips", tripId)!;
     expect(canEndTrip(session(), row, new Date("2026-12-09T08:00:00Z"))).toBe(false);

@@ -216,13 +216,15 @@ export function editCabinTrip(session: CabinSession, id: string, edit: CabinEdit
   const reason = TripEditReason.safeParse(edit.reason);
   if (!reason.success) throw new TripIssue("tripChange.pickReason");
   if (!edit.lines.length || edit.lines.length > 10 || edit.lines.some((l) => !l.materialId))
-    throw new TripIssue("tripChange.material");
-  const reg = edit.vehicleReg === undefined ? undefined : normalizeReg(edit.vehicleReg);
-  if (reg !== undefined && !reg) throw new TripIssue("tripChange.vehicle");
+    throw new TripIssue("trip.pickMaterial");
+  // A blank plate keeps the customer's own truck; it cannot clear a saved plate.
+  const typed = edit.vehicleReg === undefined ? "" : normalizeReg(edit.vehicleReg);
+  const reg = typed && typed !== trip.vehicleReg ? typed : undefined;
+  if (edit.vehicleReg !== undefined && !typed && trip.vehicleReg) throw new TripIssue("trip.needVehicle");
   const mode = edit.payMode ?? (trip.payMode as PayMode | undefined);
   const gate = mode === "credit" || !edit.gate?.trim() ? undefined : positive(edit.gate, 2);
   if (mode === "partial" && gate === undefined && edit.payMode && edit.payMode !== trip.payMode)
-    throw new TripIssue("tripChange.gateAmount");
+    throw new TripIssue("cabin.positiveAmount");
   stageOperation(session.db, {
     entity: "trips",
     entityId: id,
@@ -235,7 +237,7 @@ export function editCabinTrip(session: CabinSession, id: string, edit: CabinEdit
           material_id: line.materialId,
           qty_milli: positive(line.quantity, 3),
         })),
-        ...(reg !== undefined && reg !== trip.vehicleReg ? { vehicle_id: null, vehicle_reg: reg } : {}),
+        ...(reg === undefined ? {} : { vehicle_id: null, vehicle_reg: reg }),
         ...(edit.party && edit.party.id !== trip.partyId ? { party_id: edit.party.id, site_id: null } : {}),
         ...(edit.payMode && edit.payMode !== trip.payMode ? { pay_mode: edit.payMode } : {}),
         ...(gate === undefined ? {} : { gate_payment: { amount_paise: gate } }),

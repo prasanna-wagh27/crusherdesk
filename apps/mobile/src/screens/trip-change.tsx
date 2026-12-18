@@ -1,4 +1,4 @@
-import { normalizeReg, type PayMode, TRIP_BIN_REASONS, TRIP_EDIT_REASONS } from "@crusherdesk/shared";
+import { type PayMode, TRIP_BIN_REASONS, TRIP_EDIT_REASONS } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
 import { useMemo, useState } from "react";
 import { PickerSheet, SelectBox } from "../components/app.tsx";
@@ -172,7 +172,7 @@ export function TripEditSheet({
           onPress={() =>
             run(() => {
               editCabinTrip(session, id, {
-                vehicleReg: normalizeReg(plate) === row?.vehicleReg ? undefined : plate,
+                vehicleReg: plate,
                 party: party.id === row?.partyId ? undefined : party,
                 lines: lines.map(({ id: lineId, materialId, quantity }) => ({
                   ...(lineId ? { id: lineId } : {}),
