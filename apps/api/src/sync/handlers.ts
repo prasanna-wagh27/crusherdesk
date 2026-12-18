@@ -7,6 +7,8 @@ import {
   CaptureMethod,
   CreditPolicy,
   can,
+  canEditCustomer,
+  canEditMaterial,
   canSetCustomerRate,
   exceedsCreditLimit,
   FreightRateBasis,
@@ -428,6 +430,27 @@ const MASTERS: Record<string, MasterSpec> = {
 
 const isMaster = (entity: string) => entity in MASTERS;
 
+/**
+ * A cabin operator may correct any customer's name, phone and village. GSTIN, state, GST, credit
+ * terms, active and the party type stay with settings holders (and the member who created the party).
+ */
+function customerContactEdit(member: Member, op: Op, existing: Record<string, unknown>): boolean {
+  if (op.entity !== "parties" || existing.type !== "customer" || !canEditCustomer(member)) return false;
+  const p = parse(PartyPayload, op.payload);
+  return (
+    p.type === "customer" &&
+    [
+      p.gstin,
+      p.state_code,
+      p.gst_enabled,
+      p.credit_limit_paise,
+      p.credit_days,
+      p.credit_policy,
+      p.active,
+    ].every((v) => v === undefined)
+  );
+}
+
 async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const spec = MASTERS[op.entity]!;
   const t = spec.table as StdTable;
@@ -435,7 +458,29 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const { accountId, userId } = member;
   const existing = await findRow(tx, t, accountId, op.entity_id);
   const restricted = spec.perm && ![spec.perm].flat().some((action) => can(member, action));
-  if (restricted) {
+  if (restricted && op.entity === "materials" && member.role === "operator") {
+    // Cabin operators: name, unit and price of a material bound to a plant where they enter trips.
+    // The plant is the stored one on an edit (a material never moves); every other field is the owner's.
+    const p = parse(MaterialPayload, op.payload);
+    const plantId = existing ? (existing.plantId as string | null) : (p.plant_id ?? null);
+    const ownerOnly = [
+      p.tons_per_brass_milli,
+      p.hsn,
+      p.gst_bp,
+      p.royalty_rate_paise,
+      p.yield_bp,
+      p.opening_stock_milli,
+      p.low_stock_milli,
+      p.active,
+    ];
+    if (
+      !plantId ||
+      (p.plant_id !== undefined && p.plant_id !== plantId) ||
+      ownerOnly.some((v) => v !== undefined) ||
+      !canEditMaterial(member, plantId)
+    )
+      throw new AppError("forbidden");
+  } else if (restricted) {
     if (op.entity !== "rates" || member.role !== "operator") throw new AppError("forbidden");
     const p = parse(RatePayload, op.payload);
     if (
@@ -513,7 +558,12 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
 
   if (existing.deletedAt) throw new AppError("deleted");
   assertStoredPlant(member, existing);
-  if (!spec.perm && !can(member, "settings") && existing.createdBy !== userId)
+  if (
+    !spec.perm &&
+    !can(member, "settings") &&
+    existing.createdBy !== userId &&
+    !customerContactEdit(member, op, existing)
+  )
     throw new AppError("forbidden");
   const [updated] = await tx
     .update(spec.table)

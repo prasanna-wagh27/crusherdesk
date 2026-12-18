@@ -1,12 +1,15 @@
 import { convertQty, type UnitCode } from "@crusherdesk/shared";
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
+  decimal,
   type Material,
+  materialPayload,
   measured,
   netInUnit,
   type Plant,
   packDraft,
   prepareTrip,
+  rupees,
   selectVehicle,
   unpackDraft,
 } from "../src/core/trip.ts";
@@ -157,3 +160,46 @@ it.each(["own", "customer"] as const)(
     expect(selectVehicle(null, "5678", restored).newVehicleOwner).toBeUndefined();
   },
 );
+
+describe("material price field", () => {
+  it("shows paise as rupees and reads the same paise back, with no float rounding", () => {
+    for (const paise of [0, 5, 50, 100, 280_000, 280_050, 123_456_789, 999_999_999_99])
+      expect(decimal(rupees(paise), 2)).toBe(paise);
+    expect(rupees(280_050)).toBe("2800.50");
+    expect(rupees(7)).toBe("0.07");
+  });
+});
+
+describe("material form payload", () => {
+  const form = { nameMr: " खडी ", nameEn: "", unit: "brass" as const, price: "" };
+  const stored = { nameEn: "Grit", unit: "brass" as const, rate: 280_000 };
+  it("a new material gets this plant and every field; a blank price is left to the server (0)", () => {
+    expect(materialPayload(form, undefined, "p1")).toEqual({
+      plant_id: "p1",
+      name_mr: "खडी",
+      name_en: null,
+      sell_unit: "brass",
+    });
+    expect(materialPayload({ ...form, price: "2800,5" }, undefined, "p1")).toMatchObject({
+      default_rate_paise: 280_050,
+    });
+  });
+  it("an edit sends the name and only what changed, never the plant", () => {
+    const unchanged = { ...form, nameEn: "Grit", price: "2800.00" };
+    expect(materialPayload(unchanged, stored, "p1")).toEqual({ name_mr: "खडी" });
+    expect(materialPayload({ ...unchanged, unit: "ton", price: "3000" }, stored, "p1")).toEqual({
+      name_mr: "खडी",
+      sell_unit: "ton",
+      default_rate_paise: 300_000,
+    });
+    expect(materialPayload({ ...unchanged, nameEn: " " }, stored, "p1")).toEqual({
+      name_mr: "खडी",
+      name_en: null,
+    });
+  });
+  it("cannot be saved without a name or with a price it cannot read", () => {
+    expect(materialPayload({ ...form, nameMr: "  " }, undefined, "p1")).toBeNull();
+    for (const price of ["2,800.00", "12.345", "abc", "-5"])
+      expect(materialPayload({ ...form, price }, stored, "p1")).toBeNull();
+  });
+});

@@ -1,5 +1,5 @@
 import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
-import { addDays, businessDateIST, can, formatReg } from "@crusherdesk/shared";
+import { addDays, businessDateIST, can, canEditCustomer, formatReg } from "@crusherdesk/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -1001,7 +1001,7 @@ export function CustomerShare({
   const member = session.me.membership;
   const money = canReadBalances(member);
   const rangeError = statementRange(from, to);
-  const manage = can(member, "settings");
+  const editCustomer = canEditCustomer(member);
   // biome-ignore lint/correctness/useExhaustiveDependencies: refresh after local sync.
   const summary = useMemo(
     () =>
@@ -1094,7 +1094,7 @@ export function CustomerShare({
       <CabinButton title={t("web.retry")} onPress={() => reload(refresh + 1)} />
     </>
   ) : null;
-  const editor = editing && (manage || !current) && (
+  const editor = editing && (editCustomer || !current) && (
     <CustomerEditor
       t={t}
       session={session}
@@ -1270,7 +1270,7 @@ export function CustomerShare({
             />
           </>
         )}
-        {manage && (
+        {editCustomer && (
           <CabinButton
             icon="edit-2"
             title={t(phone ? "common.edit" : "mobile.addPhone")}

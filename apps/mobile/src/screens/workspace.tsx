@@ -51,7 +51,7 @@ import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { BoulderScreen, CashScreen, DieselScreen } from "./entries.tsx";
 import { HomeScreen } from "./home.tsx";
-import { CustomerEditor, RateEditor } from "./masters.tsx";
+import { CustomerEditor, MaterialList, RateEditor } from "./masters.tsx";
 import {
   CustomerShare,
   OperatorPasswords,
@@ -751,7 +751,16 @@ export function Workspace({
                   rates={
                     plant &&
                     engine && (
-                      <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
+                      <>
+                        <MaterialList
+                          key={`m${plant.id}`}
+                          t={t}
+                          engine={engine}
+                          session={session}
+                          plant={plant}
+                        />
+                        <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
+                      </>
                     )
                   }
                   features={

@@ -608,3 +608,10 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 ### Operator customer pricing
 
 `apps/api/test/sync-entities.test.ts` covers creating and revising today’s customer rate, rejecting duplicate and stale writes, and blocking Hide Money, default rates, plant changes, backdating and freight changes.
+
+### Operator customers and materials
+
+- [x] Operators correct any customer's name, phone and village; GSTIN, state, GST, credit terms, active and type are refused, another customer's number is a clean rejection, and the owner's fields stay as saved — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
+- [x] Operators add a material to their plant and change its name, unit and price; all-plant materials, other plants, moving a material, owner fields (HSN, GST, royalty, yield, stock, active) and Hide Money are refused — `apps/api/test/sync-entities.test.ts`, `packages/shared/test/calc.test.ts`
+- [x] The phone's material form: price shown as rupees reads the same paise back (a comma counts as the point); a new material is sent with this plant, an edit sends the name and only what changed so an unsynced phone never rewinds the owner's unit or price; a name-only edit keeps the stored unit, price, phone and village on the server — `apps/mobile/test/units.test.ts`, `apps/api/test/sync-entities.test.ts`
+- [ ] On a phone (new APK): operator edits a customer from Customers → customer → Edit; operator and owner add and edit a material from Settings → Materials; the new material appears on New trip after sync

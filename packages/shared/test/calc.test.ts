@@ -13,7 +13,7 @@ import {
   producedBrassMilli,
   type RateCandidate,
 } from "../src/calc.ts";
-import { can } from "../src/permissions.ts";
+import { can, canEditCustomer, canEditMaterial } from "../src/permissions.ts";
 
 const item = (over: Partial<PricingItemInput> = {}): PricingItemInput => ({
   qtyMilli: 3500,
@@ -215,6 +215,32 @@ describe("permissions", () => {
     expect(can({ role: "owner", permissions: { "trip.create": false } }, "trip.create")).toBe(true);
     expect(can({ role: "partner" }, "record.delete")).toBe(false);
     expect(can({ role: "partner", permissions: { "record.delete": true } }, "record.delete")).toBe(true);
+  });
+
+  it("customer contact edits: settings holders and operators only", () => {
+    expect(canEditCustomer({ role: "owner" })).toBe(true);
+    expect(canEditCustomer({ role: "operator" })).toBe(true);
+    expect(canEditCustomer({ role: "partner" })).toBe(false);
+    expect(canEditCustomer({ role: "partner", permissions: { settings: true } })).toBe(true);
+    expect(canEditCustomer({ role: "accountant" })).toBe(false);
+  });
+
+  it("material edits: settings holders anywhere, operators only at their trip plants, never Hide Money", () => {
+    const operator = { role: "operator" as const, hideMoney: false };
+    expect(canEditMaterial({ role: "owner", hideMoney: false }, null)).toBe(true);
+    expect(canEditMaterial(operator, "plant-a")).toBe(true);
+    expect(canEditMaterial(operator, null)).toBe(false); // all-plant materials stay with the owner
+    expect(
+      canEditMaterial(
+        { ...operator, permissions: { plants: { "plant-a": { "trip.create": false } } } },
+        "plant-a",
+      ),
+    ).toBe(false);
+    expect(canEditMaterial({ ...operator, hideMoney: true }, "plant-a")).toBe(false);
+    expect(canEditMaterial({ role: "accountant", hideMoney: false }, "plant-a")).toBe(false);
+    expect(canEditMaterial({ role: "partner", hideMoney: true, permissions: { settings: true } }, null)).toBe(
+      false,
+    );
   });
 });
 

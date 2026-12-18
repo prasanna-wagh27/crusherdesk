@@ -81,6 +81,21 @@ export function canSetCustomerRate(member: PermissionSubject & { hideMoney: bool
   return member.role === "operator" && !member.hideMoney && can(member, "trip.create", plantId);
 }
 
+/** Customer name, phone and village: settings holders, and cabin operators (contact fields only). */
+export function canEditCustomer(member: PermissionSubject) {
+  return can(member, "settings") || member.role === "operator";
+}
+
+/**
+ * Add or edit a material's name, unit and price. Settings holders anywhere; cabin operators only for a
+ * material of a plant where they enter trips (never an all-plant one). Hide Money never sees prices.
+ */
+export function canEditMaterial(member: PermissionSubject & { hideMoney: boolean }, plantId: string | null) {
+  if (member.hideMoney) return false;
+  if (can(member, "settings")) return true;
+  return member.role === "operator" && !!plantId && can(member, "trip.create", plantId);
+}
+
 /** Overrides in memberships.permissions ({"trip.create": false}) apply to every role but owner. */
 export function can(member: PermissionSubject, action: Action, plantId?: string): boolean {
   if (member.role === "owner") return true;

@@ -1,6 +1,16 @@
 import type { SyncOperation } from "@crusherdesk/api-client";
 import { formatPaise } from "@crusherdesk/i18n";
-import { businessDateIST, can, canSetCustomerRate, lookupRate, newId } from "@crusherdesk/shared";
+import {
+  businessDateIST,
+  can,
+  canEditCustomer,
+  canEditMaterial,
+  canSetCustomerRate,
+  lookupRate,
+  newId,
+  UNIT_CODES,
+  type UnitCode,
+} from "@crusherdesk/shared";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -18,7 +28,7 @@ import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
 import type { Engine } from "../core/engine.ts";
 import type { CabinSession } from "../core/session.ts";
-import { decimal, type Plant } from "../core/trip.ts";
+import { decimal, materialPayload, type Plant, rupees } from "../core/trip.ts";
 
 type Customer = { id: string; version: number; name: string; phone: string | null; address: string | null };
 type Props = { t: T; session: CabinSession; engine: Engine; customer?: Customer };
@@ -63,7 +73,8 @@ const PARTY_ICON: Record<PartyKind, IconName> = {
 
 /**
  * Add a customer, supplier or transporter (anyone who can enter a trip or a payment may add one, as the
- * server allows), or edit a customer's contact (settings only). `created` gets the new party's id.
+ * server allows), or edit a customer's name, phone and village (settings holders and operators).
+ * `created` gets the new party's id.
  */
 export function PartyEditor(
   props: Props & {
@@ -85,7 +96,7 @@ export function PartyEditor(
   });
   const normalized = phoneNumber(phone);
   const invalid = !!phone.trim() && !normalized;
-  if (customer && !can(session.me.membership, "settings")) return null;
+  if (customer && !canEditCustomer(session.me.membership)) return null;
   return (
     <CabinSheet
       t={t}
@@ -135,11 +146,15 @@ export function PartyEditor(
             entity: "parties",
             entity_id: id,
             base_version: customer?.version,
+            // An edit sends the name and only a changed phone or village, so a phone that has not
+            // synced yet never rewinds the other field.
             payload: {
               name: name.trim(),
               type: customer ? "customer" : type,
-              phone: normalized,
-              address: address.trim() || null,
+              ...(!customer || normalized !== customer.phone ? { phone: normalized } : {}),
+              ...(!customer || (address.trim() || null) !== customer.address
+                ? { address: address.trim() || null }
+                : {}),
             },
           })
         }
@@ -379,6 +394,147 @@ function NewRate(
           />
         </>
       )}
+    </CabinSheet>
+  );
+}
+
+type MaterialRow = {
+  id: string;
+  version: number;
+  plantId: string | null;
+  nameMr: string;
+  nameEn: string | null;
+  unit: UnitCode;
+  rate: number;
+};
+
+/**
+ * This plant's materials (and all-plant ones): add one, or change a name, the sale unit and the
+ * default price. Operators add to this plant and edit only its own materials (canEditMaterial).
+ */
+export function MaterialList(props: Props & { plant: Plant }) {
+  const { t, session, plant } = props;
+  const [expanded, toggle] = useState(false);
+  const [editing, edit] = useState<MaterialRow | "new">();
+  const member = session.me.membership;
+  if (!canEditMaterial(member, plant.id)) return null;
+  const english = (session.me.user.language ?? "mr") === "en";
+  const list = expanded
+    ? session.db.all<MaterialRow>(
+        `SELECT id, version, plant_id AS plantId, name_mr AS nameMr, name_en AS nameEn, sell_unit AS unit,
+        default_rate_paise AS rate FROM materials
+        WHERE active=1 AND deleted_at IS NULL AND (plant_id IS NULL OR plant_id=?) ORDER BY name_mr`,
+        plant.id,
+      )
+    : [];
+  return (
+    <>
+      <CabinButton
+        title={t("web.entity.materials")}
+        icon="layers"
+        hint={plant.name}
+        onPress={() => toggle(!expanded)}
+      />
+      {expanded && (
+        <Section title={t("web.entity.materials")}>
+          {!list.length && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
+          {list.map((m, i) => {
+            // Operators see all-plant materials but only the owner edits them.
+            const editable = canEditMaterial(member, m.plantId);
+            return (
+              <Pressable accessibilityRole="button" key={m.id} disabled={!editable} onPress={() => edit(m)}>
+                <Row
+                  first={!i}
+                  title={(english && m.nameEn) || m.nameMr}
+                  detail={t(`units.${m.unit}`)}
+                  right={
+                    <View style={kit.pair}>
+                      <Money value={formatPaise(m.rate)} size={16} />
+                      {editable && <Icon name="edit-2" size={16} color={palette.brand} />}
+                    </View>
+                  }
+                />
+              </Pressable>
+            );
+          })}
+          <CabinButton tone="soft" icon="plus" title={t("mobile.add.material")} onPress={() => edit("new")} />
+        </Section>
+      )}
+      {editing && (
+        <MaterialEditor
+          {...props}
+          material={editing === "new" ? undefined : editing}
+          close={() => edit(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+function MaterialEditor(props: Props & { plant: Plant; material?: MaterialRow; close: () => void }) {
+  const { t, plant, material, close } = props;
+  const [nameMr, setNameMr] = useState(material?.nameMr ?? "");
+  const [nameEn, setNameEn] = useState(material?.nameEn ?? "");
+  const [unit, setUnit] = useState<UnitCode>(material?.unit ?? "brass");
+  const [price, setPrice] = useState(material ? rupees(material.rate) : "");
+  const id = useRef(material?.id ?? newId()).current;
+  const { busy, save, feedback, retry } = useMasterSave(props, close);
+  const payload = materialPayload({ nameMr, nameEn, unit, price }, material, plant.id);
+  return (
+    <CabinSheet
+      t={t}
+      title={material ? material.nameMr : t("mobile.add.material")}
+      onClose={() => {
+        if (!busy) close();
+      }}
+    >
+      {!retry && (
+        <>
+          <FormField label={t("web.master.field.name_mr")} value={nameMr} set={setNameMr} max={120} />
+          <FormField
+            label={`${t("web.master.field.name_en")} · ${t("mobile.add.optional")}`}
+            value={nameEn}
+            set={setNameEn}
+            max={120}
+          />
+          <CabinText strong>{t("web.master.field.sell_unit")}</CabinText>
+          <Segmented
+            options={UNIT_CODES.map((id) => ({ id, title: t(`units.${id}`) }))}
+            value={unit}
+            onChange={(id) => setUnit(id as UnitCode)}
+          />
+          {material && unit !== material.unit && (
+            <Notice tone="warning" text={t("mobile.unitChangeNote", { unit: t(`units.${unit}`) })} />
+          )}
+          <FormField
+            label={`${t("web.master.field.default_rate_paise")} / ${t(`units.${unit}`)}`}
+            keyboard="decimal-pad"
+            value={price}
+            set={setPrice}
+            max={12}
+          />
+        </>
+      )}
+      {feedback}
+      <CabinButton
+        title={t(retry ? "web.retry" : "common.save")}
+        tone="primary"
+        icon="check"
+        height={58}
+        loading={busy}
+        disabled={!payload}
+        onPress={() => {
+          if (payload)
+            void save({
+              op_id: newId(),
+              action: "upsert",
+              entity: "materials",
+              entity_id: id,
+              base_version: material?.version,
+              payload,
+            });
+        }}
+      />
     </CabinSheet>
   );
 }
