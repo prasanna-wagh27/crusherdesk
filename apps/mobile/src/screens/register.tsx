@@ -80,6 +80,15 @@ export function Register({
   const amount = live.reduce((sum, r) => sum + (r.amount ?? 0), 0);
   const volume = live.reduce((sum, r) => sum + (r.litres ?? 0), 0);
   const hasAmount = money && live.some((r) => r.amount !== null);
+  const addButton = (
+    <Button
+      testID={diesel ? "cabin-add-diesel" : "cabin-add-cash"}
+      title={t("register.add")}
+      icon="plus"
+      onPress={add}
+      className={diesel ? "w-full min-h-14" : ""}
+    />
+  );
   return (
     <View className="flex-1 bg-background">
       <View className="border-b border-border bg-card px-4 pt-3">
@@ -87,12 +96,7 @@ export function Register({
           <Text accessibilityRole="header" className="flex-1 font-strong text-2xl text-foreground">
             {t(diesel ? "mobile.diesel.logTitle" : "cabin.page.cash")}
           </Text>
-          <Button
-            testID={diesel ? "cabin-add-diesel" : "cabin-add-cash"}
-            title={t("register.add")}
-            icon="plus"
-            onPress={add}
-          />
+          {!diesel && addButton}
         </View>
         <View accessibilityRole="tablist" className="mt-2 flex-row">
           {tabs.map((id) => (
@@ -120,6 +124,7 @@ export function Register({
         </View>
       </View>
       <View className="gap-3 p-4">
+        {diesel && addButton}
         <Pressable
           accessibilityRole="button"
           onPress={() => setDates(true)}

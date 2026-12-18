@@ -30,6 +30,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { withUniwind } from "uniwind";
+import { type DropdownAnchor as Anchor, dropdownPosition } from "../core/cabin-ui.ts";
 import { ButtonText, Button as UIButton } from "./ui/button/index.tsx";
 import { Input, InputField, InputSlot } from "./ui/input/index.tsx";
 import { raised, shadow, smooth } from "./ui/primitives.tsx";
@@ -171,18 +172,17 @@ export function Button({
   );
 }
 
-type Anchor = { top: number; bottom: number; left: number; width: number };
 const DropdownContext = createContext<{ current: Anchor | null } | null>(null);
 export function DropdownScope({ children }: { children: ReactNode }) {
   const anchor = useRef<Anchor | null>(null);
   return <DropdownContext.Provider value={anchor}>{children}</DropdownContext.Provider>;
 }
-function useDropdownPress(open: () => void) {
+export function useDropdownPress() {
   const anchor = useContext(DropdownContext);
-  return (event: GestureResponderEvent) => {
+  return (open: () => void) => (event: GestureResponderEvent) => {
     if (!anchor) return open();
-    event.currentTarget.measure((_x, _y, width, height, left, top) => {
-      anchor.current = { top, bottom: top + height, left, width };
+    event.currentTarget.measureInWindow((left, top, width, height) => {
+      anchor.current = width > 0 && height > 0 ? { top, bottom: top + height, left, width } : null;
       open();
     });
   };
@@ -207,14 +207,6 @@ function DropdownMenu({ children, close, title }: { children: ReactNode; close: 
   }, []);
   const top = insets.top + 8,
     end = Math.min(height - insets.bottom, keyboard ?? height) - 8;
-  const below = (anchor?.bottom ?? top) + 4,
-    above = (anchor?.top ?? end) - 4;
-  const down = end - below >= 250 || end - below >= above - top;
-  const room = down ? end - below : above - top;
-  const floating = room < 220 || !anchor;
-  const maxHeight = Math.max(100, Math.min(360, floating ? end - top : room));
-  const w = Math.min(width - 24, Math.max(anchor?.width ?? 0, Math.min(300, width - 24)));
-  const left = Math.max(12, Math.min(anchor?.left ?? 12, width - 12 - w));
   return (
     <Modal
       transparent
@@ -231,11 +223,8 @@ function DropdownMenu({ children, close, title }: { children: ReactNode; close: 
           accessibilityLabel={title}
           className="absolute gap-1 rounded-2xl border border-border bg-card p-2"
           style={{
-            left,
-            width: w,
-            maxHeight,
             ...shadow.overlay,
-            ...(floating ? { top } : down ? { top: below } : { bottom: height - above }),
+            ...dropdownPosition(anchor, width, height, top, end),
           }}
         >
           {children}
@@ -256,6 +245,7 @@ export function SelectBox({
   onPress,
   disabled,
   open,
+  highlight,
   testID,
 }: {
   value?: string | undefined;
@@ -265,10 +255,11 @@ export function SelectBox({
   onPress: () => void;
   disabled?: boolean;
   /** Its picker is showing: orange border, as on a focused input. */
+  highlight?: boolean;
   open?: boolean;
   testID?: string;
 }) {
-  const press = useDropdownPress(onPress);
+  const press = useDropdownPress()(onPress);
   return (
     <Pressable
       accessibilityRole="button"
@@ -278,11 +269,11 @@ export function SelectBox({
       onPress={press}
       testID={testID}
       // 1px at rest, 1.5px open: the padding gives back the half pixel so nothing shifts.
-      style={[smooth, disabled ? undefined : open ? focusRing : shadow.field]}
+      style={[smooth, disabled ? undefined : open || highlight ? focusRing : shadow.field]}
       className={`min-h-12 flex-row items-center gap-2.5 rounded-xl py-1.5 ${
         disabled
           ? "border border-border bg-disabled px-[16.5px]"
-          : open
+          : open || highlight
             ? "border-[1.5px] border-primary bg-card px-4"
             : "border border-border bg-card px-[16.5px] active:bg-muted"
       }`}
@@ -337,6 +328,7 @@ type PickerProps = {
   add?: {
     label: (typed: string) => string;
     onAdd: (typed: string) => void;
+    openEditor?: boolean;
     valid?: (typed: string) => boolean;
     /**
      * With `valid`, the new item is typed in the search box (a vehicle number): an add button
@@ -429,7 +421,7 @@ function PickerContents({
         keyboardShouldPersistTaps="handled"
         style={{ flexShrink: 1, flexGrow: 0 }}
       >
-        {add && !typed && add.valid && (
+        {add && !typed && add.valid && !add.openEditor && (
           // The new item is typed in the search box: this button takes the cabin there.
           <Pressable
             accessibilityRole="button"
@@ -443,7 +435,7 @@ function PickerContents({
             </View>
           </Pressable>
         )}
-        {add && !typed && !add.valid && (
+        {add && !typed && (!add.valid || add.openEditor) && (
           <Button variant="outline" icon="plus" title={add.label("")} onPress={() => add.onAdd("")} />
         )}
         {typedInvalid && !!add?.hint && (
@@ -601,6 +593,8 @@ export function NumberInput({
   value,
   onChange,
   unit,
+  inputRef,
+  editable = true,
   placeholder = "0",
   decimals = 0,
   testID,
@@ -609,6 +603,8 @@ export function NumberInput({
   onChange: (value: string) => void;
   unit?: string;
   placeholder?: string;
+  inputRef?: Ref<TextInput>;
+  editable?: boolean;
   decimals?: number;
   testID?: string;
 }) {
@@ -622,6 +618,8 @@ export function NumberInput({
     >
       <TextInput
         value={value}
+        ref={inputRef}
+        editable={editable}
         onChangeText={(text) => onChange(cleanNumber(text, decimals))}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
@@ -703,7 +701,7 @@ export function ListRow({
   testID?: string;
 }) {
   const shown = value || placeholder || "";
-  const press = useDropdownPress(onPress);
+  const press = useDropdownPress()(onPress);
   return (
     <Pressable
       accessibilityRole="button"

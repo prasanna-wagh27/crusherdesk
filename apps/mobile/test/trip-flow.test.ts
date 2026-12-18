@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { royaltyPage } from "../src/core/cabin-ui.ts";
+import { dropdownPosition, royaltyPage } from "../src/core/cabin-ui.ts";
 import { createPin, pinNeedsSave } from "../src/core/pin.ts";
 import { emptyDraft, type Material, type Party, selectVehicle, type Vehicle } from "../src/core/trip.ts";
 
@@ -65,5 +65,21 @@ describe("Boulder & royalty in More", () => {
     expect(royaltyPage({ royaltyMode: "bulk", boulderIntake: false })).toBe(true);
     expect(royaltyPage({ royaltyMode: "off", boulderIntake: true })).toBe(true);
     expect(royaltyPage({ royaltyMode: "off" })).toBe(false);
+  });
+});
+
+describe("trip dropdowns", () => {
+  it("opens below a filter and stays within the right edge", () => {
+    expect(
+      dropdownPosition({ top: 220, bottom: 256, left: 280, width: 72 }, 360, 800, 32, 770),
+    ).toMatchObject({ left: 48, top: 260, width: 300 });
+  });
+  it("opens above a changed card with the keyboard visible", () => {
+    expect(
+      dropdownPosition({ top: 330, bottom: 394, left: 16, width: 328 }, 360, 800, 32, 430),
+    ).toMatchObject({ left: 16, bottom: 474, maxHeight: 294 });
+  });
+  it("centres an unmeasured picker instead of pinning it to the top left", () => {
+    expect(dropdownPosition(null, 360, 800, 32, 770)).toMatchObject({ left: 30, top: 221 });
   });
 });

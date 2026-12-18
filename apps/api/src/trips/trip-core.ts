@@ -49,6 +49,7 @@ export const TripInput = z.object({
   plant_id: z.uuid(),
   vehicle_id: z.uuid().optional(),
   vehicle_reg: z.string().trim().min(1).max(20).optional(),
+  vehicle_owner: z.enum(["own", "customer"]).optional(),
   /** The customer came in their own truck: no vehicle number is recorded. */
   customer_vehicle: z.boolean().optional(),
   party_id: z.uuid(),
@@ -243,8 +244,7 @@ export async function resolveTrip(
       : [];
   if (input.vehicle_id && !vehicle) throw new AppError("not_found", { entity: "vehicle" });
   // Scenario 1: a plate typed at the gate becomes a vehicle master (normalized), so it shows up
-  // as a recent chip and syncs down. Owner type is unknown at the gate; customer trucks are the
-  // common case and the owner can correct it later. Only on create: an edit never mints masters.
+  // as a recent chip and syncs down. Older clients omit ownership and default to customer. Only on create: an edit never mints masters.
   let newVehicle: typeof schema.vehicles.$inferSelect | null = null;
   if (!vehicle && opts.createVehicle && reg) {
     [newVehicle = null] = await tx
@@ -253,7 +253,7 @@ export async function resolveTrip(
         id: newId(),
         accountId,
         regNo: reg,
-        ownerType: "customer",
+        ownerType: input.vehicle_owner ?? "customer",
         tareKg: input.tare_kg ?? null,
         createdBy: member.userId,
         updatedBy: member.userId,

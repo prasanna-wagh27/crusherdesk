@@ -246,7 +246,7 @@ it("retries an offline समस्या कळवा case and uploads only eli
 });
 
 it("queues integer paise for expenses, handover and payments, and saves bulk entries under one batch ID", () => {
-  saveCash(session(), plantId, { kind: "expense", amount: "100.25", method: "cash", category: "Tea" }, now);
+  saveCash(session(), plantId, { kind: "expense", amount: "100.25", category: "Tea" }, now);
   saveCash(
     session(),
     plantId,
@@ -267,7 +267,7 @@ it("queues integer paise for expenses, handover and payments, and saves bulk ent
   ).toBe(3);
   const sent = operations();
   expect(sent.slice(0, 3)).toMatchObject([
-    { entity: "expenses", body: { amount_paise: 10025 } },
+    { entity: "expenses", body: { amount_paise: 10025, method: "cash" } },
     { entity: "cash_transfers", body: { amount_paise: 1000, kind: "handover", to_user_id: "receiver" } },
     { entity: "payments", body: { amount_paise: 1500, direction: "out" } },
   ]);

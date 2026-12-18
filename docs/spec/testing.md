@@ -6,6 +6,12 @@ Rule for `[x]`: a test file asserts the scenario's expected behaviour as far as 
 
 **Status:** §21 **64 / 67** `[x]` · §26.9 **11 / 22** `[x]` (the Tech Doc lists 22 rows, not 12) · coverage gates in "Coverage gates" below.
 
+## Mobile trip, diesel and expense entry
+
+- [x] New vehicle ownership survives draft recovery and sync. Reusing a plate leaves its ownership unchanged. See `apps/mobile/test/units.test.ts` and `apps/api/test/lifecycle.test.ts`.
+- [x] Picker placement at the screen edge, above the keyboard and without a measurement is covered in `apps/mobile/test/trip-flow.test.ts`. Daily expenses without an explicit method queue as cash in `apps/mobile/test/remaining.test.ts`.
+- [ ] Android check in Marathi — open नवीन गाडी directly and from search, change a picked vehicle and tap a Trips filter. Check the full-width diesel action above dates, outlined मागे on each cash form, and expense category before amount with proof photos still available.
+
 ## Android More menu (manual regression)
 
 On the Pixel 10 Pro emulator, open **अधिक** in Marathi. Check that each button has a left icon, a readable label and a right chevron on one horizontal row. Tap a different row and verify the selected background moves without shifting the layout. Verified with the isolated `MorePages` component in `apps/mobile/src/screens/settings.tsx` inside `CabinSheet`. For navigation to the signing screen, see `apps/mobile/maestro/mark-signed.yaml`.

@@ -81,6 +81,7 @@ export interface Draft {
   reg: string;
   /** The customer came in their own truck: no vehicle number. */
   customerVehicle?: boolean;
+  newVehicleOwner?: "own" | "customer" | undefined;
   party: Party | null;
   site: { id: string; name: string } | null;
   material: Material | null;
@@ -199,6 +200,8 @@ export function unpackDraft(
     ...emptyDraft(),
     vehicle: data.vehicles.find((v) => v.id === id(old.vehicle)) ?? null,
     reg: text(old.reg),
+    newVehicleOwner:
+      old.newVehicleOwner === "own" || old.newVehicleOwner === "customer" ? old.newVehicleOwner : undefined,
     customerVehicle: old.customerVehicle === true && !text(old.reg),
     party,
     site,
@@ -239,12 +242,14 @@ export function selectVehicle(
   vehicle: Vehicle | null,
   registration: string,
   draft: Draft = emptyDraft(),
+  owner?: Draft["newVehicleOwner"],
 ): Draft {
   return {
     ...draft,
     vehicle,
     reg: normalizeReg(vehicle?.reg ?? registration),
     customerVehicle: false,
+    newVehicleOwner: vehicle ? undefined : owner,
     tare: vehicle?.tare?.toString() ?? "",
   };
 }
@@ -476,6 +481,7 @@ export function prepareTrip(input: TripInput) {
     plant_id: plant.id,
     vehicle_id: vehicle?.id,
     vehicle_reg: vehicle || !reg ? undefined : reg,
+    vehicle_owner: vehicle || !reg ? undefined : draft.newVehicleOwner,
     customer_vehicle: reg ? undefined : true,
     party_id: party.id,
     site_id: draft.site?.id,
