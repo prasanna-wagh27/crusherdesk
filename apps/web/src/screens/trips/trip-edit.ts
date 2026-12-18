@@ -50,6 +50,8 @@ export function tripEditBody(trip: Trip, form: FormData, picks: EditPicks, prici
     weighed && (bad(tare, true) || tare === 0 || tareOver) && "tare",
     bad(discount) && "discount",
     bad(gate, picks.payMode === "partial") && "gate",
+    !picks.partyId && "party_id",
+    ...picks.lines.map((line) => !line.materialId && `material-${line.key}`),
     !picks.reasonCode && "reason",
     picks.reasonCode === "other" && !reasonNote && "reasonNote",
   ].filter((name): name is string => Boolean(name));
@@ -77,6 +79,7 @@ export function tripEditBody(trip: Trip, form: FormData, picks: EditPicks, prici
           ? { customer_vehicle: true, vehicle_id: null, vehicle_reg: null }
           : { vehicle_id: null, vehicle_reg: picks.vehicle }),
       ...(picks.partyId === trip.partyId ? {} : { party_id: picks.partyId }),
+      // A new customer without a picked site clears the old customer's site on the server.
       ...(picks.siteId === trip.siteId ? {} : { site_id: picks.siteId }),
       ...(picks.payMode === trip.payMode ? {} : { pay_mode: picks.payMode }),
       ...(gate === undefined ? {} : { gate_payment: { amount_paise: gate } }),

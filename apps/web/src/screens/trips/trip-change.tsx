@@ -1,5 +1,5 @@
-import type { Trip, TripHistory } from "@crusherdesk/api-client";
-import { apiQuery } from "@crusherdesk/api-client/query";
+import type { ApiClient, Trip, TripHistory } from "@crusherdesk/api-client";
+import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
 import {
   type FieldChange,
   isMoneyChange,
@@ -10,7 +10,7 @@ import {
   TRIP_EDIT_REASONS,
   TRIP_RESTORE_REASONS,
 } from "@crusherdesk/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "@/components/ui/index.ts";
 import { errorText } from "@/lib/errors.ts";
@@ -23,7 +23,24 @@ import { type EditPicks, tripEditBody } from "./trip-edit.ts";
 
 const REASONS = { edit: TRIP_EDIT_REASONS, bin: TRIP_BIN_REASONS, restore: TRIP_RESTORE_REASONS };
 /** Queries a trip change touches: lists, dues, cash, stock, dashboards and Needs Attention. */
-export const TRIP_CHANGE_KEYS = [["trips"], ["bin"], ["reports"], ["dashboard"], ["attention"], ["masters"]];
+export const TRIP_CHANGE_KEYS = [
+  ["trips"],
+  ["bin"],
+  ["reports"],
+  ["dashboard"],
+  ["attention"],
+  ["cashbook"],
+  ["closing"],
+  ["ledger"],
+  ["statement"],
+  ["ageing"],
+  ["customer-trips"],
+  ["masters"],
+];
+
+/** Refetch everything a trip edit, bin or restore can change (keys carry the client's cache scope). */
+export const refreshAfterTripChange = (cache: QueryClient, api: ApiClient) =>
+  Promise.all(TRIP_CHANGE_KEYS.map((key) => cache.invalidateQueries({ queryKey: apiQueryKey(api, key) })));
 
 /** Mandatory reason: a preset (named `reason`) and a note (`reasonNote`), required for Other. */
 export function ReasonFields({
@@ -97,7 +114,8 @@ export function TripEditDrawer({
   const pricing = !identity.hideMoney && allowed(identity, "trip.price", trip.plantId);
   const [customer, setCustomer] = useState(trip.vehicleId === null && trip.vehicleReg === null);
   const [plate, setPlate] = useState(trip.vehicleReg ?? "");
-  const [party, setParty] = useState<Choice>({ id: trip.partyId, label: trip.partyName });
+  // Null while the person searches for another customer (the picker's search shows only then).
+  const [party, setParty] = useState<Choice | null>({ id: trip.partyId, label: trip.partyName });
   const [site, setSite] = useState<Choice | null>(
     trip.siteId ? { id: trip.siteId, label: trip.siteName ?? "" } : null,
   );
@@ -119,7 +137,7 @@ export function TripEditDrawer({
   const save = useMutation({
     mutationFn: (body: Parameters<typeof api.editTrip>[1]) => api.editTrip(trip.id, body),
     onSuccess: async (updated) => {
-      await Promise.all(TRIP_CHANGE_KEYS.map((queryKey) => cache.invalidateQueries({ queryKey })));
+      await refreshAfterTripChange(cache, api);
       onSaved(updated as Trip);
     },
   });
@@ -137,7 +155,7 @@ export function TripEditDrawer({
           const body = tripEditBody(
             trip,
             form,
-            { vehicle, partyId: party.id, siteId: site?.id ?? null, lines, payMode, reasonCode },
+            { vehicle, partyId: party?.id ?? "", siteId: site?.id ?? null, lines, payMode, reasonCode },
             pricing,
           );
           setInvalid(undefined);
@@ -169,20 +187,22 @@ export function TripEditDrawer({
           option={namedChoice}
           filters={{ type: "customer", active: "true" }}
           onSelect={(row) => {
-            setParty(row ? namedChoice(row) : { id: trip.partyId, label: trip.partyName });
+            setParty(row ? namedChoice(row) : null);
             setSite(null);
           }}
         />
-        <MasterPicker
-          key={party.id}
-          entity="party_sites"
-          name="site_id"
-          label={t("web.trips.site")}
-          selected={site}
-          option={namedChoice}
-          filters={{ party_id: party.id, active: "true" }}
-          onSelect={(row) => setSite(row ? namedChoice(row) : null)}
-        />
+        {party && (
+          <MasterPicker
+            key={party.id}
+            entity="party_sites"
+            name="site_id"
+            label={t("web.trips.site")}
+            selected={site}
+            option={namedChoice}
+            filters={{ party_id: party.id, active: "true" }}
+            onSelect={(row) => setSite(row ? namedChoice(row) : null)}
+          />
+        )}
         {trip.grossKg !== null && (
           <div className="grid grid-cols-2 gap-2">
             <TextField
@@ -203,6 +223,7 @@ export function TripEditDrawer({
           <div key={line.key} className="grid gap-2 border-t pt-3">
             <MasterPicker
               entity="materials"
+              name={`material-${line.key}`}
               label={t("tripChange.material")}
               selected={line.materialId ? { id: line.materialId, label: line.label } : null}
               filters={{ plant: trip.plantId, active: "true" }}
@@ -332,7 +353,7 @@ export function BinTripForm({ trip, onBinned }: { trip: Trip; onBinned: () => vo
     mutationFn: (reason: { code: string; note?: string }) =>
       api.binTrip(trip.id, { reason: reason as Parameters<typeof api.binTrip>[1]["reason"] }),
     onSuccess: async () => {
-      await Promise.all(TRIP_CHANGE_KEYS.map((queryKey) => cache.invalidateQueries({ queryKey })));
+      await refreshAfterTripChange(cache, api);
       onBinned();
     },
   });
