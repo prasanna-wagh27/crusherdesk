@@ -11,6 +11,9 @@ import {
   UNIT_CODES,
   type UnitCode,
 } from "@crusherdesk/shared";
+// The server prices a queued trip when it arrives, at the material's price and unit of that moment:
+// price and unit changes wait until this phone has uploaded everything, so challan and ledger agree.
+import { pendingCount } from "@crusherdesk/sync";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
@@ -343,6 +346,7 @@ function NewRate(
   const { t, customer, plant, material, input, set, today, existing, close } = props;
   const { save, feedback, busy, retry } = useMasterSave(props, close);
   const paise = decimal(input, 2);
+  const waiting = pendingCount(props.session.db) > 0;
   return (
     <CabinSheet
       t={t}
@@ -366,14 +370,16 @@ function NewRate(
               max={12}
             />
           )}
+          {waiting && <Notice tone="warning" text={t("mobile.priceSyncFirst")} />}
           {feedback}
           <CabinButton
             tone="primary"
             title={t(retry ? "web.retry" : "mobile.newRate")}
-            disabled={!paise}
+            disabled={!paise || waiting}
             loading={busy}
             onPress={() => {
-              if (paise)
+              // Queued trips are priced when they reach the server: a new price would re-price them.
+              if (paise && pendingCount(props.session.db) === 0)
                 void save({
                   op_id: newId(),
                   action: "upsert",
@@ -480,6 +486,9 @@ function MaterialEditor(props: Props & { plant: Plant; material?: MaterialRow; c
   const id = useRef(material?.id ?? newId()).current;
   const { busy, save, feedback, retry } = useMasterSave(props, close);
   const payload = materialPayload({ nameMr, nameEn, unit, price }, material, plant.id);
+  // Only a price or unit change of an existing material can re-price trips still queued on this phone.
+  const repricing = !!material && !!payload && ("sell_unit" in payload || "default_rate_paise" in payload);
+  const waiting = repricing && pendingCount(props.session.db) > 0;
   return (
     <CabinSheet
       t={t}
@@ -515,6 +524,7 @@ function MaterialEditor(props: Props & { plant: Plant; material?: MaterialRow; c
           />
         </>
       )}
+      {waiting && <Notice tone="warning" text={t("mobile.priceSyncFirst")} />}
       {feedback}
       <CabinButton
         title={t(retry ? "web.retry" : "common.save")}
@@ -522,9 +532,10 @@ function MaterialEditor(props: Props & { plant: Plant; material?: MaterialRow; c
         icon="check"
         height={58}
         loading={busy}
-        disabled={!payload}
+        disabled={!payload || waiting}
         onPress={() => {
-          if (payload)
+          // Queued trips are priced when they reach the server: a new price or unit would re-price them.
+          if (payload && !(repricing && pendingCount(props.session.db) > 0))
             void save({
               op_id: newId(),
               action: "upsert",

@@ -1865,6 +1865,7 @@
   "mobile.add.machine": "नई मशीन",
   "mobile.add.material": "नया माल",
   "mobile.unitChangeNote": "इस माल की ग्राहक दरें अब प्रति {unit} गिनी जाएँगी.",
+  "mobile.priceSyncFirst": "कुछ एंट्री अभी अपलोड नहीं हुई हैं। उन्हें अपलोड होने दें, फिर दर बदलें।",
   "mobile.add.optional": "वैकल्पिक",
   "mobile.add.village": "गाँव / पता",
   "mobile.add.otherMachine": "अन्य",

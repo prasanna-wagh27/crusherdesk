@@ -1865,6 +1865,7 @@
   "mobile.add.machine": "New machine",
   "mobile.add.material": "New material",
   "mobile.unitChangeNote": "Customer rates for this material will now count per {unit}.",
+  "mobile.priceSyncFirst": "Some entries are not uploaded yet. Let them upload, then change the price.",
   "mobile.add.optional": "optional",
   "mobile.add.village": "Village / address",
   "mobile.add.otherMachine": "Other",

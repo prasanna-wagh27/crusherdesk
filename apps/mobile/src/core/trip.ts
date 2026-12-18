@@ -283,7 +283,8 @@ export function materialPayload(
   const typed = form.price.trim().replace(",", ".");
   const paise = typed ? decimal(typed, 2) : undefined;
   const nameMr = form.nameMr.trim();
-  if (!nameMr || paise === null) return null;
+  // An edit shows the stored price, so a blank field is a mistake rather than "keep it".
+  if (!nameMr || paise === null || (stored && paise === undefined)) return null;
   const nameEn = form.nameEn.trim() || null;
   if (!stored)
     return {

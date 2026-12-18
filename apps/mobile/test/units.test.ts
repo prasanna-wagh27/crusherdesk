@@ -199,7 +199,7 @@ describe("material form payload", () => {
   });
   it("cannot be saved without a name or with a price it cannot read", () => {
     expect(materialPayload({ ...form, nameMr: "  " }, undefined, "p1")).toBeNull();
-    for (const price of ["2,800.00", "12.345", "abc", "-5"])
-      expect(materialPayload({ ...form, price }, stored, "p1")).toBeNull();
+    for (const price of ["2,800.00", "12.345", "abc", "-5", " "])
+      expect(materialPayload({ ...form, price }, stored, "p1")).toBeNull(); // an edit needs a price
   });
 });
