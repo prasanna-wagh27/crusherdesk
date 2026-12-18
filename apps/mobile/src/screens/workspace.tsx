@@ -1,4 +1,5 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
+import type { LocalDatabase } from "@crusherdesk/local-db";
 import { printerProfile } from "@crusherdesk/print";
 import { addDays, businessDateIST, can } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
@@ -7,7 +8,9 @@ import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
   bluetoothEvents,
+  bluetoothOn,
   imageFiles,
+  pendingPhoto,
   printerPort,
   takePhoto,
   watchConnectivity,
@@ -21,6 +24,7 @@ import {
   PageGuard,
   palette,
   ScreenShell,
+  type T,
   TabBar,
 } from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
@@ -34,6 +38,7 @@ import {
   createPin,
   forgottenPin,
   mustLock,
+  PIN_READ_MS,
   type Pin,
   pinNeedsSave,
   slowPin,
@@ -79,7 +84,6 @@ type Page =
   | "support"
   | "customers";
 type Exit = "expired" | "revoked" | "scope" | "logout";
-const PIN_READ_MS = 15_000;
 const PIN_SAVE_MS = 20_000;
 /** PINs saved before the faster hash take one slow check on a budget phone; it is re-saved fast after. */
 const PIN_SLOW_MS = 120_000;
@@ -270,7 +274,6 @@ export function Workspace({
     }),
     [db, plant?.id, page, hideMoney, date, session.me.membership, state],
   );
-  const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const slipNo =
     confirmation?.boulderId && !locked && plant?.boulderSlipPrint && prefs.address
       ? readLocalRow(db, "boulder_entries", confirmation.boulderId)?.entryNo
@@ -312,7 +315,8 @@ export function Workspace({
 
   function showPrinter() {
     if (!pref.current.address) go("settings");
-    else void printer.reconnect();
+    // A red pill is often just Bluetooth off: ask Android to turn it on before reconnecting.
+    else void bluetoothOn().then(() => printer.reconnect());
   }
 
   function makePrint(receipt: Receipt) {
@@ -658,6 +662,7 @@ export function Workspace({
                     ) !== undefined
                   }
                   capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
+                  recoverPhoto={() => pendingPhoto(session.device.id, () => engine.active)}
                   onClose={() => go("home")}
                   businessDate={businessDateIST(new Date())}
                   savedDraft={db.state(draftKey(plant.id))}
@@ -871,6 +876,18 @@ export function Workspace({
               )}
             </>
           )}
+          {receiptId && !locked && (
+            <ReceiptSheet
+              t={t}
+              db={db}
+              id={receiptId}
+              job={job}
+              failed={failedPrint}
+              checkPaper={checkPaper}
+              print={makePrint}
+              close={() => setReceiptId(undefined)}
+            />
+          )}
         </PageGuard>
       </ScreenShell>
       {document}
@@ -966,19 +983,33 @@ export function Workspace({
           />
         </CabinSheet>
       )}
-      {current && !locked && (
-        <CabinSheet t={t} title={t("cabin.saved")} onClose={() => setReceiptId(undefined)}>
-          <SavedReceipt
-            t={t}
-            receipt={current}
-            job={job}
-            failed={failedPrint}
-            checkPaper={checkPaper}
-            print={() => makePrint(current)}
-            close={() => setReceiptId(undefined)}
-          />
-        </CabinSheet>
-      )}
     </View>
+  );
+}
+
+/** The after-save receipt. It reads the phone's database itself, so a failed read stays inside PageGuard. */
+function ReceiptSheet({
+  t,
+  db,
+  id,
+  print,
+  close,
+  ...state
+}: {
+  t: T;
+  db: LocalDatabase;
+  id: string;
+  job: boolean;
+  failed: boolean;
+  checkPaper: boolean;
+  print: (receipt: Receipt) => void;
+  close: () => void;
+}) {
+  const receipt = receiptOf(db, id);
+  if (!receipt) return null;
+  return (
+    <CabinSheet t={t} title={t("cabin.saved")} onClose={close}>
+      <SavedReceipt t={t} receipt={receipt} {...state} print={() => print(receipt)} close={close} />
+    </CabinSheet>
   );
 }

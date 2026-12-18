@@ -71,6 +71,7 @@ export function TripScreen({
   clockUnknown,
   onSave,
   capturePhoto,
+  recoverPhoto,
   onReceipt,
   onClose,
   businessDate,
@@ -92,6 +93,8 @@ export function TripScreen({
   clockUnknown?: boolean;
   onSave: (draft: Draft, photo: string | undefined, gatePhoto?: string) => Promise<Receipt>;
   capturePhoto: () => Promise<string | undefined>;
+  /** A photo taken just before Android closed the app; it goes back on the restored trip. */
+  recoverPhoto?: () => Promise<string | undefined>;
   onReceipt: (receipt: Receipt) => void;
   /** The × in the trip header: back to Home. */
   onClose: () => void;
@@ -134,6 +137,19 @@ export function TripScreen({
   }, [added, data.parties]);
   const [photo, setPhoto] = useState<string>();
   const [gatePhoto, setGatePhoto] = useState<string>();
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once when the screen opens.
+  useEffect(() => {
+    if (!photosAllowed || !recoverPhoto) return;
+    let live = true;
+    void recoverPhoto()
+      .then((found) => {
+        if (found && live) setPhoto(found);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);

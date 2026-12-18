@@ -1,11 +1,12 @@
 import { formatISTTime, translator } from "@crusherdesk/i18n";
 import { formatReg, newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Switch, View } from "react-native";
 import {
   bluetoothSettings,
   discoverPrinters,
   pairPrinter,
+  scanNeedsLocation,
   stopDiscovery,
 } from "../adapters/platform.android.ts";
 import {
@@ -153,7 +154,10 @@ export function PrinterSetup({
     void action()
       .catch((error: unknown) => {
         setMessage(
-          error instanceof Error && error.message === "cabin.bluetoothPermission"
+          error instanceof Error &&
+            ["cabin.bluetoothPermission", "cabin.bluetoothBlocked", "cabin.bluetoothOff"].includes(
+              error.message,
+            )
             ? error.message
             : "cabin.printerDisconnected",
         );
@@ -162,7 +166,11 @@ export function PrinterSetup({
   }
   const chosen = printers.find((item) => item.address === prefs.address);
   const tone: NoticeTone =
-    message === "cabin.testPrinted" ? "success" : message === "cabin.noPrinterFound" ? "warning" : "danger";
+    message === "cabin.testPrinted"
+      ? "success"
+      : message === "cabin.noPrinterFound" || message === "cabin.noPrinterFoundLocation"
+        ? "warning"
+        : "danger";
   return (
     <Section
       title={t("cabin.settings.printer")}
@@ -198,7 +206,8 @@ export function PrinterSetup({
           run(async () => {
             const found = await discoverPrinters();
             setPrinters(found);
-            if (!found.length) setMessage("cabin.noPrinterFound");
+            if (!found.length)
+              setMessage(scanNeedsLocation() ? "cabin.noPrinterFoundLocation" : "cabin.noPrinterFound");
           })
         }
       />
@@ -258,6 +267,12 @@ export function PrinterSetup({
         />
       </View>
       {!!message && <Notice tone={tone} text={t(message)} />}
+      {message === "cabin.bluetoothBlocked" && (
+        <CabinButton
+          title={t("cabin.openSettings")}
+          onPress={() => void Linking.openSettings().catch(() => undefined)}
+        />
+      )}
     </Section>
   );
 }

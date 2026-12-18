@@ -7,8 +7,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { StatusBar, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { databases, imageFiles, nativeFetch, vault } from "./adapters/platform.android.ts";
-import { Loading } from "./components/cabin.tsx";
+import { CabinButton, Loading, PageGuard } from "./components/cabin.tsx";
 import { GluestackUIProvider } from "./components/ui/gluestack-ui-provider/index.tsx";
+import { PIN_READ_MS, withinTime } from "./core/pin.ts";
 import {
   type CabinSession,
   CompanyRequired,
@@ -48,26 +49,28 @@ export function App() {
     InterBold: require("../assets/Inter-Bold.ttf"),
     ...Feather.font,
   });
+  const [attempt, setAttempt] = useState(0);
   return (
     <SafeAreaProvider>
       {/* The app is edge-to-edge on a white header: dark status bar icons keep the clock and battery visible. */}
       <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
-      {fontsReady ? (
+      {fontsReady || fontError ? (
         <GluestackUIProvider mode="light">
-          <Access />
+          {/* Last line of defence: a drawing error shows Try again instead of closing the app. */}
+          <PageGuard t={loginText} resetKey={String(attempt)} home={() => setAttempt((n) => n + 1)} retry>
+            <Access key={attempt} retry={() => setAttempt((n) => n + 1)} />
+          </PageGuard>
         </GluestackUIProvider>
       ) : (
         <View className="flex-1 items-center justify-center bg-background p-4">
-          <Text className="text-base text-foreground">
-            {loginText(fontError ? "cabin.setup" : "cabin.working")}
-          </Text>
+          <Text className="text-base text-foreground">{loginText("cabin.working")}</Text>
         </View>
       )}
     </SafeAreaProvider>
   );
 }
 
-function Access() {
+function Access({ retry }: { retry: () => void }) {
   const [session, setSession] = useState<CabinSession>();
   const [booting, setBooting] = useState(true);
   const [challenge, setChallenge] = useState(false);
@@ -83,14 +86,20 @@ function Access() {
       setBooting(false);
       return;
     }
-    void service
-      .resume()
+    const work = service.resume();
+    // A stuck secure-storage read must not leave an endless spinner: after the wait, Try again
+    // remounts this screen. A late result is closed because this mount is no longer live.
+    void withinTime(work, PIN_READ_MS)
       .then((saved) => {
         if (saved && live) setSession(saved);
         else saved?.close();
       })
-      .catch(() => {
-        if (live) setError("cabin.setup");
+      .catch((error: unknown) => {
+        if (!live) return;
+        setError(
+          error instanceof Error && error.message === "cabin.pinSlow" ? "cabin.bootSlow" : "cabin.setup",
+        );
+        void work.then((late) => late?.close()).catch(() => undefined);
       })
       .finally(() => {
         if (live) setBooting(false);
@@ -137,7 +146,7 @@ function Access() {
       .then(async (current) => {
         if (current) {
           try {
-            await readPin(current.vault);
+            await withinTime(readPin(current.vault), PIN_READ_MS);
           } catch (error) {
             current.close();
             throw error;
@@ -169,6 +178,13 @@ function Access() {
   }
 
   if (booting) return <Loading text={loginText("cabin.working")} />;
+  if (error === "cabin.bootSlow")
+    return (
+      <View className="flex-1 items-center justify-center gap-3 bg-background p-4">
+        <Text className="text-center text-base text-foreground">{loginText(error)}</Text>
+        <CabinButton tone="primary" title={loginText("web.retry")} onPress={retry} />
+      </View>
+    );
   if (session?.me.user.mustChangePassword)
     return (
       <ChangePasswordScreen
