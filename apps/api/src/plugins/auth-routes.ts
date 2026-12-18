@@ -8,8 +8,12 @@ import { webHeaders } from "../member.ts";
 
 function toWebRequest(req: FastifyRequest, baseURL: string): Request {
   const headers = new Headers();
+  // Android's HTTP stack keeps the Set-Cookie of an earlier sign-in and replays it without an Origin;
+  // Better Auth refuses that as CSRF (403 MISSING_OR_NULL_ORIGIN). The app authenticates by bearer token,
+  // and browsers always send Origin on POST, so a cookie without an Origin is dropped.
+  const dropCookie = !req.headers.origin;
   for (const [key, value] of Object.entries(req.headers)) {
-    if (value === undefined) continue;
+    if (value === undefined || (dropCookie && key === "cookie")) continue;
     for (const v of Array.isArray(value) ? value : [value]) headers.append(key, v);
   }
   const hasBody = req.method !== "GET" && req.method !== "HEAD" && req.body !== undefined;

@@ -53,3 +53,16 @@ it("clears the count on a successful login", async () => {
   expect((await login(PASSWORD)).statusCode).toBe(200);
   expect(await h.redis.exists(KEY)).toBe(0);
 });
+
+it("lets the app sign in with a cookie left from an earlier login; browsers keep the Origin check", async () => {
+  const signIn = (headers: Record<string, string>) =>
+    h.app.inject({
+      method: "POST",
+      url: "/v1/auth/sign-in/phone-number",
+      headers,
+      payload: { phoneNumber: PHONE, password: PASSWORD },
+    });
+  const stale = { cookie: "better-auth.session_token=stale" };
+  expect((await signIn(stale)).statusCode).toBe(200);
+  expect((await signIn({ ...stale, origin: "https://evil.example" })).statusCode).toBe(403);
+});

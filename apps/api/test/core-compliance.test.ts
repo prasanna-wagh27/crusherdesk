@@ -82,10 +82,12 @@ it("enrolls the owner via the real browser auth routes, then accepts a fresh cod
   };
   const cookie = cookies(login);
   expect(cookie).toBeTruthy();
+  // A browser sends its Origin on every POST; Better Auth checks it against the cookie (CSRF).
+  const browser = "http://localhost:3000";
   const enroll = await h.app.inject({
     method: "POST",
     url: "/v1/auth/two-factor/enable",
-    headers: { cookie },
+    headers: { cookie, origin: browser },
     payload: { password: PASSWORD },
   });
   expect(enroll.statusCode).toBe(200);
@@ -96,7 +98,7 @@ it("enrolls the owner via the real browser auth routes, then accepts a fresh cod
   const verify = await h.app.inject({
     method: "POST",
     url: "/v1/auth/two-factor/verify-totp",
-    headers: { cookie },
+    headers: { cookie, origin: browser },
     payload: { code },
   });
   expect(verify.statusCode).toBe(200);
@@ -126,7 +128,7 @@ it("enrolls the owner via the real browser auth routes, then accepts a fresh cod
   const recovery = await h.app.inject({
     method: "POST",
     url: "/v1/auth/two-factor/verify-backup-code",
-    headers: { cookie: cookies(challenge) },
+    headers: { cookie: cookies(challenge), origin: browser },
     payload: { code: backupCodes[0] },
   });
   expect(recovery.statusCode).toBe(200);

@@ -112,7 +112,8 @@ export function createAuth(cfg: AuthConfig) {
       updateAge: 24 * 60 * 60,
       additionalFields: { loginMethod: { type: "string", required: false, input: false } },
     },
-    advanced: { useSecureCookies: cfg.production },
+    // Explicit, so tests run the same Origin/CSRF check as production (Better Auth skips it under NODE_ENV=test).
+    advanced: { useSecureCookies: cfg.production, disableOriginCheck: false },
   });
 }
 
