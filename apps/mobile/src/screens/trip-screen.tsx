@@ -64,6 +64,9 @@ export function TripScreen({
   prices,
   hideMoney,
   canDiscount = true,
+  canOverrideCredit = false,
+  canGate = true,
+  now = () => new Date(),
   customerEditor,
   numberAvailable,
   photosAllowed,
@@ -85,6 +88,12 @@ export function TripScreen({
   hideMoney: boolean;
   /** Operators trip at the rates the owner or accountant set, so they get no discount chip. */
   canDiscount?: boolean;
+  /** The preview checks credit with the same permission the save uses. */
+  canOverrideCredit?: boolean;
+  /** Cash at the gate needs `payment.in.gate`; without it the row is hidden instead of failing on Save. */
+  canGate?: boolean;
+  /** Server-trusted time, the same clock the save dates the trip with. */
+  now?: () => Date;
   /** Form to add a customer; `created` gets the new customer's id so the trip picks it. */
   customerEditor?: (name: string, close: () => void, created: (id: string) => void) => ReactNode;
   numberAvailable: (prefix: string) => boolean;
@@ -162,6 +171,7 @@ export function TripScreen({
   const enough = Boolean(
     hasVehicle && draft.party && draft.material && (brass ? reading.brass : reading.net),
   );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: now() is read fresh each time the draft changes.
   const quote = useMemo(() => {
     if (!enough || hideMoney) return;
     try {
@@ -170,9 +180,9 @@ export function TripScreen({
         plant,
         hideMoney,
         canDiscount,
-        canOverrideCredit: true,
+        canOverrideCredit,
         rates: prices,
-        now: new Date(),
+        now: now(),
       });
       const value = saleValue(
         price?.totalPaise,
@@ -184,9 +194,12 @@ export function TripScreen({
         issue: cause instanceof Error && cause.message.startsWith("cabin.") ? cause.message : "cabin.invalid",
       };
     }
-  }, [draft, plant, prices, enough, canDiscount, hideMoney]);
+  }, [draft, plant, prices, enough, canDiscount, canOverrideCredit, hideMoney]);
   const preview = quote?.preview;
-  const canSave = enough && !quote?.issue;
+  // A photo the plant requires is a step like the others: shown open and named in what's left (spec §25.1).
+  const photoMissing = Boolean(plant.photoRequired?.trip) && photosAllowed && !photo;
+  const ready = enough && !photoMissing;
+  const canSave = ready && !quote?.issue;
   const prefix = challanSeriesPrefix(
     plant.code,
     plant.gst && draft.party?.gst === 1,
@@ -302,6 +315,7 @@ export function TripScreen({
     !draft.party && t("trip.customer"),
     !draft.material && t("trip.material"),
     !(brass ? reading.brass : reading.net) && (brass ? t("trip.quantity") : t("cabin.gross")),
+    photoMissing && t("cabin.scanSlip"),
   ].filter(Boolean);
   const amount = preview && preview.value !== null ? formatPaise(preview.value) : undefined;
   const partyHint =
@@ -318,7 +332,7 @@ export function TripScreen({
         onClose={onClose}
         closeLabel={t("common.close")}
         footer={
-          <StickyFormFooter missing={enough ? undefined : `${t("mobile.trip.left")}: ${left.join(", ")}`}>
+          <StickyFormFooter missing={ready ? undefined : `${t("mobile.trip.left")}: ${left.join(", ")}`}>
             {!!(quote?.issue || error) && (
               <Text accessibilityRole="alert" className="text-base font-strong text-destructive">
                 {t(quote?.issue || error)}
@@ -486,6 +500,17 @@ export function TripScreen({
           )}
         </FormStepCard>
 
+        {photosAllowed && plant.photoRequired?.trip && (
+          <ListGroup>
+            <ListRow
+              icon="camera"
+              label={t("cabin.scanSlip")}
+              value={photo ? t("trip.photoAdded") : undefined}
+              placeholder="—"
+              onPress={() => scanSlip()}
+            />
+          </ListGroup>
+        )}
         {(draft.reg || draft.customerVehicle) && (
           <ListGroup title={more ? t("mobile.tripOptions") : undefined}>
             {more ? (
@@ -510,14 +535,16 @@ export function TripScreen({
                     onPress={() => open("discount")}
                   />
                 ),
-                <ListRow
-                  key="gate"
-                  icon="credit-card"
-                  label={t("mobile.trip.cash")}
-                  value={setMoney(draft.gate)}
-                  placeholder="—"
-                  onPress={() => open("gate")}
-                />,
+                canGate && (
+                  <ListRow
+                    key="gate"
+                    icon="credit-card"
+                    label={t("mobile.trip.cash")}
+                    value={setMoney(draft.gate)}
+                    placeholder="—"
+                    onPress={() => open("gate")}
+                  />
+                ),
                 <ListRow
                   key="extras"
                   icon="plus-square"
@@ -552,7 +579,7 @@ export function TripScreen({
                     onPress={() => open("pass")}
                   />
                 ),
-                photosAllowed && (
+                photosAllowed && !plant.photoRequired?.trip && (
                   <ListRow
                     key="photo"
                     icon="camera"

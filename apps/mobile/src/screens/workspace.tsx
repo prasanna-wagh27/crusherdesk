@@ -2,7 +2,7 @@ import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import type { LocalDatabase } from "@crusherdesk/local-db";
 import { printerProfile } from "@crusherdesk/print";
 import { addDays, businessDateIST, can } from "@crusherdesk/shared";
-import { readLocalRow } from "@crusherdesk/sync";
+import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
@@ -249,17 +249,19 @@ export function Workspace({
 
   const plants = plantsFrom(session.me);
   const plant = plants.find((item) => item.id === plantId) ?? plants[0];
-  // Catalog and today's trips read the phone's database; read them again only when the engine reports
-  // a change (save, sync, print) or the plant or language changes, not on every render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; plant is rebuilt each render.
+  // Catalog and today's trips read the phone's database. They are read again only when the data really
+  // changes (a pull moves the cursor, a save or upload moves the counts) and only on the page that shows
+  // them, not on every 15 s sync tick: on budget phones that re-read stuttered typing.
+  const dataKey = `${db.state("cursor") ?? ""}:${state.pending}:${state.rejected}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey is the change signal; plant is rebuilt each render.
   const tripData = useMemo(
-    () => (plant ? catalog(db, plant, language) : undefined),
-    [db, plant?.id, language, state],
+    () => (plant && page === "trip" ? catalog(db, plant, language) : undefined),
+    [db, plant?.id, language, page === "trip", dataKey],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; receipts change on print too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey signals trip changes; receipts change on print too.
   const homeEntries = useMemo(
-    () => (plant ? todayTrips(db, plant.id) : []),
-    [db, plant?.id, state, receiptId],
+    () => (plant && page === "home" ? todayTrips(db, plant.id) : []),
+    [db, plant?.id, page === "home", dataKey, receiptId, job],
   );
   const hideMoney = session.me.membership.hideMoney;
   const date = businessDateIST(new Date());
@@ -281,7 +283,11 @@ export function Workspace({
   // Owners and partners who see money get the dashboard as their home; everyone else the cabin home.
   const ownerHome = dashboardViewer(session.me.membership);
 
-  const signOutWarning = signOutPrompt(state.pending + state.rejected);
+  // Spec ux-print #3: entries the server turned down reach the owner's Needs Attention; staff see nothing
+  // new, and they can't clear them here, so those entries neither show nor hold up their sign-out.
+  const manager = session.me.membership.role === "owner" || session.me.membership.role === "partner";
+  const shown = manager ? state : { ...state, rejected: 0 };
+  const signOutWarning = signOutPrompt(shown.pending + shown.rejected);
   const openPages = () => setPages(true);
 
   function finishEntry(message: string, boulderId?: string, number?: string) {
@@ -489,7 +495,7 @@ export function Workspace({
       <ScreenShell
         t={t}
         printOnline={prefs.address ? printOnline : null}
-        state={state}
+        state={shown}
         onPrinter={showPrinter}
         onSupport={() => go("support")}
         tabs={
@@ -642,6 +648,9 @@ export function Workspace({
                   prices={local.prices}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
+                  canOverrideCredit={can(session.me.membership, "credit.override", plant.id)}
+                  canGate={can(session.me.membership, "payment.in.gate", plant.id)}
+                  now={() => new Date(trustedNow(db))}
                   customerEditor={(name, close, created) => (
                     <CustomerEditor
                       session={session}
@@ -799,7 +808,9 @@ export function Workspace({
                   }
                 />
               )}
-              {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
+              {page === "support" && engine && (
+                <SupportScreen t={t} engine={engine} plantId={plant?.id} manager={manager} />
+              )}
               {page === "sign" && engine && (
                 <SignScreen t={t} session={session} engine={engine} photos={state.photosAllowed} />
               )}

@@ -349,9 +349,20 @@ export function cabinEngine(input: {
           if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
           if (draft.gate && !can(membership, "payment.in.gate", plant.id))
             throw new TripIssue("cabin.authFailed");
+          // A phone too full for photos still saves: the required photo is waived and the server flags it.
+          let paused = true;
+          try {
+            paused = !storageGuard(files.capacity()).photosAllowed;
+          } catch {
+            // Unknown capacity reads as full, the same as update().
+          }
+          const skipped = {
+            trip: !!plant.photoRequired?.trip && !photo && paused,
+            gate: !!draft.gate && !!plant.photoRequired?.payment && !gatePhoto && paused,
+          };
           if (
-            (plant.photoRequired?.trip && !photo) ||
-            (draft.gate && plant.photoRequired?.payment && !gatePhoto)
+            (plant.photoRequired?.trip && !photo && !skipped.trip) ||
+            (draft.gate && plant.photoRequired?.payment && !gatePhoto && !skipped.gate)
           )
             throw new TripIssue("cabin.photoRequired");
           const id = newId();
@@ -381,6 +392,7 @@ export function cabinEngine(input: {
             gateId,
             proof: [tripPhoto, payment].filter((value): value is string => Boolean(value)),
             gateProof: payment ? [payment] : undefined,
+            photoSkipped: skipped,
             plant,
             hideMoney: membership.hideMoney,
             canOverrideCredit: can(membership, "credit.override", plant.id),

@@ -527,6 +527,8 @@ export function saveTrip(
     gateId?: string;
     proof?: string[];
     gateProof?: string[];
+    /** Required photos waived because storage paused photos; the server flags them for the owner. */
+    photoSkipped?: { trip: boolean; gate: boolean };
   },
 ) {
   const trip = prepareTrip(input);
@@ -557,7 +559,11 @@ export function saveTrip(
       seriesId,
       deviceCode,
       traceId: trip.traceId,
-      payload: { ...trip.payload, proof_ids: input.proof },
+      payload: {
+        ...trip.payload,
+        proof_ids: input.proof,
+        ...(input.photoSkipped?.trip ? { photo_skipped: true } : {}),
+      },
       optimisticRow: {
         id: trip.id,
         plantId: input.plant.id,
@@ -592,6 +598,7 @@ export function saveTrip(
                 amount_paise: trip.paid,
                 trip_id: trip.id,
                 proof_ids: [...(input.proof ?? []), ...(input.gateProof ?? [])],
+                ...(input.photoSkipped?.gate ? { photo_skipped: true } : {}),
                 device_at: trip.slip.deviceAt,
               },
             },

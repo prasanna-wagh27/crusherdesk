@@ -1,6 +1,6 @@
 import type { Me } from "@crusherdesk/api-client";
 import { operatorLanguage, translator } from "@crusherdesk/i18n";
-import { drainFileCleanup, unsentCount } from "@crusherdesk/sync";
+import { drainFileCleanup, rejectedCount, unsentCount } from "@crusherdesk/sync";
 import Feather from "@expo/vector-icons/Feather";
 import { useFonts } from "expo-font";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -113,7 +113,10 @@ function Access({ retry }: { retry: () => void }) {
     async (current: CabinSession, reason: "revoked" | "expired" | "scope" | "logout", scope?: Me) => {
       // Signing out erases the phone for the next account, so it waits until nothing is left to upload.
       // The sign-out sheet already hides the button then; this guards every other way in.
-      if (reason === "logout" && unsentCount(current.db) > 0) {
+      // Turned-down entries already sit on the owner's Needs Attention; only owners and partners clear them here.
+      const role = current.me.membership.role;
+      const turnedDown = role === "owner" || role === "partner" ? 0 : rejectedCount(current.db);
+      if (reason === "logout" && unsentCount(current.db) - turnedDown > 0) {
         setError("cabin.signOutBlocked");
         return;
       }

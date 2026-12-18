@@ -184,7 +184,7 @@ function CashForm({
       }
       const id = newId();
       const owner = kind === "expense" ? "expense" : "payment";
-      const { attachment, dropped } = await proofPhoto(
+      const { attachment, dropped, skipped } = await proofPhoto(
         kind !== "handover" ? photo : undefined,
         photoRequired(session, plant.id, owner),
         (image) =>
@@ -193,6 +193,7 @@ function CashForm({
             { owner_type: owner, owner_id: id, plant_id: plant.id, kind: "proof" },
             newId(),
           ),
+        !photos,
       );
       saveCash(
         session,
@@ -203,7 +204,7 @@ function CashForm({
             ? { kind, amount, note: extra, recipient: party }
             : { kind, amount, method, party },
         new Date(trustedNow(session.db)),
-        { id, attachment },
+        { id, attachment, skipped },
       );
       engine.update();
       void engine.tick();
@@ -415,7 +416,7 @@ function DieselForm({
   const save = () =>
     run(async () => {
       const id = newId();
-      const { attachment, dropped } = await proofPhoto(
+      const { attachment, dropped, skipped } = await proofPhoto(
         photo,
         photoRequired(session, plant.id, "fuel"),
         (image) =>
@@ -424,8 +425,9 @@ function DieselForm({
             { owner_type: "fuel", owner_id: id, plant_id: plant.id, kind: "proof" },
             newId(),
           ),
+        !photos,
       );
-      saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment });
+      saveFuel(session, plant.id, draft, new Date(trustedNow(session.db)), { id, attachment, skipped });
       engine.update();
       void engine.tick();
       onSaved(t(dropped ? "cabin.savedWithoutPhoto" : "cabin.recordSaved"));
@@ -755,7 +757,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
   const saveIntake = () =>
     run(async () => {
       const id = newId();
-      const { attachment, dropped } = await proofPhoto(
+      const { attachment, dropped, skipped } = await proofPhoto(
         photo,
         photoRequired(session, plant.id, "boulder"),
         (image) =>
@@ -764,6 +766,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
             { owner_type: "boulder", owner_id: id, plant_id: plant.id, kind: "proof" },
             newId(),
           ),
+        !photos,
       );
       saveBoulder(
         session,
@@ -777,7 +780,7 @@ export function BoulderScreen({ t, session, plant, engine, photos, onSaved }: En
           rate: ownQuarry ? "" : draft.rate,
         },
         new Date(trustedNow(session.db)),
-        { id, attachment },
+        { id, attachment, skipped },
       );
       engine.update();
       void engine.tick();

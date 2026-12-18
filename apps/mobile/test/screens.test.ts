@@ -51,8 +51,12 @@ describe("optional proof photos while storage pauses photos", () => {
     await expect(proofPhoto("p1", false, paused)).resolves.toEqual({ dropped: true });
   });
 
-  it("keeps the photos-paused error when the plant requires a photo", async () => {
-    await expect(proofPhoto("p1", true, paused)).rejects.toThrow("cabin.photosPaused");
+  it("waives a required photo when photos are paused, so a full phone still saves (flagged)", async () => {
+    await expect(proofPhoto("p1", true, paused)).resolves.toEqual({ dropped: false, skipped: true });
+    const prepare = vi.fn(async () => "never");
+    await expect(proofPhoto(undefined, true, prepare, true)).resolves.toEqual({ dropped: false, skipped: true });
+    await expect(proofPhoto(undefined, false, prepare, true)).resolves.toEqual({ dropped: false });
+    expect(prepare).not.toHaveBeenCalled();
   });
 
   it("never hides other failures", async () => {

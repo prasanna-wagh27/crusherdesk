@@ -422,7 +422,18 @@ export function NotSaved({ t, engine }: { t: T; engine: Engine }) {
 }
 
 /** Report a problem, with any "Not saved" entries on top. */
-export function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; plantId: string | undefined }) {
+export function SupportScreen({
+  t,
+  engine,
+  plantId,
+  manager,
+}: {
+  t: T;
+  engine: Engine;
+  plantId: string | undefined;
+  /** Owners and partners; only they see entries the server turned down. */
+  manager: boolean;
+}) {
   const [category, setCategory] = useState<SupportCase["category"]>("print");
   const [note, setNote] = useState("");
   const [when, setWhen] = useState<"now" | "morning" | "yesterday">("now");
@@ -452,7 +463,7 @@ export function SupportScreen({ t, engine, plantId }: { t: T; engine: Engine; pl
         )
       }
     >
-      <NotSaved t={t} engine={engine} />
+      {manager && <NotSaved t={t} engine={engine} />}
       {submitted ? (
         <Section>
           <Notice

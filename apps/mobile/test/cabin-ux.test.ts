@@ -237,6 +237,14 @@ describe("boulder saved in brass", () => {
     expect(new Set(rows.map((r) => r.batch_id)).size).toBe(1);
   });
 
+  it("needs the required photo, unless storage paused photos: then it saves with photo_skipped", () => {
+    const draft = { reg: "MH12AB1234", supplier: "", mode: "per_ton", trips: "", tons: "10", rate: "" };
+    const strict = session({ photoRequired: { boulder: true } });
+    expect(() => saveBoulder(strict, plantId, draft, now, { id: "b1" })).toThrow("cabin.photoRequired");
+    saveBoulder(strict, plantId, draft, now, { id: "b2", skipped: true });
+    expect(sent()[0]).toMatchObject({ photo_skipped: true });
+  });
+
   it("reads the truck's usual load for per-trip entries", () => {
     fixture.db.replace("vehicles", { id: "v1", regNo: "MH12AB1234", boulderTonsPerTripMilli: 18_000 });
     expect(boulderTonsPerTrip(fixture.db, "mh12 ab 1234")).toBe(18_000);

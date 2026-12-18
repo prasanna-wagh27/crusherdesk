@@ -13,6 +13,10 @@ export async function plantWorkflows(tx: Tx, member: Member, plant: string) {
   return settings;
 }
 
+/**
+ * A required proof photo must be uploaded first. A phone whose storage paused photos sends
+ * `photo_skipped`: the entry is accepted with the `photo_skipped` flag for the owner's Needs Attention.
+ */
 export async function requireProof(
   tx: Tx,
   member: Member,
@@ -20,8 +24,9 @@ export async function requireProof(
   required: unknown,
   ownerType: "trip" | "payment" | "expense" | "boulder" | "fuel",
   ownerId: string,
-) {
-  if ((required as Record<string, unknown> | null)?.[ownerType] !== true) return;
+  skipped = false,
+): Promise<string[]> {
+  if ((required as Record<string, unknown> | null)?.[ownerType] !== true) return [];
   const a = schema.attachments;
   const [proof] = await tx
     .select({ id: a.id })
@@ -38,5 +43,7 @@ export async function requireProof(
       ),
     )
     .limit(1);
-  if (!proof) throw new AppError("validation", { keys: ["photo_required"] });
+  if (proof) return [];
+  if (skipped) return ["photo_skipped"];
+  throw new AppError("validation", { keys: ["photo_required"] });
 }

@@ -227,23 +227,29 @@ export function photoRequired(session: CabinSession, plant: string, kind: ProofK
 }
 
 /**
- * Queues an entry's optional proof photo. When storage has paused photos and the plant does not require
- * one, the entry is saved without it (`dropped`) instead of failing and losing what was typed.
+ * Queues an entry's proof photo. When storage has paused photos, an optional photo is dropped (`dropped`)
+ * and a required one is waived (`skipped`): the entry saves and the server flags it for the owner,
+ * instead of a full phone stopping every save.
  */
 export async function proofPhoto(
   photo: string | undefined,
   required: boolean,
   prepare: (photo: string) => Promise<string>,
-): Promise<{ attachment?: string; dropped: boolean }> {
-  if (!photo) return { dropped: false };
+  paused = false,
+): Promise<{ attachment?: string; dropped: boolean; skipped?: boolean }> {
+  if (!photo) return required && paused ? { dropped: false, skipped: true } : { dropped: false };
   try {
     return { attachment: await prepare(photo), dropped: false };
   } catch (error) {
-    if (!required && error instanceof TripIssue && error.key === "cabin.photosPaused")
-      return { dropped: true };
+    if (error instanceof TripIssue && error.key === "cabin.photosPaused")
+      return required ? { dropped: false, skipped: true } : { dropped: true };
     throw error;
   }
 }
+
+/** `photo_skipped` on the payload: the server accepts a required photo's absence and flags it. */
+const skippedPhoto = (proof?: Proof) => (proof?.skipped && !proof.attachment ? { photo_skipped: true } : {});
+type Proof = { id: string; attachment?: string; skipped?: boolean };
 
 /** The Android keyboard for a typed number: digits only for whole numbers, with a point otherwise. */
 export const numberKeyboard = (scale: 0 | 1 | 2 | 3): "number-pad" | "decimal-pad" =>
@@ -399,7 +405,7 @@ export function saveCash(
   plant: string,
   draft: CashDraft,
   now = new Date(),
-  proof?: { id: string; attachment?: string },
+  proof?: Proof,
 ) {
   checkPlant(session, plant);
   const member = session.me.membership;
@@ -454,7 +460,8 @@ export function saveCash(
         | Record<string, boolean>
         | undefined
     )?.[key] &&
-    !proof?.attachment
+    !proof?.attachment &&
+    !proof?.skipped
   )
     throw new TripIssue("cabin.photoRequired");
   stageOperation(
@@ -463,7 +470,11 @@ export function saveCash(
       entity,
       action: "upsert",
       entityId: id,
-      payload: { ...payload, proof_ids: proof?.attachment ? [proof.attachment] : undefined },
+      payload: {
+        ...payload,
+        proof_ids: proof?.attachment ? [proof.attachment] : undefined,
+        ...skippedPhoto(proof),
+      },
       traceId,
     },
     now,
@@ -593,7 +604,7 @@ export function saveBoulder(
   plant: string,
   draft: BoulderDraft,
   now = new Date(),
-  proof?: { id: string; attachment?: string },
+  proof?: Proof,
 ) {
   checkPlant(session, plant);
   const member = session.me.membership;
@@ -636,7 +647,11 @@ export function saveBoulder(
   const transport = !member.hideMoney && draft.transport ? positive(draft.transport, 2) : undefined;
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
   if (settings?.boulderIntake === false) throw new TripIssue("cabin.forbidden");
-  if ((settings?.photoRequired as Record<string, boolean> | undefined)?.boulder && !proof?.attachment)
+  if (
+    (settings?.photoRequired as Record<string, boolean> | undefined)?.boulder &&
+    !proof?.attachment &&
+    !proof?.skipped
+  )
     throw new TripIssue("cabin.photoRequired");
   const firstId = proof?.id ?? newId();
   const batch = bulk ? firstId : null;
@@ -664,6 +679,7 @@ export function saveBoulder(
             billing,
             batch_id: batch,
             proof_ids: proof?.attachment ? [proof.attachment] : undefined,
+            ...skippedPhoto(proof),
             tons_milli: tons,
             gross_kg: gross ?? undefined,
             tare_kg: gross === null ? undefined : (tare ?? undefined),
@@ -808,7 +824,7 @@ export function saveFuel(
   plant: string,
   draft: FuelDraft,
   now = new Date(),
-  proof?: { id: string; attachment?: string },
+  proof?: Proof,
 ) {
   checkPlant(session, plant);
   const member = session.me.membership;
@@ -852,7 +868,11 @@ export function saveFuel(
   const payMethod = amount ? (draft.payMethod ?? "cash") : null;
   if (payMethod === "credit" && !draft.pump) throw new TripIssue("cabin.fuelPump");
   const settings = session.me.plants.find((p) => p.id === plant)?.settings;
-  if ((settings?.photoRequired as Record<string, boolean> | undefined)?.fuel && !proof?.attachment)
+  if (
+    (settings?.photoRequired as Record<string, boolean> | undefined)?.fuel &&
+    !proof?.attachment &&
+    !proof?.skipped
+  )
     throw new TripIssue("cabin.photoRequired");
   const id = proof?.id ?? newId();
   const driver = draft.driver?.trim().slice(0, 80) || null;
@@ -882,6 +902,7 @@ export function saveFuel(
       payload: {
         ...row,
         proof_ids: proof?.attachment ? [proof.attachment] : undefined,
+        ...skippedPhoto(proof),
         device_at: now.toISOString(),
       },
       // Hide Money devices keep no amount on the phone, even their own.

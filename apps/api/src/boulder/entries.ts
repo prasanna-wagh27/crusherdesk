@@ -59,6 +59,8 @@ export const BoulderEntryPayload = z.object({
   status: z.enum(["active", "cancelled"]).default("active"),
   cancelled_reason: text(200).optional(),
   device_at: deviceAt,
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 export type BoulderEntryPayload = z.infer<typeof BoulderEntryPayload>;
 
@@ -182,17 +184,17 @@ export async function saveBoulderEntry(
 
   const settings = await plantWorkflows(tx, member, p.plant_id);
   if (!settings.boulderIntake) throw new AppError("forbidden");
-  if (!existing)
-    await requireProof(
-      tx,
-      member,
-      p.plant_id,
-      settings.photoRequired,
-      "boulder",
-      p.batch_id ?? args.entityId,
-    );
-
-  const flags: string[] = [];
+  const flags: string[] = !existing
+    ? await requireProof(
+        tx,
+        member,
+        p.plant_id,
+        settings.photoRequired,
+        "boulder",
+        p.batch_id ?? args.entityId,
+        p.photo_skipped === true,
+      )
+    : [];
   if (p.supplier_id) await activeParty(tx, accountId, p.supplier_id, "supplier");
   if (p.transporter_id) await activeParty(tx, accountId, p.transporter_id, "transporter");
 
