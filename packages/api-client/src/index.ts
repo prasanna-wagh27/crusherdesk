@@ -126,6 +126,15 @@ import type {
   SignBody,
   signTrip,
 } from "../../../apps/api/src/trips/lifecycle.ts";
+import type {
+  BinTripBody,
+  binTrip,
+  EditTripBody,
+  editTrip,
+  RestoreTripBody,
+  restoreTrip,
+} from "../../../apps/api/src/trips/trip-change-routes.ts";
+import type { tripHistory } from "../../../apps/api/src/trips/trip-changes.ts";
 
 export type { BlockOut, IngestResult };
 
@@ -142,6 +151,8 @@ export type SyncResult = Result<typeof pushOps>["results"][number];
 export type Me = Result<typeof getMe>;
 export type Trip = Result<typeof listTrips>["trips"][number];
 export type TripCreate = z.input<typeof CreateTripBody>;
+export type TripEdit = z.input<typeof EditTripBody>;
+export type TripHistory = Result<typeof tripHistory>;
 /** `server_at` is missing from servers older than the phone clock fix. */
 export type PullPage = Omit<Result<typeof pullRows>, "server_at"> & { server_at?: string };
 export type UploadRequest = z.input<typeof UploadBody>;
@@ -387,8 +398,11 @@ export function createApiClient(options: ClientOptions) {
         { ids },
         opts,
       ),
-    restoreRecords: (ids: string[], opts?: RequestOptions) =>
-      send<Result<typeof restoreFromBin>>("POST", "/v1/recycle-bin/restore", { ids }, opts),
+    restoreRecords: (
+      ids: string[],
+      reason?: z.input<typeof RestoreTripBody>["reason"],
+      opts?: RequestOptions,
+    ) => send<Result<typeof restoreFromBin>>("POST", "/v1/recycle-bin/restore", { ids, reason }, opts),
     reopenDay: (id: string, opts: StepUp) =>
       send<Result<typeof reopenDay>>("POST", `/v1/day-closings/${segment(id)}/reopen`, undefined, opts),
     lookupTrip: (challanNo: string, opts?: RequestOptions) =>
@@ -476,6 +490,14 @@ export function createApiClient(options: ClientOptions) {
       send<Result<typeof cancelTrip>>("POST", `/v1/trips/${segment(id)}/cancel`, body, opts),
     rejectTrip: (id: string, body: z.input<typeof RejectBody>, opts?: RequestOptions) =>
       send<Result<typeof rejectTrip>>("POST", `/v1/trips/${segment(id)}/reject`, body, opts),
+    editTrip: (id: string, body: z.input<typeof EditTripBody>, opts?: RequestOptions) =>
+      send<Result<typeof editTrip>>("PATCH", `/v1/trips/${segment(id)}`, body, opts),
+    binTrip: (id: string, body: z.input<typeof BinTripBody>, opts?: RequestOptions) =>
+      send<Result<typeof binTrip>>("POST", `/v1/trips/${segment(id)}/bin`, body, opts),
+    restoreTrip: (id: string, body: z.input<typeof RestoreTripBody>, opts?: RequestOptions) =>
+      send<Result<typeof restoreTrip>>("POST", `/v1/trips/${segment(id)}/restore`, body, opts),
+    tripHistory: (id: string, opts?: RequestOptions) =>
+      get<Result<typeof tripHistory>>(`/v1/trips/${segment(id)}/history`, undefined, opts),
     closeDay: (body: z.input<typeof CloseDayBody>, opts?: RequestOptions) =>
       send<Result<typeof closeDay>>("POST", "/v1/day-closings", body, opts),
     previewInvoice: (body: z.input<typeof PreviewBody>, opts?: RequestOptions) =>

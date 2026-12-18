@@ -116,8 +116,14 @@ const MATRIX: [string, "GET" | "POST", () => string, () => unknown, Role[]][] = 
     () => ({ reason: "x" }),
     ["owner", "partner", "accountant"],
   ],
-  ["recycle bin list", "GET", () => "/v1/recycle-bin", () => undefined, ["owner"]],
-  ["recycle bin restore", "POST", () => "/v1/recycle-bin/restore", () => ({ ids: [newId()] }), ["owner"]],
+  ["recycle bin list", "GET", () => "/v1/recycle-bin", () => undefined, ["owner", "partner"]],
+  [
+    "recycle bin restore",
+    "POST",
+    () => "/v1/recycle-bin/restore",
+    () => ({ ids: [newId()] }),
+    ["owner", "partner"],
+  ],
   [
     "add plant",
     "POST",

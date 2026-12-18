@@ -81,7 +81,28 @@ const del = async (entity: string, id: string) => {
 };
 const purge = async (ids: string[], c: Client = owner, code?: string) =>
   call(h, c, "POST", "/v1/recycle-bin/purge", { ids }, { "x-totp-code": code ?? (await totp.fresh()) });
-const restore = (ids: string[], c: Client = owner) => call(h, c, "POST", "/v1/recycle-bin/restore", { ids });
+const restore = (ids: string[], c: Client = owner) =>
+  call(h, c, "POST", "/v1/recycle-bin/restore", { ids, reason: { code: "deleted_by_mistake" } });
+/** A payment received outside any trip: a purgeable record (trips never are, §19). */
+const receipt = async (amount = 10_000): Promise<string> => {
+  const id = newId();
+  const [r] = await push(h, owner, [
+    op(
+      "payments",
+      {
+        plant_id: T.plantId,
+        party_id: ids.cust,
+        direction: "in",
+        method: "cash",
+        amount_paise: amount,
+        device_at: new Date().toISOString(),
+      },
+      { entity_id: id },
+    ),
+  ]);
+  expect(r).toMatchObject({ status: "applied" });
+  return id;
+};
 
 describe("Recycle Bin list and restore", () => {
   it("lists deleted records of the member's plants, with their references; restore brings postings back", async () => {
@@ -92,11 +113,15 @@ describe("Recycle Bin list and restore", () => {
       entity: "trips",
       ref: t.challanNo,
       amount_paise: t.totalPaise,
-      purgeable: true,
+      purgeable: false, // trip history is permanent: restore only (§19)
+      deleted_by_name: "Owner",
+      trip: { party_name: "Bin Customer", vehicle_reg: "MH12AB1234", reason_code: "not_given" },
     });
     const gone = (await call(h, owner, "GET", `/v1/parties/${ids.cust}/ledger`)).json();
     expect(gone.rows.some((r: Json) => r.source_id === t.id)).toBe(false);
 
+    const noReason = await call(h, owner, "POST", "/v1/recycle-bin/restore", { ids: [t.id] });
+    expect(noReason.json().details.keys).toContain("reason_required");
     const res = await restore([t.id]);
     expect(res.json()).toEqual({ restored: 1 });
     const back = (await call(h, owner, "GET", `/v1/parties/${ids.cust}/ledger`)).json();
@@ -137,7 +162,7 @@ describe("Recycle Bin list and restore", () => {
     const t = await trip();
     await del("trips", t.id);
     expect((await call(h, operator, "GET", "/v1/recycle-bin")).statusCode).toBe(403);
-    expect((await call(h, partner, "GET", "/v1/recycle-bin")).statusCode).toBe(403); // partners: only if allowed
+    expect((await call(h, partner, "GET", "/v1/recycle-bin")).statusCode).toBe(200); // partners: on unless switched off
     expect((await restore([t.id], opHM)).statusCode).toBe(403); // allowed, but Hide Money
     const bOwner = await client(h, B.ownerPhone);
     expect((await restore([t.id], bOwner)).statusCode).toBe(404);
@@ -167,13 +192,16 @@ describe("purge", () => {
     await push(h, owner, [op("vehicles", { reg_no: "MH01XX0001", owner_type: "own" }, { entity_id: v })]);
     await del("vehicles", v);
     expect((await purge([v])).json().details.keys).toContain("entity_not_purgeable");
+    expect((await purge([t.id])).json().details.keys).toContain("entity_not_purgeable"); // a trip, ever
     const exists = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
     expect(exists).toHaveLength(1); // none of the refusals purged anything
   });
 
-  it("55: one billed trip in the selection refuses the whole request; nothing is purged", async () => {
+  it("55: trips are never purged: one in the selection refuses the whole request; nothing is purged", async () => {
+    const pay = await receipt();
     const ok = await trip();
     const billed = await trip();
+    await del("payments", pay);
     await del("trips", ok.id);
     await del("trips", billed.id);
     // a trip that got billed before it was deleted (e.g. restored, billed, deleted again by a race)
@@ -187,39 +215,39 @@ describe("purge", () => {
     const bin = (await call(h, owner, "GET", "/v1/recycle-bin")).json().items;
     expect(bin).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: ok.id, purgeable: true, billed: false }),
+        expect.objectContaining({ id: pay, purgeable: true, billed: false }),
+        expect.objectContaining({ id: ok.id, purgeable: false, billed: false }),
         expect.objectContaining({ id: billed.id, purgeable: false, billed: true }),
       ]),
     );
-    const res = await purge([ok.id, billed.id]);
-    expect(res.statusCode).toBe(409);
-    expect(res.json()).toMatchObject({ code: "locked", details: { ids: [billed.id] } });
-    const rows = await as(h, T, (tx) =>
-      tx
+    const res = await purge([pay, ok.id, billed.id]);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().details.keys).toContain("entity_not_purgeable");
+    const rows = await as(h, T, async (tx) => [
+      ...(await tx
         .select({ id: schema.trips.id })
         .from(schema.trips)
-        .where(inArray(schema.trips.id, [ok.id, billed.id])),
-    );
-    expect(rows).toHaveLength(2);
+        .where(inArray(schema.trips.id, [ok.id, billed.id]))),
+      ...(await tx
+        .select({ id: schema.payments.id })
+        .from(schema.payments)
+        .where(eq(schema.payments.id, pay))),
+    ]);
+    expect(rows).toHaveLength(3);
     const tombs = await as(h, T, (tx) =>
       tx
         .select()
         .from(schema.tombstones)
-        .where(inArray(schema.tombstones.entityId, [ok.id, billed.id])),
+        .where(inArray(schema.tombstones.entityId, [pay, ok.id, billed.id])),
     );
     expect(tombs).toHaveLength(0);
     expect(h.jobs).toHaveLength(before); // no file job for a refused purge
   });
 
   it("removes the records, dependents, history and diagnostics; leaves tombstones, one event and a file job", async () => {
-    const p = await trip(T.plantId, {
-      pay_mode: "cash",
-      gate_payment: { method: "cash", amount_paise: 100_000 },
-    });
+    const p = { id: await receipt(100_000) }; // a cash receipt with a slip photo and a support case
     const other = await trip(); // stays, and so does everything about it
-    const payment = (
-      await as(h, T, (tx) => tx.select().from(schema.payments).where(eq(schema.payments.tripId, p.id)))
-    )[0]!;
+    const payment = { id: await receipt(20_000) };
     const expense = newId();
     await push(h, owner, [
       op(
@@ -240,7 +268,7 @@ describe("purge", () => {
       await tx.insert(schema.attachments).values({
         id: attachment,
         accountId: T.accountId,
-        ownerType: "trip",
+        ownerType: "payment",
         ownerId: p.id,
         kind: "slip",
         storageKey: keyA,
@@ -257,7 +285,7 @@ describe("purge", () => {
     const caseRes = await call(h, owner, "POST", "/v1/support/cases", {
       id: caseId,
       category: "totals",
-      entity: "trips",
+      entity: "payments",
       entity_id: p.id,
     });
     expect(caseRes.statusCode).toBe(201);
@@ -273,7 +301,7 @@ describe("purge", () => {
         values (${caseId}, now(), ${T.accountId}, ${device}, 1, 'client', 'info', 'db.write', ${`{${p.id}}`}::uuid[]),
                (${caseId}, now(), ${T.accountId}, ${device}, 2, 'client', 'info', 'db.write', ${`{${other.id}}`}::uuid[])`);
 
-    await del("trips", p.id);
+    await del("payments", p.id);
     await del("payments", payment.id);
     await del("expenses", expense);
     const events = (await as(h, T, (tx) => tx.select().from(schema.purgeEvents))).length;
@@ -281,14 +309,15 @@ describe("purge", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({
       purged: 3,
-      by_entity: { trips: 1, payments: 1, expenses: 1 },
+      by_entity: { payments: 2, expenses: 1 },
       files: "queued",
     });
 
     const left = await as(h, T, async (tx) => ({
-      trips: await tx.select().from(schema.trips).where(eq(schema.trips.id, p.id)),
-      items: await tx.select().from(schema.tripItems).where(eq(schema.tripItems.tripId, p.id)),
-      payments: await tx.select().from(schema.payments).where(eq(schema.payments.id, payment.id)),
+      payments: await tx
+        .select()
+        .from(schema.payments)
+        .where(inArray(schema.payments.id, [p.id, payment.id])),
       attachments: await tx.select().from(schema.attachments).where(eq(schema.attachments.ownerId, p.id)),
       ocr: await tx.select().from(schema.ocrResults).where(eq(schema.ocrResults.attachmentId, attachment)),
       audit: await tx
@@ -304,21 +333,21 @@ describe("purge", () => {
       otherAudit: await tx.select().from(schema.auditLog).where(eq(schema.auditLog.entityId, other.id)),
       sc: await tx.select().from(schema.supportCases).where(eq(schema.supportCases.id, caseId)),
     }));
-    for (const k of ["trips", "items", "payments", "attachments", "ocr", "audit", "ops"] as const)
+    for (const k of ["payments", "attachments", "ocr", "audit", "ops"] as const)
       expect(left[k], k).toHaveLength(0);
     expect(
       left.tombs
         .filter((t) => [p.id, payment.id, expense].includes(t.entityId))
         .map((t) => t.entity)
         .sort(),
-    ).toEqual(["expenses", "payments", "trips"]);
+    ).toEqual(["expenses", "payments", "payments"]);
     expect(left.tombs.every((t) => t.serverSeq > 0)).toBe(true);
     expect(left.events).toHaveLength(events + 1); // one event for the whole request
     const event = left.events.at(-1)!;
     expect(event).toMatchObject({
       purgedBy: T.ownerUserId,
       recordCount: 3,
-      entityCounts: { trips: 1, payments: 1, expenses: 1 },
+      entityCounts: { payments: 2, expenses: 1 },
     });
     expect(JSON.stringify(event)).not.toContain(p.id); // no ids, numbers or values in the event
     expect(left.otherAudit.length).toBeGreaterThan(0);
@@ -364,7 +393,7 @@ describe("purge", () => {
     );
   });
 
-  it("a gate payment kept while its trip is purged becomes an unlinked receipt", async () => {
+  it("a binned trip's gate payment goes to the Bin with it; purged on its own, the trip still restores", async () => {
     const p = await trip(T.plantId, {
       pay_mode: "cash",
       gate_payment: { method: "cash", amount_paise: 50_000 },
@@ -373,15 +402,26 @@ describe("purge", () => {
       await as(h, T, (tx) => tx.select().from(schema.payments).where(eq(schema.payments.tripId, p.id)))
     )[0]!;
     await del("trips", p.id);
-    expect((await purge([p.id])).statusCode).toBe(200);
-    const [kept] = await as(h, T, (tx) =>
+    const [binned] = await as(h, T, (tx) =>
       tx.select().from(schema.payments).where(eq(schema.payments.id, payment.id)),
     );
-    expect(kept).toMatchObject({ tripId: null, deletedAt: null });
+    expect(binned?.deletedAt).not.toBeNull();
+    // the payment comes back with its trip, never on its own
+    const alone = await restore([payment.id]);
+    expect(alone.json()).toMatchObject({ code: "locked", details: { reason: "trip_binned" } });
+    expect((await purge([payment.id])).statusCode).toBe(200);
+    expect((await restore([p.id])).statusCode).toBe(200);
+    const back = await as(h, T, async (tx) => ({
+      trip: await tx.select().from(schema.trips).where(eq(schema.trips.id, p.id)),
+      payment: await tx.select().from(schema.payments).where(eq(schema.payments.id, payment.id)),
+    }));
+    expect(back.trip[0]?.deletedAt).toBeNull();
+    expect(back.payment).toHaveLength(0);
   });
 
   it("app_user cannot delete business rows itself, only through purge_records", async () => {
     const t = await trip();
+    const r = await receipt();
     await expect(
       as(h, T, (tx) => tx.delete(schema.trips).where(eq(schema.trips.id, t.id))),
     ).rejects.toThrow();
@@ -389,7 +429,7 @@ describe("purge", () => {
     await expect(
       as(h, T, (tx) =>
         tx.execute(
-          sql`select purge_records(${T.accountId}::uuid, 'trips', ARRAY[${t.id}::uuid], ${T.ownerUserId}::uuid)`,
+          sql`select purge_records(${T.accountId}::uuid, 'payments', ARRAY[${r}::uuid], ${T.ownerUserId}::uuid)`,
         ),
       ),
     ).rejects.toMatchObject({ cause: { code: "CD004" } }); // not in the bin
@@ -401,14 +441,30 @@ describe("purge", () => {
           .where(and(eq(schema.memberships.role, "partner"))),
       )
     )[0]!.userId;
+    await del("payments", r);
+    await expect(
+      as(h, T, (tx) =>
+        tx.execute(
+          sql`select purge_records(${T.accountId}::uuid, 'payments', ARRAY[${r}::uuid], ${partnerId}::uuid)`,
+        ),
+      ),
+    ).rejects.toMatchObject({ cause: { code: "CD003" } });
+    // trips are refused by the database itself, owner or not, and app_user cannot reach the old body
     await del("trips", t.id);
     await expect(
       as(h, T, (tx) =>
         tx.execute(
-          sql`select purge_records(${T.accountId}::uuid, 'trips', ARRAY[${t.id}::uuid], ${partnerId}::uuid)`,
+          sql`select purge_records(${T.accountId}::uuid, 'trips', ARRAY[${t.id}::uuid], ${T.ownerUserId}::uuid)`,
         ),
       ),
-    ).rejects.toMatchObject({ cause: { code: "CD003" } });
+    ).rejects.toMatchObject({ cause: { code: "CD002" } });
+    await expect(
+      as(h, T, (tx) =>
+        tx.execute(
+          sql`select purge_records_any(${T.accountId}::uuid, 'trips', ARRAY[${t.id}::uuid], ${T.ownerUserId}::uuid)`,
+        ),
+      ),
+    ).rejects.toThrow();
   });
 
   it("account A cannot purge B's records", async () => {
@@ -425,7 +481,7 @@ describe("purge clean-up outbox (finding 4)", () => {
   it("files and support folders are removed by the drain even with no queue job; draining twice is a no-op", async () => {
     const supportRoot = await mkdtemp(join(tmpdir(), "cd-support-"));
     const roots = { files: h.filesRoot, support: supportRoot };
-    const t = await trip();
+    const t = { id: await receipt() };
     const key = `${T.accountId}/2026/12/${newId()}.jpg`;
     await mkdir(dirname(join(h.filesRoot, key)), { recursive: true });
     await writeFile(join(h.filesRoot, key), "jpeg");
@@ -433,7 +489,7 @@ describe("purge clean-up outbox (finding 4)", () => {
       tx.insert(schema.attachments).values({
         id: newId(),
         accountId: T.accountId,
-        ownerType: "trip",
+        ownerType: "payment",
         ownerId: t.id,
         kind: "slip",
         storageKey: key,
@@ -443,14 +499,14 @@ describe("purge clean-up outbox (finding 4)", () => {
     const caseRes = await call(h, owner, "POST", "/v1/support/cases", {
       id: newId(),
       category: "print",
-      entity: "trips",
+      entity: "payments",
       entity_id: t.id,
     });
     const caseNo = caseRes.json().case_no as string;
     await mkdir(join(supportRoot, caseNo), { recursive: true });
     await writeFile(join(supportRoot, caseNo, "bundle.json"), "{}");
 
-    await del("trips", t.id);
+    await del("payments", t.id);
     const jobsBefore = h.jobs.length;
     expect((await purge([t.id])).statusCode).toBe(200);
     // the queue is only a nudge: drop it, as if Valkey had been down when the purge committed
@@ -487,15 +543,19 @@ describe("purge clean-up outbox (finding 4)", () => {
   });
 
   it("a delayed offline edit of a purged record is rejected deleted and never recreates it", async () => {
-    const t = await trip();
-    await del("trips", t.id);
+    const t = { id: await receipt() };
+    await del("payments", t.id);
     expect((await purge([t.id])).statusCode).toBe(200);
     // an upsert, a delete and a restore of the purged id all answer `deleted`
     for (const action of ["upsert", "delete", "restore"]) {
-      const [r] = await push(h, owner, [op("trips", { plant_id: T.plantId }, { entity_id: t.id, action })]);
+      const [r] = await push(h, owner, [
+        op("payments", { plant_id: T.plantId }, { entity_id: t.id, action }),
+      ]);
       expect(r, action).toMatchObject({ status: "rejected", code: "deleted" });
     }
-    const back = await as(h, T, (tx) => tx.select().from(schema.trips).where(eq(schema.trips.id, t.id)));
+    const back = await as(h, T, (tx) =>
+      tx.select().from(schema.payments).where(eq(schema.payments.id, t.id)),
+    );
     expect(back).toHaveLength(0);
   });
 });

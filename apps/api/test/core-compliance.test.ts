@@ -310,7 +310,7 @@ it("edits a printed trip with one audited, replay-safe reprint and links a diver
       .where(and(eq(schema.auditLog.entityId, id), eq(schema.auditLog.entity, "trips"))),
   );
   expect(audit.filter((r) => r.action === "reprint")).toHaveLength(1);
-  expect(audit.find((r) => r.action === "update")?.flags).toContain("edited_after_print");
+  expect(audit.find((r) => r.action === "trip.edited")?.flags).toContain("edited_after_print");
   const rejected = await call(h, owner, "POST", `/v1/trips/${id}/reject`, {
     reason: "Returned",
     diverted_trip_id: diverted.id,

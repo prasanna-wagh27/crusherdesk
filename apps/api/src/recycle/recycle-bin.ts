@@ -1,14 +1,17 @@
 import { type Db, schema, type Tx, withTenant, withTenantWrite } from "@crusherdesk/db";
-import { AppError, can, newId } from "@crusherdesk/shared";
+import { AppError, can, newId, TripRestoreReason } from "@crusherdesk/shared";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
 import type { Member } from "../member.ts";
 import { applyOp } from "../sync/handlers.ts";
+import { actorNames, assertRestorer } from "../trips/trip-changes.ts";
 
 // Recycle Bin: list, restore and the owner's purge (docs/spec/logging-security.md §19).
 
 export const IdsBody = z.object({ ids: z.array(z.uuid()).min(1).max(500) });
+/** A restore that brings back a trip needs a reason (trip.restored); other records do not. */
+export const RestoreBody = IdsBody.extend({ reason: TripRestoreReason.optional() });
 export const BinQuery = z.object({
   plant: z.uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
@@ -35,7 +38,7 @@ const SPECS: BinSpec[] = [
     plant: true,
     ref: "challanNo",
     amount: "totalPaise",
-    purgeable: true,
+    purgeable: false, // trip audit history is permanent (§19): restore only
   },
   { entity: "payments", table: schema.payments, plant: true, amount: "amountPaise", purgeable: true },
   {
@@ -89,9 +92,36 @@ const SPECS: BinSpec[] = [
 
 const cols = (s: BinSpec) => s.table as unknown as Cols;
 
-function assertBinMember(member: Member, action: "record.delete" | "record.restore" | "record.purge") {
+function assertBinMember(member: Member, action: "record.restore" | "record.purge") {
   // Deleted records carry amounts and postings: a Hide Money member has no business in the bin.
+  if (action === "record.restore") return assertRestorer(member);
   if (!can(member, action) || member.hideMoney) throw new AppError("forbidden");
+}
+
+/** Who binned a trip and why, with what it was: shown on its Bin row. */
+interface TripBinDetail {
+  businessDate: string;
+  partyName: string;
+  vehicleReg: string | null;
+  reasonCode: string | null;
+  reasonNote: string | null;
+}
+
+async function tripDetails(tx: Tx, member: Member, ids: string[]) {
+  if (ids.length === 0) return new Map<string, TripBinDetail>();
+  const t = schema.trips;
+  const rows = await tx
+    .select({
+      id: t.id,
+      businessDate: t.businessDate,
+      partyName: t.partyName,
+      vehicleReg: t.vehicleReg,
+      reasonCode: t.binReason,
+      reasonNote: t.binNote,
+    })
+    .from(t)
+    .where(and(eq(t.accountId, member.accountId), inArray(t.id, ids)));
+  return new Map(rows.map(({ id, ...r }) => [id, r]));
 }
 
 export interface BinItem {
@@ -176,17 +206,37 @@ export async function listBin(db: Db, member: Member, q: z.infer<typeof BinQuery
   assertBinMember(member, "record.restore");
   if (q.plant && !member.plantIds.includes(q.plant)) throw new AppError("forbidden");
   return withTenant(db, member.accountId, async (tx) => {
-    const items = await binItems(tx, member, {
-      limit: q.limit,
-      ...(q.plant ? { plant: q.plant } : {}),
-    });
+    const items = (
+      await binItems(tx, member, {
+        limit: q.limit,
+        ...(q.plant ? { plant: q.plant } : {}),
+      })
+    ).slice(0, q.limit);
+    const trips = await tripDetails(
+      tx,
+      member,
+      items.filter((i) => i.entity === "trips").map((i) => i.id),
+    );
+    const people = await actorNames(tx, member.accountId, [
+      ...new Set(items.map((i) => i.deletedBy).filter((x): x is string => Boolean(x))),
+    ]);
     return {
-      items: items.slice(0, q.limit).map((i) => ({
+      items: items.map((i) => ({
         entity: i.entity,
         id: i.id,
         plant_id: i.plantId,
         deleted_at: i.deletedAt,
         deleted_by: i.deletedBy,
+        deleted_by_name: i.deletedBy ? (people.get(i.deletedBy)?.name ?? null) : null,
+        trip: trips.get(i.id)
+          ? {
+              business_date: trips.get(i.id)!.businessDate,
+              party_name: trips.get(i.id)!.partyName,
+              vehicle_reg: trips.get(i.id)!.vehicleReg,
+              reason_code: trips.get(i.id)!.reasonCode,
+              reason_note: trips.get(i.id)!.reasonNote,
+            }
+          : null,
         ref: i.ref,
         amount_paise: i.amountPaise,
         purgeable: i.purgeable && !i.billed,
@@ -212,12 +262,22 @@ const pgError = (err: unknown) => {
  * for the whole selection. A counted day never locks: the restore lands and Needs Attention marks
  * the count if its cash moved (56). A natural key that is taken again is `duplicate_key`.
  */
-export async function restoreFromBin(db: Db, member: Member, ids: string[], traceId: string) {
+export async function restoreFromBin(
+  db: Db,
+  member: Member,
+  ids: string[],
+  traceId: string,
+  reason?: z.infer<typeof TripRestoreReason>,
+) {
   assertBinMember(member, "record.restore");
   try {
     return await withTenantWrite(db, member.accountId, async (tx) => {
       const items = await binOf(tx, member, ids);
+      if (!reason && items.some((i) => i.entity === "trips"))
+        throw new AppError("validation", { fields: ["body/reason"], keys: ["reason_required"] });
       const serverAt = new Date();
+      // Trips first: a gate payment binned with its trip comes back with it, never on its own.
+      items.sort((a, b) => Number(b.entity === "trips") - Number(a.entity === "trips"));
       for (const i of items) {
         await applyOp(
           tx,
@@ -227,7 +287,7 @@ export async function restoreFromBin(db: Db, member: Member, ids: string[], trac
             entity: i.entity,
             entity_id: i.id,
             action: "restore",
-            payload: {},
+            payload: i.entity === "trips" ? { reason } : {},
             base_version: null,
           },
         );

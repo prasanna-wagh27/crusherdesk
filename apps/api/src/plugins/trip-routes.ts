@@ -17,8 +17,20 @@ import {
   SignBody,
   signTrip,
 } from "../trips/lifecycle.ts";
+import {
+  BinTripBody,
+  binTrip,
+  EditTripBody,
+  editTrip,
+  RestoreTripBody,
+  restoreTrip,
+} from "../trips/trip-change-routes.ts";
+import { tripHistory } from "../trips/trip-changes.ts";
 
-/** Online trip entry (WEB series), search, lookup and the lifecycle exits: sign, cancel, reject. */
+/**
+ * Online trip entry (WEB series), search, lookup, the lifecycle exits (sign, cancel, reject) and the
+ * audited changes: edit, Bin, restore and history (each with a reason).
+ */
 export async function tripRoutes(base: FastifyInstance, opts: { db: Db; auth: Auth }) {
   const app = base.withTypeProvider<ZodTypeProvider>();
   const id = z.object({ id: z.uuid() });
@@ -54,5 +66,21 @@ export async function tripRoutes(base: FastifyInstance, opts: { db: Db; auth: Au
 
   app.post("/v1/trips/:id/reject", { schema: { params: id, body: RejectBody } }, async (req) =>
     rejectTrip(opts.db, await loadMember(opts, req), req.params.id, req.body, req.traceId),
+  );
+
+  app.patch("/v1/trips/:id", { schema: { params: id, body: EditTripBody } }, async (req) =>
+    editTrip(opts.db, await loadMember(opts, req), req.params.id, req.body, req.traceId),
+  );
+
+  app.post("/v1/trips/:id/bin", { schema: { params: id, body: BinTripBody } }, async (req) =>
+    binTrip(opts.db, await loadMember(opts, req), req.params.id, req.body, req.traceId),
+  );
+
+  app.post("/v1/trips/:id/restore", { schema: { params: id, body: RestoreTripBody } }, async (req) =>
+    restoreTrip(opts.db, await loadMember(opts, req), req.params.id, req.body, req.traceId),
+  );
+
+  app.get("/v1/trips/:id/history", { schema: { params: id } }, async (req) =>
+    tripHistory(opts.db, await loadMember(opts, req), req.params.id),
   );
 }

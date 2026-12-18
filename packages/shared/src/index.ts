@@ -14,4 +14,5 @@ export * from "./ocr.ts";
 export * from "./pdf.ts";
 export * from "./permissions.ts";
 export * from "./queues.ts";
+export * from "./trip-changes.ts";
 export * from "./vehicle.ts";
