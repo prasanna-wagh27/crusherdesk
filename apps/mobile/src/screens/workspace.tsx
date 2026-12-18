@@ -1,7 +1,7 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
 import type { LocalDatabase } from "@crusherdesk/local-db";
 import { printerProfile } from "@crusherdesk/print";
-import { addDays, businessDateIST, can } from "@crusherdesk/shared";
+import { addDays, businessDateIST, can, canEditMaterial, canEditVehicle } from "@crusherdesk/shared";
 import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
@@ -51,7 +51,7 @@ import { draftKey, type Receipt, receiptOf, TripIssue } from "../core/trip.ts";
 import { PinScreen } from "./access.tsx";
 import { BoulderScreen, CashScreen, DieselScreen } from "./entries.tsx";
 import { HomeScreen } from "./home.tsx";
-import { CustomerEditor, MaterialList, RateEditor } from "./masters.tsx";
+import { CustomerEditor, MaterialList, RateEditor, VehicleList } from "./masters.tsx";
 import {
   CustomerShare,
   OperatorPasswords,
@@ -80,6 +80,8 @@ type Page =
   | "cash"
   | "diesel"
   | "royalty"
+  | "materials"
+  | "vehicles"
   | "settings"
   | "support"
   | "customers";
@@ -96,7 +98,7 @@ const initialState: EngineState = {
   photosAllowed: false,
 };
 /** Pages in the More sheet. Home, Trips, New trip and Customers are the bottom tabs. */
-const tabs: Page[] = ["sign", "cash", "diesel", "royalty", "settings"];
+const tabs: Page[] = ["sign", "cash", "diesel", "royalty", "materials", "vehicles", "settings"];
 
 export function Workspace({
   session,
@@ -476,6 +478,8 @@ export function Workspace({
   const more: MoreItem[] = tabs
     .filter((route) => route !== "diesel" || (!!plant && can(session.me.membership, "fuel.create", plant.id)))
     .filter((route) => route !== "royalty" || (!!plant && royaltyPage(plant)))
+    .filter((route) => route !== "materials" || (!!plant && canEditMaterial(session.me.membership, plant.id)))
+    .filter((route) => route !== "vehicles" || canEditVehicle(session.me.membership))
     .map((route) => ({
       id: route,
       testID: `cabin-nav-${route}`,
@@ -484,7 +488,9 @@ export function Workspace({
           ? "cabin.boulderIntake"
           : route === "settings"
             ? "nav.settings"
-            : `cabin.page.${route}`,
+            : route === "materials" || route === "vehicles"
+              ? `web.entity.${route}`
+              : `cabin.page.${route}`,
       ),
       selected: page === route,
       onPress: () => go(route),
@@ -751,16 +757,7 @@ export function Workspace({
                   rates={
                     plant &&
                     engine && (
-                      <>
-                        <MaterialList
-                          key={`m${plant.id}`}
-                          t={t}
-                          engine={engine}
-                          session={session}
-                          plant={plant}
-                        />
-                        <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
-                      </>
+                      <RateEditor key={plant.id} t={t} engine={engine} session={session} plant={plant} />
                     )
                   }
                   features={
@@ -892,6 +889,10 @@ export function Workspace({
                   photos={state.photosAllowed}
                 />
               )}
+              {page === "materials" && engine && plant && (
+                <MaterialList key={plant.id} t={t} engine={engine} session={session} plant={plant} />
+              )}
+              {page === "vehicles" && engine && <VehicleList t={t} engine={engine} session={session} />}
               {page === "customers" && engine && (
                 <CustomerShare
                   plant={plant}

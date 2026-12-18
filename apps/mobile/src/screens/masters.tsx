@@ -5,17 +5,23 @@ import {
   can,
   canEditCustomer,
   canEditMaterial,
+  canEditVehicle,
   canSetCustomerRate,
+  formatReg,
+  isValidReg,
   lookupRate,
   newId,
+  normalizeReg,
   UNIT_CODES,
   type UnitCode,
+  type VehicleOwner,
 } from "@crusherdesk/shared";
 // The server prices a queued trip when it arrives, at the material's price and unit of that moment:
 // price and unit changes wait until this phone has uploaded everything, so challan and ledger agree.
 import { pendingCount } from "@crusherdesk/sync";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
+import { ListSection } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinSheet,
@@ -26,7 +32,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
-import { Choices, FormField, kit, Notice, Row, Section, Segmented } from "../components/kit.tsx";
+import { Choices, FormField, kit, Notice, Page, Row, Section, Segmented } from "../components/kit.tsx";
 import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
 import type { Engine } from "../core/engine.ts";
@@ -414,57 +420,99 @@ type MaterialRow = {
   rate: number;
 };
 
+/** A row in a `ListSection` (which draws the dividers) with a visible Edit button. */
+function EditRow({
+  t,
+  title,
+  detail,
+  amount,
+  edit,
+}: {
+  t: T;
+  title: string;
+  detail: string;
+  amount?: string;
+  edit?: () => void;
+}) {
+  return (
+    <Row
+      first
+      title={title}
+      detail={detail}
+      right={
+        <View style={kit.pair}>
+          {amount !== undefined && <Money value={amount} size={16} />}
+          {edit && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${t("common.edit")} ${title}`}
+              onPress={edit}
+              hitSlop={4}
+              className="min-h-11 flex-row items-center gap-1.5 rounded-lg border border-primary-border bg-primary-soft px-3 active:bg-muted"
+            >
+              <Icon name="edit-2" size={15} color={palette.brand} />
+              <CabinText medium className="text-sm text-accent-foreground">
+                {t("common.edit")}
+              </CabinText>
+            </Pressable>
+          )}
+        </View>
+      }
+    />
+  );
+}
+
 /**
- * This plant's materials (and all-plant ones): add one, or change a name, the sale unit and the
- * default price. Operators add to this plant and edit only its own materials (canEditMaterial).
+ * More > Materials: this plant's materials and the all-plant ones, each with Edit (name, sale unit and
+ * default price), and New material for this plant. Hidden from those who cannot edit (canEditMaterial).
  */
 export function MaterialList(props: Props & { plant: Plant }) {
   const { t, session, plant } = props;
-  const [expanded, toggle] = useState(false);
   const [editing, edit] = useState<MaterialRow | "new">();
   const member = session.me.membership;
-  if (!canEditMaterial(member, plant.id)) return null;
+  if (!canEditMaterial(member, plant.id))
+    return (
+      <Page title={t("web.entity.materials")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
   const english = (session.me.user.language ?? "mr") === "en";
-  const list = expanded
-    ? session.db.all<MaterialRow>(
-        `SELECT id, version, plant_id AS plantId, name_mr AS nameMr, name_en AS nameEn, sell_unit AS unit,
-        default_rate_paise AS rate FROM materials
-        WHERE active=1 AND deleted_at IS NULL AND (plant_id IS NULL OR plant_id=?) ORDER BY name_mr`,
-        plant.id,
-      )
-    : [];
+  // Re-read on every render: the page re-renders when a save syncs.
+  const list = session.db.all<MaterialRow>(
+    `SELECT id, version, plant_id AS plantId, name_mr AS nameMr, name_en AS nameEn, sell_unit AS unit,
+    default_rate_paise AS rate FROM materials
+    WHERE active=1 AND deleted_at IS NULL AND (plant_id IS NULL OR plant_id=?) ORDER BY name_mr`,
+    plant.id,
+  );
   return (
-    <>
-      <CabinButton
-        title={t("web.entity.materials")}
-        icon="layers"
-        hint={plant.name}
-        onPress={() => toggle(!expanded)}
-      />
-      {expanded && (
-        <Section title={t("web.entity.materials")}>
-          {!list.length && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
-          {list.map((m, i) => {
-            // Operators see all-plant materials but only the owner edits them.
-            const editable = canEditMaterial(member, m.plantId);
-            return (
-              <Pressable accessibilityRole="button" key={m.id} disabled={!editable} onPress={() => edit(m)}>
-                <Row
-                  first={!i}
-                  title={(english && m.nameEn) || m.nameMr}
-                  detail={t(`units.${m.unit}`)}
-                  right={
-                    <View style={kit.pair}>
-                      <Money value={formatPaise(m.rate)} size={16} />
-                      {editable && <Icon name="edit-2" size={16} color={palette.brand} />}
-                    </View>
-                  }
-                />
-              </Pressable>
-            );
-          })}
-          <CabinButton tone="soft" icon="plus" title={t("mobile.add.material")} onPress={() => edit("new")} />
-        </Section>
+    <Page
+      title={t("web.entity.materials")}
+      subtitle={plant.name}
+      footer={
+        <CabinButton
+          tone="primary"
+          icon="plus"
+          title={t("mobile.add.material")}
+          onPress={() => edit("new")}
+        />
+      }
+    >
+      {list.length ? (
+        <ListSection>
+          {list.map((m) => (
+            <View key={m.id} className="px-4">
+              <EditRow
+                t={t}
+                title={(english && m.nameEn) || m.nameMr}
+                detail={t(`units.${m.unit}`)}
+                amount={formatPaise(m.rate)}
+                edit={canEditMaterial(member, m.plantId) ? () => edit(m) : undefined}
+              />
+            </View>
+          ))}
+        </ListSection>
+      ) : (
+        <Notice tone="secondary" text={t("mobile.add.none")} />
       )}
       {editing && (
         <MaterialEditor
@@ -473,7 +521,7 @@ export function MaterialList(props: Props & { plant: Plant }) {
           close={() => edit(undefined)}
         />
       )}
-    </>
+    </Page>
   );
 }
 
@@ -545,6 +593,164 @@ function MaterialEditor(props: Props & { plant: Plant; material?: MaterialRow; c
               payload,
             });
         }}
+      />
+    </CabinSheet>
+  );
+}
+
+type VehicleRow = {
+  id: string;
+  version: number;
+  reg: string;
+  owner: VehicleOwner;
+  capacity: number | null;
+  tare: number | null;
+};
+/** Milli-units as typed text: 4500 → "4.5". Display only. */
+const milli = (n: number | null) => (n == null ? "" : String(n / 1000));
+
+/**
+ * More > Vehicles: every vehicle of the account (they are not per plant), searchable by number, each
+ * with Edit (number, ownership, capacity and tare), and New vehicle. Settings holders and operators.
+ */
+export function VehicleList(props: Props) {
+  const { t, session } = props;
+  const [editing, edit] = useState<VehicleRow | "new">();
+  const [query, setQuery] = useState("");
+  if (!canEditVehicle(session.me.membership))
+    return (
+      <Page title={t("web.entity.vehicles")}>
+        <Notice tone="secondary" text={t("cabin.forbidden")} />
+      </Page>
+    );
+  const all = session.db.all<VehicleRow>(
+    `SELECT id, version, reg_no AS reg, owner_type AS owner, capacity_brass_milli AS capacity, tare_kg AS tare
+    FROM vehicles WHERE deleted_at IS NULL ORDER BY reg_no`,
+  );
+  const typed = normalizeReg(query);
+  const list = typed ? all.filter((v) => v.reg.includes(typed)) : all;
+  return (
+    <Page
+      title={t("web.entity.vehicles")}
+      footer={
+        <CabinButton tone="primary" icon="plus" title={t("mobile.add.vehicle")} onPress={() => edit("new")} />
+      }
+    >
+      {all.length > 0 && <FormField label={t("common.search")} value={query} set={setQuery} caps max={20} />}
+      {list.length ? (
+        <ListSection>
+          {list.map((v) => (
+            <View key={v.id} className="px-4">
+              <EditRow
+                t={t}
+                title={formatReg(v.reg)}
+                detail={[
+                  t(`web.master.option.${v.owner}`),
+                  v.capacity ? t("trip.capacity", { n: milli(v.capacity) }) : "",
+                  v.tare ? `${t("challan.tare")} ${v.tare} ${t("units.kg")}` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                edit={() => edit(v)}
+              />
+            </View>
+          ))}
+        </ListSection>
+      ) : (
+        <Notice tone="secondary" text={t(all.length ? "common.noResults" : "mobile.add.none")} />
+      )}
+      {editing && (
+        <VehicleEditor
+          {...props}
+          vehicle={editing === "new" ? undefined : editing}
+          taken={(reg) => all.some((v) => v.reg === reg && v.id !== (editing === "new" ? "" : editing.id))}
+          close={() => edit(undefined)}
+        />
+      )}
+    </Page>
+  );
+}
+
+const OWNERS: VehicleOwner[] = ["own", "customer", "hired"];
+
+function VehicleEditor(
+  props: Props & { vehicle?: VehicleRow; taken: (reg: string) => boolean; close: () => void },
+) {
+  const { t, vehicle, close } = props;
+  const [reg, setReg] = useState(vehicle ? formatReg(vehicle.reg) : "");
+  const [owner, setOwner] = useState<VehicleOwner>(vehicle?.owner ?? "own");
+  const [capacity, setCapacity] = useState(milli(vehicle?.capacity ?? null));
+  const [tare, setTare] = useState(vehicle?.tare == null ? "" : String(vehicle.tare));
+  const id = useRef(vehicle?.id ?? newId()).current;
+  const { busy, save, feedback, retry } = useMasterSave(props, close);
+  const plain = normalizeReg(reg);
+  const capacityMilli = capacity.trim() ? decimal(capacity.trim().replace(",", "."), 3) : null;
+  const tareKg = tare.trim() ? decimal(tare.trim(), 0) : null;
+  const badReg = !!plain && !isValidReg(plain);
+  const taken = !!plain && props.taken(plain);
+  const badNumber = (!!capacity.trim() && !capacityMilli) || (!!tare.trim() && !tareKg);
+  return (
+    <CabinSheet
+      t={t}
+      title={vehicle ? formatReg(vehicle.reg) : t("mobile.add.vehicle")}
+      onClose={() => {
+        if (!busy) close();
+      }}
+    >
+      {!retry && (
+        <>
+          <FormField label={t("web.master.field.reg_no")} value={reg} set={setReg} caps max={20} />
+          {badReg && <Notice tone="warning" text={t("mobile.add.plateHint")} />}
+          {taken && <Notice tone="warning" text={t("mobile.vehicleExists")} />}
+          <CabinText strong>{t("web.master.field.owner_type")}</CabinText>
+          <Segmented
+            options={OWNERS.map((id) => ({ id, title: t(`web.master.option.${id}`) }))}
+            value={owner}
+            onChange={(id) => setOwner(id as VehicleOwner)}
+          />
+          <FormField
+            label={`${t("web.master.field.capacity_brass_milli")} · ${t("mobile.add.optional")}`}
+            keyboard="decimal-pad"
+            value={capacity}
+            set={setCapacity}
+            max={8}
+          />
+          <FormField
+            label={`${t("web.master.field.tare_kg")} · ${t("mobile.add.optional")}`}
+            keyboard="number-pad"
+            value={tare}
+            set={setTare}
+            max={6}
+          />
+        </>
+      )}
+      {feedback}
+      <CabinButton
+        title={t(retry ? "web.retry" : "common.save")}
+        tone="primary"
+        icon="check"
+        height={58}
+        loading={busy}
+        disabled={!plain || badReg || taken || badNumber}
+        onPress={() =>
+          void save({
+            op_id: newId(),
+            action: "upsert",
+            entity: "vehicles",
+            entity_id: id,
+            base_version: vehicle?.version,
+            // Number and ownership always (the server needs them); capacity and tare only when changed,
+            // so an edit from a phone that has not synced yet never rewinds them.
+            payload: {
+              reg_no: plain,
+              owner_type: owner,
+              ...(!vehicle || capacityMilli !== vehicle.capacity
+                ? { capacity_brass_milli: capacityMilli }
+                : {}),
+              ...(!vehicle || tareKg !== vehicle.tare ? { tare_kg: tareKg } : {}),
+            },
+          })
+        }
       />
     </CabinSheet>
   );

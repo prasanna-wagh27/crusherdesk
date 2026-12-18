@@ -87,13 +87,19 @@ export function canEditCustomer(member: PermissionSubject) {
 }
 
 /**
- * Add or edit a material's name, unit and price. Settings holders anywhere; cabin operators only for a
- * material of a plant where they enter trips (never an all-plant one). Hide Money never sees prices.
+ * Edit a material's name, unit and price. Settings holders anywhere; cabin operators for a material of
+ * a plant where they enter trips, or an all-plant one (null) if they enter trips. Operators add
+ * materials only to a plant (the server checks). Hide Money never sees prices.
  */
 export function canEditMaterial(member: PermissionSubject & { hideMoney: boolean }, plantId: string | null) {
   if (member.hideMoney) return false;
   if (can(member, "settings")) return true;
-  return member.role === "operator" && !!plantId && can(member, "trip.create", plantId);
+  return member.role === "operator" && can(member, "trip.create", plantId ?? undefined);
+}
+
+/** Edit any vehicle's number, ownership, capacity and tare: settings holders and cabin operators who enter trips. */
+export function canEditVehicle(member: PermissionSubject) {
+  return can(member, "settings") || (member.role === "operator" && can(member, "trip.create"));
 }
 
 /** Overrides in memberships.permissions ({"trip.create": false}) apply to every role but owner. */
