@@ -5,7 +5,7 @@ import "@fontsource/noto-sans-devanagari/600.css";
 import "@fontsource/noto-sans-devanagari/700.css";
 import "./styles.css";
 import { ApiError } from "@crusherdesk/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
@@ -14,6 +14,13 @@ import { LangProvider } from "./lib/i18n.tsx";
 import { SessionProvider } from "./lib/session.tsx";
 
 const queryClient = new QueryClient({
+  // The API ends a browser session after 12 h: reload so the session check shows sign-in.
+  queryCache: new QueryCache({
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401 && error.details.reason === "session_expired")
+        window.location.reload();
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,

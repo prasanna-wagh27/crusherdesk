@@ -1,13 +1,16 @@
 import { formatIST, operatorLanguage, translator } from "@crusherdesk/i18n";
+import type { LocalDatabase } from "@crusherdesk/local-db";
 import { printerProfile } from "@crusherdesk/print";
 import { addDays, businessDateIST, can } from "@crusherdesk/shared";
-import { readLocalRow } from "@crusherdesk/sync";
+import { readLocalRow, trustedNow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, BackHandler, Modal, View } from "react-native";
 import { useSlipCapture } from "../adapters/capture.tsx";
 import {
   bluetoothEvents,
+  bluetoothOn,
   imageFiles,
+  pendingPhoto,
   printerPort,
   takePhoto,
   watchConnectivity,
@@ -21,6 +24,7 @@ import {
   PageGuard,
   palette,
   ScreenShell,
+  type T,
   TabBar,
 } from "../components/cabin.tsx";
 import { Choices, Notice } from "../components/kit.tsx";
@@ -34,6 +38,7 @@ import {
   createPin,
   forgottenPin,
   mustLock,
+  PIN_READ_MS,
   type Pin,
   pinNeedsSave,
   slowPin,
@@ -79,7 +84,6 @@ type Page =
   | "support"
   | "customers";
 type Exit = "expired" | "revoked" | "scope" | "logout";
-const PIN_READ_MS = 15_000;
 const PIN_SAVE_MS = 20_000;
 /** PINs saved before the faster hash take one slow check on a budget phone; it is re-saved fast after. */
 const PIN_SLOW_MS = 120_000;
@@ -245,17 +249,19 @@ export function Workspace({
 
   const plants = plantsFrom(session.me);
   const plant = plants.find((item) => item.id === plantId) ?? plants[0];
-  // Catalog and today's trips read the phone's database; read them again only when the engine reports
-  // a change (save, sync, print) or the plant or language changes, not on every render.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; plant is rebuilt each render.
+  // Catalog and today's trips read the phone's database. They are read again only when the data really
+  // changes (a pull moves the cursor, a save or upload moves the counts) and only on the page that shows
+  // them, not on every 15 s sync tick: on budget phones that re-read stuttered typing.
+  const dataKey = `${db.state("cursor") ?? ""}:${state.pending}:${state.rejected}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey is the change signal; plant is rebuilt each render.
   const tripData = useMemo(
-    () => (plant ? catalog(db, plant, language) : undefined),
-    [db, plant?.id, language, state],
+    () => (plant && page === "trip" ? catalog(db, plant, language) : undefined),
+    [db, plant?.id, language, page === "trip", dataKey],
   );
-  // biome-ignore lint/correctness/useExhaustiveDependencies: state is the change signal; receipts change on print too.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: dataKey signals trip changes; receipts change on print too.
   const homeEntries = useMemo(
-    () => (plant ? todayTrips(db, plant.id) : []),
-    [db, plant?.id, state, receiptId],
+    () => (plant && page === "home" ? todayTrips(db, plant.id) : []),
+    [db, plant?.id, page === "home", dataKey, receiptId, job],
   );
   const hideMoney = session.me.membership.hideMoney;
   const date = businessDateIST(new Date());
@@ -270,7 +276,6 @@ export function Workspace({
     }),
     [db, plant?.id, page, hideMoney, date, session.me.membership, state],
   );
-  const current = receiptId && !locked ? receiptOf(db, receiptId) : undefined;
   const slipNo =
     confirmation?.boulderId && !locked && plant?.boulderSlipPrint && prefs.address
       ? readLocalRow(db, "boulder_entries", confirmation.boulderId)?.entryNo
@@ -278,7 +283,11 @@ export function Workspace({
   // Owners and partners who see money get the dashboard as their home; everyone else the cabin home.
   const ownerHome = dashboardViewer(session.me.membership);
 
-  const signOutWarning = signOutPrompt(state.pending + state.rejected);
+  // Spec ux-print #3: entries the server turned down reach the owner's Needs Attention; staff see nothing
+  // new, and they can't clear them here, so those entries neither show nor hold up their sign-out.
+  const manager = session.me.membership.role === "owner" || session.me.membership.role === "partner";
+  const shown = manager ? state : { ...state, rejected: 0 };
+  const signOutWarning = signOutPrompt(shown.pending + shown.rejected);
   const openPages = () => setPages(true);
 
   function finishEntry(message: string, boulderId?: string, number?: string) {
@@ -312,7 +321,8 @@ export function Workspace({
 
   function showPrinter() {
     if (!pref.current.address) go("settings");
-    else void printer.reconnect();
+    // A red pill is often just Bluetooth off: ask Android to turn it on before reconnecting.
+    else void bluetoothOn().then(() => printer.reconnect());
   }
 
   function makePrint(receipt: Receipt) {
@@ -485,7 +495,7 @@ export function Workspace({
       <ScreenShell
         t={t}
         printOnline={prefs.address ? printOnline : null}
-        state={state}
+        state={shown}
         onPrinter={showPrinter}
         onSupport={() => go("support")}
         tabs={
@@ -638,6 +648,9 @@ export function Workspace({
                   prices={local.prices}
                   hideMoney={hideMoney}
                   canDiscount={can(session.me.membership, "trip.price", plant.id)}
+                  canOverrideCredit={can(session.me.membership, "credit.override", plant.id)}
+                  canGate={can(session.me.membership, "payment.in.gate", plant.id)}
+                  now={() => new Date(trustedNow(db))}
                   customerEditor={(name, close, created) => (
                     <CustomerEditor
                       session={session}
@@ -657,7 +670,22 @@ export function Workspace({
                       prefix,
                     ) !== undefined
                   }
-                  capturePhoto={() => takePhoto(session.device.id, () => engine.active)}
+                  capturePhoto={(target) =>
+                    takePhoto(session.device.id, () => engine.active, {
+                      ...target,
+                      plantId: plant.id,
+                      userId: session.me.user.id,
+                      deviceId: session.device.id,
+                    })
+                  }
+                  recoverPhoto={(draftId) =>
+                    pendingPhoto(session.device.id, () => engine.active, {
+                      draftId,
+                      plantId: plant.id,
+                      userId: session.me.user.id,
+                      deviceId: session.device.id,
+                    })
+                  }
                   onClose={() => go("home")}
                   businessDate={businessDateIST(new Date())}
                   savedDraft={db.state(draftKey(plant.id))}
@@ -794,7 +822,9 @@ export function Workspace({
                   }
                 />
               )}
-              {page === "support" && engine && <SupportScreen t={t} engine={engine} plantId={plant?.id} />}
+              {page === "support" && engine && (
+                <SupportScreen t={t} engine={engine} plantId={plant?.id} manager={manager} />
+              )}
               {page === "sign" && engine && (
                 <SignScreen t={t} session={session} engine={engine} photos={state.photosAllowed} />
               )}
@@ -870,6 +900,18 @@ export function Workspace({
                 </View>
               )}
             </>
+          )}
+          {receiptId && !locked && (
+            <ReceiptSheet
+              t={t}
+              db={db}
+              id={receiptId}
+              job={job}
+              failed={failedPrint}
+              checkPaper={checkPaper}
+              print={makePrint}
+              close={() => setReceiptId(undefined)}
+            />
           )}
         </PageGuard>
       </ScreenShell>
@@ -966,19 +1008,33 @@ export function Workspace({
           />
         </CabinSheet>
       )}
-      {current && !locked && (
-        <CabinSheet t={t} title={t("cabin.saved")} onClose={() => setReceiptId(undefined)}>
-          <SavedReceipt
-            t={t}
-            receipt={current}
-            job={job}
-            failed={failedPrint}
-            checkPaper={checkPaper}
-            print={() => makePrint(current)}
-            close={() => setReceiptId(undefined)}
-          />
-        </CabinSheet>
-      )}
     </View>
+  );
+}
+
+/** The after-save receipt. It reads the phone's database itself, so a failed read stays inside PageGuard. */
+function ReceiptSheet({
+  t,
+  db,
+  id,
+  print,
+  close,
+  ...state
+}: {
+  t: T;
+  db: LocalDatabase;
+  id: string;
+  job: boolean;
+  failed: boolean;
+  checkPaper: boolean;
+  print: (receipt: Receipt) => void;
+  close: () => void;
+}) {
+  const receipt = receiptOf(db, id);
+  if (!receipt) return null;
+  return (
+    <CabinSheet t={t} title={t("cabin.saved")} onClose={close}>
+      <SavedReceipt t={t} receipt={receipt} {...state} print={() => print(receipt)} close={close} />
+    </CabinSheet>
   );
 }

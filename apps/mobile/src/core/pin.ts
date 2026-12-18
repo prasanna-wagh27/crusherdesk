@@ -1,5 +1,7 @@
 export const LOCK_AFTER_MS = 120_000;
 export const PIN_LIMIT = 5;
+/** Longest wait for a secure-storage read before the screen offers Try again. */
+export const PIN_READ_MS = 15_000;
 /**
  * PBKDF2 rounds for new PINs. The hash runs in Hermes without a JIT, where 120k rounds froze the PIN pad
  * for 30 s or more on budget phones. The record sits in Android Keystore-backed secure storage and five

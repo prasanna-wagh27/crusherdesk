@@ -92,14 +92,69 @@ interface Queued extends Owner {
 
 type UploadApi = Pick<ApiClient, "upload" | "putFile" | "confirmUpload">;
 
-/** Call separately from record sync. A failure leaves the same attachment ID queued with backoff. */
+/**
+ * Failures that repeat forever: the server refused the photo (a 4xx other than sign-in, permission,
+ * timeout, an expired upload URL and rate limits). Everything else, including any network error,
+ * 5xx and storage hiccup, is retried with backoff.
+ */
+const refused = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status >= 400 &&
+  error.status < 500 &&
+  ![401, 403, 408, 410, 429].includes(error.status);
+
+/** Only a file that is confirmed gone is lost; a busy or locked file system can be read later. */
+const missingFile = (error: unknown) => {
+  const e = error as { code?: unknown; message?: unknown } | null;
+  return (
+    e?.code === "ENOENT" ||
+    (typeof e?.message === "string" && /ENOENT|no such file|does not exist/i.test(e.message))
+  );
+};
+
+/**
+ * Gives a photo up for good in one transaction: every queued or turned-down entry that waited for it
+ * drops the photo from `proof_ids` and carries `photo_skipped`, so the server flags a required photo
+ * instead of rejecting with `photo_required` (it ignores the flag where the photo is optional). Rows
+ * queued by older builds are plain JSON and are rewritten the same way.
+ */
+export function giveUpPhoto(db: LocalDatabase, id: string) {
+  db.transaction(() => {
+    for (const table of ["outbox", "rejected_ops"] as const) {
+      const key = table === "outbox" ? "sequence" : "op_id";
+      const rows = db.all<{ key: string | number; payload: string }>(
+        `SELECT ${key} AS key, payload FROM ${table} t
+          WHERE ${table === "outbox" ? "state = 'pending' AND " : ""}EXISTS (
+            SELECT 1 FROM json_each(t.payload, '$.proof_ids') proof WHERE proof.value = ?)`,
+        id,
+      );
+      for (const row of rows) {
+        const payload = JSON.parse(row.payload) as { proof_ids?: string[] };
+        const proof = (payload.proof_ids ?? []).filter((value) => value !== id);
+        db.run(
+          `UPDATE ${table} SET payload = ? WHERE ${key} = ?`,
+          JSON.stringify({ ...payload, proof_ids: proof.length ? proof : undefined, photo_skipped: true }),
+          row.key,
+        );
+      }
+    }
+    db.run("DELETE FROM photo_queue WHERE id = ?", id);
+  });
+}
+
+/**
+ * Call separately from record sync. A failure that can pass later leaves the same attachment ID queued
+ * with backoff. One that can't is given up (`gaveUp`, see `giveUpPhoto`) so the entry it held back is
+ * pushed with `photo_skipped` and the phone can sign out.
+ */
 export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: PhotoFiles, now = Date.now()) {
   const rows = db.all<Queued>(
     "SELECT * FROM photo_queue WHERE next_attempt_at <= ? ORDER BY next_attempt_at, id LIMIT 20",
     now,
   );
-  const failures: { id: string; error: unknown }[] = [];
+  const failures: { id: string; error: unknown; gaveUp?: boolean }[] = [];
   for (const photo of rows) {
+    let unreadable = false;
     try {
       const opts = { traceId: photo.trace_id };
       const { id, owner_id, owner_type, plant_id, kind } = photo;
@@ -115,8 +170,14 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
       }
       if (upload) {
         if (upload.id !== id) throw new Error("Upload response did not preserve attachment ID");
-        const bytes = await files.read(photo.local_path);
-        if (bytes.byteLength !== photo.bytes) throw new Error("Queued photo bytes changed");
+        const bytes = await files.read(photo.local_path).catch((error: unknown) => {
+          unreadable = missingFile(error);
+          throw error;
+        });
+        if (bytes.byteLength !== photo.bytes) {
+          unreadable = true;
+          throw new Error("Queued photo bytes changed");
+        }
         await api.putFile(upload.upload_url, bytes, "image/jpeg", opts);
       }
       await api.confirmUpload(id, opts);
@@ -131,6 +192,12 @@ export async function uploadPhotos(db: LocalDatabase, api: UploadApi, files: Pho
         db.run("DELETE FROM photo_queue WHERE id = ?", id);
       });
     } catch (error) {
+      if (unreadable || refused(error)) {
+        giveUpPhoto(db, photo.id);
+        await files.remove(photo.id, photo.local_path).catch(() => undefined);
+        failures.push({ id: photo.id, error, gaveUp: true });
+        continue;
+      }
       const delay = Math.min(60 * 60_000, 5000 * 2 ** Math.min(photo.attempts, 10));
       db.run(
         "UPDATE photo_queue SET attempts = attempts + 1, next_attempt_at = ? WHERE id = ?",

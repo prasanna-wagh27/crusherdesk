@@ -563,7 +563,7 @@ export function ScreenShell({
  * button instead. Moving to another page (`resetKey`) draws normally again.
  */
 export class PageGuard extends Component<
-  { t: T; resetKey: string; home: () => void; children: ReactNode },
+  { t: T; resetKey: string; home: () => void; retry?: boolean; children: ReactNode },
   { failed: boolean }
 > {
   state = { failed: false };
@@ -575,12 +575,17 @@ export class PageGuard extends Component<
   }
   render() {
     if (!this.state.failed) return this.props.children;
-    const { t, home } = this.props;
+    const { t, home, retry } = this.props;
     return (
       <View className="flex-1 items-center justify-center gap-3.5 bg-card p-6" accessibilityRole="alert">
         <Glyph name="alert-triangle" size={36} tone="muted-foreground" />
         <Text className="text-center font-strong text-base text-foreground">{t("cabin.pageError")}</Text>
-        <CabinButton tone="primary" icon="home" title={t("cabin.tab.home")} onPress={home} />
+        <CabinButton
+          tone="primary"
+          icon={retry ? "refresh-cw" : "home"}
+          title={t(retry ? "web.retry" : "cabin.tab.home")}
+          onPress={home}
+        />
       </View>
     );
   }

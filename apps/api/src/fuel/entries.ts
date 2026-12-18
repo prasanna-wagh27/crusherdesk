@@ -45,6 +45,8 @@ export const FuelEntryPayload = z.object({
   status: z.enum(["active", "cancelled"]).default("active"),
   cancelled_reason: text(200).optional(),
   device_at: deviceAt,
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 export type FuelEntryPayload = z.infer<typeof FuelEntryPayload>;
 
@@ -121,10 +123,17 @@ export async function saveFuelEntry(
     await assertEditable(tx, member, existing);
   }
 
-  if (!existing) {
-    const settings = await plantWorkflows(tx, member, p.plant_id);
-    await requireProof(tx, member, p.plant_id, settings.photoRequired, "fuel", args.entityId);
-  }
+  const proofFlags = existing
+    ? []
+    : await requireProof(
+        tx,
+        member,
+        p.plant_id,
+        (await plantWorkflows(tx, member, p.plant_id)).photoRequired,
+        "fuel",
+        args.entityId,
+        p.photo_skipped === true,
+      );
   if (p.supplier_id) await activeParty(tx, accountId, p.supplier_id, "supplier");
 
   let vehicleId: string | null = null;
@@ -162,7 +171,7 @@ export async function saveFuelEntry(
     updatedBy: userId,
   };
   const t = schema.fuelEntries;
-  const flags: string[] = [];
+  const flags: string[] = [...proofFlags];
   let row: FuelRow;
   if (existing) {
     [row] = (await tx

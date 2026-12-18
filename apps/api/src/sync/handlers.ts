@@ -504,6 +504,8 @@ const SyncTripPayload = TripInput.extend({
   royalty_pass_id: z.uuid().nullish(),
   /** Device-owned counter of printed copies after the first (13); the server only ever raises it. */
   reprint_count: z.number().int().min(0).max(99).default(0),
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 
 type TripRow = typeof schema.trips.$inferSelect;
@@ -729,7 +731,18 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op, fill?: RateFill): Promise<
     createVehicle: !existing,
   });
   if (p.status === "rejected" && !r.settings.rejectedLoadTracking) throw new AppError("forbidden");
-  if (!existing) await requireProof(tx, member, p.plant_id, r.settings.photoRequired, "trip", op.entity_id);
+  if (!existing)
+    flags.push(
+      ...(await requireProof(
+        tx,
+        member,
+        p.plant_id,
+        r.settings.photoRequired,
+        "trip",
+        op.entity_id,
+        p.photo_skipped === true,
+      )),
+    );
   flags.push(...(member.hideMoney ? r.flags.filter((f) => f !== "rate_override") : r.flags));
 
   if (!existing && challanNo === null) {
@@ -963,6 +976,8 @@ const SyncPaymentPayload = z.object({
   reference: z.string().max(60).nullish(),
   device_at: z.iso.datetime({ offset: true }),
   note: z.string().max(300).nullish(),
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 
 async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
@@ -1050,9 +1065,18 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     .select()
     .from(schema.payments)
     .where(and(eq(schema.payments.accountId, accountId), eq(schema.payments.id, op.entity_id)));
+  let proofFlags: string[] = [];
   if (!existing) {
     const settings = await plantWorkflows(tx, member, p.plant_id);
-    await requireProof(tx, member, p.plant_id, settings.photoRequired, "payment", op.entity_id);
+    proofFlags = await requireProof(
+      tx,
+      member,
+      p.plant_id,
+      settings.photoRequired,
+      "payment",
+      op.entity_id,
+      p.photo_skipped === true,
+    );
   }
   const deviceAt = new Date(p.device_at);
   const cols = {
@@ -1112,7 +1136,7 @@ async function upsertPayment(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     action: existing ? "update" : "create",
     old: existing,
     new: existing ? row : undefined,
-    flags: existing ? concurrent(op, existing.version) : [],
+    flags: existing ? concurrent(op, existing.version) : proofFlags,
   });
   return { status: "applied", version: row.version };
 }

@@ -20,13 +20,23 @@ it("a phone that never synced uses its own clock and says so", () => {
   expect(trustedNow(db(), 1234)).toBe(1234);
 });
 
-it("counts forward from the server's time on the monotonic timer, whatever the phone's date says", () => {
+it("counts forward from the server's time, even across deep sleep where the timer stops", () => {
   let mono = 500;
   const phoneTwoDaysBehind = server - 2 * 86_400_000;
   noteServerTime(db(), new Date(server).toISOString(), phoneTwoDaysBehind, () => mono);
   expect(clockKnown(db())).toBe(true);
-  mono += 60_000; // a minute later; the operator also moved the phone's date a year ahead
-  expect(trustedNow(db(), phoneTwoDaysBehind + 365 * 86_400_000, () => mono)).toBe(server + 60_000);
+  mono += 60_000; // one awake minute, then 8 hours asleep with the screen off: the timer did not move
+  expect(trustedNow(db(), phoneTwoDaysBehind + 60_000 + 8 * 3_600_000, () => mono)).toBe(
+    server + 60_000 + 8 * 3_600_000,
+  );
+});
+
+it("ignores the phone's clock being set back: the timer wins", () => {
+  let mono = 0;
+  const phone = server;
+  noteServerTime(db(), new Date(server).toISOString(), phone, () => mono);
+  mono += 60_000; // a minute later the operator moved the phone's date a day back
+  expect(trustedNow(db(), phone + 60_000 - 86_400_000, () => mono)).toBe(server + 60_000);
 });
 
 it("after a restart, before the next pull, the last known gap to the phone's clock is applied", () => {

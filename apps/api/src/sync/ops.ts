@@ -53,6 +53,8 @@ const ExpensePayload = z.object({
   vehicle_id: z.uuid().nullish(),
   note,
   device_at: deviceAt,
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 
 const TransferPayload = z.object({
@@ -327,9 +329,18 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
     await assertRowEditable(tx, member, existing);
   }
 
+  let proofFlags: string[] = [];
   if (op.entity === "expenses" && !existing) {
     const settings = await plantWorkflows(tx, member, p.plant_id);
-    await requireProof(tx, member, p.plant_id, settings.photoRequired, "expense", op.entity_id);
+    proofFlags = await requireProof(
+      tx,
+      member,
+      p.plant_id,
+      settings.photoRequired,
+      "expense",
+      op.entity_id,
+      (p as { photo_skipped?: true }).photo_skipped === true,
+    );
   }
   const built = await spec.build(tx, member, p as never);
   const common = { plantId: p.plant_id, updatedBy: userId, ...built.cols };
@@ -360,7 +371,7 @@ export async function upsertDated(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> 
     action: existing ? "update" : "create",
     old: existing,
     new: existing ? row : undefined,
-    flags: [...(built.flags ?? []), ...(existing ? concurrent(op, existing.version) : [])],
+    flags: [...proofFlags, ...(built.flags ?? []), ...(existing ? concurrent(op, existing.version) : [])],
   });
   return { status: "applied", version: row.version };
 }

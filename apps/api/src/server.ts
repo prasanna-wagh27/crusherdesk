@@ -17,6 +17,8 @@ const log = createLogger({
 const { db, close: closeDb } = createDb({
   connectionString: env.DATABASE_URL,
   applicationName: "crusherdesk-api",
+  onError: (error) =>
+    logEvent(log, "error", "infra.error", { source: "db.pool", error_class: error.name, code: error.code }),
 });
 const redis = new Redis(env.VALKEY_URL, { maxRetriesPerRequest: 3, lazyConnect: false });
 const auth = createAuth({
@@ -28,7 +30,17 @@ const auth = createAuth({
 });
 
 const diag = env.DIAG_DATABASE_URL
-  ? createDb({ connectionString: env.DIAG_DATABASE_URL, max: 4, applicationName: "crusherdesk-api-diag" })
+  ? createDb({
+      connectionString: env.DIAG_DATABASE_URL,
+      max: 4,
+      applicationName: "crusherdesk-api-diag",
+      onError: (error) =>
+        logEvent(log, "error", "infra.error", {
+          source: "db.diag",
+          error_class: error.name,
+          code: error.code,
+        }),
+    })
   : null;
 const jobs = createJobs(redis);
 const app = await buildApp({ env, log, db, redis, auth, jobs, diagDb: diag?.db ?? null });

@@ -1,4 +1,4 @@
-import type { PullPage, SyncOperation, SyncResult } from "@crusherdesk/api-client";
+import { ApiError, type PullPage, type SyncOperation, type SyncResult } from "@crusherdesk/api-client";
 import { type ClientRow, LocalDatabase } from "@crusherdesk/local-db";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openMemory } from "../../local-db/test/sqlite.ts";
@@ -477,6 +477,30 @@ it("requests an initial block for every synced dispatch series, current combinat
   );
 });
 
+it("tops up only series the login may number, and one refused series does not stop the rest", async () => {
+  db().replace("challan_series", { id: "a", plantId: "pa", prefix: "PAN-", gst: false, royalty: false });
+  db().replace("challan_series", { id: "b", plantId: "pb", prefix: "PBN-", gst: false, royalty: false });
+  db().replace("challan_series", { id: "c", plantId: "pc", prefix: "PCN-", gst: false, royalty: false });
+  db().setState("cursor", "20");
+  const topUp = vi.fn(async (series: string) => {
+    if (series === "b") throw new ApiError(403, "forbidden", "errors.forbidden", {}, "t", null);
+    return {
+      block: {
+        id: `block-${series}`,
+        series_id: series,
+        plant_id: `p${series}`,
+        prefix: `P${series.toUpperCase()}N-`,
+        start_no: 1,
+        end_no: 10,
+        next_no: 1,
+      },
+    };
+  });
+  await topUpNumberBlocks(db(), { topUp }, undefined, (s) => s.plant_id !== "pa");
+  expect(topUp.mock.calls.map(([id]) => id)).toEqual(["b", "c"]);
+  expect(db().all("SELECT series_id FROM local_number_blocks")).toEqual([{ series_id: "c" }]);
+});
+
 it("keeps one active loop and enforces client-side spacing across batches", async () => {
   for (let i = 0; i < 201; i++) queue(`batch${i}`);
   let stamp = 0;
@@ -813,7 +837,7 @@ it("a held op pushes on the next run once its photo has uploaded; free ops go fi
   expect(pendingCount(db())).toBe(0);
 });
 
-it("a failed push still rejects the run, so the caller can mark sync unhealthy and retry", async () => {
+it("a failed push still pulls, then rejects the run so the caller can mark sync unhealthy and retry", async () => {
   holdPhoto("held-photo", "held");
   queue("held", { proof_ids: ["held-photo"] });
   queue("free");
@@ -830,7 +854,8 @@ it("a failed push still rejects the run, so the caller can mark sync unhealthy a
     { wait: async () => {}, historyDays: () => null },
   );
   await expect(sync()).rejects.toThrow("Network request failed");
-  expect(pull).not.toHaveBeenCalled();
+  // Downloads still run, so a push the server keeps failing never cuts the phone off from new data.
+  expect(pull).toHaveBeenCalled();
   expect(pendingCount(db())).toBe(2);
 });
 

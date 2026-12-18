@@ -108,6 +108,10 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Typed numbers open the numeric keyboard: digits only where the save takes whole numbers (bulk trips, gross/tare kg, odometer km), a decimal point for litres, hours, tons, brass and rupees; a decimal where a whole number is needed is refused — `apps/mobile/test/remaining.test.ts` _(keyboard look on a phone)_
 - [ ] Bottom sheets and long forms stay above the keyboard on edge-to-edge Android (SDK 54) — _no automated test; `KeyboardAvoidingView` in `CabinSheet` and `ScreenShell`, needs a phone_
 - [x] Diesel and Boulder photo buttons are off while storage pauses photos (as on Cash); an optional photo that can no longer be queued is dropped and the entry still saves with a "saved without the photo" note; a required photo still refuses, and other photo errors are never hidden — `apps/mobile/test/screens.test.ts`
+- [x] A proof photo given up for good (file confirmed gone, or a 4xx refusal other than 401/403/408/410/429) rewrites every waiting entry (dispatch, gate payment, boulder, fuel, expense; queued or turned down, older builds' rows included) in the same transaction: the photo leaves `proof_ids` and `photo_skipped` is set, so a required photo is flagged instead of `photo_required`; transient read errors, 401/403/408/410/429 and 5xx keep the photo queued with backoff; an optional photo never holds its entry — `packages/sync/test/background.test.ts`
+- [x] Android camera recovery: what the photo is for (trip or gate payment, draft, plant, user, device) is written before the camera opens; a recovered photo goes only to that field of the same draft, and stale, mismatched or cancelled results are deleted — `apps/mobile/test/photo-capture.test.ts` _(the native camera restart needs a phone)_
+- [x] Save stays off while a required gate receipt photo is missing (waived while storage pauses photos, never for an optional photo), using the same rule as the save — `apps/mobile/test/photo-capture.test.ts`
+- [x] 5 wrong passwords lock the number for 15 minutes; the count and its expiry are one atomic Valkey script (a counter without TTL is repaired), success clears it — `apps/api/test/password-lockout.test.ts`
 - [x] Camera permission denied for good: the sheet explains it and opens the app's Android settings instead of a dead Allow button, and re-reads the permission on return — `apps/mobile/test/screens.test.ts` _(settings round trip needs a phone)_
 - [x] Owner dashboard reloads when another plant or "all plants" is chosen (no stale plant's figures shown meanwhile); locked PIN, Hide Money, operators and plants outside the login are refused, also when the PIN locks mid-request — `apps/mobile/test/remaining.test.ts`
 - [x] Owner screen hides "Overdue" and "Needs attention" when nothing is listed under them, including alerts the phone does not list — `apps/mobile/test/screens.test.ts`
@@ -583,3 +587,13 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 
 - [x] A material created without tons per brass or HSN keeps both blank, and clearing them on edit saves them as empty — `apps/api/test/sync-entities.test.ts`, `apps/api/test/import.test.ts`
 - [x] A trip on a material with blank tons per brass converts at the standard 4.5 t and keeps HSN empty on the line — `apps/api/test/trips.test.ts`
+
+## Pre-go-live review fixes (Android, sync, backend)
+
+- [x] A required proof photo is waived while storage pauses photos: cash, boulder and diesel entries save with `photo_skipped` — `apps/mobile/test/screens.test.ts`, `apps/mobile/test/cabin-ux.test.ts`
+- [x] A failed push still pulls, then reports the error — `packages/sync/test/sync.test.ts`
+- [x] Number top-ups skip series the login may not number, and one refused series does not stop the rest — `packages/sync/test/sync.test.ts`
+- [x] A photo that can never upload (file gone, server refusal) leaves the queue; one blocked by a server outage keeps retrying — `packages/sync/test/background.test.ts`
+- [x] Trusted time counts across deep sleep and ignores a phone clock set back — `packages/sync/test/clock.test.ts`
+- [ ] Server: `photo_skipped` accepted with the owner flag; unknown handler errors reject one op (`internal`); data errors (class 22/23) reject as `validation`; 5 wrong passwords lock that login for 15 min; closed accounts refused; browser sessions end after 12 h — API tests not yet written (need Postgres + Valkey)
+- [ ] On a real Android phone: printer scan with screen off mid-scan, Bluetooth permission set to "don't ask again", Bluetooth off, camera kill-and-restore of the slip photo, print on the New Architecture build

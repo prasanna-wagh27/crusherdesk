@@ -6,13 +6,14 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { getRandomBytes } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
 import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
-import { launchCameraAsync, requestCameraPermissionsAsync } from "expo-image-picker";
+import { getPendingResultAsync, launchCameraAsync, requestCameraPermissionsAsync } from "expo-image-picker";
 import { addNetworkStateListener, getNetworkStateAsync, type NetworkState } from "expo-network";
 import * as SecureStore from "expo-secure-store";
 import { shareAsync } from "expo-sharing";
 import { defaultDatabaseDirectory, deleteDatabaseAsync, openDatabaseSync } from "expo-sqlite";
-import { Linking, PermissionsAndroid, Platform } from "react-native";
+import { Linking, type Permission, PermissionsAndroid, Platform } from "react-native";
 import Bluetooth from "react-native-bluetooth-classic";
+import { type CapturePurpose, type CaptureTarget, routeRecovered } from "../core/capture.ts";
 import type { Files } from "../core/engine.ts";
 import { PRINTER_CONNECT_MS, PRINTER_WRITE_MS, type PrinterPort, within } from "../core/printer.ts";
 import type { DatabasePort, Vault } from "../core/session.ts";
@@ -114,12 +115,43 @@ export function imageFiles(device: string): Files {
   };
 }
 
-export async function takePhoto(device: string, active: () => boolean) {
+const captureNote = (device: string) => new File(folder(device), "capture.json");
+
+export async function takePhoto(device: string, active: () => boolean, target?: CaptureTarget) {
   if (!(await requestCameraPermissionsAsync()).granted) throw new Error("cabin.cameraPermission");
-  const capture = await launchCameraAsync({ mediaTypes: ["images"], quality: 0.85 });
-  if (capture.canceled) return undefined;
-  const shot = capture.assets[0]!;
-  return preservePhoto(device, shot, active);
+  const note = captureNote(device);
+  if (target) {
+    folder(device).create({ intermediates: true, idempotent: true });
+    note.write(JSON.stringify({ ...target, at: Date.now() }));
+  }
+  try {
+    // quality 1 skips the picker's own re-encode; compress() is the only one.
+    const capture = await launchCameraAsync({ mediaTypes: ["images"], quality: 1 });
+    if (capture.canceled) return undefined;
+    const shot = capture.assets[0]!;
+    return preservePhoto(device, shot, active);
+  } finally {
+    if (note.exists) note.delete();
+  }
+}
+
+/**
+ * A photo whose app was closed by Android while the camera was open (common on 2–3 GB phones). It is
+ * handed back with the field it was taken for, and only when that matches the trip on screen.
+ */
+export async function pendingPhoto(
+  device: string,
+  active: () => boolean,
+  expect: Omit<CaptureTarget, "purpose">,
+): Promise<{ photo: string; purpose: CapturePurpose } | undefined> {
+  const note = captureNote(device);
+  const raw = note.exists ? note.textSync() : null;
+  if (note.exists) note.delete();
+  const pending = await getPendingResultAsync();
+  if (!pending || !("assets" in pending) || pending.canceled || !pending.assets[0]) return undefined;
+  const purpose = routeRecovered(raw, expect);
+  const photo = preservePhoto(device, pending.assets[0], () => active() && purpose !== undefined);
+  return photo && purpose ? { photo, purpose } : undefined;
 }
 
 export function preservePhoto(
@@ -142,22 +174,37 @@ export function preservePhoto(
 const connectPermission = PermissionsAndroid.PERMISSIONS.BLUETOOTH_CONNECT;
 const modernAndroid = () => Platform.OS === "android" && Number(Platform.Version) >= 31;
 
-export async function askBluetooth() {
-  return (
-    !modernAndroid() ||
-    (await PermissionsAndroid.request(connectPermission)) === PermissionsAndroid.RESULTS.GRANTED
-  );
+/** "Don't ask again" can only be undone in the app's settings page, so it gets its own message. */
+async function ask(permission: Permission) {
+  const result = await PermissionsAndroid.request(permission);
+  if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) throw new Error("cabin.bluetoothBlocked");
+  if (result !== PermissionsAndroid.RESULTS.GRANTED) throw new Error("cabin.bluetoothPermission");
 }
 
+/** Asks Android to turn Bluetooth on; false when the operator says no. */
+export const bluetoothOn = async () =>
+  (await Bluetooth.isBluetoothEnabled()) || (await Bluetooth.requestBluetoothEnabled().catch(() => false));
+
+/** Android 11 and older find no printers by scanning while Location is off. */
+export const scanNeedsLocation = () => !modernAndroid();
+
+/** Discovery only settles on ACTION_DISCOVERY_FINISHED, which never comes if the app pauses mid-scan. */
+const DISCOVERY_MS = 15_000;
+
 export async function discoverPrinters() {
-  if (!(await askBluetooth())) throw new Error("cabin.bluetoothPermission");
-  const permission = modernAndroid()
-    ? PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN
-    : PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION;
-  if ((await PermissionsAndroid.request(permission)) !== PermissionsAndroid.RESULTS.GRANTED)
-    throw new Error("cabin.bluetoothPermission");
+  if (modernAndroid()) await ask(connectPermission);
+  await ask(
+    modernAndroid()
+      ? PermissionsAndroid.PERMISSIONS.BLUETOOTH_SCAN
+      : PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+  );
+  if (!(await bluetoothOn())) throw new Error("cabin.bluetoothOff");
   const paired = await Bluetooth.getBondedDevices();
-  const nearby = await Bluetooth.startDiscovery();
+  const nearby = await within(
+    DISCOVERY_MS,
+    Bluetooth.startDiscovery(),
+    () => void stopDiscovery().catch(() => undefined),
+  ).catch(() => []);
   return [
     ...new Map(
       [...nearby, ...paired].map((item) => [
@@ -189,6 +236,20 @@ const allowedBluetooth = () =>
 const dropPrinter = (address: string) => () =>
   void Bluetooth.disconnectFromDevice(address).catch(() => undefined);
 
+/**
+ * RNBC writes block the shared native-modules thread. A write that outlived its timeout is still on that
+ * thread, so the next connect or write would queue behind it: refuse until it settles (pill stays red).
+ */
+let stalled: Promise<unknown> | undefined;
+const settle = (work: Promise<unknown>) => {
+  stalled = work;
+  void work
+    .catch(() => undefined)
+    .finally(() => {
+      if (stalled === work) stalled = undefined;
+    });
+};
+
 export const printerPort: PrinterPort = {
   async paired() {
     if (!(await allowedBluetooth())) return [];
@@ -198,7 +259,7 @@ export const printerPort: PrinterPort = {
     }));
   },
   async connect(address) {
-    if (!(await allowedBluetooth()) || !(await Bluetooth.isBluetoothEnabled())) return false;
+    if (stalled || !(await allowedBluetooth()) || !(await Bluetooth.isBluetoothEnabled())) return false;
     await within(PRINTER_CONNECT_MS, Bluetooth.connectToDevice(address), dropPrinter(address));
     return Bluetooth.isDeviceConnected(address);
   },
@@ -206,12 +267,13 @@ export const printerPort: PrinterPort = {
     return (await allowedBluetooth()) && Bluetooth.isDeviceConnected(address);
   },
   async write(address, bytes) {
+    if (stalled) throw new Error("Printer still busy");
     const body = btoa(String.fromCharCode(...bytes));
-    const written = await within(
-      PRINTER_WRITE_MS,
-      Bluetooth.writeToDevice(address, body, "base64"),
-      dropPrinter(address),
-    );
+    const job = Bluetooth.writeToDevice(address, body, "base64");
+    const written = await within(PRINTER_WRITE_MS, job, () => {
+      settle(job);
+      dropPrinter(address)();
+    });
     if (!written) throw new Error("Printer write failed");
   },
 };

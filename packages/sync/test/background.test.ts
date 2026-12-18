@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openMemory } from "../../local-db/test/sqlite.ts";
 import {
   type PhotoFiles,
+  pushBatch,
   queuePhoto,
   recordDiagnostics,
   stageOperation,
@@ -131,6 +132,37 @@ it("uploads over a signed URL with a stable ID and tracks cached files for purge
   });
 });
 
+it("gives up a photo that can never upload, so the entry it holds back still syncs", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, { id: "gone", now: 0 });
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "refused",
+    now: 0,
+  });
+  files.read.mockRejectedValueOnce(Object.assign(new Error("missing"), { code: "ENOENT" }));
+  api.upload.mockRejectedValueOnce(new ApiError(422, "validation", "errors.validation", {}, "trace", null));
+  const failures = await uploadPhotos(mem.db, api, files, 0);
+  expect(failures.map((f) => [f.id, f.gaveUp])).toEqual([
+    ["gone", true],
+    ["refused", true],
+  ]);
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([]);
+});
+
+it("keeps retrying a photo while the server is down", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "photo",
+    now: 0,
+  });
+  api.upload.mockRejectedValueOnce(new ApiError(503, "http_error", "errors.http_error", {}, "trace", null));
+  const [failure] = await uploadPhotos(mem.db, api, files, 0);
+  expect(failure?.gaveUp).toBeUndefined();
+  expect(mem.db.one("SELECT attempts FROM photo_queue")).toEqual({ attempts: 1 });
+});
+
 it("recovers a completed upload after losing the confirmation reply", async () => {
   const files = photoFiles();
   const api = photoApi();
@@ -196,4 +228,155 @@ it("uploads strictly increasing, scrubbed gzip NDJSON within the IST daily limit
   expect(await uploadDiagnostics(mem.db, { diagnostics: send }, now)).toBe(0);
   expect(send).toHaveBeenCalledTimes(1);
   expect(mem.db.all("SELECT * FROM diag_events")).toHaveLength(1);
+});
+
+const enoent = () => Object.assign(new Error("File does not exist"), { code: "ENOENT" });
+function pushApi() {
+  return {
+    push: vi.fn<ApiClient["push"]>(async (ops) => ({
+      results: ops.map((op) => ({ op_id: op.op_id, status: "applied" as const })),
+    })),
+  };
+}
+
+it("a mandatory photo given up marks every waiting entry photo_skipped in one step, then they sync", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  const queue = (id: string, o = owner) =>
+    queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", o, { id, now: 0 });
+  await queue("slip");
+  await queue("gate", { ...owner, owner_type: "payment", owner_id: "pay" });
+  await queue("fuel", { ...owner, owner_type: "fuel", owner_id: "fuel" });
+  // Rows as an older build queued them: plain JSON payloads with proof_ids.
+  stageOperation(mem.db, {
+    entity: "trips",
+    entityId: "trip",
+    action: "upsert",
+    payload: { plant_id: "plant", proof_ids: ["slip"] },
+  });
+  stageOperation(mem.db, {
+    entity: "payments",
+    entityId: "pay",
+    action: "upsert",
+    payload: { trip_id: "trip", proof_ids: ["slip", "gate"] },
+  });
+  stageOperation(mem.db, {
+    entity: "fuel_entries",
+    entityId: "fuel",
+    action: "upsert",
+    payload: { proof_ids: ["fuel"] },
+  });
+  const push = pushApi();
+  expect(await pushBatch(mem.db, push)).toBe(0); // all held behind their photos
+
+  files.read.mockRejectedValueOnce(enoent()); // slip: lost from the phone
+  api.upload
+    .mockImplementationOnce(async (req) => ({ id: req.id!, upload_url: "u", expires_in_s: 1, max_bytes: 9 }))
+    .mockRejectedValueOnce(new ApiError(422, "validation", "errors.validation", {}, "t", null)) // gate
+    .mockRejectedValueOnce(new ApiError(413, "validation", "errors.validation", {}, "t", null)); // fuel
+  const failures = await uploadPhotos(mem.db, api, files, 0);
+  expect(failures.every((f) => f.gaveUp)).toBe(true);
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([]);
+  const payloads = mem.db
+    .all<{ entity: string; payload: string }>("SELECT entity, payload FROM outbox ORDER BY sequence")
+    .map((r) => [r.entity, JSON.parse(r.payload)]);
+  expect(payloads).toEqual([
+    ["trips", { plant_id: "plant", photo_skipped: true }],
+    ["payments", { trip_id: "trip", photo_skipped: true }],
+    ["fuel_entries", { photo_skipped: true }],
+  ]);
+  expect(await pushBatch(mem.db, push)).toBe(3);
+  expect(push.push.mock.calls[0]![0].every((op) => op.payload?.photo_skipped === true)).toBe(true);
+  expect(files.remove).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the other photo on an entry when only one of its photos is given up, and fixes turned-down rows", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, { id: "slip", now: 0 });
+  stageOperation(mem.db, {
+    entity: "payments",
+    entityId: "pay",
+    action: "upsert",
+    payload: { proof_ids: ["slip", "kept"] },
+  });
+  mem.db.run(
+    `INSERT INTO rejected_ops (op_id, entity, entity_id, action, payload, trace_id, created_at, code, rejected_at)
+     VALUES ('old', 'trips', 'trip', 'upsert', '{"proof_ids":["slip"]}', 't', 0, 'validation', 0)`,
+  );
+  files.read.mockRejectedValueOnce(enoent());
+  await uploadPhotos(mem.db, api, files, 0);
+  expect(JSON.parse(mem.db.one<{ payload: string }>("SELECT payload FROM outbox")!.payload)).toEqual({
+    proof_ids: ["kept"],
+    photo_skipped: true,
+  });
+  expect(JSON.parse(mem.db.one<{ payload: string }>("SELECT payload FROM rejected_ops")!.payload)).toEqual({
+    photo_skipped: true,
+  });
+});
+
+it("an optional photo that fails never holds its entry back", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  // An optional slip scan is filed as media (OCR), not as proof: the trip carries no proof_ids.
+  await queuePhoto(
+    mem.db,
+    files,
+    { usedBytes: 1, totalBytes: 100 },
+    "source",
+    { ...owner, kind: "ocr" },
+    {
+      id: "ocr",
+      now: 0,
+    },
+  );
+  stageOperation(mem.db, { entity: "trips", entityId: "trip", action: "upsert", payload: { plant_id: "p" } });
+  api.upload.mockRejectedValue(new ApiError(503, "http_error", "errors.http_error", {}, "t", null));
+  await uploadPhotos(mem.db, api, files, 0);
+  const push = pushApi();
+  expect(await pushBatch(mem.db, push)).toBe(1);
+  expect(push.push.mock.calls[0]![0][0]!.payload).toEqual({ plant_id: "p" });
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([{ id: "ocr" }]); // still retried later
+});
+
+it("retries a transient read error and uploads the same photo next time", async () => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "photo",
+    now: 0,
+  });
+  stageOperation(mem.db, {
+    entity: "trips",
+    entityId: "trip",
+    action: "upsert",
+    payload: { proof_ids: ["photo"] },
+  });
+  files.read.mockRejectedValueOnce(Object.assign(new Error("permission denied"), { code: "EACCES" }));
+  const [failure] = await uploadPhotos(mem.db, api, files, 0);
+  expect(failure?.gaveUp).toBeUndefined();
+  expect(files.remove).not.toHaveBeenCalled();
+  expect(mem.db.one("SELECT attempts, next_attempt_at FROM photo_queue")).toEqual({
+    attempts: 1,
+    next_attempt_at: 5000,
+  });
+  expect(await uploadPhotos(mem.db, api, files, 5000)).toEqual([]);
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([]);
+  expect(JSON.parse(mem.db.one<{ payload: string }>("SELECT payload FROM outbox")!.payload)).toEqual({
+    proof_ids: ["photo"],
+  });
+});
+
+it.each([401, 403, 408, 410, 429, 500, 502])("keeps a valid photo queued on HTTP %i", async (status) => {
+  const files = photoFiles();
+  const api = photoApi();
+  await queuePhoto(mem.db, files, { usedBytes: 1, totalBytes: 100 }, "source", owner, {
+    id: "photo",
+    now: 0,
+  });
+  api.putFile.mockRejectedValueOnce(new ApiError(status, "http_error", "errors.http_error", {}, "t", null));
+  const [failure] = await uploadPhotos(mem.db, api, files, 0);
+  expect(failure?.gaveUp).toBeUndefined();
+  expect(files.remove).not.toHaveBeenCalled();
+  expect(mem.db.all("SELECT id FROM photo_queue")).toEqual([{ id: "photo" }]);
 });

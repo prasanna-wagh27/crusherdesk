@@ -117,6 +117,24 @@ export const emptyDraft = (): Draft => ({
   pass: null,
 });
 
+/**
+ * Required photos still missing, the one rule the Save button and the save share. A required photo is
+ * waived while storage pauses photos (the server flags it); an optional one never blocks.
+ */
+export function missingPhotos(input: {
+  draft: Pick<Draft, "gate">;
+  required: { trip?: boolean; payment?: boolean } | undefined;
+  photosAllowed: boolean;
+  photo?: string;
+  gatePhoto?: string;
+}) {
+  const { draft, required, photosAllowed } = input;
+  return {
+    trip: !!required?.trip && photosAllowed && !input.photo,
+    gate: !!draft.gate && !!required?.payment && photosAllowed && !input.gatePhoto,
+  };
+}
+
 /** Where a half-filled trip waits, per plant, so a lock, × or plant switch doesn't lose it. */
 export const draftKey = (plantId: string) => `cabin.tripDraft:${plantId}`;
 
@@ -134,7 +152,17 @@ export const draftStarted = (draft: Draft) =>
       draft.gate,
   );
 
-export const packDraft = (draft: Draft, day: string) => JSON.stringify({ day, draft });
+export const packDraft = (draft: Draft, day: string, id?: string) => JSON.stringify({ day, draft, id });
+
+/** The kept draft's identity for the same business day; a camera photo recovered later must match it. */
+export function draftIdOf(raw: string | undefined, day: string) {
+  try {
+    const saved = JSON.parse(raw ?? "") as { day?: unknown; id?: unknown };
+    return saved?.day === day && typeof saved.id === "string" ? saved.id : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
@@ -527,6 +555,8 @@ export function saveTrip(
     gateId?: string;
     proof?: string[];
     gateProof?: string[];
+    /** Required photos waived because storage paused photos; the server flags them for the owner. */
+    photoSkipped?: { trip: boolean; gate: boolean };
   },
 ) {
   const trip = prepareTrip(input);
@@ -557,7 +587,11 @@ export function saveTrip(
       seriesId,
       deviceCode,
       traceId: trip.traceId,
-      payload: { ...trip.payload, proof_ids: input.proof },
+      payload: {
+        ...trip.payload,
+        proof_ids: input.proof,
+        ...(input.photoSkipped?.trip ? { photo_skipped: true } : {}),
+      },
       optimisticRow: {
         id: trip.id,
         plantId: input.plant.id,
@@ -592,6 +626,7 @@ export function saveTrip(
                 amount_paise: trip.paid,
                 trip_id: trip.id,
                 proof_ids: [...(input.proof ?? []), ...(input.gateProof ?? [])],
+                ...(input.photoSkipped?.gate ? { photo_skipped: true } : {}),
                 device_at: trip.slip.deviceAt,
               },
             },

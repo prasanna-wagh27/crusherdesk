@@ -1,4 +1,4 @@
-import type { ApiClient, BlockOut, RequestOptions } from "@crusherdesk/api-client";
+import { type ApiClient, ApiError, type BlockOut, type RequestOptions } from "@crusherdesk/api-client";
 import type { LocalDatabase } from "@crusherdesk/local-db";
 import {
   CHALLAN_BLOCK_TOPUP_AT,
@@ -134,30 +134,45 @@ export function stageNewBoulder(db: LocalDatabase, input: BoulderStage, now = ne
   return db.transaction(() => stageBoulderInTransaction(db, input, now));
 }
 
+/**
+ * Keeps each series this login may number stocked with blocks. `allowed` skips series at plants where
+ * the member may not create those entries (the server would answer `forbidden`), and one series that
+ * fails does not stop the others: a network error is thrown after the rest were tried.
+ */
 export async function topUpNumberBlocks(
   db: LocalDatabase,
   api: Pick<ApiClient, "topUp">,
   opts?: RequestOptions,
+  allowed?: (series: { plant_id: string; kind: string | null }) => boolean,
 ) {
   const blocks = db.all<Block>("SELECT * FROM local_number_blocks ORDER BY series_id, start_no");
   const bySeries = new Map<string, Block[]>();
   // Every dispatch series, not only the plant's current GST/royalty combination: a settings change
   // reaches the phone through /me before it can ask for numbers, and may be undone while offline.
-  const eligible = db.all<{ id: string }>(`SELECT s.id FROM challan_series s
+  const eligible = db.all<{
+    id: string;
+    plant_id: string;
+    kind: string | null;
+  }>(`SELECT s.id, s.plant_id, s.kind FROM challan_series s
     LEFT JOIN plant_settings p ON p.plant_id = s.plant_id
     WHERE s.deleted_at IS NULL AND
       (CASE WHEN s.kind = 'boulder_in'
         THEN p.boulder_slip_print = 1 AND EXISTS (SELECT 1 FROM local_number_blocks b WHERE b.series_id = s.id)
         ELSE 1 END)
     ORDER BY s.id`);
-  for (const { id } of eligible) bySeries.set(id, []);
+  const skipped = new Set<string>();
+  for (const series of eligible) {
+    if (allowed && !allowed(series)) skipped.add(series.id);
+    else bySeries.set(series.id, []);
+  }
   const replicated = db.state("cursor") !== undefined;
   for (const block of blocks) {
-    if (replicated && !bySeries.has(block.series_id)) continue;
+    if (skipped.has(block.series_id) || (replicated && !bySeries.has(block.series_id))) continue;
     const existing = bySeries.get(block.series_id) ?? [];
     existing.push(block);
     bySeries.set(block.series_id, existing);
   }
+  let failure: { error: unknown } | undefined;
   for (const [seriesId, series] of bySeries) {
     const open = series.filter((block) => block.next_no <= block.end_no);
     const current = open[0];
@@ -167,8 +182,15 @@ export async function topUpNumberBlocks(
       (current.next_no - current.start_no) / (current.end_no - current.start_no + 1) < CHALLAN_BLOCK_TOPUP_AT
     )
       continue;
-    const { block } = await api.topUp(seriesId, opts);
-    if (block.series_id !== seriesId) throw new Error("Number block belongs to another series");
-    db.transaction(() => storeNumberBlocks(db, [block]));
+    try {
+      const { block } = await api.topUp(seriesId, opts);
+      if (block.series_id !== seriesId) throw new Error("Number block belongs to another series");
+      db.transaction(() => storeNumberBlocks(db, [block]));
+    } catch (error) {
+      // Refused for this series only (permission or series changed on the server): try the next one.
+      if (error instanceof ApiError && (error.code === "forbidden" || error.code === "not_found")) continue;
+      failure ??= { error };
+    }
   }
+  if (failure) throw failure.error;
 }

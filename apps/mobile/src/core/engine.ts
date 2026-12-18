@@ -32,7 +32,7 @@ import {
   sessionExpired,
   VERSION,
 } from "./session.ts";
-import { type Draft, type Plant, type Receipt, saveTrip, TripIssue } from "./trip.ts";
+import { type Draft, missingPhotos, type Plant, type Receipt, saveTrip, TripIssue } from "./trip.ts";
 
 export interface EngineState {
   online: boolean;
@@ -115,6 +115,14 @@ export function cabinEngine(input: {
       historyDays: () => session.me.membership.historyDays,
       numberBlocks: () =>
         session.me.membership.plantIds.some((id) => can(session.me.membership, "trip.create", id)),
+      // The same rule the server applies to top-ups (devices.ts), so a plant this login can't enter at
+      // never answers `forbidden` and marks sync unhealthy on every tick.
+      numberSeries: (series) =>
+        can(
+          session.me.membership,
+          series.kind === "boulder_in" ? "boulder.create" : "trip.create",
+          series.plant_id,
+        ),
       now,
     },
   );
@@ -231,6 +239,15 @@ export function cabinEngine(input: {
         await drainFileCleanup(db, (id, path) => files.remove(id, path));
         const queued = queuedPhotos();
         const errors = await uploadPhotos(db, api, files, now());
+        // A photo that could never upload was given up so its entry still syncs: keep a technical trace.
+        for (const failed of errors.filter((e) => e.gaveUp))
+          buffer({
+            evt: "db.write",
+            lvl: "warn",
+            session_id: sessionId,
+            entity_ids: [failed.id],
+            data: { entity: "photo_queue", op: "give_up" },
+          });
         const lost = errors.find(({ error }) => revoked(error) || sessionExpired(error));
         if (lost) throw lost.error;
         if (queuedPhotos() < queued && pendingCount(db) > 0) again();
@@ -349,11 +366,25 @@ export function cabinEngine(input: {
           if (!can(membership, "trip.create", plant.id)) throw new TripIssue("cabin.authFailed");
           if (draft.gate && !can(membership, "payment.in.gate", plant.id))
             throw new TripIssue("cabin.authFailed");
-          if (
-            (plant.photoRequired?.trip && !photo) ||
-            (draft.gate && plant.photoRequired?.payment && !gatePhoto)
-          )
-            throw new TripIssue("cabin.photoRequired");
+          // A phone too full for photos still saves: the required photo is waived and the server flags it.
+          let paused = true;
+          try {
+            paused = !storageGuard(files.capacity()).photosAllowed;
+          } catch {
+            // Unknown capacity reads as full, the same as update().
+          }
+          const skipped = {
+            trip: !!plant.photoRequired?.trip && !photo && paused,
+            gate: !!draft.gate && !!plant.photoRequired?.payment && !gatePhoto && paused,
+          };
+          const missing = missingPhotos({
+            draft,
+            required: plant.photoRequired,
+            photosAllowed: !paused,
+            photo,
+            gatePhoto,
+          });
+          if (missing.trip || missing.gate) throw new TripIssue("cabin.photoRequired");
           const id = newId();
           const gateId = newId();
           const traceId = newId();
@@ -381,6 +412,7 @@ export function cabinEngine(input: {
             gateId,
             proof: [tripPhoto, payment].filter((value): value is string => Boolean(value)),
             gateProof: payment ? [payment] : undefined,
+            photoSkipped: skipped,
             plant,
             hideMoney: membership.hideMoney,
             canOverrideCredit: can(membership, "credit.override", plant.id),

@@ -59,6 +59,8 @@ export const BoulderEntryPayload = z.object({
   status: z.enum(["active", "cancelled"]).default("active"),
   cancelled_reason: text(200).optional(),
   device_at: deviceAt,
+  /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
+  photo_skipped: z.literal(true).optional(),
 });
 export type BoulderEntryPayload = z.infer<typeof BoulderEntryPayload>;
 
@@ -164,14 +166,16 @@ export async function saveBoulderEntry(
   if (!can(member, "boulder.create", p.plant_id) || !member.plantIds.includes(p.plant_id))
     throw new AppError("forbidden");
   if (hiddenMoney(member, p)) throw new AppError("forbidden", { reason: "hide_money" });
-  if ((p.paid_now_paise ?? 0) > 0 && !p.supplier_id)
-    throw new AppError("validation", { fields: ["payload/paid_now_paise"], keys: ["own_quarry_no_payment"] });
   if (p.status === "cancelled" && !p.cancelled_reason)
     throw new AppError("validation", { keys: ["reason_required"] });
 
   const existing = (await findRow(tx, schema.boulderEntries as never, accountId, args.entityId)) as
     | BoulderRow
     | undefined;
+  // Checked on the value that will be saved: an edit that drops the supplier and leaves out paid_now
+  // keeps the saved amount (below), which the database's boulder_paid_now_chk would refuse.
+  if ((p.paid_now_paise ?? existing?.paidNowPaise ?? 0) > 0 && !p.supplier_id)
+    throw new AppError("validation", { fields: ["payload/paid_now_paise"], keys: ["own_quarry_no_payment"] });
   const stamp = new Date(p.device_at);
   const businessDate = existing?.businessDate ?? businessDateIST(stamp);
   if (existing) {
@@ -182,17 +186,17 @@ export async function saveBoulderEntry(
 
   const settings = await plantWorkflows(tx, member, p.plant_id);
   if (!settings.boulderIntake) throw new AppError("forbidden");
-  if (!existing)
-    await requireProof(
-      tx,
-      member,
-      p.plant_id,
-      settings.photoRequired,
-      "boulder",
-      p.batch_id ?? args.entityId,
-    );
-
-  const flags: string[] = [];
+  const flags: string[] = !existing
+    ? await requireProof(
+        tx,
+        member,
+        p.plant_id,
+        settings.photoRequired,
+        "boulder",
+        p.batch_id ?? args.entityId,
+        p.photo_skipped === true,
+      )
+    : [];
   if (p.supplier_id) await activeParty(tx, accountId, p.supplier_id, "supplier");
   if (p.transporter_id) await activeParty(tx, accountId, p.transporter_id, "transporter");
 

@@ -25,6 +25,7 @@ const FLAG_CATEGORY: Record<string, string> = {
   pass_short: "pass_short",
   tons_unknown: "tons_unknown",
   ocr_weight_difference: "ocr_difference",
+  photo_skipped: "photo_skipped",
 };
 
 /** Open rows of `nightly_flags` → the category an owner reads them under. */
