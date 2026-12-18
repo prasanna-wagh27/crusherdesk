@@ -5,8 +5,10 @@ import {
   measured,
   netInUnit,
   type Plant,
+  packDraft,
   prepareTrip,
   selectVehicle,
+  unpackDraft,
 } from "../src/core/trip.ts";
 
 const now = new Date("2026-12-05T06:20:00Z");
@@ -137,3 +139,21 @@ it("a trip in the customer's own truck needs no vehicle number and says so on th
   expect(saved.slip.vehicleReg).toBe("");
   expect(() => trip(plant, { reg: "", brass: "2" })).toThrow();
 });
+
+it.each(["own", "customer"] as const)(
+  "restores a new %s vehicle and sends its owner only for that plate",
+  (owner) => {
+    const draft = selectVehicle(null, "mh 12 xy 1234", undefined, owner);
+    const restored = unpackDraft(packDraft(draft, "2026-12-05"), "2026-12-05", {
+      vehicles: [],
+      parties: [],
+      materials: [],
+    })!;
+    const saved = trip(
+      { ...base, mode: "brass_only" },
+      { reg: restored.reg, newVehicleOwner: restored.newVehicleOwner, brass: "2" },
+    );
+    expect(saved.payload).toMatchObject({ vehicle_reg: "MH12XY1234", vehicle_owner: owner });
+    expect(selectVehicle(null, "5678", restored).newVehicleOwner).toBeUndefined();
+  },
+);

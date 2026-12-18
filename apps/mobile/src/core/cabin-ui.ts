@@ -174,3 +174,29 @@ export function tableRows<R>(
     );
   });
 }
+
+export type DropdownAnchor = { top: number; bottom: number; left: number; width: number };
+
+/** The keyboard can shrink the usable area after the trigger has been measured. */
+export function dropdownPosition(
+  anchor: DropdownAnchor | null | undefined,
+  width: number,
+  height: number,
+  top: number,
+  end: number,
+) {
+  const below = (anchor?.bottom ?? top) + 4,
+    above = (anchor?.top ?? end) - 4;
+  const down = end - below >= 250 || end - below >= above - top;
+  const room = down ? end - below : above - top;
+  const floating = room < 160 || !anchor || anchor.bottom <= top || anchor.top >= end;
+  const maxHeight = Math.max(100, Math.min(360, floating ? end - top : room));
+  const w = Math.min(width - 24, Math.max(anchor?.width ?? 0, Math.min(300, width - 24)));
+  const left = floating ? (width - w) / 2 : Math.max(12, Math.min(anchor.left, width - 12 - w));
+  const edge = floating
+    ? { top: top + Math.max(0, (end - top - maxHeight) / 2) }
+    : down
+      ? { top: below }
+      : { bottom: height - above };
+  return { left, width: w, maxHeight, ...edge };
+}

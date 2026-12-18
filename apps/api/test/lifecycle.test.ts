@@ -161,6 +161,14 @@ describe("1: a new vehicle typed at the gate", () => {
     expect(await count("vehicles", "reg_no = 'KA01ZZ9999'")).toBe(1);
   });
 
+  it("uses the offline ownership choice once and never reclassifies an existing plate", async () => {
+    for (const vehicle_owner of ["own", "customer"]) {
+      const [result] = await push(h, opA, [tripOp({ vehicle_reg: "MH 12 ZZ 8123", vehicle_owner })]);
+      expect(result!.status).toBe("applied");
+      expect(await count("vehicles", "reg_no = 'MH12ZZ8123' AND owner_type = 'own'")).toBe(1);
+    }
+  });
+
   it("an edit never mints a vehicle", async () => {
     const create = tripOp({ vehicle_reg: "MH12AB1234" });
     const [c] = await push(h, opA, [create]);

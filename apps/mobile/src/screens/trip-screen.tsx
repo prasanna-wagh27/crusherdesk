@@ -61,6 +61,66 @@ type Sheet =
   | "pass";
 type EditNumber = "tare" | "freight" | "discount" | "gate";
 
+function NewVehicleSheet({
+  t,
+  initial,
+  vehicles,
+  choose,
+  close,
+}: {
+  t: T;
+  initial: string;
+  vehicles: Data["vehicles"];
+  choose: (reg: string, owner?: Draft["newVehicleOwner"]) => void;
+  close: () => void;
+}) {
+  const [plate, setPlate] = useState(initial);
+  const [owner, setOwner] = useState<"own" | "customer">("customer");
+  const reg = normalizeReg(plate);
+  const matches = vehicles.filter((v) => reg && v.reg.endsWith(reg));
+  const known = matches.some((v) => v.reg === reg);
+  return (
+    <CabinSheet title={t("mobile.add.vehicle")} t={t} onClose={close}>
+      <TextInput
+        autoFocus
+        autoCapitalize="characters"
+        autoCorrect={false}
+        testID="cabin-new-plate"
+        accessibilityLabel={t("web.master.field.reg_no")}
+        maxLength={20}
+        placeholder={t("web.master.field.reg_no")}
+        value={plate}
+        onChangeText={setPlate}
+        className="min-h-14 rounded-xl border border-primary px-4 font-sans text-lg text-foreground"
+      />
+      <Text className="font-sans text-sm text-muted-foreground">{t("mobile.add.typePlate")}</Text>
+      {reg.length === 4 && matches.length > 0 && (
+        <ChipRow>
+          {matches.map((v) => (
+            <Chip key={v.id} title={formatReg(v.reg)} onPress={() => choose(v.reg)} />
+          ))}
+        </ChipRow>
+      )}
+      {!known && (
+        <>
+          <Text className="font-strong text-sm text-foreground">{t("web.master.field.owner_type")}</Text>
+          <Choices
+            options={["customer", "own"].map((id) => ({ id, title: t(`web.master.option.${id}`) }))}
+            value={owner}
+            onChange={(id) => setOwner(id === "own" ? "own" : "customer")}
+          />
+        </>
+      )}
+      <Button
+        title={known ? formatReg(reg) : t("common.add")}
+        icon={known ? "check" : "plus"}
+        disabled={!known && !isValidReg(plate)}
+        onPress={() => choose(reg, known ? undefined : owner)}
+      />
+    </CabinSheet>
+  );
+}
+
 export function TripScreen({
   t,
   plant,
@@ -141,6 +201,7 @@ export function TripScreen({
     setRestoredNote(false);
     setError("");
   }
+  const [newPlate, setNewPlate] = useState<string>();
   const [sheet, setSheet] = useState<Sheet>();
   const [creating, setCreating] = useState<string>();
   // A customer added from the picker shows up after the next sync tick; pick it as soon as it does.
@@ -240,9 +301,10 @@ export function TripScreen({
         materialId: "",
       }));
   // Four picks in order (vehicle, customer, material, quantity); nothing is filled in from earlier trips.
-  function choose(reg: string) {
+  function choose(reg: string, owner?: Draft["newVehicleOwner"]) {
     const vehicle = data.vehicles.find((v) => v.reg === reg) ?? null;
-    const after = selectVehicle(vehicle, reg, draft);
+    const after = selectVehicle(vehicle, reg, draft, owner);
+    setNewPlate(undefined);
     setDraft(after);
     setRestoredNote(false);
     setSheet(undefined);
@@ -421,6 +483,14 @@ export function TripScreen({
               open={sheet === "vehicle"}
               onPress={() => open("vehicle")}
             />
+            <Button
+              variant="outline"
+              className="border-primary-border"
+              icon="plus"
+              title={t("mobile.add.vehicle")}
+              testID="cabin-new-vehicle"
+              onPress={() => setNewPlate("")}
+            />
             {!!recent.length && (
               <>
                 <Text className="font-sans text-sm text-muted-foreground">{t("trip.recentVehicles")}</Text>
@@ -442,7 +512,7 @@ export function TripScreen({
               testID="cabin-customer-vehicle"
               title={t("mobile.trip.customerVehicle")}
               onPress={() => {
-                setDraft({ ...draft, vehicle: null, reg: "", tare: "", customerVehicle: true });
+                setDraft({ ...selectVehicle(null, "", draft), customerVehicle: true });
                 setRestoredNote(false);
               }}
             />
@@ -636,6 +706,15 @@ export function TripScreen({
         )}
       </Screen>
 
+      {newPlate !== undefined && (
+        <NewVehicleSheet
+          t={t}
+          initial={newPlate}
+          vehicles={data.vehicles}
+          choose={choose}
+          close={() => setNewPlate(undefined)}
+        />
+      )}
       <PickerSheet
         open={sheet === "vehicle"}
         vehicle
@@ -659,7 +738,11 @@ export function TripScreen({
             typed ? t("mobile.add.plate", { plate: formatReg(typed) }) : t("mobile.add.vehicle"),
           valid: isValidReg,
           hint: t("mobile.add.typePlate"),
-          onAdd: (typed) => choose(normalizeReg(typed)),
+          openEditor: true,
+          onAdd: (typed) => {
+            setSheet(undefined);
+            setNewPlate(typed);
+          },
         }}
       />
       <PickerSheet

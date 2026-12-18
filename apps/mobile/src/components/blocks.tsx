@@ -5,7 +5,7 @@
 import { Children, type ReactNode } from "react";
 import { Pressable, ScrollView, View, type ViewProps } from "react-native";
 import { cashTone, quickColumns } from "../core/cabin-ui.ts";
-import { Icon } from "./app.tsx";
+import { Icon, useDropdownPress } from "./app.tsx";
 import { CabinText, type IconName, Money, palette, withFigures } from "./cabin.tsx";
 import { raised, smooth } from "./ui/primitives.tsx";
 
@@ -152,6 +152,7 @@ export type FilterPill = { id: string; title: string; active: boolean; onPress: 
 
 /** Filters as one scrolling row of compact rectangular chips; one with a choice turns near-black. */
 export function FilterPillBar({ pills, clear }: { pills: FilterPill[]; clear?: FilterPill }) {
+  const dropdown = useDropdownPress();
   const all = clear?.active ? [...pills, clear] : pills;
   return (
     <ScrollView
@@ -169,7 +170,7 @@ export function FilterPillBar({ pills, clear }: { pills: FilterPill[]; clear?: F
             key={p.id}
             accessibilityRole="button"
             accessibilityState={{ selected: !isClear && p.active }}
-            onPress={p.onPress}
+            onPress={isClear ? p.onPress : dropdown(p.onPress)}
             hitSlop={{ top: 4, bottom: 4 }}
             style={isClear ? undefined : raised}
             className={`h-9 flex-row items-center gap-1 rounded-lg border px-3 ${
@@ -652,13 +653,14 @@ export function FormStepCard({
   testID?: string;
   children?: ReactNode;
 }) {
+  const dropdown = useDropdownPress();
   if (state === "done")
     return (
       <Pressable
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={[title, value].filter(Boolean).join(": ")}
-        onPress={onPress}
+        onPress={onPress && dropdown(onPress)}
         style={raised}
         className="min-h-16 flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-2.5 active:bg-muted"
       >

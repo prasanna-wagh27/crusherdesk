@@ -13,6 +13,7 @@ export function SelectField({
   onPress,
   disabled,
   testID,
+  highlight,
   empty,
   label,
   hint,
@@ -22,6 +23,7 @@ export function SelectField({
   onPress: () => void;
   disabled?: boolean;
   testID?: string;
+  highlight?: boolean;
   empty?: boolean;
   /** Small caption above the box (Vehicle, Supplier). */
   label?: string;
@@ -34,6 +36,7 @@ export function SelectField({
     <SelectBox
       value={empty ? undefined : title}
       placeholder={title}
+      highlight={!!highlight}
       hint={hint}
       icon={icon}
       onPress={onPress}

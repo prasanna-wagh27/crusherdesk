@@ -1,10 +1,10 @@
 import { formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { businessDateIST, can, formatReg, newId, PAY_METHODS, type PayMethod } from "@crusherdesk/shared";
 import { trustedNow } from "@crusherdesk/sync";
-import { useEffect, useState } from "react";
-import { BackHandler, StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { BackHandler, StyleSheet, type TextInput, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
-import { NumberInput } from "../components/app.tsx";
+import { Button, NumberInput } from "../components/app.tsx";
 import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
 import {
   Choices,
@@ -165,6 +165,12 @@ function CashForm({
   const diesel = !!openDiesel && can(session.me.membership, "fuel.create", plant.id);
   const [selecting, setSelecting] = useState<"party" | "category" | "recipient">();
   const [amount, setAmount] = useState("");
+  const amountRef = useRef<TextInput>(null);
+  const selectCategory = (category: string) => {
+    setExtra(category);
+    setSelecting(undefined);
+    if (category.trim()) requestAnimationFrame(() => amountRef.current?.focus());
+  };
   const [extra, setExtra] = useState("");
   const [method, setMethod] = useState<PayMethod>("cash");
   const [party, setParty] = useState("");
@@ -199,7 +205,7 @@ function CashForm({
         session,
         plant.id,
         kind === "expense"
-          ? { kind, amount, method, category: extra }
+          ? { kind, amount, category: extra }
           : kind === "handover"
             ? { kind, amount, note: extra, recipient: party }
             : { kind, amount, method, party },
@@ -219,7 +225,17 @@ function CashForm({
   return (
     <Page
       title={t(`register.${kind}`)}
-      right={close && <CabinButton ghost title={t("common.back")} icon="arrow-left" onPress={close} />}
+      right={
+        close && (
+          <Button
+            variant="outline"
+            className="border-primary-border bg-primary-soft px-3"
+            title={t("common.back")}
+            icon="arrow-left"
+            onPress={close}
+          />
+        )
+      }
       footer={
         <>
           {notice}
@@ -236,6 +252,7 @@ function CashForm({
     >
       {kind === "expense" && (
         <SelectField
+          highlight={!extra.trim() || selecting === "category"}
           label={t("cabin.expenseCategory")}
           title={extra.trim() || t("mobile.cash.category")}
           empty={!extra.trim()}
@@ -252,15 +269,9 @@ function CashForm({
           current={categories.find((c) => c.toLowerCase() === extra.trim().toLowerCase())}
           options={categories.map((c) => ({ id: c, title: c, tone: "amber" }))}
           addLabel={t("mobile.cash.newCategory")}
-          add={(term) => {
-            setExtra(term);
-            setSelecting(undefined);
-          }}
+          add={selectCategory}
           close={() => setSelecting(undefined)}
-          choose={(c) => {
-            setExtra(c);
-            setSelecting(undefined);
-          }}
+          choose={selectCategory}
         />
       )}
       {(kind === "in" || kind === "out") && (
@@ -331,9 +342,20 @@ function CashForm({
         </>
       )}
       <Section title={t("common.amount")} icon={look.icon} tone={look.tone}>
-        <NumberInput value={amount} onChange={setAmount} decimals={2} unit="₹" testID="cabin-cash-amount" />
+        <NumberInput
+          inputRef={amountRef}
+          editable={kind !== "expense" || !!extra.trim()}
+          value={amount}
+          onChange={setAmount}
+          decimals={2}
+          unit="₹"
+          testID="cabin-cash-amount"
+        />
       </Section>
-      {kind !== "handover" && (
+      {kind === "expense" && (
+        <PhotoButton t={t} photo={photo} disabled={!photos || busy} onPress={() => setCamera(true)} />
+      )}
+      {(kind === "in" || kind === "out") && (
         <Section title={t("trip.paidVia")} icon="credit-card" tone="blue">
           <Choices
             t={t}

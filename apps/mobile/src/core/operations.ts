@@ -397,7 +397,7 @@ export function cashLog(session: CabinSession, plant: string, kind: CashKind, fr
 }
 
 type CashDraft =
-  | { kind: "expense"; amount: string; method: PayMethod; category: string }
+  | { kind: "expense"; amount: string; method?: PayMethod; category: string }
   | { kind: "handover"; amount: string; note: string; recipient: string }
   | { kind: "in" | "out"; amount: string; method: PayMethod; party: string };
 export function saveCash(
@@ -436,7 +436,7 @@ export function saveCash(
     if (isDieselCategory(category) && can(member, "fuel.create", plant))
       throw new TripIssue("cabin.useDieselLog");
     entity = "expenses";
-    payload = { ...base, category, method: draft.method };
+    payload = { ...base, category, method: draft.method ?? "cash" };
   } else if (draft.kind === "handover") {
     entity = "cash_transfers";
     const recipients = session.me.plants.find((p) => p.id === plant)?.handoverRecipients ?? [];
