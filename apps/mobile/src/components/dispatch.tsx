@@ -2,7 +2,7 @@ import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import type { activity } from "../core/activity.ts";
 import { CabinText, Icon, Money, palette, type T } from "./cabin.tsx";
-import { kit, Row, Section } from "./kit.tsx";
+import { kit, Section } from "./kit.tsx";
 
 type Summary = ReturnType<typeof activity>;
 export function Search({ label, value, set }: { label: string; value: string; set: (s: string) => void }) {
@@ -28,6 +28,12 @@ export function Search({ label, value, set }: { label: string; value: string; se
   );
 }
 export function Volume({ t, summary, customer = false }: { t: T; summary: Summary; customer?: boolean }) {
+  const materials = [...summary.materials].sort((a, b) => b.qty - a.qty);
+  const units = new Set(materials.map((m) => m.unit));
+  const [only] = units;
+  // One total in the header when everything is in the same unit; brass and tonnes never add up.
+  const total = units.size === 1 && only ? materials.reduce((n, m) => n + m.qty, 0) : null;
+  const most = (unit: string) => Math.max(1, ...materials.filter((m) => m.unit === unit).map((m) => m.qty));
   return (
     <Section
       title={t("mobile.volume")}
@@ -37,17 +43,49 @@ export function Volume({ t, summary, customer = false }: { t: T; summary: Summar
       ]
         .filter(Boolean)
         .join(" · ")}
+      right={
+        total !== null && only ? (
+          <View style={s.amount}>
+            <Money value={formatQuantity(total)} size={20} />
+            <CabinText style={s.unit}>{t(`units.${only}`)}</CabinText>
+          </View>
+        ) : undefined
+      }
     >
-      {summary.materials.length === 0 && <CabinText style={kit.muted}>{t("mobile.noActivity")}</CabinText>}
-      {summary.materials.map((m, i) => (
-        <Row
-          first={i === 0}
-          key={JSON.stringify([m.name, m.unit])}
-          title={m.name}
-          detail={customer ? undefined : t("mobile.customers", { n: m.parties.size })}
-          right={<CabinText strong>{[formatQuantity(m.qty), t(`units.${m.unit}`)].join(" ")}</CabinText>}
-        />
-      ))}
+      {materials.length === 0 && <CabinText style={kit.muted}>{t("mobile.noActivity")}</CabinText>}
+      {materials.map((m, i) => {
+        const unit = t(`units.${m.unit}`);
+        const meta = [
+          t("common.trips", { n: m.trips.size }),
+          !customer && t("mobile.customers", { n: m.parties.size }),
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <View
+            key={JSON.stringify([m.name, m.unit])}
+            accessible
+            accessibilityLabel={`${m.name} · ${formatQuantity(m.qty)} ${unit} · ${meta}`}
+            style={[s.material, i > 0 && s.divider]}
+          >
+            <View style={s.line}>
+              <CabinText strong numberOfLines={1} style={s.name}>
+                {m.name}
+              </CabinText>
+              <View style={s.amount}>
+                <Money value={formatQuantity(m.qty)} size={16} />
+                <CabinText style={s.unit}>{unit}</CabinText>
+              </View>
+            </View>
+            <CabinText style={s.meta}>{meta}</CabinText>
+            {materials.length > 1 && (
+              <View style={s.track}>
+                <View style={[s.fill, { width: `${Math.round((m.qty / most(m.unit)) * 100)}%` }]} />
+              </View>
+            )}
+          </View>
+        );
+      })}
     </Section>
   );
 }
@@ -116,7 +154,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
     backgroundColor: "white",
     borderRadius: 13,
@@ -127,4 +165,13 @@ const s = StyleSheet.create({
   column: { flex: 1, alignItems: "center", gap: 4 },
   bar: { width: "75%", borderTopLeftRadius: 6, borderTopRightRadius: 6 },
   tick: { fontSize: 12, color: palette.secondary },
+  material: { paddingVertical: 10, gap: 2 },
+  divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
+  line: { flexDirection: "row", alignItems: "center", gap: 12 },
+  name: { flex: 1, minWidth: 0, fontSize: 15.5 },
+  amount: { flexDirection: "row", alignItems: "baseline", gap: 4, flexShrink: 0 },
+  unit: { fontSize: 13, color: palette.secondary },
+  meta: { fontSize: 12.5, color: palette.secondary },
+  track: { height: 4, borderRadius: 2, backgroundColor: palette.border, overflow: "hidden", marginTop: 6 },
+  fill: { height: 4, borderRadius: 2, backgroundColor: palette.brand },
 });

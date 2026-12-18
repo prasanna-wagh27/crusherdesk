@@ -138,6 +138,8 @@
  * Devanagari, so it is not used for UI text.
  */
 @theme {
+  /* `border`, `border-t` and the rest draw one physical pixel (a true hairline), not 1 dp. */
+  --default-border-width: hairlineWidth();
   --font-sans: "CabinNoto";
   --font-mid: "CabinNotoMedium";
   --font-strong: "CabinNotoSemi";

@@ -67,12 +67,15 @@ export function Page({
   title,
   subtitle,
   right,
+  back,
   footer,
   children,
 }: {
   title: string;
   subtitle?: string;
   right?: ReactNode;
+  /** A back arrow left of the title (← ग्राहक तपशील), the Android way back. */
+  back?: { label: string; onPress: () => void; disabled?: boolean };
   footer?: ReactNode;
   children: ReactNode;
 }) {
@@ -80,6 +83,18 @@ export function Page({
     <View className="flex-1 bg-background">
       <ScrollView contentContainerClassName="gap-4 px-4 pt-5 pb-8" keyboardShouldPersistTaps="handled">
         <View className="flex-row items-center gap-2">
+          {back && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={back.label}
+              disabled={back.disabled}
+              onPress={back.onPress}
+              hitSlop={4}
+              className="-ml-2 size-11 items-center justify-center rounded-xl active:bg-muted"
+            >
+              <ThemeIcon name="arrow-left" size={26} />
+            </Pressable>
+          )}
           <View className="min-w-0 flex-1">
             <CabinText strong accessibilityRole="header" style={{ fontSize: 24, lineHeight: 34 }}>
               {title}

@@ -19,10 +19,10 @@ export function shortDate(date: string, t: T) {
   return `${d} ${names(t, "mobile.monthsShort")[m - 1] ?? m}`;
 }
 
-/** A date header: Today, Yesterday, or "Wed, 16 Dec". */
+/** A date header that always carries the date: "Today • 17 Dec", "Yesterday • 16 Dec" or "Wed, 16 Dec". */
 export function dayLabel(date: string, today: string, t: T) {
-  if (date === today) return t("mobile.today");
-  if (date === addDays(today, -1)) return t("mobile.yesterday");
+  if (date === today) return `${t("mobile.today")} • ${shortDate(date, t)}`;
+  if (date === addDays(today, -1)) return `${t("mobile.yesterday")} • ${shortDate(date, t)}`;
   return `${names(t, "mobile.weekdaysShort")[weekday(date)]}, ${shortDate(date, t)}`;
 }
 

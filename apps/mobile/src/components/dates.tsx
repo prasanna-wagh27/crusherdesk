@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import {
   datePresets,
@@ -8,46 +8,103 @@ import {
   pickDay,
   rangeLabel,
   shiftMonth,
+  shortDate,
 } from "../core/dates.ts";
-import { CabinButton, CabinSheet, CabinText, Icon, palette, type T } from "./cabin.tsx";
-import { Choices, IconTile } from "./kit.tsx";
+import { CabinButton, CabinSheet, CabinText, Icon, num, palette, type T, withFigures } from "./cabin.tsx";
+import { Choices } from "./kit.tsx";
 
-/** The date-range dropdown: preset name (or "Pick dates") over the dates, with a calendar icon. */
+/**
+ * Period tabs: आज / 7 दिवस / 30 दिवस as a big figure over a small unit, the dates under each, and
+ * इतर (other dates) opening the calendar. The picked tab is orange on soft orange.
+ */
 export function RangeField({
   t,
   today,
   from,
   to,
   onPress,
+  pick,
   disabled,
 }: {
   t: T;
   today: string;
   from: string;
   to: string;
+  /** Opens the calendar for other dates. */
   onPress: () => void;
+  pick: (from: string, to: string) => void;
   disabled?: boolean;
 }) {
-  const preset = datePresets(today).find((p) => p.from === from && p.to === to);
-  return (
+  const presets = datePresets(today);
+  const tab = (id: string) => presets.find((p) => p.id === id) ?? { id, from: today, to: today };
+  const tabs = [
+    { ...tab("today"), big: t("mobile.today"), small: "" },
+    { ...tab("week"), big: "7", small: t("mobile.range.days") },
+    { ...tab("last30"), big: "30", small: t("mobile.range.days") },
+  ];
+  const custom = !tabs.some((p) => p.from === from && p.to === to);
+  const cell = (key: string, on: boolean, press: () => void, top: ReactNode, sub: string, first: boolean) => (
     <Pressable
-      accessibilityRole="button"
+      key={key}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: on }}
       disabled={disabled}
-      onPress={onPress}
-      android_ripple={{ color: palette.brandSoft }}
-      style={[styles.field, disabled && { opacity: 0.55 }]}
+      onPress={press}
+      className={`min-h-[68px] flex-1 items-center justify-center gap-0.5 px-1 py-2 ${first ? "" : "border-l border-border"} ${on ? "bg-primary-soft" : "active:bg-muted"}`}
     >
-      <IconTile icon="calendar" tone="brand" size={42} />
-      <View style={{ flex: 1 }}>
-        <CabinText strong style={{ color: palette.text }}>
-          {preset ? t(preset.label) : t("cabin.customDates")}
-        </CabinText>
-        <CabinText strong style={{ fontSize: 17 }}>
-          {rangeLabel(from, to, t)}
-        </CabinText>
-      </View>
-      <Icon name="chevron-down" color={palette.secondary} size={20} />
+      {top}
+      <CabinText
+        numberOfLines={1}
+        style={{ fontSize: 11.5, lineHeight: 16, color: on ? palette.brandInk : palette.subtle }}
+      >
+        {withFigures(sub, 11.5)}
+      </CabinText>
     </Pressable>
+  );
+  return (
+    <View
+      className="flex-row overflow-hidden rounded-2xl border border-border bg-card"
+      style={disabled && { opacity: 0.55 }}
+    >
+      {tabs.map((p, i) => {
+        const on = p.from === from && p.to === to;
+        const ink = on ? palette.brand : palette.text;
+        return cell(
+          p.id,
+          on,
+          () => pick(p.from, p.to),
+          <View className="flex-row items-baseline gap-1">
+            {/^\d+$/.test(p.big) ? (
+              <CabinText style={[num(22, "Bold", 28), { color: ink }]}>{p.big}</CabinText>
+            ) : (
+              <CabinText strong style={{ fontSize: 17, lineHeight: 28, color: ink }}>
+                {p.big}
+              </CabinText>
+            )}
+            {!!p.small && (
+              <CabinText style={{ fontSize: 12.5, color: on ? palette.brandInk : palette.subtle }}>
+                {p.small}
+              </CabinText>
+            )}
+          </View>,
+          p.from === p.to ? shortDate(p.from, t) : rangeLabel(p.from, p.to, t),
+          i === 0,
+        );
+      })}
+      {cell(
+        "other",
+        custom,
+        onPress,
+        <View className="h-7 flex-row items-center gap-1">
+          <Icon name="calendar" size={18} color={custom ? palette.brand : palette.text} />
+          <CabinText strong style={{ fontSize: 15, color: custom ? palette.brand : palette.text }}>
+            {t("mobile.range.other")}
+          </CabinText>
+        </View>,
+        custom ? rangeLabel(from, to, t) : t("cabin.customDates"),
+        false,
+      )}
+    </View>
   );
 }
 
@@ -189,22 +246,10 @@ export function RangeSheet({
 }
 
 const styles = StyleSheet.create({
-  field: {
-    minHeight: 68,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: palette.brand,
-    backgroundColor: palette.brandSoft,
-  },
-  footer: { padding: 12, gap: 8, borderTopWidth: 1, borderTopColor: palette.border },
+  footer: { padding: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
   readout: { textAlign: "center", fontSize: 17 },
   calendar: {
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
     borderRadius: 14,
     padding: 8,

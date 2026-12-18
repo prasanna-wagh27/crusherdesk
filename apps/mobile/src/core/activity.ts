@@ -129,7 +129,10 @@ export function dispatches(db: LocalDatabase, plants: string[], from: string, to
 export function activity(rows: Dispatch[], today = businessDateIST(new Date())) {
   const days = Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i - 6), count: 0, sales: 0 }));
   const trips = new Map<string, { value: number | null; rows: Dispatch[] }>();
-  const materials = new Map<string, { name: string; unit: string; qty: number; parties: Set<string> }>();
+  const materials = new Map<
+    string,
+    { name: string; unit: string; qty: number; parties: Set<string>; trips: Set<string> }
+  >();
   const customers = new Map<string, Set<string>>();
   const customerQty = new Map<string, Map<string, number>>();
   for (const line of rows) {
@@ -143,9 +146,11 @@ export function activity(rows: Dispatch[], today = businessDateIST(new Date())) 
       unit: line.unit,
       qty: 0,
       parties: new Set<string>(),
+      trips: new Set<string>(),
     };
     m.qty += line.qty;
     m.parties.add(line.party);
+    m.trips.add(line.id);
     materials.set(key, m);
     const visits = customers.get(line.party) ?? new Set<string>();
     visits.add(line.id);

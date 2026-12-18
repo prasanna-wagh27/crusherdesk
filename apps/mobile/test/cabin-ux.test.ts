@@ -28,8 +28,8 @@ const en = translator("en");
 
 describe("dates on cabin lists", () => {
   it("names today, yesterday, then weekday and date in the app's language", () => {
-    expect(dayLabel("2026-12-17", "2026-12-17", mr)).toBe("आज");
-    expect(dayLabel("2026-12-16", "2026-12-17", mr)).toBe("काल");
+    expect(dayLabel("2026-12-17", "2026-12-17", mr)).toBe("आज • 17 डिसें");
+    expect(dayLabel("2026-12-16", "2026-12-17", mr)).toBe("काल • 16 डिसें");
     expect(dayLabel("2026-12-11", "2026-12-17", mr)).toBe("शुक्र, 11 डिसें");
     expect(dayLabel("2026-12-11", "2026-12-17", en)).toBe("Fri, 11 Dec");
     expect(rangeLabel("2026-12-11", "2026-12-17", mr)).toBe("11 डिसें – 17 डिसें");

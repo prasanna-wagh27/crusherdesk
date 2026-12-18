@@ -45,6 +45,7 @@
     "expo-system-ui": "~6.0.9",
     "fast-png": "^8.0.0",
     "fflate": "0.8.3",
+    "phosphor-react-native": "^3.0.6",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-native": "0.81.5",

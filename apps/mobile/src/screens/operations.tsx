@@ -11,6 +11,7 @@ import {
   KpiCard,
   KpiGrid,
   ListSection,
+  PartyCard,
   QuickActionGrid,
   RefreshPill,
   Tag,
@@ -55,7 +56,7 @@ import {
   showFinancialCards,
 } from "../core/activity.ts";
 import { tagTone, tripMoney } from "../core/cabin-ui.ts";
-import { byDate, dayLabel } from "../core/dates.ts";
+import { byDate, dayLabel, rangeLabel } from "../core/dates.ts";
 import type { Engine, EngineState } from "../core/engine.ts";
 import {
   cabinEditItems,
@@ -1282,61 +1283,85 @@ export function CustomerShare({
   return (
     <Page
       key={current.id}
-      title={current.name}
-      subtitle={[current.phone, current.address].filter(Boolean).join(" · ")}
-      right={
-        <CabinButton ghost disabled={busy} title={t("common.back")} onPress={() => setParty(undefined)} />
-      }
+      title={t("mobile.cabin.details")}
+      back={{ label: t("common.back"), disabled: busy, onPress: () => setParty(undefined) }}
     >
       {editor}
-      <View style={styles.filters}>
-        {!!phone && (
+      <PartyCard
+        name={current.name}
+        detail={[current.phone, current.address].filter(Boolean).join(" · ")}
+        edit={
+          editCustomer && phone ? { label: t("common.edit"), onPress: () => setEditing(true) } : undefined
+        }
+        balance={
+          currentBalance !== undefined &&
+          (currentBalance !== 0 || hasLedgerMoney || (priced && !!current.creditLimit))
+            ? {
+                // A negative balance is money the customer paid ahead: "ॲडव्हान्स", in green.
+                label:
+                  currentBalance < 0 ? t("{amount} advance", { amount: "" }).trim() : t("challan.balanceDue"),
+                amount: formatPaise(Math.abs(currentBalance)),
+                tone: currentBalance <= 0 ? "success" : overdue(current.id) > 0 ? "danger" : "warning",
+                hint: [
+                  overdue(current.id) > 0 ? t("dashboard.overdueDays", { n: overdue(current.id) }) : "",
+                  current.creditDays != null ? t("{n}-day credit", { n: current.creditDays }) : "",
+                  priced && current.creditLimit
+                    ? `${t("Credit limit")} ${formatPaise(current.creditLimit)}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              }
+            : undefined
+        }
+      >
+        {phone ? (
           <>
             <CabinButton
-              tone="success"
+              tone="primary"
               icon="phone"
               title={t("mobile.call")}
+              lines={1}
+              height={48}
+              style={kit.grow}
               onPress={() => contact(`tel:${phone}`)}
             />
             <CabinButton
-              tone="success"
-              icon="message-circle"
+              tone="soft"
+              icon="whatsapp"
               title="WhatsApp"
+              lines={1}
+              height={48}
+              style={kit.grow}
               onPress={() => contact(`https://wa.me/${phone.slice(1)}`)}
             />
           </>
+        ) : (
+          editCustomer && (
+            <CabinButton
+              tone="soft"
+              icon="phone"
+              title={t("mobile.addPhone")}
+              style={kit.grow}
+              onPress={() => setEditing(true)}
+            />
+          )
         )}
-        {editCustomer && (
-          <CabinButton
-            icon="edit-2"
-            title={t(phone ? "common.edit" : "mobile.addPhone")}
-            onPress={() => setEditing(true)}
-          />
-        )}
-      </View>
+      </PartyCard>
       {contactError && <Notice tone="warning" text={t("cabin.operationFailed")} />}
-      {currentBalance !== undefined &&
-        (currentBalance !== 0 || hasLedgerMoney || (priced && !!current.creditLimit)) && (
-          <Section
-            title={t("challan.balanceDue")}
-            hint={current.creditDays != null ? t("{n}-day credit", { n: current.creditDays }) : undefined}
-            right={
-              <CabinText strong style={styles.net}>
-                {balanceText(currentBalance)}
-              </CabinText>
-            }
-          >
-            {priced && !!current.creditLimit && (
-              <Row
-                first
-                title={t("Credit limit")}
-                right={<Money value={formatPaise(current.creditLimit)} size={16} />}
-              />
-            )}
-          </Section>
-        )}
-
-      <RangeField t={t} today={today} from={from} to={to} disabled={busy} onPress={() => setDates(true)} />
+      {plant && <RateEditor session={session} engine={engine} plant={plant} t={t} customer={current} />}
+      <RangeField
+        t={t}
+        today={today}
+        from={from}
+        to={to}
+        disabled={busy}
+        onPress={() => setDates(true)}
+        pick={(f, e) => {
+          setFrom(f);
+          setTo(e);
+        }}
+      />
       {dates && (
         <RangeSheet
           t={t}
@@ -1389,13 +1414,15 @@ export function CustomerShare({
               <Row
                 first
                 title={t("common.trips", { n: trips.length })}
-                detail={`${report.from} – ${report.to}`}
+                detail={[
+                  rangeLabel(report.from, report.to, t),
+                  pricedRows.length && pricedRows.length < trips.length ? t("mobile.partial") : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
                 right={
                   pricedRows.length ? (
-                    <CabinText strong>
-                      {formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0))}
-                      {pricedRows.length < trips.length ? ` · ${t("mobile.partial")}` : ""}
-                    </CabinText>
+                    <Money value={formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0))} size={16} />
                   ) : undefined
                 }
               />
@@ -1496,7 +1523,6 @@ export function CustomerShare({
           )}
         </>
       )}
-      {plant && <RateEditor session={session} engine={engine} plant={plant} t={t} customer={current} />}
       {statements && (
         <>
           {notice}
@@ -1564,7 +1590,7 @@ const styles = StyleSheet.create({
     gap: 10,
     minHeight: 48,
     paddingHorizontal: 14,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: palette.border,
   },
   dot: { width: 8, height: 8, borderRadius: 4 },
@@ -1575,7 +1601,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
     paddingHorizontal: 14,
     backgroundColor: palette.brandSoft,
-    borderTopWidth: 1,
+    borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: palette.border,
   },
   group: { gap: 8 },

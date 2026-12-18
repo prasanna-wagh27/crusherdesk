@@ -4,7 +4,7 @@
  */
 import { Children, type ReactNode } from "react";
 import { Pressable, ScrollView, View, type ViewProps } from "react-native";
-import { cashTone, quickColumns } from "../core/cabin-ui.ts";
+import { cashTone, monogram, quickColumns } from "../core/cabin-ui.ts";
 import { Icon, useDropdownPress } from "./app.tsx";
 import { CabinText, type IconName, Money, palette, withFigures } from "./cabin.tsx";
 import { raised, smooth } from "./ui/primitives.tsx";
@@ -735,5 +735,83 @@ export function StickyFormFooter({
       )}
       {children}
     </View>
+  );
+}
+
+const balanceFill = {
+  success: "bg-success-soft",
+  warning: "bg-warning-soft",
+  danger: "bg-destructive-soft",
+} as const;
+
+/**
+ * A customer at the top of their page: monogram, name and contact, an edit button, the balance on a
+ * tinted band (red overdue, amber due, green settled) and the contact buttons under it.
+ */
+export function PartyCard({
+  name,
+  detail,
+  edit,
+  balance,
+  children,
+}: {
+  name: string;
+  detail: string;
+  edit?: { label: string; onPress: () => void };
+  balance?: { label: string; amount: string; hint?: string; tone: MoneyTone };
+  /** The contact buttons, side by side. */
+  children?: ReactNode;
+}) {
+  return (
+    // A crisp dark-grey hairline, so the card reads as one piece in sunlight.
+    <Panel className="gap-3.5 p-4" style={{ borderColor: palette.faint }}>
+      <View className="flex-row items-center gap-3">
+        <View className="size-12 items-center justify-center rounded-full bg-primary-soft">
+          <CabinText medium style={{ fontSize: 17, color: palette.brand }}>
+            {monogram(name)}
+          </CabinText>
+        </View>
+        <View className="min-w-0 flex-1">
+          <CabinText strong numberOfLines={1} style={{ fontSize: 19, lineHeight: 27, color: palette.text }}>
+            {name}
+          </CabinText>
+          {!!detail && (
+            <CabinText numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, color: palette.subtle }}>
+              {withFigures(detail, 13)}
+            </CabinText>
+          )}
+        </View>
+        {edit && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={edit.label}
+            onPress={edit.onPress}
+            hitSlop={4}
+            className="size-11 items-center justify-center rounded-xl border border-faint bg-card active:bg-muted"
+          >
+            <Icon name="edit-2" size={20} />
+          </Pressable>
+        )}
+      </View>
+      {balance && (
+        <View className={`flex-row items-center gap-3 rounded-xl px-4 py-3 ${balanceFill[balance.tone]}`}>
+          <View className="min-w-0 flex-1">
+            <CabinText medium style={{ fontSize: 14, color: moneyInk[balance.tone] }}>
+              {balance.label}
+            </CabinText>
+            {!!balance.hint && (
+              <CabinText
+                numberOfLines={2}
+                style={{ fontSize: 12.5, lineHeight: 18, color: palette.secondary }}
+              >
+                {withFigures(balance.hint, 12.5)}
+              </CabinText>
+            )}
+          </View>
+          <Money value={balance.amount} size={28} lineHeight={36} color={moneyInk[balance.tone]} />
+        </View>
+      )}
+      {!!children && <View className="flex-row gap-2.5">{children}</View>}
+    </Panel>
   );
 }

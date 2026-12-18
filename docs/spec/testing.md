@@ -39,6 +39,9 @@ Rules in `apps/mobile/CLAUDE.md`; blocks in `apps/mobile/src/components/blocks.t
 - [x] Trip rows show the amount for a priced trip, a muted "दर नाही" pill for a trip with no rate (never ₹0 or a blank), no money under Hide Money and only the status on a cancelled trip — `apps/mobile/test/ui-blocks.test.ts`
 - [x] Cash book rows tell money in (green ↙), money out (orange ↗) and expense / hand-over / diesel (grey) apart by their leading icon — `apps/mobile/test/ui-blocks.test.ts`
 - [x] Dashboard quick actions fit up to 4 in a row, otherwise rows of 3 with the last row centred — `apps/mobile/test/ui-blocks.test.ts`
+- [x] Date strips always carry the date ("आज • 17 डिसें", "काल • 16 डिसें", then "शुक्र, 11 डिसें") in mr/hi/en — `apps/mobile/test/cabin-ux.test.ts`
+- [x] पाठवलेला माल counts each material's trips once, even when a trip has two lines of it — `apps/mobile/test/activity.test.ts`
+- [x] Pixel 10 Pro emulator, Marathi: Phosphor icons in the regular weight, hairline borders, 30 px tab icons with an orange bar under the active tab; the customer card with its dark hairline, बाकी band and फोन करा / WhatsApp; the ← back arrow; आज / 7 दिवस / 30 दिवस / इतर tabs change the period; the ग्राहकाचा दर (and Settings मालाचे दर) button opens the full rate screen, बदल करा opens the rate sheet and Android back closes it; the sign-out sheet with the floating × _(look only; no rate saved, no sign-out)_
 - [ ] Device check (Android): white cards with a hairline and light elevation on the #F4F5F7 canvas; filled buttons are #C2410C with white text, and disabled ones are grey with grey text (no faded orange); Trips filters are one scrolling pill row; Cash has no table header and groups rows by day in white cards; finished New trip steps fold to one line with a tick and "बदला"; chips and dropdowns are 56 px; the bottom bar's + New trip pill sits inside the bar without clipping — _typecheck and web preview only, needs a phone_
 
 ## §23 Testing strategy

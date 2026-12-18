@@ -535,7 +535,7 @@ const styles = StyleSheet.create({
     minHeight: 72,
     padding: 12,
     borderRadius: 14,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
     backgroundColor: palette.card,
   },
@@ -567,7 +567,7 @@ const styles = StyleSheet.create({
   otp: { textAlign: "center", fontSize: 26, letterSpacing: 10 },
   input: {
     minHeight: 56,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: palette.border,
     borderRadius: 12,
     paddingHorizontal: 14,
