@@ -20,15 +20,16 @@ Every permission is checked server-side; UI only hides what server would refuse.
 | Action | Owner | Partner | Operator | Accountant |
 |---|---|---|---|---|
 | trip.create, boulder.create, expense.create | yes | yes | yes | no |
-| trip.edit (own, in window) | yes | yes | yes | no |
-| trip.edit (any, logged) | yes | yes | no | no |
+| trip.edit.own: any uninvoiced trip of the plant, inside the member's `history_days` window, reason required | yes | yes | yes | no |
+| trip.edit.any: any age, plus stock adjustments | yes | yes | no | no |
+| trip.bin: Move to Bin (uninvoiced, inside the window, reason required; Hide Money too) | yes | yes | yes | no |
 | trip.sign (any age, by challan no.) | yes | yes | yes | no |
 | payment.in.create | yes | yes | gate cash with a trip only | yes |
 | payment.out.create, transfer.create | yes | yes | handover only | yes |
 | invoice.create, invoice.cancel (same day) | yes | yes | no | yes |
 | day.close / day.reopen | yes / yes (2FA) | yes / no | if allowed / no | yes / no |
-| record.delete (Recycle Bin) | yes | if allowed | no | no |
-| record.restore | yes | if allowed | no | no |
+| record.delete (Recycle Bin, other records) | yes | yes (owner may switch off) | no | no |
+| record.restore (never Hide Money) | yes | yes (owner may switch off) | no | no |
 | record.purge | yes (2FA) | no | no | no |
 | reports.view, exports | yes | yes | no | yes |
 | settings, members, devices | yes | if allowed | no | no |
@@ -54,7 +55,15 @@ Rate limits: 600 req/min per device; sync push 2/s; OCR 300 per account per day 
 | Restore | owner; partner if allowed | `deleted_at` cleared; postings re-derived; audit `restore`. Refused if the record's day is closed and restore would change closing — owner must reopen day first (56). Refused `duplicate_key` if natural key is now taken |
 | Purge | owner + 2FA | below |
 
-`GET /v1/recycle-bin`, `POST /v1/recycle-bin/restore` (owner, + allowed), `POST /v1/recycle-bin/purge {ids[]}` (owner 2FA; ≤500 records per request, one tx).
+### Trip edit and Bin (audit permanent)
+- Edit: `PATCH /v1/trips/:id {base_version, changes, reason}` (web) or a sync `cabin_edit` op (phone) with vehicle, customer and site, materials and quantities (lines added or removed), weights, payment mode and gate amount, `note` (web only, never printed). Rates and the discount only for money members with `trip.price`; Hide Money edits are re-priced by the server. Reason presets: `wrong_vehicle, wrong_quantity, wrong_party, wrong_material, payment_mode_change, other` (`other` needs a note). An op from an older app without a reason applies with reason `not_given` and flag `reason_not_given` (Needs Attention). Audit `trip.edited`: old row, new `{reason_code, reason_note, plant_id, challan_no, actor_role, diff[]}` (field, before, after, per line).
+- Bin: `POST /v1/trips/:id/bin {reason}` or a sync `delete` op with `{reason}`. Presets `wrong_vehicle, wrong_quantity, duplicate_entry, cancelled_load, other`. Postings re-derived to nothing; every live gate payment of the trip is binned with it (cash and dues reversed) and its ids are kept on the `trip.binned` audit row. The challan number stays used.
+- Restore: `POST /v1/trips/:id/restore {reason}` or Recycle Bin restore with `reason` (required when trips are selected): owner/partner, not Hide Money. Postings re-derived; exactly the gate payments binned with the trip come back. Audit `trip.restored`. A gate payment binned with its trip cannot be restored alone (`locked {reason: trip_binned}`).
+- Billed trips: edit and bin refused `locked {reason: already_billed}`; outside the window `locked {reason: history_window}`.
+- History: `GET /v1/trips/:id/history` (owner/partner, not Hide Money): create, edits with diff, bin, restore, cancel, reject, sign, print; who (name, role), when and why.
+- Trips are never purged: `purge_records` raises `entity_not_purgeable` for trips (the original function is `purge_records_any`, not callable by `app_user`), so trip audit history is permanent.
+
+`GET /v1/recycle-bin` (trips show customer, vehicle, date, who deleted and why), `POST /v1/recycle-bin/restore` (owner, partner), `POST /v1/recycle-bin/purge {ids[]}` (owner 2FA; ≤500 records per request, one tx).
 Before the 2FA prompt show record count + "Keeping records required by law is your responsibility."
 
 Purge steps (inside `purge_records(p_account, p_entity, p_ids, p_actor)` SECURITY DEFINER, which **re-checks everything itself**):
@@ -65,7 +74,7 @@ Purge steps (inside `purge_records(p_account, p_entity, p_ids, p_actor)` SECURIT
 5. Insert one `purge_events` row: who, when, count per entity type; no ids/numbers/values.
 6. Inside the same transaction, `purge_records` writes one `purge_cleanup` outbox row per file (`kind=file`, storage key) and per `/srv/support/<case_no>/` folder of cases whose `touched_entity_ids` include a purged id (`kind=support_case`), and tombstones the posting rows it deletes. After commit the API nudges the `purge-files` queue (`purge-drain` job); the worker also drains on boot and every 15 min (`PURGE_DRAIN_CRON`), so a lost job or a crash between commit and enqueue never strands a file. The drain is idempotent: a missing file counts as done; each row sets `done_at` (and `bundle_deleted_at` on the case); a failure increments `attempts` and stores a technical `last_error` code (no paths, no names). A nudged drain that left failures is retried and alerts (`job.purge.drain` warn), alert after 24 h. Paths outside the files/support roots are refused (`storage_key_outside_root`).
 `app_user` has only INSERT/SELECT on `audit_log` (append-only enforced by Postgres) and no DELETE on business tables.
-Edge cases: device offline holding purged record deletes it on next pull; its push of an upsert, delete or restore of a purged id → rejected `deleted {reason: purged}` (tombstone checked inside every push transaction), dropped. Purged trip with gate payment: UI requires deleting+purging both, or keeping the payment as unlinked receipt. Purge is irreversible from the app. What remains: purge event line, the challan number gap, backup copies until the backup window ends.
+Edge cases: device offline holding purged record deletes it on next pull; its push of an upsert, delete or restore of a purged id → rejected `deleted {reason: purged}` (tombstone checked inside every push transaction), dropped. Trips are not purgeable; a gate payment binned with its trip may be purged alone. Purge is irreversible from the app. What remains: purge event line, the challan number gap, backup copies until the backup window ends.
 
 ## §22 Security / ops requirements
 Transport HTTPS only (Cloudflare + Caddy, HSTS); Postgres/Valkey never public. SSH keys only, firewall 80/443 from Cloudflare, 22 from admin IPs, fail2ban. Encrypted disks/volumes/S3. **Tenant isolation**: `account_id` from session in every query + RLS on every table; tests do cross-account reads and must get zero rows (account A's session asking B's ids → 404). Secrets: Zod-validated env at boot, in Coolify; apps hold no DB/storage credentials beyond their role. Files on disk outside any web root; upload/download only through API with tokens valid 5 min (upload) and 10 min (download), checked against role and Hide Money. `audit_log` append-only for all roles; only the purge path deletes from it. Backups: pgBackRest WAL + nightly full to S3 Mumbai, restic nightly for files, weekly VPS snapshot, 30-day retention default, monthly restore test; DR target < 4 h; diag logs not restored (UNLOGGED). Monitoring: Sentry all apps (scrubbed), uptime on `/healthz` `/readyz`, disk/CPU/mem alerts 80%, backup-age alert (WAL > 2 h, nightly > 26 h). pino JSON logs with `account_id, device_id, op_id, trace_id`, no business values, 14 days on disk. Ops alerts: sync push error rate > 2%, OCR failures > 20%, queue lag > 10 min, nightly totals mismatch. Support Phase 1: screen-share with owner present; data fixes only via logged admin script. Releases: migrations backward compatible for one app version. DPDP: owner = data fiduciary; breach notice 72 h (proposed); data deleted 30 days after account closes (incl. diag/support rows and bundle folders).

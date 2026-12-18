@@ -617,3 +617,18 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - [x] The phone's material form: price shown as rupees reads the same paise back (a comma counts as the point); a new material is sent with this plant, an edit sends the name and only what changed so an unsynced phone never rewinds the owner's unit or price; a name-only edit keeps the stored unit, price, phone and village on the server — `apps/mobile/test/units.test.ts`, `apps/api/test/sync-entities.test.ts`
 - [x] A price or unit change (material, or a customer's price) waits while this phone has unsent entries, because the server prices a queued trip when it arrives; a rename or a new material does not wait; an edit with a blank price cannot be saved — `apps/mobile/src/screens/masters.tsx` (guard on `pendingCount`, tested in `packages/sync`), `apps/mobile/test/units.test.ts`
 - [ ] On a phone (new APK): operator edits a customer from Customers → customer → Edit; operator and owner add and edit a material from More → Materials (each row has an Edit button); operator adds and edits a vehicle from More → Vehicles (search by number; a number already in the list is refused); the new material and vehicle appear on New trip after sync
+
+## Trip edit and Bin with permanent audit
+
+- [x] Operator and owner edit any uninvoiced trip of their plant (not only their own) inside the history window: vehicle, customer, material, quantity, weights and pay mode with a reason; ledger, stock, cash and gate payment move in one transaction and `trip.edited` keeps the field diff — `apps/api/test/trip-edit-bin.test.ts`, `apps/api/test/lifecycle.test.ts`
+- [x] Refused: no reason, `other` without a note, accountant, stale version, another plant, outside the window, invoiced (edit and bin) — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Hide Money edits are re-priced by the server and may not send rates; the owner edits rate and discount — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Pay mode: credit → cash/UPI creates the gate payment, partial takes the typed amount (never above the total), cash/UPI → credit removes it — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Move to Bin (operator, owner, partner, Hide Money; not accountant) drops the trip from dashboard, cash book, daily sales, trip list, ledger, stock and payments and reverses the gate payment; the challan number is never reused — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Owner/partner restore with a reason re-applies postings and the same gate payment ids, audit `trip.restored`; operators and Hide Money cannot restore; nobody can purge a trip — `apps/api/test/trip-edit-bin.test.ts`, `apps/api/test/recycle.test.ts`
+- [x] History endpoint lists create, edit (with diff), bin and restore with who, when and why — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Phone `cabin_edit` with a reason; an older app's edit without one applies as `not_given` and shows in Needs Attention; a sync delete with or without a reason bins; phone pull stays consistent through edit, bin and restore — `apps/api/test/trip-edit-bin.test.ts`
+- [x] Partners hold `record.delete`/`record.restore` by default (owner can switch off); operators hold `trip.bin` but not `trip.edit.any` — `packages/shared/test/calc.test.ts`
+- [x] Reason presets and the before/after diff — `packages/shared/test/trip-changes.test.ts`; every reason translated in mr/hi/en — `packages/i18n/test/i18n.test.ts`
+- [x] Web edit body: integer paise and milli, only changed fields, mandatory reason, tare ≤ gross, partial needs an amount — `apps/web/test/trip-edit.test.ts`, `apps/web/test/field-errors.test.tsx`
+- [ ] Mobile full edit and Move to Bin (next slice)

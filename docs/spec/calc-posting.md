@@ -41,6 +41,9 @@ Postings are never hand-edited or updated; on source change the old rows are ret
 | Boulder entry cancelled or deleted | entry postings removed; the paid-now payment stays as a supplier advance | unchanged | estimate reversed |
 | Stock adjustment | — | — | delta |
 | Trip cancelled/rejected | trip postings removed; linked gate payment stays → customer advance unless refund (payment out) recorded | unchanged | sold reversed |
+| Trip edited (reason required) | postings retired and re-derived from the new lines | gate payment follows the pay mode: credit → removed; cash/UPI → one payment of the new total (or the typed amount); cash ↔ UPI switches its method; partial → the typed amount (kept if blank), never above the new total (`gate_exceeds_total`) | re-derived |
+| Trip moved to Bin | trip postings removed; every live gate payment binned with it | gate cash reversed | sold reversed |
+| Trip restored from Bin | postings re-derived | exactly the gate payments binned with the trip restored | re-derived |
 | Invoice issued/cancelled | none (invoice totals = trips' totals) | — | — |
 
 `trips.paid_now_paise` is display/print snapshot only; **`payments` is the only payment posting source**.
