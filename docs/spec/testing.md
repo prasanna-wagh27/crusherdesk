@@ -631,4 +631,6 @@ Run `.github/workflows/android-apk.yml` twice at the same revision. Compare the 
 - [x] Partners hold `record.delete`/`record.restore` by default (owner can switch off); operators hold `trip.bin` but not `trip.edit.any` — `packages/shared/test/calc.test.ts`
 - [x] Reason presets and the before/after diff — `packages/shared/test/trip-changes.test.ts`; every reason translated in mr/hi/en — `packages/i18n/test/i18n.test.ts`
 - [x] Web edit body: integer paise and milli, only changed fields, mandatory reason, tare ≤ gross, partial needs an amount — `apps/web/test/trip-edit.test.ts`, `apps/web/test/field-errors.test.tsx`
-- [ ] Mobile full edit and Move to Bin (next slice)
+- [x] Phone: operators edit any trip of their plant inside the window (not only their own) — vehicle, customer, materials (add/remove lines), quantities, pay mode and gate amount — with a mandatory reason, quantities only so Hide Money holds; one pending edit at a time — `apps/mobile/test/remaining.test.ts`
+- [x] Phone: Move to Bin (red, last in the ⋯ menu) needs a reason, stages a `delete` with it, works for Hide Money and cancelled trips, and drops the trip from today's list at once; refused outside the window, invoiced, or for accountants — `apps/mobile/test/remaining.test.ts`
+- [ ] On a phone (new APK): edit another operator's trip (customer, material, partial payment) and Move a trip to Bin offline, then sync; the owner sees both in the trip History and the Bin on the web

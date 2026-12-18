@@ -9,7 +9,10 @@ import {
   newId,
   normalizeReg,
   type PayMethod,
+  type PayMode,
   roundDiv,
+  TripBinReason,
+  TripEditReason,
 } from "@crusherdesk/shared";
 
 export { isDieselCategory };
@@ -77,21 +80,50 @@ export function tripsInRange(db: LocalDatabase, plant: string, from: string, to:
     );
 }
 
-export function canEndTrip(session: CabinSession, row: ClientRow) {
+/** A trip of the member's plant inside their history window (operators may change any, not only their own). */
+function inReach(session: CabinSession, row: ClientRow, now = new Date()) {
   const member = session.me.membership;
-  const own =
-    row.createdBy === session.me.user.id ||
-    (!row.createdBy &&
-      typeof row.id === "string" &&
-      session.db.one("SELECT id FROM cabin_receipts WHERE id = ?", row.id) !== undefined);
+  const days = member.historyDays;
   return (
     typeof row.plantId === "string" &&
     typeof row.businessDate === "string" &&
     member.plantIds.includes(row.plantId) &&
     !row.invoiceId &&
-    !["billed", "cancelled", "rejected"].includes(String(row.status)) &&
-    (can(member, "trip.edit.any", row.plantId) || (own && can(member, "trip.edit.own", row.plantId)))
+    String(row.status) !== "billed" &&
+    (days === null || days === undefined || row.businessDate >= addDays(businessDateIST(now), -(days - 1)))
   );
+}
+
+export function canEndTrip(session: CabinSession, row: ClientRow, now = new Date()) {
+  const member = session.me.membership;
+  return (
+    inReach(session, row, now) &&
+    !["cancelled", "rejected"].includes(String(row.status)) &&
+    (can(member, "trip.edit.any", String(row.plantId)) || can(member, "trip.edit.own", String(row.plantId)))
+  );
+}
+
+/** Move to Bin: operators and owners alike, with trip.bin at the plant; cancelled trips too. */
+export function canBinTrip(session: CabinSession, row: ClientRow, now = new Date()) {
+  return inReach(session, row, now) && can(session.me.membership, "trip.bin", String(row.plantId));
+}
+
+/**
+ * Stages the trip's delete with its reason. The server bins it (reversing any gate payment) and the
+ * row leaves every list here at once; only the owner restores it, from the web Bin.
+ */
+export function binCabinTrip(session: CabinSession, id: string, reason: { code: string; note?: string }) {
+  const trip = readLocalRow(session.db, "trips", id);
+  if (!trip || !canBinTrip(session, trip)) throw new TripIssue("cabin.cannotChange");
+  const parsed = TripBinReason.safeParse(reason);
+  if (!parsed.success) throw new TripIssue("tripChange.pickReason");
+  stageOperation(session.db, {
+    entity: "trips",
+    entityId: id,
+    action: "delete",
+    baseVersion: typeof trip.version === "number" ? trip.version : null,
+    payload: { reason: parsed.data },
+  });
 }
 
 export async function endTrip(
@@ -114,19 +146,21 @@ export async function endTrip(
 }
 
 export function cabinEditItems(db: LocalDatabase, id: string) {
-  const rows = db.all<{ id: string; name: string; unit: string; quantity: number }>(
-    "SELECT id, material_name AS name, unit, qty_milli AS quantity FROM trip_items WHERE trip_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
+  const rows = db.all<{ id: string; materialId: string; name: string; unit: string; quantity: number }>(
+    `SELECT id, material_id AS materialId, material_name AS name, unit, qty_milli AS quantity FROM trip_items
+     WHERE trip_id = ? AND deleted_at IS NULL ORDER BY created_at, id`,
     id,
   );
   if (rows.length) return rows;
   const receipt = receiptOf(db, id);
-  const lines = receipt?.payload.items as { id: string }[] | undefined;
+  const lines = receipt?.payload.items as { id: string; material_id: string }[] | undefined;
   if (!receipt || !lines) return [];
   return receipt.slip.items.flatMap((item, index) =>
     lines[index]
       ? [
           {
             id: lines[index].id,
+            materialId: lines[index].material_id,
             name: item.materialName,
             unit: item.unit,
             quantity: item.qtyMilli,
@@ -136,12 +170,42 @@ export function cabinEditItems(db: LocalDatabase, id: string) {
   );
 }
 
-export function editCabinTrip(session: CabinSession, id: string, quantities: Record<string, string>) {
+/** Customers and this plant's materials, for the edit sheet's pickers. */
+export function editChoices(db: LocalDatabase, plantId: string, language: string) {
+  return {
+    parties: db.all<{ id: string; name: string }>(
+      "SELECT id, name FROM parties WHERE deleted_at IS NULL AND active = 1 AND type = 'customer' ORDER BY name",
+    ),
+    materials: db.all<{ id: string; name: string; unit: string }>(
+      `SELECT id, CASE WHEN ? = 'en' THEN coalesce(name_en, name_mr) ELSE name_mr END AS name, sell_unit AS unit
+       FROM materials WHERE deleted_at IS NULL AND active = 1 AND (plant_id IS NULL OR plant_id = ?) ORDER BY name`,
+      language,
+      plantId,
+    ),
+  };
+}
+
+export interface CabinEdit {
+  /** Normalised plate; undefined keeps the saved one. */
+  vehicleReg?: string;
+  party?: { id: string; name: string };
+  /** Saved lines keep their id; a line without one is added. Quantities as typed. */
+  lines: { id?: string; materialId: string; quantity: string }[];
+  payMode?: PayMode;
+  /** Rupees paid at the gate (partial, or a changed cash/UPI amount); blank lets the server use the total. */
+  gate?: string;
+  reason: { code: string; note?: string };
+}
+
+/**
+ * Stages a full cabin edit (vehicle, customer, materials and quantities, payment) with its mandatory
+ * reason. Prices are the server's: the edit carries quantities only, so Hide Money holds.
+ */
+export function editCabinTrip(session: CabinSession, id: string, edit: CabinEdit) {
   const trip = readLocalRow(session.db, "trips", id);
   if (!trip || !canEndTrip(session, trip)) throw new TripIssue("cabin.cannotChange");
-  const items = cabinEditItems(session.db, id);
   if (
-    !items.length ||
+    !cabinEditItems(session.db, id).length ||
     session.db.one(
       `SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ?
     AND state = 'pending' AND json_type(payload, '$.cabin_edit') IS NOT NULL`,
@@ -149,6 +213,16 @@ export function editCabinTrip(session: CabinSession, id: string, quantities: Rec
     )
   )
     throw new TripIssue("cabin.cannotChange");
+  const reason = TripEditReason.safeParse(edit.reason);
+  if (!reason.success) throw new TripIssue("tripChange.pickReason");
+  if (!edit.lines.length || edit.lines.length > 10 || edit.lines.some((l) => !l.materialId))
+    throw new TripIssue("tripChange.material");
+  const reg = edit.vehicleReg === undefined ? undefined : normalizeReg(edit.vehicleReg);
+  if (reg !== undefined && !reg) throw new TripIssue("tripChange.vehicle");
+  const mode = edit.payMode ?? (trip.payMode as PayMode | undefined);
+  const gate = mode === "credit" || !edit.gate?.trim() ? undefined : positive(edit.gate, 2);
+  if (mode === "partial" && gate === undefined && edit.payMode && edit.payMode !== trip.payMode)
+    throw new TripIssue("tripChange.gateAmount");
   stageOperation(session.db, {
     entity: "trips",
     entityId: id,
@@ -156,11 +230,22 @@ export function editCabinTrip(session: CabinSession, id: string, quantities: Rec
     baseVersion: typeof trip.version === "number" ? trip.version : null,
     payload: {
       cabin_edit: {
-        items: items.map((item) => ({
-          id: item.id,
-          qty_milli: quantities[item.id] === undefined ? item.quantity : positive(quantities[item.id]!, 3),
+        items: edit.lines.map((line) => ({
+          ...(line.id ? { id: line.id } : {}),
+          material_id: line.materialId,
+          qty_milli: positive(line.quantity, 3),
         })),
+        ...(reg !== undefined && reg !== trip.vehicleReg ? { vehicle_id: null, vehicle_reg: reg } : {}),
+        ...(edit.party && edit.party.id !== trip.partyId ? { party_id: edit.party.id, site_id: null } : {}),
+        ...(edit.payMode && edit.payMode !== trip.payMode ? { pay_mode: edit.payMode } : {}),
+        ...(gate === undefined ? {} : { gate_payment: { amount_paise: gate } }),
+        reason: reason.data,
       },
+    },
+    optimisticRow: {
+      ...(reg !== undefined ? { vehicleReg: reg } : {}),
+      ...(edit.party ? { partyId: edit.party.id, partyName: edit.party.name } : {}),
+      ...(edit.payMode ? { payMode: edit.payMode } : {}),
     },
   });
 }
