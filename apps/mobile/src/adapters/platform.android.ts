@@ -50,7 +50,8 @@ export const databases: DatabasePort = {
   async wipe(device) {
     const images = folder(device);
     if (images.exists) images.delete();
-    if (new File(defaultDatabaseDirectory as string, name(device)).exists)
+    // expo-sqlite gives a bare path; expo-file-system needs a file:// URI or it throws "URI is not absolute".
+    if (new File(`file://${defaultDatabaseDirectory}`, name(device)).exists)
       await deleteDatabaseAsync(name(device));
   },
 };
