@@ -1,5 +1,6 @@
 import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, canEditCustomer, formatReg } from "@crusherdesk/shared";
+import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
@@ -58,18 +59,17 @@ import { byDate, dayLabel } from "../core/dates.ts";
 import type { Engine, EngineState } from "../core/engine.ts";
 import {
   cabinEditItems,
+  canBinTrip,
   canEndTrip,
   canReadBalances,
   customerPdf,
   customerTab,
-  editCabinTrip,
   endedTrip,
   endTrip,
   findUnsigned,
   type lookupUnsigned,
   matchesLedgerTab,
   netToday,
-  numberKeyboard,
   operationMessage,
   ownerDashboard,
   ownerSections,
@@ -85,6 +85,7 @@ import {
 import type { CabinSession } from "../core/session.ts";
 import type { Plant, Receipt } from "../core/trip.ts";
 import { CustomerEditor, RateEditor } from "./masters.tsx";
+import { TripBinSheet, TripEditSheet } from "./trip-change.tsx";
 
 export type EntryProps = Props & { photos: boolean; onSaved: (message: string, boulderId?: string) => void };
 interface Props {
@@ -171,8 +172,7 @@ export function TodayScreen({
   const [target, setTarget] = useState<{ id: string; kind: "cancel" | "reject" }>();
   const [reason, setReason] = useState("");
   const [editing, setEditing] = useState<string>();
-  const [quantities, setQuantities] = useState<Record<string, string>>({});
-  const editItems = editing ? cabinEditItems(session.db, editing) : [];
+  const [binning, setBinning] = useState<string>();
   const { busy, notice, run } = useOperation(t);
   const { live, unprinted } = tripCounts(entries);
   function open(id: string, kind: "cancel" | "reject") {
@@ -344,7 +344,7 @@ export function TodayScreen({
                 {printer && editWaiting && receipt && (
                   <Notice flat tone="secondary" text={t("cabin.printAfterEdit")} />
                 )}
-                {openRow && (canPrint || canEndTrip(session, row)) && (
+                {openRow && (canPrint || canEndTrip(session, row) || canBinTrip(session, row)) && (
                   <View style={kit.pair}>
                     {canPrint && receipt && (
                       <CabinButton
@@ -356,7 +356,7 @@ export function TodayScreen({
                         style={kit.grow}
                       />
                     )}
-                    {canEndTrip(session, row) && (
+                    {(canEndTrip(session, row) || canBinTrip(session, row)) && (
                       <CabinButton
                         title={`⋯ ${t("nav.more")}`}
                         label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
@@ -373,50 +373,50 @@ export function TodayScreen({
       ))}
       {entries.length > limit && <CabinButton title={t("nav.more")} onPress={() => setLimit(limit + 40)} />}
       {menu && (
-        <CabinSheet t={t} title={t("nav.more")} onClose={() => setMenu(undefined)}>
-          {cabinEditItems(session.db, menu).length > 0 && (
-            <CabinButton
-              title={t("web.work.edit")}
-              onPress={() => {
-                setQuantities({});
-                setEditing(menu);
-                setMenu(undefined);
-              }}
-            />
-          )}
-          <CabinButton title={t("cabin.cancelTrip")} onPress={() => open(menu, "cancel")} />
-          {plant.rejectedLoadTracking && (
-            <CabinButton title={t("cabin.returnLoad")} onPress={() => open(menu, "reject")} />
-          )}
-        </CabinSheet>
+        <TripMenu
+          t={t}
+          session={session}
+          id={menu}
+          rejectedLoads={!!plant.rejectedLoadTracking}
+          onClose={() => setMenu(undefined)}
+          onEdit={() => {
+            setEditing(menu);
+            setMenu(undefined);
+          }}
+          onEnd={(kind) => open(menu, kind)}
+          onBin={() => {
+            setBinning(menu);
+            setMenu(undefined);
+          }}
+        />
       )}
       {editing && (
-        <CabinSheet t={t} title={t("web.work.edit")} onClose={() => setEditing(undefined)}>
-          {editItems.map((line) => (
-            <FormField
-              key={line.id}
-              label={`${line.name} · ${t(`units.${line.unit}`)}`}
-              value={quantities[line.id] ?? String(line.quantity / 1000)}
-              set={(value) => setQuantities((current) => ({ ...current, [line.id]: value }))}
-              keyboard={numberKeyboard(3)}
-              big
-            />
-          ))}
-          {notice}
-          <CabinButton
-            tone="primary"
-            title={t("cabin.save")}
-            disabled={busy}
-            onPress={() =>
-              run(() => {
-                editCabinTrip(session, editing, quantities);
-                setEditing(undefined);
-                engine.update();
-                void engine.tick();
-              })
-            }
-          />
-        </CabinSheet>
+        <TripEditSheet
+          t={t}
+          session={session}
+          id={editing}
+          plantId={plant.id}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => {
+            setEditing(undefined);
+            engine.update();
+            void engine.tick();
+          }}
+        />
+      )}
+      {binning && (
+        <TripBinSheet
+          t={t}
+          session={session}
+          id={binning}
+          onClose={() => setBinning(undefined)}
+          onBinned={() => {
+            setBinning(undefined);
+            setExpanded(undefined);
+            engine.update();
+            void engine.tick();
+          }}
+        />
       )}
       {target && (
         <CabinSheet
@@ -444,6 +444,42 @@ export function TodayScreen({
         </CabinSheet>
       )}
     </Page>
+  );
+}
+
+/** The trip's ⋯ menu: Edit, Cancel, Return load (live trips) and Move to Bin (red, last). */
+function TripMenu({
+  t,
+  session,
+  id,
+  rejectedLoads,
+  onClose,
+  onEdit,
+  onEnd,
+  onBin,
+}: {
+  t: T;
+  session: Props["session"];
+  id: string;
+  rejectedLoads: boolean;
+  onClose: () => void;
+  onEdit: () => void;
+  onEnd: (kind: "cancel" | "reject") => void;
+  onBin: () => void;
+}) {
+  const row = readLocalRow(session.db, "trips", id);
+  const live = !!row && canEndTrip(session, row);
+  return (
+    <CabinSheet t={t} title={t("nav.more")} onClose={onClose}>
+      {live && cabinEditItems(session.db, id).length > 0 && (
+        <CabinButton title={t("web.work.edit")} onPress={onEdit} />
+      )}
+      {live && <CabinButton title={t("cabin.cancelTrip")} onPress={() => onEnd("cancel")} />}
+      {live && rejectedLoads && <CabinButton title={t("cabin.returnLoad")} onPress={() => onEnd("reject")} />}
+      {!!row && canBinTrip(session, row) && (
+        <CabinButton tone="danger" title={t("tripChange.binConfirm")} onPress={onBin} />
+      )}
+    </CabinSheet>
   );
 }
 

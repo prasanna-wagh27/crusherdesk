@@ -2,13 +2,15 @@ import { type ApiClient, createApiClient, type Me } from "@crusherdesk/api-clien
 import { newId } from "@crusherdesk/shared";
 import { pendingCount, readLocalRow, recordDiagnostics, storeNumberBlocks } from "@crusherdesk/sync";
 import { gunzipSync, strFromU8 } from "fflate";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openMemory } from "../../../packages/local-db/test/sqlite.ts";
 import { addMedia, queueCase, sendCases, supportWhen, syncMedia } from "../src/core/background.ts";
 import { catalog, installCabinTables } from "../src/core/catalog.ts";
 import { cabinEngine } from "../src/core/engine.ts";
 import {
+  binCabinTrip,
   boulderTare,
+  canBinTrip,
   canEndTrip,
   canReadBalances,
   cashKinds,
@@ -161,9 +163,9 @@ it("lists a synced slip with its current lines and queues a reprint without send
   recordPrint(db(), receipt, "trace", now);
   expect(receiptOf(db(), tripId)).toMatchObject({ reprints: 3, status: "printed" });
   expect(operations()).toEqual([{ entity: "trips", body: { print_only: true } }]);
-  expect(canEndTrip(session(), entry!.row)).toBe(true);
+  expect(canEndTrip(session(), entry!.row, now)).toBe(true);
   db().replace("day_closings", { id: "close", plantId, businessDate: "2026-12-05" });
-  expect(canEndTrip(session(), entry!.row)).toBe(true); // a counted day never locks
+  expect(canEndTrip(session(), entry!.row, now)).toBe(true); // a counted day never locks
 });
 
 it("persists QR contents offline and exposes the new pass to the trip picker before sync", () => {
@@ -368,16 +370,37 @@ it("looks up a cached unsigned challan offline and queues trip changes with thei
     createdBy: "driver",
     challanNo: "P1NR-001-000001",
   });
-  db().replace("trip_items", { id: "line", tripId, qtyMilli: 1000, unit: "brass", materialName: "Stone" });
+  db().replace("trip_items", {
+    id: "line",
+    tripId,
+    materialId: "stone",
+    qtyMilli: 1000,
+    unit: "brass",
+    materialName: "Stone",
+  });
   await expect(findUnsigned(cabin, "p1nr-001-000001")).resolves.toMatchObject({
     id: tripId,
     items: [{ qty_milli: 1000, material_name: "Stone" }],
   });
   expect(cabin.api.lookupTrip).not.toHaveBeenCalled();
-  editCabinTrip(cabin, tripId, { line: "2.5" });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  editCabinTrip(cabin, tripId, {
+    lines: [{ id: "line", materialId: "stone", quantity: "2.5" }],
+    reason: { code: "wrong_quantity" },
+  });
   await endTrip(cabin, tripId, "reject", "Wrong site");
+  vi.useRealTimers();
   expect(operations()).toEqual([
-    { entity: "trips", body: { cabin_edit: { items: [{ id: "line", qty_milli: 2500 }] } } },
+    {
+      entity: "trips",
+      body: {
+        cabin_edit: {
+          items: [{ id: "line", material_id: "stone", qty_milli: 2500 }],
+          reason: { code: "wrong_quantity" },
+        },
+      },
+    },
     { entity: "trips", body: { trip_end: { kind: "reject", reason: "Wrong site" } } },
   ]);
   expect(readLocalRow(db(), "trips", tripId)?.status).toBe("rejected");
@@ -1039,4 +1062,114 @@ it("separates payments, daily expenses and handovers across sync and IST midnigh
   expect(cashLog(session(), plantId, "out", day, day)).toEqual([]);
   expect(cashLog(session("operator", true), plantId, "expense", day, day)).toEqual([]);
   expect(() => cashLog(owner, "other", "expense", day, day)).toThrow("cabin.forbidden");
+});
+
+describe("trip edit and Move to Bin on the phone", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(now);
+    db().replace("trips", {
+      id: tripId,
+      plantId,
+      status: "printed",
+      businessDate: "2026-12-05",
+      version: 3,
+      vehicleReg: "MH12AB1234",
+      partyId: "c1",
+      partyName: "Buyer",
+      payMode: "credit",
+      createdBy: "another-phone",
+      challanNo: "P1N--001-000009",
+      deviceAt: now.toISOString(),
+    });
+    db().replace("trip_items", {
+      id: "line",
+      tripId,
+      materialId: "stone",
+      qtyMilli: 1000,
+      unit: "brass",
+      materialName: "Stone",
+    });
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("lets an operator fully edit a trip another phone entered, with a reason", () => {
+    const row = readLocalRow(db(), "trips", tripId)!;
+    expect(canEndTrip(session(), row, now)).toBe(true);
+    expect(() =>
+      editCabinTrip(session(), tripId, {
+        lines: [{ id: "line", materialId: "stone", quantity: "2" }],
+        reason: { code: "other" },
+      }),
+    ).toThrow("tripChange.pickReason");
+    editCabinTrip(session(), tripId, {
+      vehicleReg: "mh 12 zz 9999",
+      party: { id: "c2", name: "Other buyer" },
+      lines: [
+        { id: "line", materialId: "dust", quantity: "2" },
+        { materialId: "stone", quantity: "0.5" },
+      ],
+      payMode: "partial",
+      gate: "500",
+      reason: { code: "wrong_party", note: "typed wrong" },
+    });
+    expect(operations()).toEqual([
+      {
+        entity: "trips",
+        body: {
+          cabin_edit: {
+            items: [
+              { id: "line", material_id: "dust", qty_milli: 2000 },
+              { material_id: "stone", qty_milli: 500 },
+            ],
+            vehicle_id: null,
+            vehicle_reg: "MH12ZZ9999",
+            party_id: "c2",
+            site_id: null,
+            pay_mode: "partial",
+            gate_payment: { amount_paise: 50000 },
+            reason: { code: "wrong_party", note: "typed wrong" },
+          },
+        },
+      },
+    ]);
+    expect(readLocalRow(db(), "trips", tripId)).toMatchObject({
+      partyName: "Other buyer",
+      payMode: "partial",
+    });
+    // One edit waits at a time.
+    expect(() =>
+      editCabinTrip(session(), tripId, {
+        lines: [{ id: "line", materialId: "stone", quantity: "1" }],
+        reason: { code: "wrong_quantity" },
+      }),
+    ).toThrow("cabin.cannotChange");
+  });
+
+  it("refuses trips outside the history window, invoiced trips and accountants", () => {
+    const row = readLocalRow(db(), "trips", tripId)!;
+    expect(canEndTrip(session(), row, new Date("2026-12-09T08:00:00Z"))).toBe(false);
+    expect(canBinTrip(session(), row, new Date("2026-12-09T08:00:00Z"))).toBe(false);
+    expect(canEndTrip(session(), { ...row, invoiceId: "inv" }, now)).toBe(false);
+    expect(canBinTrip(session(), { ...row, invoiceId: "inv" }, now)).toBe(false);
+    expect(canBinTrip(session("accountant"), row, now)).toBe(false);
+    expect(canEndTrip(session("accountant"), row, now)).toBe(false);
+    // Cancelled trips cannot be edited but can still go to the Bin.
+    expect(canEndTrip(session(), { ...row, status: "cancelled" }, now)).toBe(false);
+    expect(canBinTrip(session(), { ...row, status: "cancelled" }, now)).toBe(true);
+  });
+
+  it("moves a trip to the Bin with a reason (Hide Money too) and drops it from today's list", () => {
+    expect(() => binCabinTrip(session(), tripId, { code: "" })).toThrow("tripChange.pickReason");
+    expect(todayTrips(db(), plantId, now)).toHaveLength(1);
+    binCabinTrip(session("operator", true), tripId, { code: "duplicate_entry" });
+    expect(
+      db().all<{ action: string; payload: string; base_version: number }>(
+        "SELECT action, payload, base_version FROM outbox",
+      ),
+    ).toEqual([
+      { action: "delete", payload: JSON.stringify({ reason: { code: "duplicate_entry" } }), base_version: 3 },
+    ]);
+    expect(todayTrips(db(), plantId, now)).toHaveLength(0);
+  });
 });
