@@ -1,4 +1,4 @@
-import { apiQuery, apiQueryKey } from "@crusherdesk/api-client/query";
+import { apiQuery } from "@crusherdesk/api-client/query";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import {
@@ -18,7 +18,7 @@ import { allowed } from "@/lib/identity.ts";
 import { usePlant } from "@/lib/plant.tsx";
 import { useReady } from "@/lib/session.tsx";
 import { Rows } from "../records.tsx";
-import { ReasonFields, reasonOf, TripHistoryPanel } from "../trips/trip-change.tsx";
+import { ReasonFields, reasonOf, refreshAfterTripChange, TripHistoryPanel } from "../trips/trip-change.tsx";
 
 export function RecycleScreen() {
   const t = useT();
@@ -41,11 +41,7 @@ export function RecycleScreen() {
   const selection = rows.filter((row) => selected.includes(row.id));
   const ids = selection.map((r) => r.id);
   const refresh = async (message: string) => {
-    await Promise.all(
-      [["bin"], ["trips"], ["masters"], ["reports"], ["cashbook"], ["closing"], ["dashboard"]].map((key) =>
-        cache.invalidateQueries({ queryKey: apiQueryKey(api, key) }),
-      ),
-    );
+    await refreshAfterTripChange(cache, api);
     setSelected([]);
     toast.show(message);
   };

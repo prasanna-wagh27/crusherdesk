@@ -98,3 +98,19 @@ it("refuses a missing reason, Other without a note, tare above gross, a bad rate
   const kept = tripEditBody(trip, form({ ...filled, "rate-item-1": "" }), picks, true);
   expect(kept.changes.items[0]).not.toHaveProperty("rate_paise");
 });
+
+it("names a missing customer and a line without a material", () => {
+  const error = (() => {
+    try {
+      tripEditBody(
+        trip,
+        form(filled),
+        { ...picks, partyId: "", lines: [{ key: "item-1", id: "item-1", materialId: "" }] },
+        true,
+      );
+    } catch (e) {
+      return e as { details: { fields: string[] } };
+    }
+  })();
+  expect(error?.details.fields).toEqual(["party_id", "material-item-1"]);
+});
