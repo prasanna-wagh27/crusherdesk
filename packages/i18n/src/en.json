@@ -55,6 +55,7 @@
   "mobile.updated": "Saved. Refreshing records…",
   "mobile.filters": "Filters",
   "mobile.duplicate": "This phone number is already in use",
+  "mobile.vehicleExists": "This vehicle number is already in the list",
   "cabin.noPrint": "Use without a printer",
   "cabin.credits": "Credits",
   "cabin.customDates": "Custom dates",

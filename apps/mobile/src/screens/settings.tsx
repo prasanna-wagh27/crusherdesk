@@ -284,6 +284,8 @@ const menuIcons: Record<string, IconName> = {
   cash: "credit-card",
   diesel: "droplet",
   royalty: "layers",
+  materials: "package",
+  vehicles: "truck",
   settings: "settings",
   support: "help-circle",
 };

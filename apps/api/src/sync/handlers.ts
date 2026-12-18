@@ -9,6 +9,7 @@ import {
   can,
   canEditCustomer,
   canEditMaterial,
+  canEditVehicle,
   canSetCustomerRate,
   exceedsCreditLimit,
   FreightRateBasis,
@@ -459,8 +460,9 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const existing = await findRow(tx, t, accountId, op.entity_id);
   const restricted = spec.perm && ![spec.perm].flat().some((action) => can(member, action));
   if (restricted && op.entity === "materials" && member.role === "operator") {
-    // Cabin operators: name, unit and price of a material bound to a plant where they enter trips.
-    // The plant is the stored one on an edit (a material never moves); every other field is the owner's.
+    // Cabin operators: name, unit and price of a material of a plant where they enter trips, or of an
+    // all-plant one (edit only: they add materials to a plant). The plant is the stored one on an edit
+    // (a material never moves); every other field is the owner's.
     const p = parse(MaterialPayload, op.payload);
     const plantId = existing ? (existing.plantId as string | null) : (p.plant_id ?? null);
     const ownerOnly = [
@@ -474,7 +476,7 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
       p.active,
     ];
     if (
-      !plantId ||
+      (!plantId && !existing) ||
       (p.plant_id !== undefined && p.plant_id !== plantId) ||
       ownerOnly.some((v) => v !== undefined) ||
       !canEditMaterial(member, plantId)
@@ -562,7 +564,8 @@ async function upsertMaster(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     !spec.perm &&
     !can(member, "settings") &&
     existing.createdBy !== userId &&
-    !customerContactEdit(member, op, existing)
+    !customerContactEdit(member, op, existing) &&
+    !(op.entity === "vehicles" && canEditVehicle(member))
   )
     throw new AppError("forbidden");
   const [updated] = await tx

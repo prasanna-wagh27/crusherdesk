@@ -251,7 +251,7 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
       op("materials", { plant_id: plants.main, name_mr: "Off", active: false }),
       edit({ name_mr: "GST", gst_bp: 1800 }, renamed.version as number),
       edit({ name_mr: "Moved", plant_id: plants.bulk }, renamed.version as number),
-      op("materials", { name_mr: "Renamed all-plant" }, { entity_id: allPlants, base_version: 1 }),
+      op("materials", { name_mr: "All-plant HSN", hsn: "2517" }, { entity_id: allPlants, base_version: 1 }),
     ];
     for (const o of refused)
       expect(await first(op1, o)).toMatchObject({ status: "rejected", code: "forbidden" });
@@ -260,6 +260,39 @@ describe("masters over sync: materials, sites, rates, freight rates", () => {
     ).toMatchObject({ code: "forbidden" });
     expect(await count("materials", `id = '${allPlants}' and name_mr = 'All-plant Stone'`)).toBe(1);
     expect(await sum("materials", "gst_bp", `id = '${mine.entity_id}'`)).toBe(500);
+
+    // An all-plant material: name, unit and price, like their own (the plant stays all-plant).
+    const shared = op(
+      "materials",
+      { name_mr: "सर्व प्लांट खडी", sell_unit: "ton", default_rate_paise: 90_000 },
+      { entity_id: allPlants, base_version: 1 },
+    );
+    expect(await first(op1, shared)).toMatchObject({ status: "applied" });
+    expect(
+      await count(
+        "materials",
+        `id = '${allPlants}' and plant_id is null and name_mr = 'सर्व प्लांट खडी' and sell_unit = 'ton' and default_rate_paise = 90000`,
+      ),
+    ).toBe(1);
+  });
+
+  it("operators edit any vehicle's number, ownership, capacity and tare; Hide Money operators too", async () => {
+    const reg = (n: string) => `MH12VE${n}`;
+    const id = await seedVehicle(h, T, reg("0001"));
+    const edit = (version: number) =>
+      op(
+        "vehicles",
+        { reg_no: reg("0009"), owner_type: "hired", capacity_brass_milli: 4_500, tare_kg: 7_200 },
+        { entity_id: id, base_version: version },
+      );
+    expect(await first(op1, edit(1))).toMatchObject({ status: "applied" });
+    expect(
+      await count(
+        "vehicles",
+        `id = '${id}' and reg_no = '${reg("0009")}' and owner_type = 'hired' and capacity_brass_milli = 4500 and tare_kg = 7200`,
+      ),
+    ).toBe(1);
+    expect(await first(opHM, edit(2))).toMatchObject({ status: "applied" });
   });
 
   it("operators correct any customer's name, phone and village; GSTIN, credit and type stay with the owner", async () => {

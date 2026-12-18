@@ -55,6 +55,7 @@
   "mobile.updated": "सेव्ह झाले. नोंदी अद्ययावत होत आहेत…",
   "mobile.filters": "फिल्टर",
   "mobile.duplicate": "हा नंबर आधीच वापरात आहे",
+  "mobile.vehicleExists": "हा गाडी नंबर यादीत आधीच आहे",
   "cabin.noPrint": "प्रिंटरशिवाय वापरा",
   "cabin.credits": "जमा",
   "cabin.customDates": "तारीख निवडा",

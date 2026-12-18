@@ -13,7 +13,7 @@ import {
   producedBrassMilli,
   type RateCandidate,
 } from "../src/calc.ts";
-import { can, canEditCustomer, canEditMaterial } from "../src/permissions.ts";
+import { can, canEditCustomer, canEditMaterial, canEditVehicle } from "../src/permissions.ts";
 
 const item = (over: Partial<PricingItemInput> = {}): PricingItemInput => ({
   qtyMilli: 3500,
@@ -225,11 +225,12 @@ describe("permissions", () => {
     expect(canEditCustomer({ role: "accountant" })).toBe(false);
   });
 
-  it("material edits: settings holders anywhere, operators only at their trip plants, never Hide Money", () => {
+  it("material edits: settings holders anywhere, operators at their trip plants and all-plant, never Hide Money", () => {
     const operator = { role: "operator" as const, hideMoney: false };
     expect(canEditMaterial({ role: "owner", hideMoney: false }, null)).toBe(true);
     expect(canEditMaterial(operator, "plant-a")).toBe(true);
-    expect(canEditMaterial(operator, null)).toBe(false); // all-plant materials stay with the owner
+    expect(canEditMaterial(operator, null)).toBe(true); // all-plant: edit only, the server refuses adding one
+    expect(canEditMaterial({ ...operator, permissions: { "trip.create": false } }, null)).toBe(false);
     expect(
       canEditMaterial(
         { ...operator, permissions: { plants: { "plant-a": { "trip.create": false } } } },
@@ -241,6 +242,15 @@ describe("permissions", () => {
     expect(canEditMaterial({ role: "partner", hideMoney: true, permissions: { settings: true } }, null)).toBe(
       false,
     );
+  });
+
+  it("vehicle edits: settings holders and operators who enter trips", () => {
+    expect(canEditVehicle({ role: "owner" })).toBe(true);
+    expect(canEditVehicle({ role: "operator" })).toBe(true);
+    expect(canEditVehicle({ role: "operator", permissions: { "trip.create": false } })).toBe(false);
+    expect(canEditVehicle({ role: "partner" })).toBe(false);
+    expect(canEditVehicle({ role: "partner", permissions: { settings: true } })).toBe(true);
+    expect(canEditVehicle({ role: "accountant" })).toBe(false);
   });
 });
 
