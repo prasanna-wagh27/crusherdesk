@@ -24,6 +24,7 @@ import {
   parseChallanNo,
   RateType,
   SERVER_SERIES_CODE,
+  TRIP_AUDIT,
   UnitCode,
   VehicleOwner,
 } from "@crusherdesk/shared";
@@ -35,6 +36,16 @@ import { saveFuelEntry } from "../fuel/entries.ts";
 import { historyStart, type Member } from "../member.ts";
 import { plantWorkflows, requireProof } from "../plants/workflows.ts";
 import { leaveTrip, ReasonBody } from "../trips/lifecycle.ts";
+import {
+  binTripTx,
+  changeMeta,
+  editDiff,
+  opReason,
+  type PreparedEdit,
+  prepareEdit,
+  restoreTripTx,
+  syncGatePayment,
+} from "../trips/trip-changes.ts";
 import {
   activeParty,
   assertNoHiddenMoney,
@@ -602,63 +613,11 @@ const SyncTripPayload = TripInput.extend({
   reprint_count: z.number().int().min(0).max(99).default(0),
   /** Storage on the phone paused photos, so a required photo was waived (flagged for the owner). */
   photo_skipped: z.literal(true).optional(),
+  /** Web-only remark (never printed); a device that does not send it keeps the saved one. */
+  note: z.string().trim().max(300).nullish(),
 });
 
 type TripRow = typeof schema.trips.$inferSelect;
-const WebTripEdit = z
-  .object({
-    items: z
-      .array(z.object({ id: z.uuid(), qty_milli: positive, rate_paise: money.optional() }))
-      .min(1)
-      .max(10),
-    gross_kg: positive.optional(),
-    tare_kg: positive.optional(),
-    discount_paise: money.optional(),
-  })
-  .strict();
-
-async function webEditPayload(tx: Tx, member: Member, trip: TripRow, changes: unknown) {
-  const edit = parse(WebTripEdit, changes);
-  if (
-    member.hideMoney &&
-    (edit.discount_paise !== undefined || edit.items.some((i) => i.rate_paise !== undefined))
-  )
-    throw new AppError("forbidden", { reason: "hide_money" });
-  const lines = (await tripItems(tx, member.accountId, trip.id)).filter((i) => !i.deletedAt);
-  const byId = new Map(edit.items.map((i) => [i.id, i]));
-  if (byId.size !== lines.length || edit.items.length !== lines.length || !lines.every((i) => byId.has(i.id)))
-    throw new AppError("stale_preview");
-  return {
-    plant_id: trip.plantId,
-    vehicle_id: trip.vehicleId ?? undefined,
-    vehicle_reg: trip.vehicleReg ?? undefined,
-    customer_vehicle: !trip.vehicleId && !trip.vehicleReg ? true : undefined,
-    party_id: trip.partyId,
-    site_id: trip.siteId ?? undefined,
-    gross_kg: edit.gross_kg ?? trip.grossKg ?? undefined,
-    tare_kg: edit.tare_kg ?? trip.tareKg ?? undefined,
-    items: lines.map((i) => ({ ...byId.get(i.id)!, material_id: i.materialId, unit: i.unit })),
-    discount_paise: edit.discount_paise ?? trip.discountPaise,
-    freight: {
-      basis: trip.freightBasis,
-      payee: trip.freightPayee ?? undefined,
-      transporter_id: trip.transporterId ?? undefined,
-      unit: trip.freightUnit ?? undefined,
-      km_x10: trip.freightKmX10 ?? undefined,
-      rate_paise: trip.freightRatePaise ?? undefined,
-      amount_paise: trip.freightBasis === "fixed" ? trip.freightAmountPaise : undefined,
-      billed: trip.freightBilled,
-    },
-    pay_mode: trip.payMode,
-    paid_now_paise: trip.paidNowPaise,
-    royalty_pass_id: trip.royaltyPassId,
-    device_at: trip.deviceAt.toISOString(),
-    challan_no: trip.challanNo,
-    status: trip.status,
-    reprint_count: trip.reprintCount,
-  };
-}
-
 const STATUS_RANK: Record<string, number> = { entered: 0, printed: 1, signed: 2 };
 
 /**
@@ -754,16 +713,20 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op, fill?: RateFill): Promise<
   const cabinEdit = op.payload.cabin_edit !== undefined;
   const webEdit = op.payload.web_edit ?? op.payload.cabin_edit;
   let body: unknown = op.payload;
+  let prepared: PreparedEdit | undefined;
   if (webEdit !== undefined) {
-    if (!existing || !member.plantIds.includes(existing.plantId))
-      throw new AppError("not_found", { entity: "trip" });
+    if (!existing || existing.deletedAt || !member.plantIds.includes(existing.plantId))
+      throw new AppError(existing?.deletedAt ? "deleted" : "not_found", { entity: "trip" });
     await assertTripEditable(tx, member, existing);
     if (
       existing.version !== op.base_version &&
       !(cabinEdit && op.base_version === null && member.deviceCode && existing.deviceId === member.deviceId)
     )
       throw new AppError("stale_preview");
-    body = await webEditPayload(tx, member, existing, webEdit);
+    prepared = await prepareEdit(tx, member, existing, webEdit);
+    // The server re-pricing a ₹0 load for a customer's first rate is not a person's edit.
+    if (fill) prepared = { ...prepared, reason: { code: "rate_filled" }, flags: [] };
+    body = prepared.body;
   }
   const p = parse(SyncTripPayload, body);
   const flags: string[] = [];
@@ -899,6 +862,7 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op, fill?: RateFill): Promise<
     royaltyPassId: p.royalty_pass_id ?? null,
     reprintCount: Math.max(existing?.reprintCount ?? 0, p.reprint_count),
     pricingSource: member.hideMoney ? "server" : existing?.pricingSource === "server" ? "server" : "device",
+    note: p.note === undefined ? (existing?.note ?? null) : p.note || null,
     updatedBy: userId,
   };
   let trip: TripRow;
@@ -952,21 +916,43 @@ async function upsertTrip(tx: Tx, ctx: OpCtx, op: Op, fill?: RateFill): Promise<
         .where(itemWhere(id));
   }
 
-  await deriveTripPostings(tx, trip, await tripItems(tx, accountId, trip.id));
+  const items = await tripItems(tx, accountId, trip.id);
+  await deriveTripPostings(tx, trip, items);
+  // An edit moves the linked gate payment with the trip (party, pay mode, amount), same transaction.
+  const gate = prepared ? await syncGatePayment(tx, ctx, existing!, trip, prepared.changes) : undefined;
+  if (gate) trip = gate.trip;
   await refreshCreditState(tx, accountId, trip.partyId, userId);
   if (existing && existing.partyId !== trip.partyId)
     await refreshCreditState(tx, accountId, existing.partyId, userId);
   if (!existing && hasClockDrift(deviceAt, serverAt)) flags.push("clock_drift");
 
   await auditNewVehicle(tx, member, r.newVehicle, ctx.traceId);
-  await audit(tx, ctx, {
-    entity: "trips",
-    entityId: trip.id,
-    action: existing ? "update" : "create",
-    old: existing,
-    new: existing ? trip : undefined,
-    flags,
-  });
+  if (prepared && existing && saved && gate) {
+    flags.push(...prepared.flags);
+    await audit(tx, ctx, {
+      entity: "trips",
+      entityId: trip.id,
+      action: TRIP_AUDIT.edited,
+      old: existing,
+      new: {
+        ...changeMeta(member, trip, prepared.reason),
+        diff: editDiff(
+          { trip: existing, items: saved, gate: gate.before },
+          { trip, items, gate: gate.after },
+        ),
+      },
+      flags,
+    });
+  } else {
+    await audit(tx, ctx, {
+      entity: "trips",
+      entityId: trip.id,
+      action: existing ? "update" : "create",
+      old: existing,
+      new: existing ? trip : undefined,
+      flags,
+    });
+  }
   if (existing && trip.reprintCount > existing.reprintCount)
     await audit(tx, ctx, { entity: "trips", entityId: trip.id, action: "reprint" });
   return {
@@ -1296,15 +1282,30 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
   const { member, serverAt } = ctx;
   const { accountId, userId } = member;
   const del = op.action === "delete";
+  if (op.entity === "trips") {
+    // Trips go to the Bin and come back only with a reason, through one path (trip-changes.ts).
+    const { reason, flags } = opReason(op.payload, del ? "bin" : "restore");
+    const trip = del
+      ? await binTripTx(tx, ctx, op.entity_id, reason, flags)
+      : await restoreTripTx(tx, ctx, op.entity_id, reason, flags);
+    return { status: "applied", version: trip.version };
+  }
   if (!can(member, del ? "record.delete" : "record.restore")) throw new AppError("forbidden");
   const t = TABLES[op.entity]!;
   const existing = await findRow(tx, t, accountId, op.entity_id);
   if (!existing) throw new AppError("not_found", { entity: op.entity });
   assertStoredPlant(member, existing);
   if (Boolean(existing.deletedAt) === del) return { status: "applied", version: existing.version };
-  if (op.entity === "trips") {
-    const trip = existing as unknown as TripRow;
-    if (trip.invoiceId || trip.status === "billed") throw new AppError("locked");
+  if (op.entity === "payments" && !del) {
+    // A gate payment binned with its trip comes back with the trip, never on its own.
+    const tripId = (existing as unknown as { tripId: string | null }).tripId;
+    const [trip] = tripId
+      ? await tx
+          .select({ deletedAt: schema.trips.deletedAt })
+          .from(schema.trips)
+          .where(and(eq(schema.trips.accountId, accountId), eq(schema.trips.id, tripId)))
+      : [];
+    if (trip?.deletedAt) throw new AppError("locked", { reason: "trip_binned" });
   }
   const [row] = await tx
     .update(t)
@@ -1315,11 +1316,7 @@ async function deleteOrRestore(tx: Tx, ctx: OpCtx, op: Op): Promise<Outcome> {
     )
     .where(and(eq(t.accountId, accountId), eq(t.id, op.entity_id)))
     .returning();
-  if (op.entity === "trips") {
-    const trip = row as unknown as TripRow;
-    await deriveTripPostings(tx, trip, await tripItems(tx, accountId, trip.id));
-    await refreshCreditState(tx, accountId, trip.partyId, userId);
-  } else if (op.entity === "payments") {
+  if (op.entity === "payments") {
     const payment = row as unknown as typeof schema.payments.$inferSelect;
     await derivePaymentPostings(tx, payment);
     await refreshCreditState(tx, accountId, payment.partyId, userId);

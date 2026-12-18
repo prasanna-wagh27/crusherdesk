@@ -139,6 +139,10 @@ export const trips = pgTable(
     cancelledAt: tstz(),
     invoiceId: uuid(),
     reprintCount: smallint().notNull().default(0),
+    note: text(), // web-only remark, never printed
+    // Bin (soft delete, deleted_at/by): the preset reason and optional note; the audit row keeps both too.
+    binReason: text(),
+    binNote: text(),
     // no day_closed column: closed status comes from day_closings
   },
   (t) => [
@@ -152,6 +156,7 @@ export const trips = pgTable(
     index("trips_party_date").on(t.accountId, t.partyId, t.businessDate),
     index("trips_seq").on(t.accountId, t.serverSeq),
     index("trips_open_status").on(t.accountId, t.status).where(sql`status in ('printed','entered')`),
+    index("trips_binned").on(t.accountId, t.deletedAt.desc()).where(sql`deleted_at is not null`),
   ],
 );
 

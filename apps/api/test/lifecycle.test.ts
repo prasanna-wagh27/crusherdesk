@@ -285,9 +285,12 @@ describe("13: edit after print", () => {
     await edit(opA, { reprint_count: 0 }, ok!.version);
     expect((await tripRow(create.entity_id)).reprintCount).toBe(1);
 
-    // another operator: only the creator edits (owner/partner can)
-    const [other] = await edit(opB, { reprint_count: 1 }, ok!.version);
+    // another operator of the plant may correct it too (trips are entered across phones and shifts,
+    // decision 4); an accountant enters no trips and may not
+    const [other] = await edit(acct, { reprint_count: 1 }, ok!.version);
     expect(other).toMatchObject({ status: "rejected", code: "forbidden" });
+    const [colleague] = await edit(opB, { reprint_count: 1 }, ok!.version);
+    expect(colleague).toMatchObject({ status: "applied" });
 
     // the owner counts the day; the creator can still correct the trip (count only, no lock)
     const close = await call(h, owner, "POST", "/v1/day-closings", { plant_id: P2, counted_cash_paise: 0 });
@@ -358,8 +361,8 @@ describe("15: cancel", () => {
     expect((await call(h, opA, "POST", `/v1/trips/${t.entity_id}/cancel`, { reason: "  " })).statusCode).toBe(
       400,
     );
-    const stranger = await call(h, opB, "POST", `/v1/trips/${t.entity_id}/cancel`, { reason: "not mine" });
-    expect(stranger.json().code).toBe("forbidden"); // creator before close only
+    const stranger = await call(h, acct, "POST", `/v1/trips/${t.entity_id}/cancel`, { reason: "not mine" });
+    expect(stranger.json().code).toBe("forbidden"); // no trip rights (any operator of the plant may)
     const res = await call(h, opA, "POST", `/v1/trips/${t.entity_id}/cancel`, { reason: "wrong customer" });
     expect(res.statusCode).toBe(200);
     expect(res.json().trip).toMatchObject({

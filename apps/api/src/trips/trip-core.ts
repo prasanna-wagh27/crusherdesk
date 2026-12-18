@@ -841,8 +841,10 @@ export async function tripItems(tx: Tx, accountId: string, tripId: string) {
 
 /**
  * Who may change an existing trip: only members of its (stored) plant; billed or cancelled/rejected
- * trips are locked (a counted day never is); operators edit only their own trips inside their history
- * window (13, 34). Async and given the transaction so callers keep one shape.
+ * trips are locked (a counted day never is); members with a history window (operators) edit any trip
+ * of their plant inside it, whoever entered it, since trips are entered across cabin phones and shifts
+ * (13, 34; decision 4). `trip.edit.own` switched off limits a member to nothing but `trip.edit.any`.
+ * Async and given the transaction so callers keep one shape.
  */
 export async function assertTripEditable(_tx: Tx, member: Member, trip: TripRow) {
   // The stored row's plant decides, never the payload's (finding 5).
@@ -852,10 +854,7 @@ export async function assertTripEditable(_tx: Tx, member: Member, trip: TripRow)
     throw new AppError("locked", { reason: "trip_ended" });
   const start = historyStart(member);
   if (start && trip.businessDate < start) throw new AppError("locked", { reason: "history_window" });
-  if (
-    !can(member, "trip.edit.any", trip.plantId) &&
-    !(can(member, "trip.edit.own", trip.plantId) && trip.createdBy === member.userId)
-  )
+  if (!can(member, "trip.edit.any", trip.plantId) && !can(member, "trip.edit.own", trip.plantId))
     throw new AppError("forbidden");
 }
 

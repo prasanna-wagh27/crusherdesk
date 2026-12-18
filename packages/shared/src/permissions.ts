@@ -14,8 +14,11 @@ const DEFAULTS = {
   "fuel.create": [true, true, true, false], // diesel log entries (spec §5)
   "machinery.manage": [true, "if_allowed", false, false], // machinery list (spec §5)
   "expense.create": [true, true, true, false],
-  "trip.edit.own": [true, true, true, false], // before day close, inside history window
-  "trip.edit.any": [true, true, false, false],
+  // Edit any uninvoiced trip of the plant inside the member's history window: trips are entered
+  // across cabin phones and shifts, so operators are not limited to their own (decision 4).
+  "trip.edit.own": [true, true, true, false],
+  "trip.edit.any": [true, true, false, false], // also: any age (no history window), stock adjustments
+  "trip.bin": [true, true, true, false], // move to the Bin with a reason; same plant/window/billed rules as edit
   // Overriding the applicable rate on a single trip or giving a discount.
   "trip.price": [true, true, false, true],
   "rates.manage": [true, "if_allowed", false, true], // per-material sale rates; `settings` also allows it
@@ -30,8 +33,8 @@ const DEFAULTS = {
   "invoice.cancel": [true, true, false, true],
   "day.close": [true, true, "if_allowed", true],
   "day.reopen": [true, false, false, false], // + 2FA
-  "record.delete": [true, "if_allowed", false, false],
-  "record.restore": [true, "if_allowed", false, false],
+  "record.delete": [true, true, false, false], // owner may switch a partner off
+  "record.restore": [true, true, false, false], // Bin view and Restore (web)
   "record.purge": [true, false, false, false], // + 2FA
   "reports.view": [true, true, false, true],
   exports: [true, true, false, true],
@@ -47,6 +50,7 @@ export const PLANT_ACTIONS = [
   "trip.create",
   "trip.edit.own",
   "trip.edit.any",
+  "trip.bin",
   "trip.price",
   "trip.sign",
   "boulder.create",

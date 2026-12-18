@@ -65,7 +65,7 @@ async function state(tripId: string) {
     const audit = await tx
       .select()
       .from(schema.auditLog)
-      .where(and(eq(schema.auditLog.entityId, tripId), eq(schema.auditLog.action, "update")));
+      .where(and(eq(schema.auditLog.entityId, tripId), eq(schema.auditLog.action, "trip.edited")));
     return { trip: trip!, items, debit: postings.reduce((n, p) => n + p.debitPaise, 0), audit };
   });
 }

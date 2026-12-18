@@ -8,7 +8,14 @@ import type { Auth } from "../auth.ts";
 import { type Jobs, PURGE_FILES_OPTS } from "../jobs.ts";
 import { logEvent } from "../logger.ts";
 import { loadMember } from "../member.ts";
-import { BinQuery, IdsBody, listBin, purgeFromBin, restoreFromBin } from "../recycle/recycle-bin.ts";
+import {
+  BinQuery,
+  IdsBody,
+  listBin,
+  purgeFromBin,
+  RestoreBody,
+  restoreFromBin,
+} from "../recycle/recycle-bin.ts";
 import { requireFresh2FA } from "../security/fresh-2fa.ts";
 
 /** Recycle Bin: list, restore, and the owner's purge behind a fresh authenticator code (§19). */
@@ -22,8 +29,8 @@ export async function binRoutes(
     listBin(opts.db, await loadMember(opts, req), req.query),
   );
 
-  app.post("/v1/recycle-bin/restore", { schema: { body: IdsBody } }, async (req) =>
-    restoreFromBin(opts.db, await loadMember(opts, req), req.body.ids, req.traceId),
+  app.post("/v1/recycle-bin/restore", { schema: { body: RestoreBody } }, async (req) =>
+    restoreFromBin(opts.db, await loadMember(opts, req), req.body.ids, req.traceId, req.body.reason),
   );
 
   app.post("/v1/recycle-bin/purge", { schema: { body: IdsBody } }, async (req) => {

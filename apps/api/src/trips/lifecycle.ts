@@ -83,7 +83,8 @@ async function present(tx: Tx, member: Member, trips: TripRow[]) {
   }));
 }
 
-const presentOne = async (tx: Tx, member: Member, trip: TripRow) => (await present(tx, member, [trip]))[0]!;
+export const presentOne = async (tx: Tx, member: Member, trip: TripRow) =>
+  (await present(tx, member, [trip]))[0]!;
 
 /**
  * GET /v1/trips: online search beyond the device's local window. Members with a history window

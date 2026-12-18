@@ -1,5 +1,5 @@
 import { type Db, fuelAttention, schema, type Tx, withTenant } from "@crusherdesk/db";
-import { addDays, businessDateIST, istDayStart } from "@crusherdesk/shared";
+import { addDays, businessDateIST, istDayStart, TRIP_AUDIT } from "@crusherdesk/shared";
 import { and, eq, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { AnyPgColumn, PgTable } from "drizzle-orm/pg-core";
 import { z } from "zod";
@@ -26,7 +26,12 @@ const FLAG_CATEGORY: Record<string, string> = {
   tons_unknown: "tons_unknown",
   ocr_weight_difference: "ocr_difference",
   photo_skipped: "photo_skipped",
+  reason_not_given: "edit", // an older app edited or binned a trip without a reason
 };
+
+/** Audit actions read as a delete: the older `delete` and a trip moved to the Bin. */
+const isDelete = (r: { entity: string; action: string }) =>
+  r.action === "delete" || (r.action === TRIP_AUDIT.binned && r.entity === "trips");
 
 /** Open rows of `nightly_flags` → the category an owner reads them under. */
 const NIGHTLY_CATEGORY: Record<string, string> = {
@@ -86,7 +91,7 @@ export async function attentionItems(
         eq(a.accountId, member.accountId),
         gte(a.at, from),
         lt(a.at, to),
-        or(eq(a.action, "delete"), sql`${a.flags} is not null`),
+        or(inArray(a.action, ["delete", TRIP_AUDIT.binned]), sql`${a.flags} is not null`),
       ),
     )
     .orderBy(sql`${a.at} desc`);
@@ -109,7 +114,7 @@ export async function attentionItems(
     // a plant record outside the member's plants is not theirs to see (53)
     if (r.entity in PLANT_TABLES && (plant === null || !plants.includes(plant))) continue;
     const base = { entity: r.entity, entity_id: r.entityId, plant_id: plant, at: r.at };
-    if (r.action === "delete") items.push({ category: "delete", code: "delete", ...base });
+    if (isDelete(r)) items.push({ category: "delete", code: "delete", ...base });
     for (const flag of r.flags ?? []) {
       const category = FLAG_CATEGORY[flag];
       if (category) items.push({ category, code: flag, ...base });

@@ -127,6 +127,13 @@
       "when": 1797507751413,
       "tag": "0017_material_blank_defaults",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797607003837,
+      "tag": "0018_trip_edit_bin",
+      "breakpoints": true
     }
   ]
 }

@@ -107,3 +107,19 @@ it("uses singular counts for a single trip or customer", () => {
   expect(translate("en", "common.trips", { n: 0 })).toBe("0 trips");
   expect(translate("en", "mobile.customers", { n: 2 })).toBe("2 customers");
 });
+
+it("names every trip edit, Bin and restore reason in all three languages", async () => {
+  const { TRIP_BIN_REASONS, TRIP_EDIT_REASONS, TRIP_RESTORE_REASONS } = await import("@crusherdesk/shared");
+  const codes = [
+    ...TRIP_EDIT_REASONS,
+    ...TRIP_BIN_REASONS,
+    ...TRIP_RESTORE_REASONS,
+    "not_given",
+    "rate_filled",
+  ];
+  for (const lang of ["mr", "hi", "en"] as const)
+    for (const code of codes)
+      expect(translate(lang, `tripChange.reason.${code}`), `${lang} ${code}`).not.toContain(".");
+  expect(translate("mr", "tripChange.reason.duplicate_entry")).toBe("दुहेरी नोंद");
+  expect(translate("hi", "tripChange.binConfirm")).toBe("बिन में डालें");
+});

@@ -213,8 +213,18 @@ describe("permissions", () => {
     expect(can({ role: "accountant" }, "trip.create")).toBe(false);
     expect(can({ role: "operator", permissions: { "trip.create": false } }, "trip.create")).toBe(false);
     expect(can({ role: "owner", permissions: { "trip.create": false } }, "trip.create")).toBe(true);
-    expect(can({ role: "partner" }, "record.delete")).toBe(false);
-    expect(can({ role: "partner", permissions: { "record.delete": true } }, "record.delete")).toBe(true);
+    // Partners bin and restore by default; the owner can switch either off (decision 3).
+    expect(can({ role: "partner" }, "record.delete")).toBe(true);
+    expect(can({ role: "partner" }, "record.restore")).toBe(true);
+    expect(can({ role: "partner", permissions: { "record.restore": false } }, "record.restore")).toBe(false);
+    expect(can({ role: "operator" }, "record.restore")).toBe(false);
+    // Operators edit and bin trips at their plants; trip.edit.any (stock adjustments, any age) stays off.
+    expect(can({ role: "operator" }, "trip.bin", "p1")).toBe(true);
+    expect(can({ role: "operator" }, "trip.edit.any", "p1")).toBe(false);
+    expect(can({ role: "accountant" }, "trip.bin", "p1")).toBe(false);
+    expect(
+      can({ role: "operator", permissions: { plants: { p1: { "trip.bin": false } } } }, "trip.bin", "p1"),
+    ).toBe(false);
   });
 
   it("customer contact edits: settings holders and operators only", () => {
