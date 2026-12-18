@@ -1,7 +1,7 @@
 name: Deployment packaging
 
 on:
-  push:
+  pull_request:
     paths:
       - ".dockerignore"
       - ".github/workflows/deploy-packaging.yml"
@@ -17,6 +17,10 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
   workflow_dispatch:
+
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   containers:

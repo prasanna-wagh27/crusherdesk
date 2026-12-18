@@ -1,14 +1,8 @@
 name: Android APK
 
+# Manual only (Actions > Android APK > Run workflow, or `gh workflow run "Android APK"`): each build is ~7 min.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - apps/mobile/**
-      - packages/**
-      - pnpm-lock.yaml
-      - .github/workflows/android-apk.yml
 
 concurrency:
   group: android-apk-${{ github.ref }}
