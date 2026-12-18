@@ -129,22 +129,23 @@ test("closes the cash day with a reason and reopens it with a fresh authenticato
   await expect(page.getByText("Day open", { exact: true })).toBeVisible();
 });
 
-test("moves a trip to the bin and purges it only after legal notice and fresh 2FA", async ({ page }) => {
+test("moves a trip to the bin with a reason; trips never purge and restore with a reason", async ({ page }) => {
   await login(page, PHONES.purge, "/trips");
   const trip = await enterTrip(page, false);
   await dialog(page).getByRole("button", { name: "Move trip to recycle bin" }).click();
-  await dialog(page).getByRole("button", { name: "Confirm move to recycle bin" }).click();
+  await dialog(page).getByLabel("Reason", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Duplicate entry" }).click();
+  await dialog(page).getByRole("button", { name: "Move to Bin", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
   await page.goto("/recycle-bin");
+  await expect(page.getByText("Duplicate entry").filter({ visible: true }).first()).toBeVisible();
   await page.getByRole("checkbox", { name: trip.challanNo }).check();
-  await button(page, "Purge permanently").click();
-  await expect(
-    dialog(page).getByText("Keeping records required by law is your responsibility."),
-  ).toBeVisible();
-  await dialog(page).getByRole("button", { name: "Continue to verification" }).click();
-  await confirmTotp(page, PHONES.purge);
-  await expect(page.getByText(trip.challanNo, { exact: true })).toHaveCount(0);
-  await expect(page.getByText("1 record(s) purged", { exact: true })).toBeVisible();
+  await expect(button(page, "Purge permanently")).toBeDisabled();
+  await button(page, "Restore selected").click();
+  await dialog(page).getByLabel("Reason", { exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Deleted by mistake" }).click();
+  await dialog(page).getByRole("button", { name: "Restore selected" }).click();
+  await expect(page.getByText("1 record(s) restored", { exact: true })).toBeVisible();
 });
 
 test("redacts money in real HTTP responses and the operator's trip UI", async ({ page }) => {
