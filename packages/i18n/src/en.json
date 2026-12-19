@@ -2017,5 +2017,6 @@
   "cabin.more.hint.settings": "Printer, language, PIN",
   "mobile.range.from": "From",
   "mobile.range.to": "To",
-  "mobile.apply": "Apply"
+  "mobile.apply": "Apply",
+  "mobile.cash.removeBody": "This entry leaves the cash book. The owner can bring it back from the Bin."
 }

@@ -129,6 +129,10 @@ export function Workspace({
   const [page, setPage] = useState<Page>("home");
   const [cashEntry, setCashEntry] = useState<"expense" | "in" | "out" | "handover">();
   const [dieselFill, setDieselFill] = useState<Pick<FuelDraft, "amount" | "payMethod">>();
+  // A trip or customer opened from Home's lists; cleared by the next go().
+  const [focus, setFocus] = useState<string>();
+  // The cash or diesel add form is open: it takes the whole screen, like New trip.
+  const [formOpen, setFormOpen] = useState(false);
   const [plantId, setPlantId] = useState(db.state("cabin.plant"));
   const [pin, setPin] = useState<Pin | null>(null);
   const [pinLoading, setPinLoading] = useState(lockedRole);
@@ -314,6 +318,7 @@ export function Workspace({
     setPages(false);
     setCashEntry(undefined);
     setDieselFill(undefined);
+    setFocus(undefined);
     setPage(route);
   }
 
@@ -522,7 +527,8 @@ export function Workspace({
         onSupport={() => go("support")}
         tabs={
           !locked &&
-          page !== "trip" && (
+          page !== "trip" &&
+          !formOpen && (
             <TabBar
               main={{
                 id: "trip",
@@ -638,6 +644,14 @@ export function Workspace({
               recent={homeEntries}
               revision={state}
               open={quick}
+              openTrip={(id) => {
+                go("today");
+                setFocus(id);
+              }}
+              openCustomer={(id) => {
+                go("customers");
+                setFocus(id);
+              }}
               unlocked={() => engine.active && !denying.current}
             />
           )}
@@ -856,7 +870,8 @@ export function Workspace({
               )}
               {page === "today" && engine && plant && (
                 <TodayScreen
-                  key={plant.id}
+                  key={`${plant.id}:${focus ?? ""}`}
+                  {...(focus ? { focus } : {})}
                   printer={!!prefs.address}
                   revision={state}
                   t={t}
@@ -880,6 +895,7 @@ export function Workspace({
                   engine={engine}
                   photos={state.photosAllowed}
                   entry={cashEntry}
+                  fullScreen={setFormOpen}
                   openDiesel={(prefill) => {
                     go("diesel");
                     setDieselFill(prefill);
@@ -896,6 +912,7 @@ export function Workspace({
                   engine={engine}
                   photos={state.photosAllowed}
                   prefill={dieselFill}
+                  fullScreen={setFormOpen}
                 />
               )}
               {page === "royalty" && engine && plant && (
@@ -915,6 +932,8 @@ export function Workspace({
               {page === "vehicles" && engine && <VehicleList t={t} engine={engine} session={session} />}
               {page === "customers" && engine && (
                 <CustomerShare
+                  key={focus ?? ""}
+                  {...(focus ? { focus } : {})}
                   plant={plant}
                   engine={engine}
                   revision={state}

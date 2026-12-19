@@ -170,7 +170,7 @@ describe("Android back button", () => {
 });
 
 describe("sync pill", () => {
-  it("says all saved only when online with nothing pending", () => {
+  it("says all saved when nothing is pending", () => {
     expect(syncPill({ online: true, pending: 0 })).toEqual({ key: "cabin.synced", tone: "success" });
   });
   it("says uploading, not waiting for internet, when online with work pending", () => {
@@ -186,9 +186,9 @@ describe("sync pill", () => {
       tone: "danger",
     });
   });
-  it("waits for the internet when offline, with or without pending work", () => {
+  it("waits for the internet only when offline with work pending", () => {
     expect(syncPill({ online: false, pending: 3 })).toEqual({ key: "cabin.waiting", tone: "warning" });
-    expect(syncPill({ online: false, pending: 0 })).toEqual({ key: "cabin.waiting", tone: "warning" });
+    expect(syncPill({ online: false, pending: 0 })).toEqual({ key: "cabin.synced", tone: "success" });
   });
   it("reads well in all three languages", () => {
     expect(translate("en", "cabin.uploading", { count: 2 })).toBe("Uploading (2)");

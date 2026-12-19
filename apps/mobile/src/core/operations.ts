@@ -453,8 +453,9 @@ export function cashLog(session: CabinSession, plant: string, kind: CashKind, fr
     `WITH entries AS (
        SELECT id, business_date AS date, device_at AS at, ${subject} AS subject,
               ${transfer ? "'cash'" : "method"} AS method, amount_paise AS amount, note
-       FROM ${table}
+       FROM ${table} r
        WHERE plant_id = ? AND deleted_at IS NULL AND business_date BETWEEN ? AND ? ${filter}
+         AND NOT EXISTS (SELECT 1 FROM outbox d WHERE d.entity = '${table}' AND d.entity_id = r.id AND d.action = 'delete')
        UNION ALL
        SELECT entity_id, date(json_extract(payload,'$.device_at'), '+330 minutes'),
               json_extract(payload,'$.device_at'), json_extract(payload,'$.${subject}'),
@@ -481,6 +482,35 @@ export function cashLog(session: CabinSession, plant: string, kind: CashKind, fr
     ...r,
     name: expense ? r.subject : transfer ? recipients.find((u) => u.id === r.subject)?.name : r.name,
   }));
+}
+
+const CASH_TABLE = {
+  expense: "expenses",
+  handover: "cash_transfers",
+  in: "payments",
+  out: "payments",
+} as const;
+
+/**
+ * Removing a cash entry sends it to the owner's Recycle Bin (server: record.delete, owner and partner).
+ * Gate cash belongs to its trip, so it goes only with the trip; an entry still uploading can't go yet.
+ */
+export function canRemoveCash(session: CabinSession, kind: CashKind, id: string, now = new Date()) {
+  const member = session.me.membership;
+  const row = readLocalRow(session.db, CASH_TABLE[kind], id);
+  return !!row && !row.tripId && inReach(session, row, now) && can(member, "record.delete");
+}
+
+export function removeCash(session: CabinSession, kind: CashKind, id: string, now = new Date()) {
+  const row = readLocalRow(session.db, CASH_TABLE[kind], id);
+  if (!row || !canRemoveCash(session, kind, id, now)) throw new TripIssue("cabin.cannotChange");
+  stageOperation(session.db, {
+    entity: CASH_TABLE[kind],
+    entityId: id,
+    action: "delete",
+    baseVersion: typeof row.version === "number" ? row.version : null,
+    payload: {},
+  });
 }
 
 type CashDraft =
@@ -906,6 +936,57 @@ export function fuelLog(
 }
 
 /** Saves one diesel entry offline (Fuel & Boulder spec v1.5 §4.4). Returns the entry id. */
+/**
+ * Cancel a diesel entry with a reason: its typist, or an owner or partner, inside the history window.
+ * Not under Hide Money: the phone never has the amount, and the cancel resends the whole entry.
+ */
+export function canCancelFuel(session: CabinSession, id: string, now = new Date()) {
+  const member = session.me.membership;
+  const row = readLocalRow(session.db, "fuel_entries", id);
+  return (
+    !member.hideMoney &&
+    !!row &&
+    typeof row.version === "number" &&
+    row.status !== "cancelled" &&
+    inReach(session, row, now) &&
+    can(member, "fuel.create", String(row.plantId)) &&
+    (["owner", "partner"].includes(member.role) || row.createdBy === session.me.user.id)
+  );
+}
+
+export function cancelFuel(session: CabinSession, id: string, reason: string, now = new Date()) {
+  const row = readLocalRow(session.db, "fuel_entries", id);
+  const cleaned = reason.trim();
+  if (!row || !canCancelFuel(session, id, now)) throw new TripIssue("cabin.cannotChange");
+  if (!cleaned || cleaned.length > 200) throw new TripIssue("cabin.reason");
+  // The full entry as it stands, so the server's one save path does the cancel (as on web).
+  stageOperation(session.db, {
+    entity: "fuel_entries",
+    entityId: id,
+    action: "upsert",
+    baseVersion: row.version as number,
+    payload: {
+      plant_id: row.plantId,
+      vehicle_id: row.vehicleId ?? null,
+      vehicle_reg: row.vehicleReg ?? null,
+      machinery_id: row.machineryId ?? null,
+      driver_name: row.driverName ?? null,
+      litres_milli: row.litresMilli,
+      amount_paise: row.amountPaise ?? null,
+      pay_method: row.payMethod ?? null,
+      supplier_id: row.supplierId ?? null,
+      odometer_km: row.odometerKm ?? null,
+      hour_meter_tenth: row.hourMeterTenth ?? null,
+      meter_changed: !!row.meterChanged,
+      pump_slip_no: row.pumpSlipNo ?? null,
+      device_at: row.deviceAt,
+      status: "cancelled",
+      cancelled_reason: cleaned,
+    },
+    optimisticRow: { status: "cancelled" },
+  });
+}
+
 export function saveFuel(
   session: CabinSession,
   plant: string,

@@ -183,7 +183,10 @@ Design reference: the approved round 2–4 mockups. Rules in `apps/mobile/CLAUDE
   - Settings: grouped rows (printer and operator reset as disclosures, the printer panel without a repeated title, operators as rows that open the reset sheet); materials and vehicles with outlined pencil buttons and a vehicle search field.
   - PIN: as approved mockup 05: 64 px white keys with a light outline, Inter digits, orange-soft press, on the grey canvas; spinner while checking.
   - All "जतन" labels read "सेव्ह".
-- [x] Sync pill offline with nothing pending still says it waits for the internet (unchanged by design) — `apps/mobile/test/screens.test.ts`
+- [x] Sync pill says "सर्व सेव्ह झाले" whenever nothing waits, offline too; "इंटरनेटची वाट पाहत आहे (N)" only with entries waiting offline (owner-approved Dec 19) — `apps/mobile/test/screens.test.ts`
+- [x] Cash entry opened from its list: an owner or partner sends it to the Bin (not gate cash, which goes with its trip; inside the history window) and it leaves the list at once — `apps/mobile/test/remaining.test.ts`
+- [x] Diesel entry opened from its list: its typist, an owner or a partner cancels it with a reason; the whole entry is resent so nothing is blanked; never under Hide Money (the phone has no amount) — `apps/mobile/test/remaining.test.ts`
+- [ ] Owner-approved flow changes (Dec 19), emulator _(look only; nothing saved)_: cancel-trip reason chips fill the reason box; Home लक्ष द्या trip rows (this plant, last 7 days) open that trip in the trips list and overdue customers open their page; cash and diesel rows open a detail sheet; their add forms take the whole screen with × and no tab bar; Customers pulls down to refresh (button kept); cash and diesel day headers are the orange trip strip
 ## Cabin home redesign
 
 The Android cabin now matches the web demo look: a home page, bottom tabs, a full-screen trip entry and a first-launch language chooser. The screens are covered by typecheck and need a pass on a real phone (noted in italics).

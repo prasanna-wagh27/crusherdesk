@@ -1081,6 +1081,7 @@ export function CashEntryRow({
   amount,
   litres,
   struck,
+  onPress,
 }: {
   kind: string;
   title: string;
@@ -1088,6 +1089,7 @@ export function CashEntryRow({
   amount?: string | undefined;
   litres?: string | undefined;
   struck?: boolean;
+  onPress?: () => void;
 }) {
   const tone = cashTone(kind);
   const box = { in: "bg-success-soft", out: "bg-primary-soft", neutral: "bg-muted" }[tone.tint];
@@ -1096,7 +1098,12 @@ export function CashEntryRow({
   const main = litres ?? amount;
   const sub = litres ? amount : undefined;
   return (
-    <View className="min-h-[68px] flex-row items-center gap-3 px-4 py-3">
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
+      className="min-h-[68px] flex-row items-center gap-3 px-4 py-3 active:bg-muted"
+    >
       <View className={`size-11 items-center justify-center rounded-xl ${box}`}>
         <Icon name={tone.icon} size={21} tone={tone.color} />
       </View>
@@ -1131,7 +1138,7 @@ export function CashEntryRow({
         )}
         {!!sub && <Money value={sub} size={12.5} lineHeight={18} weight="SemiBold" color={palette.subtle} />}
       </View>
-    </View>
+    </Pressable>
   );
 }
 

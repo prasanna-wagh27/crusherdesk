@@ -7,6 +7,7 @@ import { type ReactNode, useState } from "react";
 import {
   type KeyboardTypeOptions,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
@@ -68,6 +69,8 @@ export function Page({
   subtitle,
   right,
   back,
+  close,
+  onRefresh,
   footer,
   children,
 }: {
@@ -76,33 +79,64 @@ export function Page({
   right?: ReactNode;
   /** A back arrow left of the title (← ग्राहक तपशील), the Android way back. */
   back?: { label: string; onPress: () => void; disabled?: boolean };
+  /** A form on its own screen, like New trip: a white bar with × and the title, no tab bar. */
+  close?: { label: string; onPress: () => void };
+  /** Pull down to refresh (next to a refresh button, not instead of it). */
+  onRefresh?: () => void;
   footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <View className="flex-1 bg-background">
-      <ScrollView contentContainerClassName="gap-4 px-4 pt-5 pb-8" keyboardShouldPersistTaps="handled">
-        <View className="flex-row items-center gap-2">
-          {back && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={back.label}
-              disabled={back.disabled}
-              onPress={back.onPress}
-              hitSlop={4}
-              className="-ml-2 size-11 items-center justify-center rounded-xl active:bg-muted"
-            >
-              <ThemeIcon name="arrow-left" size={26} />
-            </Pressable>
-          )}
-          <View className="min-w-0 flex-1">
-            <CabinText strong accessibilityRole="header" style={{ fontSize: 24, lineHeight: 34 }}>
-              {title}
-            </CabinText>
-            {!!subtitle && <CabinText className="text-muted-foreground">{subtitle}</CabinText>}
-          </View>
-          {right}
+      {close && (
+        <View className="h-14 flex-row items-center gap-1 border-b border-border bg-card px-2">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={close.label}
+            onPress={close.onPress}
+            className="size-12 items-center justify-center rounded-xl active:bg-muted"
+          >
+            <ThemeIcon name="x" size={24} />
+          </Pressable>
+          <CabinText strong accessibilityRole="header" numberOfLines={1} className="flex-1 text-lg">
+            {title}
+          </CabinText>
         </View>
+      )}
+      <ScrollView
+        contentContainerClassName={`gap-4 px-4 pb-8 ${close ? "pt-4" : "pt-5"}`}
+        keyboardShouldPersistTaps="handled"
+        {...(onRefresh
+          ? {
+              refreshControl: (
+                <RefreshControl refreshing={false} onRefresh={onRefresh} colors={[palette.brand]} />
+              ),
+            }
+          : {})}
+      >
+        {!close && (
+          <View className="flex-row items-center gap-2">
+            {back && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={back.label}
+                disabled={back.disabled}
+                onPress={back.onPress}
+                hitSlop={4}
+                className="-ml-2 size-11 items-center justify-center rounded-xl active:bg-muted"
+              >
+                <ThemeIcon name="arrow-left" size={26} />
+              </Pressable>
+            )}
+            <View className="min-w-0 flex-1">
+              <CabinText strong accessibilityRole="header" style={{ fontSize: 24, lineHeight: 34 }}>
+                {title}
+              </CabinText>
+              {!!subtitle && <CabinText className="text-muted-foreground">{subtitle}</CabinText>}
+            </View>
+            {right}
+          </View>
+        )}
         {children}
       </ScrollView>
       {footer && <View className="gap-2 border-t border-border bg-card px-4 pt-3 pb-4">{footer}</View>}
@@ -441,6 +475,7 @@ export function Row({
   tone,
   first,
   left,
+  onPress,
 }: {
   title: ReactNode;
   detail?: string;
@@ -449,12 +484,17 @@ export function Row({
   first?: boolean;
   /** Icon tile before the text. */
   left?: ReactNode;
+  /** Makes the row open something; a chevron shows it. */
+  onPress?: () => void;
 }) {
   return (
-    <View
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? "button" : undefined}
       className={`min-h-[60px] flex-row items-center gap-3 py-2 ${first ? "" : "border-t border-border"} ${
         tone === "warning" ? "-mx-4 bg-primary-soft px-4" : ""
-      }`}
+      } ${onPress ? "active:opacity-60" : ""}`}
     >
       {left}
       <View className="min-w-0 flex-1">
@@ -472,7 +512,8 @@ export function Row({
         )}
       </View>
       {right}
-    </View>
+      {onPress && <ThemeIcon name="chevron-right" size={18} tone="faint" />}
+    </Pressable>
   );
 }
 

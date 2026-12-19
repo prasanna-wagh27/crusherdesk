@@ -93,6 +93,8 @@ import type { Plant, Receipt } from "../core/trip.ts";
 import { CustomerEditor, RateEditor } from "./masters.tsx";
 import { TripBinSheet, TripEditSheet } from "./trip-change.tsx";
 
+const CANCEL_REASONS = ["cancelled_load", "duplicate_entry", "wrong_vehicle", "wrong_party"] as const;
+
 export type EntryProps = Props & { photos: boolean; onSaved: (message: string, boulderId?: string) => void };
 interface Props {
   t: T;
@@ -154,15 +156,26 @@ export function TodayScreen({
   printing,
   printer,
   revision,
-}: Props & { onPrint: (r: Receipt) => void; printing: boolean; printer: boolean; revision: EngineState }) {
-  const [range, setRange] = useState("today");
+  focus,
+}: Props & {
+  onPrint: (r: Receipt) => void;
+  printing: boolean;
+  printer: boolean;
+  revision: EngineState;
+  /** A trip opened from Home: its day's tab, with the trip open. */
+  focus?: string;
+}) {
+  const today = businessDateIST(new Date());
+  const [range, setRange] = useState(() => {
+    const date = focus ? String(readLocalRow(session.db, "trips", focus)?.businessDate ?? "") : "";
+    return !date || date === today ? "today" : date === addDays(today, -1) ? "yesterday" : "week";
+  });
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState<string>();
+  const [expanded, setExpanded] = useState<string | undefined>(focus);
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [filterNames, setFilterNames] = useState<Record<string, string>>({});
   const [picker, setPicker] = useState<string>();
   const [limit, setLimit] = useState(40);
-  const today = businessDateIST(new Date());
   const from = addDays(today, range === "week" ? -6 : range === "yesterday" ? -1 : 0);
   const to = range === "yesterday" ? from : today;
   const showMoney = !session.me.membership.hideMoney;
@@ -456,6 +469,15 @@ export function TodayScreen({
             if (!busy) setTarget(undefined);
           }}
         >
+          {target.kind === "cancel" && (
+            // Tap a common reason to fill the box; it stays editable.
+            <Choices
+              t={t}
+              options={CANCEL_REASONS.map((id) => ({ id, title: t(`tripChange.reason.${id}`) }))}
+              value={CANCEL_REASONS.find((id) => t(`tripChange.reason.${id}`) === reason)}
+              onChange={(id) => setReason(t(`tripChange.reason.${id}`))}
+            />
+          )}
           <FormField label={t("cabin.reason")} value={reason} set={setReason} />
           {notice}
           <CabinButton
@@ -725,11 +747,15 @@ export function OwnerScreen({
   recent,
   revision,
   open,
+  openTrip,
+  openCustomer,
 }: Props & {
   recent: ReturnType<typeof tripsInRange>;
   revision: EngineState;
   unlocked: () => boolean;
   open: (action: QuickAction) => void;
+  openTrip: (id: string) => void;
+  openCustomer: (id: string) => void;
 }) {
   const [selectedPlant, setPlant] = useState(plant.id);
   const actor = session.me.membership;
@@ -926,10 +952,21 @@ export function OwnerScreen({
                   : item.category;
                 const key = `cabin.attention.${reason}`;
                 const translated = t(key);
+                // A trip of this plant from the last 7 days opens in the trips list; others only show.
+                const trip =
+                  item.entity === "trips" && item.entity_id
+                    ? readLocalRow(session.db, "trips", item.entity_id)
+                    : undefined;
+                const opens =
+                  !!trip &&
+                  !trip.deletedAt &&
+                  trip.plantId === plant.id &&
+                  String(trip.businessDate) >= addDays(date, -6);
                 return (
                   <Row
                     key={JSON.stringify([item.entity, item.entity_id, item.code, item.at])}
                     first={i === 0}
+                    {...(opens && item.entity_id ? { onPress: () => openTrip(item.entity_id!) } : {})}
                     title={translated === key ? t("cabin.needsAttention") : translated}
                     detail={[
                       item.ref ||
@@ -957,6 +994,7 @@ export function OwnerScreen({
                   key={row.party_id}
                   first={i === 0}
                   title={row.party_name}
+                  onPress={() => openCustomer(row.party_id)}
                   right={
                     // As on the customer list: the amount in red and the days as a danger tag.
                     <View style={styles.owedBox}>
@@ -1134,9 +1172,12 @@ export function CustomerShare({
   plant,
   revision,
   active,
+  focus,
 }: {
   t: T;
   session: CabinSession;
+  /** A customer opened from Home. */
+  focus?: string;
   /** Money viewers with export access: date range and the two PDF buttons. */
   statements: boolean;
   engine: Engine;
@@ -1145,7 +1186,7 @@ export function CustomerShare({
   active: () => boolean;
 }) {
   const [search, setSearch] = useState("");
-  const [party, setParty] = useState<string>();
+  const [party, setParty] = useState<string | undefined>(focus);
   const [group, setGroup] = useState("common.all");
   const [limit, setLimit] = useState(40);
   const [selectedTab, setTab] = useState<string>();
@@ -1267,6 +1308,7 @@ export function CustomerShare({
       <Page
         key="customers"
         title={t("nav.customers")}
+        onRefresh={() => reload(refresh + 1)}
         right={
           <View style={styles.headerActions}>
             <IconButton

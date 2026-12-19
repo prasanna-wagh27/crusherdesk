@@ -5,13 +5,31 @@ import { useState } from "react";
 import { FlatList, View } from "react-native";
 import { Icon } from "../components/app.tsx";
 import { CashEntryRow, ListSection, Panel } from "../components/blocks.tsx";
-import { CabinButton, CabinText, type IconName, Money, palette, type T } from "../components/cabin.tsx";
+import {
+  CabinButton,
+  CabinSheet,
+  CabinText,
+  type IconName,
+  Money,
+  palette,
+  type T,
+} from "../components/cabin.tsx";
 import { RangeField, RangeSheet } from "../components/dates.tsx";
 import { Search } from "../components/dispatch.tsx";
-import { Notice, Segmented } from "../components/kit.tsx";
+import { FormField, Notice, Segmented } from "../components/kit.tsx";
 import { byDate, dayLabel } from "../core/dates.ts";
-import { type CashKind, cashLog, fuelLog } from "../core/operations.ts";
+import type { Engine } from "../core/engine.ts";
+import {
+  type CashKind,
+  canCancelFuel,
+  cancelFuel,
+  canRemoveCash,
+  cashLog,
+  fuelLog,
+  removeCash,
+} from "../core/operations.ts";
 import type { CabinSession } from "../core/session.ts";
+import { useOperation } from "./operations.tsx";
 
 type FuelFilter = "all" | "truck" | "machine";
 type Item = {
@@ -42,9 +60,11 @@ export function Register({
   mode,
   add,
   saved,
+  engine,
 }: {
   t: T;
   session: CabinSession;
+  engine: Engine;
   plant: string;
   add: () => void;
   saved: string;
@@ -57,6 +77,7 @@ export function Register({
   const [dates, setDates] = useState(false);
   const [filter, setFilter] = useState<FuelFilter>("all");
   const [search, setSearch] = useState("");
+  const [opened, setOpened] = useState<Item>();
   const diesel = mode.type === "diesel";
   const money = !session.me.membership.hideMoney;
   const active = diesel ? filter : mode.kind;
@@ -186,6 +207,7 @@ export function Register({
           return (
             <ListSection
               flush
+              accent
               title={dayLabel(group.date, today, t)}
               {...(money && kept.some((r) => r.amount !== null)
                 ? { right: formatPaise(total) }
@@ -207,12 +229,30 @@ export function Register({
                   amount={money && r.amount !== null ? formatPaise(r.amount) : undefined}
                   litres={diesel ? litres(r.litres ?? 0) : undefined}
                   {...(r.cancelled ? { struck: true } : {})}
+                  onPress={() => setOpened(r)}
                 />
               ))}
             </ListSection>
           );
         }}
       />
+      {opened && (
+        <EntrySheet
+          t={t}
+          session={session}
+          engine={engine}
+          item={opened}
+          kind={mode.type === "cash" ? mode.kind : undefined}
+          money={money}
+          when={[
+            dayLabel(opened.date, today, t),
+            opened.at && Number.isFinite(Date.parse(opened.at)) ? formatISTTime(opened.at, lang) : "",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          close={() => setOpened(undefined)}
+        />
+      )}
       {dates && (
         <RangeSheet
           t={t}
@@ -227,5 +267,83 @@ export function Register({
         />
       )}
     </View>
+  );
+}
+
+/** One entry opened from the list: what was saved, and its cancel (diesel) or Bin (cash) action. */
+function EntrySheet({
+  t,
+  session,
+  engine,
+  item,
+  kind,
+  money,
+  when,
+  close,
+}: {
+  t: T;
+  session: CabinSession;
+  engine: Engine;
+  item: Item;
+  /** Cash tab; undefined for diesel. */
+  kind: CashKind | undefined;
+  money: boolean;
+  when: string;
+  close: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const { busy, notice, run } = useOperation(t);
+  const diesel = kind === undefined;
+  const allowed = diesel ? canCancelFuel(session, item.id) : canRemoveCash(session, kind, item.id);
+  function done() {
+    engine.update();
+    void engine.tick();
+    close();
+  }
+  return (
+    <CabinSheet t={t} title={item.title} onClose={() => !busy && close()}>
+      <View className="gap-1">
+        {diesel && <Money value={litres(item.litres ?? 0)} size={26} lineHeight={34} />}
+        {money && item.amount !== null && (
+          <Money
+            value={formatPaise(item.amount)}
+            size={diesel ? 16 : 26}
+            lineHeight={diesel ? 22 : 34}
+            {...(diesel ? { color: palette.subtle } : {})}
+            {...(item.cancelled ? { strike: true } : {})}
+          />
+        )}
+        <CabinText style={{ fontSize: 14, lineHeight: 20, color: palette.subtle }}>{when}</CabinText>
+        {!!item.detail && <CabinText style={{ fontSize: 15, lineHeight: 22 }}>{item.detail}</CabinText>}
+      </View>
+      {allowed && diesel && (
+        <>
+          <CabinText style={{ fontSize: 14, lineHeight: 20, color: palette.subtle }}>
+            {t("web.diesel.cancelNote")}
+          </CabinText>
+          <FormField label={t("web.boulder.cancelReason")} value={reason} set={setReason} />
+        </>
+      )}
+      {allowed && !diesel && (
+        <CabinText style={{ fontSize: 14, lineHeight: 20, color: palette.subtle }}>
+          {t("mobile.cash.removeBody")}
+        </CabinText>
+      )}
+      {notice}
+      {allowed && (
+        <CabinButton
+          tone="danger"
+          title={t(diesel ? "web.diesel.cancel" : "tripChange.binConfirm")}
+          disabled={busy || (diesel && !reason.trim())}
+          onPress={() =>
+            run(() => {
+              if (diesel) cancelFuel(session, item.id, reason);
+              else removeCash(session, kind, item.id);
+              done();
+            })
+          }
+        />
+      )}
+    </CabinSheet>
   );
 }

@@ -11,8 +11,11 @@ import {
   binCabinTrip,
   boulderTare,
   canBinTrip,
+  canCancelFuel,
+  cancelFuel,
   canEndTrip,
   canReadBalances,
+  canRemoveCash,
   cashKinds,
   cashLog,
   customerPdf,
@@ -29,6 +32,7 @@ import {
   ownerSections,
   plantOperators,
   recentIntake,
+  removeCash,
   resetOperator,
   saveBoulder,
   saveCash,
@@ -1204,5 +1208,79 @@ describe("trip edit and Move to Bin on the phone", () => {
       { action: "delete", payload: JSON.stringify({ reason: { code: "duplicate_entry" } }), base_version: 3 },
     ]);
     expect(todayTrips(db(), plantId, now)).toHaveLength(0);
+  });
+});
+
+describe("cash and diesel entries opened from their lists", () => {
+  const day = "2026-12-05";
+  it("sends a cash entry to the Bin for an owner, never gate cash, and drops it from the list at once", () => {
+    const owner = session("owner");
+    db().replace("parties", { id: "buyer", name: "Patil" });
+    const base = {
+      plantId,
+      partyId: "buyer",
+      direction: "in",
+      method: "cash",
+      businessDate: day,
+      version: 2,
+    };
+    db().replace("payments", { ...base, id: "pay", amountPaise: 500 });
+    db().replace("payments", { ...base, id: "gate", amountPaise: 900, tripId: "t1" });
+    expect(canRemoveCash(owner, "in", "pay", now)).toBe(true);
+    expect(canRemoveCash(owner, "in", "gate", now)).toBe(false);
+    expect(canRemoveCash(session(), "in", "pay", now)).toBe(false);
+    expect(canRemoveCash(owner, "in", "pay", new Date("2026-12-09T08:00:00Z"))).toBe(false);
+    removeCash(owner, "in", "pay", now);
+    expect(
+      db().all<{ entity: string; action: string; base_version: number }>(
+        "SELECT entity, action, base_version FROM outbox",
+      ),
+    ).toEqual([{ entity: "payments", action: "delete", base_version: 2 }]);
+    expect(cashLog(owner, plantId, "in", day, day).map((r) => r.id)).toEqual(["gate"]);
+    expect(() => removeCash(owner, "in", "gate", now)).toThrow("cabin.cannotChange");
+  });
+
+  it("cancels a diesel entry with a reason, resending the whole entry, for its typist only", () => {
+    const entry = {
+      id: "fuel",
+      plantId,
+      businessDate: day,
+      deviceAt: now.toISOString(),
+      version: 1,
+      createdBy: "driver",
+      vehicleId: "v-1",
+      litresMilli: 20000,
+      amountPaise: 180000,
+      payMethod: "credit",
+      supplierId: "pump",
+      pumpSlipNo: "77",
+      meterChanged: false,
+      status: "active",
+    };
+    db().replace("fuel_entries", entry);
+    db().replace("fuel_entries", { ...entry, id: "other", createdBy: "someone" });
+    expect(canCancelFuel(session(), "fuel", now)).toBe(true);
+    expect(canCancelFuel(session(), "other", now)).toBe(false);
+    expect(canCancelFuel(session("owner"), "other", now)).toBe(true);
+    expect(canCancelFuel(session("operator", true), "fuel", now)).toBe(false);
+    expect(() => cancelFuel(session(), "fuel", " ", now)).toThrow("cabin.reason");
+    cancelFuel(session(), "fuel", "  wrong truck ", now);
+    expect(operations()).toEqual([
+      {
+        entity: "fuel_entries",
+        body: expect.objectContaining({
+          vehicle_id: "v-1",
+          litres_milli: 20000,
+          amount_paise: 180000,
+          pay_method: "credit",
+          supplier_id: "pump",
+          pump_slip_no: "77",
+          status: "cancelled",
+          cancelled_reason: "wrong truck",
+        }),
+      },
+    ]);
+    expect(readLocalRow(db(), "fuel_entries", "fuel")?.status).toBe("cancelled");
+    expect(canCancelFuel(session(), "fuel", now)).toBe(false);
   });
 });

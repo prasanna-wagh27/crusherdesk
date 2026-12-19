@@ -84,8 +84,15 @@ function useNewParty(props: Pick<EntryProps, "t" | "session" | "engine">) {
 
 // ---------------------------------------------------------------- Cash & expenses
 
-function useEntryForm(initial = false) {
+/** The add form of the cash and diesel pages; `fullScreen` hides the tab bar while it is open. */
+function useEntryForm(initial = false, fullScreen?: (open: boolean) => void) {
   const [editing, edit] = useState(initial);
+  const report = useRef(fullScreen);
+  report.current = fullScreen;
+  useEffect(() => {
+    report.current?.(editing);
+    return () => report.current?.(false);
+  }, [editing]);
   const [saved, show] = useState("");
   useEffect(() => {
     if (!saved) return;
@@ -124,6 +131,7 @@ const CASH_LOOK: Record<CashKind, { icon: IconName; tone: ToneName }> = {
 
 type CashProps = EntryProps & {
   entry?: CashKind;
+  fullScreen?: (open: boolean) => void;
   openDiesel?: (prefill: Pick<FuelDraft, "amount" | "payMethod">) => void;
 };
 export function CashScreen(props: CashProps) {
@@ -132,7 +140,7 @@ export function CashScreen(props: CashProps) {
   const [choice, setChoice] = useState(entry);
   const kind = choice && kinds.includes(choice) ? choice : kinds[0];
   // Opened from a Home action (जमा, खर्च): straight to the form; back shows that kind's list.
-  const form = useEntryForm(!!entry);
+  const form = useEntryForm(!!entry && !session.me.membership.hideMoney, props.fullScreen);
   if (!kind)
     return (
       <Page title={t("cabin.page.cash")}>
@@ -147,6 +155,7 @@ export function CashScreen(props: CashProps) {
       plant={plant.id}
       session={session}
       mode={{ type: "cash", kind, kinds, change: setChoice }}
+      engine={props.engine}
       saved={form.saved}
       add={form.add}
     />
@@ -226,7 +235,7 @@ function CashForm({
   return (
     <Page
       title={t(`register.${kind}`)}
-      {...(close ? { back: { label: t("common.back"), onPress: close } } : {})}
+      {...(close ? { close: { label: t("common.close"), onPress: close } } : {})}
       footer={
         <>
           {notice}
@@ -375,10 +384,13 @@ function CashForm({
 
 // ---------------------------------------------------------------- Diesel
 
-type DieselProps = EntryProps & { prefill?: Pick<FuelDraft, "amount" | "payMethod"> };
+type DieselProps = EntryProps & {
+  prefill?: Pick<FuelDraft, "amount" | "payMethod">;
+  fullScreen?: (open: boolean) => void;
+};
 export function DieselScreen(props: DieselProps) {
   const { session, plant, t } = props;
-  const form = useEntryForm(!!props.prefill);
+  const form = useEntryForm(!!props.prefill, props.fullScreen);
   if (!can(session.me.membership, "fuel.create", plant.id))
     return (
       <Page title={t("cabin.page.diesel")}>
@@ -392,6 +404,7 @@ export function DieselScreen(props: DieselProps) {
       plant={plant.id}
       session={session}
       mode={{ type: "diesel" }}
+      engine={props.engine}
       saved={form.saved}
       add={form.add}
     />
@@ -451,7 +464,7 @@ function DieselForm({
   return (
     <Page
       title={t("mobile.cabin.fuel")}
-      {...(close ? { back: { label: t("common.back"), onPress: close } } : {})}
+      {...(close ? { close: { label: t("common.close"), onPress: close } } : {})}
       footer={
         <>
           {notice}
