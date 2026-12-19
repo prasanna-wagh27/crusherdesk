@@ -64,26 +64,33 @@ export function Gallery() {
           }))}
           clear={{ id: "clear", title: t("trips.clear"), active: true, onPress: none }}
         />
-        <ListSection title={t("trips.today")} right={t("common.trips", { n: 3 })}>
+        <ListSection flush accent title={t("trips.today")} right={`₹4,000 · ${t("common.trips", { n: 3 })}`}>
           <TripListItem
             title="ओम crusher"
-            detail="MH-12-DEMO-02 · १० mm खडी · 5 ब्रास"
-            meta="4:56 PM · PUNN--004-003012"
+            time="4:56 PM"
+            material="१० mm खडी · 5 ब्रास"
+            vehicle="MH-12-DEMO-02"
             amount="₹2,500"
             tags={[{ title: t("payment.cash"), tone: "success" }]}
           />
           <TripListItem
             title="मुळा डेव्हलपर्स"
-            detail="MH-12-DEMO-02 · २० mm खडी · 6 ब्रास"
-            meta="4:53 PM · PUNN--004-003010"
+            time="4:53 PM"
+            material="२० mm खडी · 6 ब्रास"
+            vehicle="MH-12-DEMO-02"
             amount="₹1,500"
+            tone="warning"
+            attention
             tags={[{ title: t("payment.credit"), tone: "warning" }]}
           />
           <TripListItem
             title="ओम crusher"
-            detail="MH-12-DEMO-01 · १० mm खडी · 2 ब्रास"
-            meta="4:52 PM · PUNN--004-003009"
-            tags={[{ title: t("trips.noRate"), tone: "muted" }]}
+            time="4:52 PM"
+            material="१० mm खडी · 2 ब्रास"
+            vehicle="MH-12-DEMO-01"
+            amount={null}
+            attention
+            tags={[{ title: t("trips.noRate"), tone: "muted", icon: "tag" }]}
           />
         </ListSection>
         <ListSection title="आज" right="₹10,000">

@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   datePresets,
   dayLabel,
@@ -9,9 +9,9 @@ import {
   rangeLabel,
   shiftMonth,
   shortDate,
+  weekday,
 } from "../core/dates.ts";
 import { CabinButton, CabinSheet, CabinText, Icon, num, palette, type T, withFigures } from "./cabin.tsx";
-import { Choices } from "./kit.tsx";
 
 /**
  * Period tabs: आज / 7 दिवस / 30 दिवस as a big figure over a small unit, the dates under each, and
@@ -136,52 +136,86 @@ export function RangeSheet({
   const canNext = `${nextMonth[0]}-${String(nextMonth[1]).padStart(2, "0")}` <= today.slice(0, 7);
   const days = t("mobile.weekdaysShort").split(",");
   const preset = presets.find((p) => p.from === range.from && p.to === range.to);
+  const span = range.from && range.to ? daysBetween(range.from, range.to) + 1 : 0;
+  const ends: [string, string | undefined][] = [
+    ["mobile.range.from", range.from],
+    ["mobile.range.to", range.to],
+  ];
   return (
     <CabinSheet
       t={t}
       title={t("mobile.date")}
       onClose={close}
       footer={
-        <View style={styles.footer}>
-          <CabinText strong style={styles.readout}>
-            {range.from && range.to
-              ? rangeLabel(range.from, range.to, t)
-              : range.from
-                ? `${dayLabel(range.from, today, t)} – ${t("mobile.pickEnd")}`
-                : t("mobile.pickStart")}
-          </CabinText>
+        <View className="flex-row gap-2.5 border-t border-border px-4 pt-3 pb-2">
+          <CabinButton tone="secondary" title={t("common.cancel")} onPress={close} style={{ flex: 1 }} />
           <CabinButton
             tone="primary"
-            icon="check"
-            height={58}
-            title={t("mobile.useDates")}
+            title={span ? `${t("mobile.apply")} · ${t("common.days", { n: span })}` : t("mobile.apply")}
             disabled={!range.from || !range.to}
             onPress={() => range.from && range.to && pick(range.from, range.to)}
+            style={{ flex: 1.6 }}
           />
         </View>
       }
     >
-      <Choices
-        t={t}
-        limit={6}
-        options={presets.map((p) => ({ id: p.id, title: t(p.label), icon: "clock" }))}
-        value={preset?.id}
-        onChange={(id) => {
-          const p = presets.find((x) => x.id === id);
-          if (p) pick(p.from, p.to);
-        }}
-      />
-      <View style={styles.calendar}>
-        <View style={styles.monthRow}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+        {presets.map((p) => {
+          const on = preset?.id === p.id;
+          return (
+            <Pressable
+              key={p.id}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              onPress={() => setRange({ from: p.from, to: p.to })}
+              hitSlop={{ top: 4, bottom: 4 }}
+              className={`h-10 justify-center rounded-lg border px-3.5 ${on ? "border-inverse bg-inverse" : "border-input bg-card"}`}
+            >
+              <CabinText
+                medium
+                numberOfLines={1}
+                style={{ fontSize: 14, color: on ? palette.card : palette.secondary }}
+              >
+                {t(p.label)}
+              </CabinText>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <View className="flex-row gap-2.5">
+        {ends.map(([label, day], i) => {
+          const active = i === 0 ? !range.from || !!range.to : !!range.from && !range.to;
+          return (
+            <View
+              key={label}
+              style={active ? { borderColor: palette.brand, borderWidth: 1.5 } : undefined}
+              className={`min-w-0 flex-1 rounded-xl px-3 py-2 ${active ? "bg-card" : "border border-input bg-card"}`}
+            >
+              <CabinText style={{ fontSize: 12, lineHeight: 17, color: palette.subtle }}>
+                {t(label)}
+              </CabinText>
+              <CabinText
+                medium
+                numberOfLines={1}
+                style={{ fontSize: 15, color: day ? palette.text : palette.faint }}
+              >
+                {day ? weekdayDate(day, t) : "—"}
+              </CabinText>
+            </View>
+          );
+        })}
+      </View>
+      <View className="gap-0.5 rounded-2xl border border-border bg-card p-2">
+        <View className="flex-row items-center justify-between">
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t("common.back")}
             onPress={() => setView(shiftMonth(year, month, -1))}
-            style={styles.arrow}
+            className="size-11 items-center justify-center rounded-full active:bg-muted"
           >
-            <Icon name="chevron-left" color={palette.brand} size={26} />
+            <Icon name="chevron-left" color={palette.secondary} size={22} />
           </Pressable>
-          <CabinText strong style={styles.month}>
+          <CabinText strong style={{ fontSize: 16.5 }} className="flex-1 text-center">
             {monthTitle(year, month, t)}
           </CabinText>
           <Pressable
@@ -189,9 +223,9 @@ export function RangeSheet({
             accessibilityState={{ disabled: !canNext }}
             disabled={!canNext}
             onPress={() => setView(nextMonth)}
-            style={[styles.arrow, !canNext && { opacity: 0.3 }]}
+            className={`size-11 items-center justify-center rounded-full active:bg-muted ${canNext ? "" : "opacity-30"}`}
           >
-            <Icon name="chevron-right" color={palette.brand} size={26} />
+            <Icon name="chevron-right" color={palette.secondary} size={22} />
           </Pressable>
         </View>
         <View style={styles.week}>
@@ -206,35 +240,52 @@ export function RangeSheet({
             {week.map((day, i) => {
               // biome-ignore lint/suspicious/noArrayIndexKey: empty cells have only their position.
               if (!day) return <View key={`gap-${i}`} style={styles.cell} />;
-              const end = day === range.from || day === range.to;
-              const inside = !!range.from && !!range.to && day > range.from && day < range.to;
+              const first = day === range.from;
+              const last = day === range.to;
+              const both = !!range.from && !!range.to && range.from !== range.to;
+              const inside = both && !!range.from && !!range.to && day > range.from && day < range.to;
               const future = day > today;
               return (
                 <Pressable
                   key={day}
                   accessibilityRole="button"
                   accessibilityLabel={dayLabel(day, today, t)}
-                  accessibilityState={{ selected: end || inside, disabled: future }}
+                  accessibilityState={{ selected: first || last || inside, disabled: future }}
                   disabled={future}
                   onPress={() => setRange((old) => pickDay(old, day))}
-                  style={[
-                    styles.cell,
-                    inside && styles.inside,
-                    end && styles.end,
-                    future && { opacity: 0.3 },
-                  ]}
+                  style={styles.cell}
                 >
-                  <CabinText
-                    strong={end || day === today}
+                  {/* The soft band joins the two ends: full under the days between, half under each end. */}
+                  {(inside || (both && (first || last))) && (
+                    <View
+                      style={[
+                        styles.band,
+                        first && !last ? { left: "50%" } : undefined,
+                        last && !first ? { right: "50%" } : undefined,
+                      ]}
+                    />
+                  )}
+                  <View
+                    // A plain cell is flattened away on Android; un-flattened later it lost its round corners.
+                    collapsable={false}
                     style={[
-                      styles.dayText,
-                      inside && { color: palette.brand },
-                      end && { color: "#FFFFFF" },
-                      day === today && !end && styles.today,
+                      styles.dot,
+                      (first || last) && { backgroundColor: palette.brand },
+                      day === today && !(first || last) && styles.today,
                     ]}
                   >
-                    {Number(day.slice(8))}
-                  </CabinText>
+                    <CabinText
+                      strong={first || last || day === today}
+                      style={[
+                        styles.dayText,
+                        future && { color: palette.faint },
+                        inside && { color: palette.brandInk },
+                        (first || last) && { color: palette.card },
+                      ]}
+                    >
+                      {Number(day.slice(8))}
+                    </CabinText>
+                  </View>
                 </Pressable>
               );
             })}
@@ -245,25 +296,27 @@ export function RangeSheet({
   );
 }
 
+/** Whole days from one business date to another. */
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+/** "रवि, 13 डिसें". */
+const weekdayDate = (day: string, t: T) =>
+  `${t("mobile.weekdaysShort").split(",")[weekday(day)]}, ${shortDate(day, t)}`;
+
 const styles = StyleSheet.create({
-  footer: { padding: 12, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
-  readout: { textAlign: "center", fontSize: 17 },
-  calendar: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
-    borderRadius: 14,
-    padding: 8,
-    gap: 2,
-    backgroundColor: palette.card,
-  },
-  monthRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  arrow: { width: 52, height: 52, alignItems: "center", justifyContent: "center", borderRadius: 12 },
-  month: { fontSize: 18, flex: 1, textAlign: "center" },
   week: { flexDirection: "row" },
-  dayName: { flex: 1, textAlign: "center", fontSize: 13, color: palette.secondary },
-  cell: { flex: 1, height: 46, alignItems: "center", justifyContent: "center", borderRadius: 10 },
-  inside: { backgroundColor: palette.brandSoft, borderRadius: 0 },
-  end: { backgroundColor: palette.brand },
-  dayText: { fontSize: 16 },
-  today: { color: palette.brand, textDecorationLine: "underline" },
+  dayName: { flex: 1, textAlign: "center", fontSize: 12.5, lineHeight: 30, color: palette.subtle },
+  cell: { flex: 1, height: 44, alignItems: "center", justifyContent: "center" },
+  band: { position: "absolute", top: 4, bottom: 4, left: 0, right: 0, backgroundColor: palette.brandSoft },
+  dot: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+  },
+  dayText: { fontSize: 15.5 },
+  today: { borderWidth: 1.5, borderColor: palette.brand },
 });

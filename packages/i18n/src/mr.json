@@ -2001,5 +2001,15 @@
   "tripChange.field.gate.method": "गेट पेमेंट प्रकार",
   "tripChange.field.gate.amount": "गेट पेमेंट",
   "cabin.attention.reason_not_given": "कारणाशिवाय बदल",
-  "web.attn.code.reason_not_given": "कारणाशिवाय बदल (जुने ॲप)"
+  "web.attn.code.reason_not_given": "कारणाशिवाय बदल (जुने ॲप)",
+  "cabin.more.hint.sign": "चलनावर सहीचा फोटो जोडा",
+  "cabin.more.hint.cash": "जमा, अदा, सुपूर्द व खर्च",
+  "cabin.more.hint.diesel": "गाड्या व मशीनचे डिझेल",
+  "cabin.more.hint.royalty": "दगड आवक व रॉयल्टी",
+  "cabin.more.hint.materials": "माल व दर",
+  "cabin.more.hint.vehicles": "गाड्या व क्षमता",
+  "cabin.more.hint.settings": "प्रिंटर, भाषा, पिन",
+  "mobile.range.from": "पासून",
+  "mobile.range.to": "पर्यंत",
+  "mobile.apply": "लागू करा"
 }

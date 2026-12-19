@@ -21,6 +21,8 @@ appId: in.crusherdesk.cabin
     id: cabin-saved-number
 - assertTrue: ${/-[0-9A-Z]{3}-[0-9]{6}$/.test(maestro.copiedText)}
 - assertVisible:
-    id: cabin-home-confirmation
+    id: cabin-saved-new
+# Closing the saved sheet leaves Home.
+- back
 - assertVisible:
     id: cabin-nav-trip

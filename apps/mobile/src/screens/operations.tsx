@@ -8,14 +8,17 @@ import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import { PickerSheet } from "../components/app.tsx";
 import {
   FilterPillBar,
-  KpiCard,
-  KpiGrid,
+  KpiSplit,
   ListSection,
+  type MenuItem,
+  MenuList,
+  MoneyActions,
+  modeTag,
   PartyCard,
-  QuickActionGrid,
+  PhotoTile,
   RefreshPill,
   Tag,
-  type TagTone,
+  type TagData,
   TripListItem,
 } from "../components/blocks.tsx";
 import {
@@ -27,6 +30,7 @@ import {
   Money,
   palette,
   type T,
+  withFigures,
 } from "../components/cabin.tsx";
 import { RangeField, RangeSheet } from "../components/dates.tsx";
 import { Search, Trend, Volume } from "../components/dispatch.tsx";
@@ -131,8 +135,8 @@ export function PhotoButton({
   onPress: () => void;
 }) {
   return (
-    <CabinButton
-      icon={photo ? "check-circle" : "camera"}
+    <PhotoTile
+      done={!!photo}
       title={photo ? `${t("trip.photoAdded")} · ${t("trip.retake")}` : t("trip.addPhoto")}
       disabled={disabled}
       onPress={onPress}
@@ -261,122 +265,141 @@ export function TodayScreen({
         </Section>
       )}
       {byDate(entries.slice(0, limit), (e) => String(e.row.businessDate ?? "")).map((group) => (
-        <ListSection
-          key={group.date || "unknown"}
-          {...(group.date
-            ? {
-                title: dayLabel(group.date, today, t),
-                right: t("common.trips", { n: group.rows.filter((e) => !endedTrip(e.row.status)).length }),
-              }
-            : {})}
-        >
-          {group.rows.map(({ id, row, receipt, mismatch }) => {
-            const ref = row.challanNo ?? receipt?.slip.challanNo;
-            const status = tripStatus(row.status, printer);
-            const when = String(row.deviceAt ?? receipt?.slip.deviceAt ?? "");
-            const time = Number.isFinite(Date.parse(when))
-              ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
-              : "";
-            const amount = entryValue(row, receipt);
-            const mode = amount === null ? null : (row.payMode ?? receipt?.slip.payMode);
-            const openRow = expanded === id;
-            const items = (receipt?.slip.items ?? []).map((item) =>
-              [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(" · "),
-            );
-            const ended = endedTrip(row.status);
-            const money = tripMoney(amount, showMoney, ended);
-            // A slip printed before a quantity change uploads would show the old figures, so it waits, and says why.
-            const editWaiting =
-              printer &&
-              openRow &&
-              !ended &&
-              session.db.one(
-                "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
-                id,
-              ) !== undefined;
-            const canPrint = printer && Boolean(receipt?.slip.challanNo && !ended && !editWaiting);
-            const tags: { title: string; tone: TagTone }[] = [];
-            if (showMoney && typeof mode === "string" && !ended)
-              tags.push({ title: t(`payment.${mode}`), tone: mode === "credit" ? "warning" : "success" });
-            if (money.kind === "noRate") tags.push({ title: t("trips.noRate"), tone: "muted" });
-            if (ended || openRow || (printer && !mode))
-              tags.push({ title: t(status.key), tone: tagTone(status.tone) });
-            return (
-              <TripListItem
-                key={id}
-                title={String(
-                  row.partyName ??
-                    receipt?.slip.partyName ??
-                    (formatReg(String(row.vehicleReg ?? "")) || "—"),
-                )}
-                detail={[
-                  formatReg(String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "")) ||
-                    t("challan.customerVehicle"),
-                  ...items,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                meta={[time, ref ?? t("cabin.numberPending")].filter(Boolean).join(" · ")}
-                amount={money.kind === "amount" ? formatPaise(money.paise) : undefined}
-                tags={tags}
-                ended={ended}
-                expanded={openRow}
-                onPress={() => setExpanded(openRow ? undefined : id)}
-              >
-                {openRow &&
-                  showMoney &&
-                  receipt?.slip.items.map((item, i) => (
-                    <Row
-                      first
-                      key={JSON.stringify([
-                        item.materialName,
-                        item.unit,
-                        item.qtyMilli,
-                        Array.isArray(receipt.payload.items) ? receipt.payload.items[i]?.id : undefined,
-                      ])}
-                      title={item.materialName}
-                      detail={`${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`}
-                      right={
-                        item.ratePaise ? (
-                          <CabinText strong>
-                            {[formatPaise(item.ratePaise), t(`units.${item.unit}`)].join(" / ")}
-                          </CabinText>
-                        ) : (
-                          <Tag title={t("trips.noRate")} tone="muted" />
-                        )
-                      }
-                    />
-                  ))}
-                {mismatch && <Notice flat tone="warning" text={t("cabin.ocrMismatch")} />}
-                {printer && editWaiting && receipt && (
-                  <Notice flat tone="secondary" text={t("cabin.printAfterEdit")} />
-                )}
-                {openRow && (canPrint || canEndTrip(session, row) || canBinTrip(session, row)) && (
-                  <View style={kit.pair}>
-                    {canPrint && receipt && (
-                      <CabinButton
-                        tone="secondary"
-                        icon="printer"
-                        disabled={printing}
-                        title={t(receipt.status === "entered" ? "cabin.print" : "cabin.reprint")}
-                        onPress={() => onPrint(receipt)}
-                        style={kit.grow}
+        <View key={group.date || "unknown"} className="-mx-4">
+          <ListSection
+            flush
+            accent
+            {...(group.date
+              ? { title: dayLabel(group.date, today, t), right: dayTotal(group.rows, showMoney, t) }
+              : {})}
+          >
+            {group.rows.map(({ id, row, receipt, mismatch }) => {
+              const ref = row.challanNo ?? receipt?.slip.challanNo;
+              const status = tripStatus(row.status, printer);
+              const when = String(row.deviceAt ?? receipt?.slip.deviceAt ?? "");
+              const time = Number.isFinite(Date.parse(when))
+                ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
+                : "";
+              const amount = entryValue(row, receipt);
+              const mode = amount === null ? null : (row.payMode ?? receipt?.slip.payMode);
+              const openRow = expanded === id;
+              const items = (receipt?.slip.items ?? []).map((item) =>
+                [item.materialName, `${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`].join(
+                  " · ",
+                ),
+              );
+              const paidNow = Number(row.paidNowPaise ?? receipt?.slip.paidNowPaise ?? 0);
+              const ended = endedTrip(row.status);
+              const money = tripMoney(amount, showMoney, ended);
+              // A slip printed before a quantity change uploads would show the old figures, so it waits, and says why.
+              const editWaiting =
+                printer &&
+                openRow &&
+                !ended &&
+                session.db.one(
+                  "SELECT op_id FROM outbox WHERE entity = 'trips' AND entity_id = ? AND json_type(payload, '$.cabin_edit') IS NOT NULL",
+                  id,
+                ) !== undefined;
+              const canPrint = printer && Boolean(receipt?.slip.challanNo && !ended && !editWaiting);
+              const tags: TagData[] = [];
+              if (showMoney && typeof mode === "string" && !ended) tags.push(modeTag(mode, t));
+              if (money.kind === "noRate")
+                tags.push({ title: t("trips.noRate"), tone: "muted", icon: "tag" });
+              if (ended || openRow || (printer && !mode))
+                tags.push({ title: t(status.key), tone: tagTone(status.tone) });
+              const due =
+                showMoney && mode === "partial" && money.kind === "amount" && paidNow < money.paise
+                  ? `${t("challan.balanceDue")} ${formatPaise(money.paise - paidNow)}`
+                  : undefined;
+              return (
+                <TripListItem
+                  key={id}
+                  title={String(
+                    row.partyName ??
+                      receipt?.slip.partyName ??
+                      (formatReg(String(row.vehicleReg ?? "")) || "—"),
+                  )}
+                  time={time}
+                  material={items.join(" · ")}
+                  vehicle={
+                    formatReg(String(row.vehicleReg ?? receipt?.slip.vehicleReg ?? "")) ||
+                    t("challan.customerVehicle")
+                  }
+                  {...(due ? { balance: due } : {})}
+                  amount={
+                    money.kind === "amount"
+                      ? formatPaise(money.paise)
+                      : money.kind === "noRate"
+                        ? null
+                        : undefined
+                  }
+                  {...(showMoney && mode === "credit" ? { tone: "warning" as const } : {})}
+                  attention={(showMoney && mode === "credit") || money.kind === "noRate"}
+                  tags={tags}
+                  ended={ended}
+                  expanded={openRow}
+                  onPress={() => setExpanded(openRow ? undefined : id)}
+                >
+                  {openRow && !!ref && (
+                    <CabinText style={{ fontSize: 12.5, color: palette.subtle }}>
+                      {withFigures(String(ref), 12.5)}
+                    </CabinText>
+                  )}
+                  {openRow &&
+                    showMoney &&
+                    receipt?.slip.items.map((item, i) => (
+                      <Row
+                        first
+                        key={JSON.stringify([
+                          item.materialName,
+                          item.unit,
+                          item.qtyMilli,
+                          Array.isArray(receipt.payload.items) ? receipt.payload.items[i]?.id : undefined,
+                        ])}
+                        title={item.materialName}
+                        detail={`${formatQuantity(item.qtyMilli)} ${t(`units.${item.unit}`)}`}
+                        right={
+                          item.ratePaise ? (
+                            <CabinText strong>
+                              {[formatPaise(item.ratePaise), t(`units.${item.unit}`)].join(" / ")}
+                            </CabinText>
+                          ) : (
+                            <Tag title={t("trips.noRate")} tone="muted" />
+                          )
+                        }
                       />
-                    )}
-                    {(canEndTrip(session, row) || canBinTrip(session, row)) && (
-                      <CabinButton
-                        title={`⋯ ${t("nav.more")}`}
-                        label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
-                        onPress={() => setMenu(id)}
-                        style={canPrint ? styles.more : kit.grow}
-                      />
-                    )}
-                  </View>
-                )}
-              </TripListItem>
-            );
-          })}
-        </ListSection>
+                    ))}
+                  {mismatch && <Notice flat tone="warning" text={t("cabin.ocrMismatch")} />}
+                  {printer && editWaiting && receipt && (
+                    <Notice flat tone="secondary" text={t("cabin.printAfterEdit")} />
+                  )}
+                  {openRow && (canPrint || canEndTrip(session, row) || canBinTrip(session, row)) && (
+                    <View style={kit.pair}>
+                      {canPrint && receipt && (
+                        <CabinButton
+                          tone="secondary"
+                          icon="printer"
+                          disabled={printing}
+                          title={t(receipt.status === "entered" ? "cabin.print" : "cabin.reprint")}
+                          onPress={() => onPrint(receipt)}
+                          style={kit.grow}
+                        />
+                      )}
+                      {(canEndTrip(session, row) || canBinTrip(session, row)) && (
+                        <CabinButton
+                          title={`⋯ ${t("nav.more")}`}
+                          label={`${t("nav.more")} ${typeof ref === "string" ? ref : ""}`}
+                          onPress={() => setMenu(id)}
+                          style={canPrint ? styles.more : kit.grow}
+                        />
+                      )}
+                    </View>
+                  )}
+                </TripListItem>
+              );
+            })}
+          </ListSection>
+        </View>
       ))}
       {entries.length > limit && <CabinButton title={t("nav.more")} onPress={() => setLimit(limit + 40)} />}
       {menu && (
@@ -476,16 +499,50 @@ function TripMenu({
 }) {
   const row = readLocalRow(session.db, "trips", id);
   const live = !!row && canEndTrip(session, row);
+  const lang =
+    session.me.user.language === "en" || session.me.user.language === "hi" ? session.me.user.language : "mr";
+  const items: MenuItem[] = [];
+  if (live && cabinEditItems(session.db, id).length > 0)
+    items.push({ id: "edit", title: t("web.work.edit"), icon: "edit-2", onPress: onEdit });
+  if (live)
+    items.push({
+      id: "cancel",
+      title: t("cabin.cancelTrip"),
+      icon: "x-circle",
+      onPress: () => onEnd("cancel"),
+    });
+  if (live && rejectedLoads)
+    items.push({
+      id: "reject",
+      title: t("cabin.returnLoad"),
+      icon: "rotate-ccw",
+      onPress: () => onEnd("reject"),
+    });
+  if (row && canBinTrip(session, row))
+    items.push({
+      id: "bin",
+      title: t("tripChange.binConfirm"),
+      icon: "trash-2",
+      danger: true,
+      onPress: onBin,
+    });
+  const when = String(row?.deviceAt ?? "");
   return (
     <CabinSheet t={t} title={t("nav.more")} onClose={onClose}>
-      {live && cabinEditItems(session.db, id).length > 0 && (
-        <CabinButton title={t("web.work.edit")} onPress={onEdit} />
-      )}
-      {live && <CabinButton title={t("cabin.cancelTrip")} onPress={() => onEnd("cancel")} />}
-      {live && rejectedLoads && <CabinButton title={t("cabin.returnLoad")} onPress={() => onEnd("reject")} />}
-      {!!row && canBinTrip(session, row) && (
-        <CabinButton tone="danger" title={t("tripChange.binConfirm")} onPress={onBin} />
-      )}
+      <MenuList
+        header={{
+          name: String(row?.partyName ?? (formatReg(String(row?.vehicleReg ?? "")) || "—")),
+          detail: [
+            row?.challanNo ? String(row.challanNo) : "",
+            Number.isFinite(Date.parse(when))
+              ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
+              : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }}
+        items={items}
+      />
     </CabinSheet>
   );
 }
@@ -604,6 +661,43 @@ export function SignScreen({ t, session, engine, photos }: Omit<Props, "plant"> 
   );
 }
 
+/** The right side of a day's orange strip: the day's sale (when money is shown) and its trip count. */
+function dayTotal(
+  rows: { row: Record<string, unknown>; receipt: Receipt | null }[],
+  showMoney: boolean,
+  t: T,
+): string {
+  const live = rows.filter((e) => !endedTrip(e.row.status));
+  const paise = live.reduce((sum, e) => sum + (entryValue(e.row, e.receipt) ?? 0), 0);
+  const count = t("common.trips", { n: live.length });
+  return showMoney && paise > 0 ? `${formatPaise(paise)} · ${count}` : count;
+}
+
+/** The customer card's two facts: the last trip in the range and the range's trips with their quantity. */
+function partyFacts(
+  summary: ReturnType<typeof activity>,
+  id: string,
+  from: string,
+  to: string,
+  today: string,
+  t: T,
+): { label: string; value: string }[] {
+  const ids = summary.customers.get(id);
+  if (!ids?.size) return [];
+  const last = [...ids]
+    .map((trip) => summary.trips.get(trip)?.rows[0]?.date ?? "")
+    .sort()
+    .at(-1);
+  const qty = Array.from(
+    summary.customerQty.get(id) ?? [],
+    ([unit, n]) => `${formatQuantity(n)} ${t(`units.${unit}`)}`,
+  );
+  return [
+    ...(last ? [{ label: t("Last trip"), value: dayLabel(last, today, t) }] : []),
+    { label: rangeLabel(from, to, t), value: [t("common.trips", { n: ids.size }), ...qty].join(" · ") },
+  ];
+}
+
 export type QuickAction =
   | "today"
   | "trip"
@@ -645,43 +739,6 @@ export function OwnerScreen({
       priced: hasPricing(session.db, ids, date),
     };
   }, [session.db, actor.plantIds, selectedPlant, date, revision]);
-  const quick = [
-    [
-      "royalty",
-      "cabin.boulderIntake",
-      "package",
-      plant.boulderIntake && can(actor, "boulder.create", plant.id),
-    ],
-    ["diesel", "cabin.page.diesel", "droplet", can(actor, "fuel.create", plant.id)],
-    ["expense", "cabin.cash.expense", "file-minus", can(actor, "expense.create", plant.id)],
-    ["in", "register.in", "arrow-down-circle", !actor.hideMoney && can(actor, "payment.in.create", plant.id)],
-    [
-      "out",
-      "register.out",
-      "arrow-up-circle",
-      !actor.hideMoney && can(actor, "payment.out.create", plant.id),
-    ],
-    [
-      "handover",
-      "register.handover",
-      "repeat",
-      !actor.hideMoney && can(actor, "transfer.handover", plant.id),
-    ],
-  ] as const;
-  // Customers already has a persistent tab.
-  const shortcuts = (
-    <QuickActionGrid
-      actions={quick
-        .filter(([, , , show]) => show)
-        .map(([action, label, icon]) => ({
-          id: action,
-          testID: `cabin-quick-${action}`,
-          title: t(label),
-          icon,
-          onPress: () => open(action),
-        }))}
-    />
-  );
   type Data = Awaited<ReturnType<typeof ownerDashboard>>;
   const [data, setData] = useState<Data>();
   const { busy, notice, run } = useOperation(t);
@@ -699,10 +756,50 @@ export function OwnerScreen({
   const d = data?.dashboard;
   const sold = soldQuantities(d ?? { qty_brass_milli: 0 });
   const showFinance = showFinancialCards(actor.hideMoney, stats.priced, stats.today, d?.sales_paise);
-  const mixed = showFinance && [...stats.today.trips.values()].some((x) => x.value === null);
   const lowRoyalty = !!d?.alerts.some((alert) => alert.type === "low_royalty");
   const lowStock = !!d?.alerts.some((alert) => alert.type === "low_stock");
   const plants = [{ id: "all", name: t("plant.all") }, ...session.me.plants];
+  // जमा, खर्च and डिझेल with today's figures; अदा and सुपूर्द live on the cash page, boulder intake under अधिक.
+  const shortcuts = (
+    <MoneyActions
+      {...(!actor.hideMoney && can(actor, "payment.in.create", plant.id)
+        ? {
+            cashIn: {
+              title: t("register.in"),
+              testID: "cabin-quick-in",
+              onPress: () => open("in"),
+              ...(d
+                ? { sub: `${t("common.today")} ${formatPaise(d.cash_paise + d.upi_paise + d.other_paise)}` }
+                : {}),
+            },
+          }
+        : {})}
+      {...(can(actor, "expense.create", plant.id)
+        ? {
+            expense: {
+              title: t("cabin.cash.expense"),
+              testID: "cabin-quick-expense",
+              onPress: () => open("expense"),
+              ...(d && !actor.hideMoney
+                ? { sub: `${t("common.today")} ${formatPaise(d.expenses_paise)}` }
+                : {}),
+            },
+          }
+        : {})}
+      {...(can(actor, "fuel.create", plant.id)
+        ? {
+            diesel: {
+              title: t("cabin.page.diesel"),
+              testID: "cabin-quick-diesel",
+              onPress: () => open("diesel"),
+              ...(d && typeof d.diesel_litres_milli === "number"
+                ? { sub: `${t("common.today")} ${formatQuantity(d.diesel_litres_milli)} L` }
+                : {}),
+            },
+          }
+        : {})}
+    />
+  );
   const lang =
     session.me.user.language === "hi" || session.me.user.language === "en" ? session.me.user.language : "mr";
   const placeName = plants.find((p) => p.id === selectedPlant)?.name ?? plant.name;
@@ -750,37 +847,23 @@ export function OwnerScreen({
           {!data.stale && data.missing && <Notice tone="secondary" text={t("cabin.owner.partial")} />}
           {lowRoyalty && <Notice tone="warning" text={t("cabin.lowRoyalty")} />}
           {lowStock && <Notice tone="warning" text={t("cabin.lowStock")} />}
-          <KpiGrid>
-            <KpiCard icon="truck" label={t("dashboard.tripsToday")} value={d.trips} />
-            <KpiCard
-              icon="layers"
-              label={t("dashboard.brassSold")}
-              value={formatQuantity(sold.brass)}
-              {...(sold.others.length
-                ? {
-                    note: sold.others
-                      .map((o) => `${formatQuantity(o.milli)} ${t(`units.${o.unit}`)}`)
-                      .join(" · "),
-                  }
-                : {})}
-            />
-            {showFinance && (
-              <>
-                <KpiCard
-                  icon="trending-up"
-                  {...(mixed ? { note: t("mobile.partial") } : {})}
-                  label={t("cabin.todaySales")}
-                  value={formatPaise(d.sales_paise)}
-                />
-                <KpiCard
-                  icon="users"
-                  label={t("dashboard.totalUdhari")}
-                  value={formatPaise(d.udhari_paise)}
-                  {...(d.udhari_paise > 0 ? { tone: "danger" as const } : {})}
-                />
-              </>
-            )}
-          </KpiGrid>
+          <KpiSplit
+            items={[
+              { icon: "truck", label: t("dashboard.tripsToday"), value: d.trips },
+              {
+                icon: "layers",
+                label: t("dashboard.brassSold"),
+                value: formatQuantity(sold.brass),
+                ...(sold.others.length
+                  ? {
+                      note: sold.others
+                        .map((o) => `${formatQuantity(o.milli)} ${t(`units.${o.unit}`)}`)
+                        .join(" · "),
+                    }
+                  : {}),
+              },
+            ]}
+          />
           {shortcuts}
           <Trend summary={stats.week} t={t} priced={showFinance} language={lang} />
           <Volume summary={stats.today} t={t} />
@@ -893,23 +976,37 @@ export function OwnerScreen({
             {recent.slice(0, 5).map(({ id, row, receipt }) => {
               const ended = endedTrip(row.status);
               const money = tripMoney(entryValue(row, receipt), showFinance, ended);
-              const tags: { title: string; tone: TagTone }[] = ended
+              const mode = row.payMode ?? receipt?.slip.payMode;
+              const when = String(row.deviceAt ?? receipt?.slip.deviceAt ?? "");
+              const tags: TagData[] = ended
                 ? [{ title: t(tripStatus(row.status, false).key), tone: "muted" }]
                 : money.kind === "noRate"
-                  ? [{ title: t("trips.noRate"), tone: "muted" }]
-                  : [];
+                  ? [{ title: t("trips.noRate"), tone: "muted", icon: "tag" }]
+                  : showFinance && typeof mode === "string"
+                    ? [modeTag(mode, t)]
+                    : [];
               return (
                 <TripListItem
                   key={id}
                   title={String(row.partyName ?? receipt?.slip.partyName ?? "—")}
-                  detail={[
-                    row.vehicleReg ? formatReg(String(row.vehicleReg)) : t("challan.customerVehicle"),
-                    ...(receipt?.slip.items.map((i) =>
-                      [i.materialName, formatQuantity(i.qtyMilli), t(`units.${i.unit}`)].join(" "),
-                    ) ?? []),
-                  ].join(" · ")}
-                  meta={String(row.challanNo ?? receipt?.slip.challanNo ?? "")}
-                  amount={money.kind === "amount" ? formatPaise(money.paise) : undefined}
+                  time={
+                    Number.isFinite(Date.parse(when))
+                      ? formatIST(when, lang, { hour: "numeric", minute: "2-digit" })
+                      : undefined
+                  }
+                  material={(receipt?.slip.items ?? [])
+                    .map((i) => `${i.materialName} · ${formatQuantity(i.qtyMilli)} ${t(`units.${i.unit}`)}`)
+                    .join(" · ")}
+                  vehicle={row.vehicleReg ? formatReg(String(row.vehicleReg)) : t("challan.customerVehicle")}
+                  amount={
+                    money.kind === "amount"
+                      ? formatPaise(money.paise)
+                      : money.kind === "noRate"
+                        ? null
+                        : undefined
+                  }
+                  {...(showFinance && mode === "credit" ? { tone: "warning" as const } : {})}
+                  attention={(showFinance && mode === "credit") || money.kind === "noRate"}
                   tags={tags}
                   ended={ended}
                 />
@@ -1201,7 +1298,8 @@ export function CustomerShare({
           <Segmented
             options={["common.all", "Owe money", "Overdue"].map((id, i) => ({
               id,
-              title: `${t(id)} ${[customers, due, late][i]!.length}`,
+              title: t(id),
+              count: [customers, due, late][i]!.length,
             }))}
             value={group}
             onChange={setGroup}
@@ -1296,6 +1394,7 @@ export function CustomerShare({
       <PartyCard
         name={current.name}
         detail={[current.phone, current.address].filter(Boolean).join(" · ")}
+        facts={partyFacts(summary, current.id, from, to, today, t)}
         edit={
           editCustomer && phone ? { label: t("common.edit"), onPress: () => setEditing(true) } : undefined
         }
@@ -1308,8 +1407,10 @@ export function CustomerShare({
                   currentBalance < 0 ? t("{amount} advance", { amount: "" }).trim() : t("challan.balanceDue"),
                 amount: formatPaise(Math.abs(currentBalance)),
                 tone: currentBalance <= 0 ? "success" : overdue(current.id) > 0 ? "danger" : "warning",
+                ...(currentBalance > 0 && overdue(current.id) > 0
+                  ? { badge: t("dashboard.overdueDays", { n: overdue(current.id) }) }
+                  : {}),
                 hint: [
-                  overdue(current.id) > 0 ? t("dashboard.overdueDays", { n: overdue(current.id) }) : "",
                   current.creditDays != null ? t("{n}-day credit", { n: current.creditDays }) : "",
                   priced && current.creditLimit
                     ? `${t("Credit limit")} ${formatPaise(current.creditLimit)}`

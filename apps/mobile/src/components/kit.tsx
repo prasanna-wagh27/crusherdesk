@@ -156,6 +156,8 @@ export type Option = {
   testID?: string;
   disabled?: boolean;
   icon?: IconName;
+  /** A count after the title: orange filled on the picked segment, grey on the others. */
+  count?: number;
 };
 
 /** Two to four modes side by side (Truck / Machine, Per tonne / Per trip / Bulk). */
@@ -199,11 +201,26 @@ export function Segmented({
               textBreakStrategy="simple"
               style={{ fontSize: 14 }}
               className={`shrink text-center ${
-                o.disabled ? "text-disabled-foreground" : on ? "text-foreground" : "text-muted-foreground"
+                o.disabled
+                  ? "text-disabled-foreground"
+                  : on
+                    ? o.count !== undefined
+                      ? "text-accent-foreground"
+                      : "text-foreground"
+                    : "text-muted-foreground"
               }`}
             >
               {o.title}
             </CabinText>
+            {o.count !== undefined && (
+              <View
+                className={`h-5 min-w-5 items-center justify-center rounded-md px-1 ${on ? "bg-primary" : "bg-foreground/10"}`}
+              >
+                <CabinText style={{ ...num(12, "Bold", 15), color: on ? palette.card : palette.secondary }}>
+                  {String(o.count)}
+                </CabinText>
+              </View>
+            )}
           </Pressable>
         );
       })}

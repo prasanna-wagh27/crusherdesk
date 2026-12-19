@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { BackHandler, StyleSheet, type TextInput, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { Button, NumberInput } from "../components/app.tsx";
+import { ChoiceTiles } from "../components/blocks.tsx";
 import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
 import {
-  Choices,
   DateBand,
   FormField,
   kit,
@@ -53,10 +53,10 @@ type PartyKind = "customer" | "supplier" | "transporter";
 const PARTY_ICON: Record<string, IconName> = { customer: "user", supplier: "package", transporter: "truck" };
 const PARTY_TONE: Record<string, ToneName> = { customer: "green", supplier: "amber", transporter: "blue" };
 const METHOD_ICON: Record<PayMethod, IconName> = {
-  cash: "layers",
+  cash: "money",
   upi: "smartphone",
-  cheque: "file-text",
-  bank: "home",
+  cheque: "receipt",
+  bank: "bank",
 };
 
 /** Opens a "new customer / supplier" form from a dropdown and hands the new party back. */
@@ -357,9 +357,7 @@ function CashForm({
       )}
       {(kind === "in" || kind === "out") && (
         <Section title={t("trip.paidVia")} icon="credit-card" tone="blue">
-          <Choices
-            t={t}
-            columns={2}
+          <ChoiceTiles
             options={PAY_METHODS.map((key) => ({
               id: key,
               title: t(`payment.${key}`),

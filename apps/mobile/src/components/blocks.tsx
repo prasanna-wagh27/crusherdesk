@@ -4,9 +4,9 @@
  */
 import { Children, type ReactNode } from "react";
 import { Pressable, ScrollView, View, type ViewProps } from "react-native";
-import { cashTone, monogram, quickColumns } from "../core/cabin-ui.ts";
+import { avatarIndex, cashTone, monogram, quickColumns } from "../core/cabin-ui.ts";
 import { Icon, useDropdownPress } from "./app.tsx";
-import { CabinText, type IconName, Money, palette, withFigures } from "./cabin.tsx";
+import { CabinText, type IconName, Icon as InkIcon, Money, num, palette, withFigures } from "./cabin.tsx";
 import { raised, smooth } from "./ui/primitives.tsx";
 
 /** A white card on the canvas: a crisp #ECEEF2 hairline and a soft layered shadow. */
@@ -74,6 +74,306 @@ export function KpiCard({
         </CabinText>
       )}
     </Panel>
+  );
+}
+
+export type KpiItem = {
+  label: string;
+  value: string | number;
+  icon: IconName;
+  note?: string;
+  testID?: string;
+};
+
+/** Today's two figures (trips, brass) in one white card split by a hairline: icon and label, then a big number. */
+export function KpiSplit({ items }: { items: KpiItem[] }) {
+  return (
+    <Panel className="flex-row">
+      {items.map((item, i) => (
+        <View
+          key={item.label}
+          className={`min-w-0 flex-1 gap-2.5 px-4 py-4 ${i > 0 ? "border-l border-border" : ""}`}
+        >
+          <View className="flex-row items-center gap-2">
+            <View className="size-8 items-center justify-center rounded-[9px] bg-primary-soft">
+              <Icon name={item.icon} size={17} tone="primary" />
+            </View>
+            <CabinText
+              medium
+              numberOfLines={2}
+              style={{ fontSize: 13.5 }}
+              className="min-w-0 flex-1 text-subtle"
+            >
+              {item.label}
+            </CabinText>
+          </View>
+          <Money testID={item.testID} fit value={String(item.value)} size={38} lineHeight={42} />
+          {!!item.note && (
+            <CabinText numberOfLines={2} style={{ fontSize: 12 }} className="-mt-1 text-subtle">
+              {withFigures(item.note, 12)}
+            </CabinText>
+          )}
+        </View>
+      ))}
+    </Panel>
+  );
+}
+
+export type MoneyAction = { title: string; sub?: string; onPress: () => void; testID?: string };
+
+const moneyCard = {
+  in: { box: "border-success/30 bg-success-soft", ink: palette.greenDeep, icon: "arrow-down-left" },
+  expense: { box: "border-destructive/30 bg-destructive-soft", ink: palette.redDeep, icon: "arrow-up-right" },
+} as const;
+
+/**
+ * Home's money actions, 2 + 1: जमा (green) and खर्च (red) side by side with today's total, and डिझेल
+ * full width under them with today's litres and an orange +.
+ */
+export function MoneyActions({
+  cashIn,
+  expense,
+  diesel,
+}: {
+  cashIn?: MoneyAction;
+  expense?: MoneyAction;
+  diesel?: MoneyAction;
+}) {
+  const pair = (
+    [
+      ["in", cashIn],
+      ["expense", expense],
+    ] as const
+  ).filter((x): x is ["in" | "expense", MoneyAction] => !!x[1]);
+  if (!pair.length && !diesel) return null;
+  return (
+    <View className="gap-2.5">
+      {pair.length > 0 && (
+        <View className="flex-row gap-2.5">
+          {pair.map(([kind, a]) => (
+            <Pressable
+              key={kind}
+              testID={a.testID}
+              accessibilityRole="button"
+              accessibilityLabel={a.title}
+              onPress={a.onPress}
+              className={`min-h-[72px] flex-1 flex-row items-center gap-3 rounded-2xl border px-3 py-2.5 active:opacity-80 ${moneyCard[kind].box}`}
+            >
+              <View style={raised} className="size-10 items-center justify-center rounded-full bg-card">
+                <InkIcon name={moneyCard[kind].icon} size={20} color={moneyCard[kind].ink} />
+              </View>
+              <View className="min-w-0 flex-1">
+                <CabinText strong numberOfLines={1} style={{ fontSize: 16.5, color: moneyCard[kind].ink }}>
+                  {a.title}
+                </CabinText>
+                {!!a.sub && (
+                  <CabinText numberOfLines={1} style={{ fontSize: 12.5, color: moneyCard[kind].ink }}>
+                    {withFigures(a.sub, 12.5)}
+                  </CabinText>
+                )}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      )}
+      {diesel && (
+        <Pressable
+          testID={diesel.testID}
+          accessibilityRole="button"
+          accessibilityLabel={diesel.title}
+          onPress={diesel.onPress}
+          className="min-h-[64px] flex-row items-center gap-3 rounded-2xl border border-primary-border bg-primary-soft px-3 py-2.5 active:opacity-80"
+        >
+          <View style={raised} className="size-10 items-center justify-center rounded-full bg-card">
+            <InkIcon name="droplet" size={20} color={palette.brandInk} weight="fill" />
+          </View>
+          <View className="min-w-0 flex-1">
+            <CabinText strong numberOfLines={1} style={{ fontSize: 16.5, color: palette.brandInk }}>
+              {diesel.title}
+            </CabinText>
+            {!!diesel.sub && (
+              <CabinText numberOfLines={1} style={{ fontSize: 12.5, color: palette.secondary }}>
+                {withFigures(diesel.sub, 12.5)}
+              </CabinText>
+            )}
+          </View>
+          <View className="size-8 items-center justify-center rounded-full bg-primary">
+            <InkIcon name="plus" size={18} color={palette.card} weight="bold" />
+          </View>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export type MenuItem = {
+  id: string;
+  title: string;
+  icon: IconName;
+  onPress: () => void;
+  danger?: boolean;
+  count?: number;
+};
+
+/**
+ * A menu in one white card: an optional header row saying what it is about (the trip: monogram, name,
+ * challan · time), then 48 px rows with a 24 px icon and 15 px text, dividers from the text, red last.
+ */
+export function MenuList({
+  header,
+  items,
+}: {
+  header?: { name: string; detail?: string };
+  items: MenuItem[];
+}) {
+  const rows = [...items.filter((i) => !i.danger), ...items.filter((i) => i.danger)];
+  return (
+    <Panel className="overflow-hidden py-1.5">
+      {header && (
+        <View className="mx-1.5 mb-1 flex-row items-center gap-3 rounded-xl bg-muted px-3 py-2.5">
+          <Avatar name={header.name} size={36} />
+          <View className="min-w-0 flex-1">
+            <CabinText strong numberOfLines={1} style={{ fontSize: 15 }}>
+              {header.name}
+            </CabinText>
+            {!!header.detail && (
+              <CabinText numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, color: palette.subtle }}>
+                {withFigures(header.detail, 12.5)}
+              </CabinText>
+            )}
+          </View>
+        </View>
+      )}
+      {rows.map((item, i) => {
+        const ink = item.danger ? palette.red : palette.text;
+        return (
+          <View key={item.id}>
+            {i > 0 && <View className="ml-[52px] h-px bg-border" />}
+            <Pressable
+              accessibilityRole="menuitem"
+              onPress={item.onPress}
+              className="mx-1.5 min-h-12 flex-row items-center gap-3 rounded-xl px-2.5 active:bg-muted"
+            >
+              <View className="size-6 items-center justify-center">
+                <InkIcon name={item.icon} size={21} color={item.danger ? palette.red : palette.secondary} />
+              </View>
+              <CabinText numberOfLines={1} className="min-w-0 flex-1" style={{ fontSize: 15, color: ink }}>
+                {item.title}
+              </CabinText>
+              {!!item.count && (
+                <View className="h-[22px] min-w-[22px] items-center justify-center rounded-md bg-primary px-1.5">
+                  <CabinText style={{ ...num(12.5, "Bold", 16), color: palette.card }}>
+                    {String(item.count)}
+                  </CabinText>
+                </View>
+              )}
+            </Pressable>
+          </View>
+        );
+      })}
+    </Panel>
+  );
+}
+
+export type ChoiceTile = { id: string; title: string; icon: IconName; testID?: string };
+
+/**
+ * Picking one of a few (payment method): tiles two to a row, icon top-left and label bottom-left. The
+ * picked tile has a 1.5 px orange border on a faint orange fill, orange icon and label, and a check.
+ */
+export function ChoiceTiles({
+  options,
+  value,
+  onChange,
+}: {
+  options: ChoiceTile[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2.5">
+      {options.map((o) => {
+        const on = o.id === value;
+        return (
+          <Pressable
+            key={o.id}
+            testID={o.testID}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={o.title}
+            onPress={() => onChange(o.id)}
+            style={[
+              { flexBasis: "45%", flexGrow: 1 },
+              on
+                ? { borderWidth: 1.5, borderColor: palette.brand, backgroundColor: palette.brandTint }
+                : raised,
+            ]}
+            className={`min-h-[84px] justify-between gap-2 rounded-2xl p-3 active:opacity-80 ${on ? "" : "border border-border bg-card"}`}
+          >
+            <View className="flex-row items-start justify-between">
+              <InkIcon name={o.icon} size={24} color={on ? palette.brand : palette.secondary} />
+              {on && (
+                <View className="size-[22px] items-center justify-center rounded-full bg-primary">
+                  <InkIcon name="check" size={13} color={palette.card} weight="bold" />
+                </View>
+              )}
+            </View>
+            <CabinText
+              strong={on}
+              medium={!on}
+              numberOfLines={1}
+              style={{ fontSize: 15, color: on ? palette.brandInk : palette.text }}
+            >
+              {o.title}
+            </CabinText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** "Add a photo of the receipt" as a dashed full-width tile; once taken it says so and offers a retake. */
+export function PhotoTile({
+  title,
+  done,
+  disabled,
+  onPress,
+}: {
+  title: string;
+  done?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{ borderStyle: done ? "solid" : "dashed", borderWidth: 1.5 }}
+      className={`min-h-14 flex-row items-center justify-center gap-2 rounded-2xl px-4 active:bg-muted ${
+        done
+          ? "border-success/40 bg-success-soft"
+          : disabled
+            ? "border-input bg-disabled"
+            : "border-faint bg-card"
+      }`}
+    >
+      <InkIcon
+        name={done ? "check-circle" : "camera"}
+        size={21}
+        color={done ? palette.green : disabled ? palette.disabledText : palette.secondary}
+      />
+      <CabinText
+        medium
+        numberOfLines={1}
+        style={{ fontSize: 15, color: done ? palette.green : disabled ? palette.disabledText : palette.text }}
+      >
+        {title}
+      </CabinText>
+    </Pressable>
   );
 }
 
@@ -211,10 +511,13 @@ export function ListSection({
   title,
   right,
   flush,
+  accent,
   children,
 }: {
   title?: string;
   right?: string;
+  /** Orange date strip (trip feeds). */
+  accent?: boolean;
   /**
    * Ledger list: full-width white rows under a date-strip heading, dividers starting where the text
    * does (after a 44 px avatar). Place it edge to edge, not inside padding.
@@ -233,7 +536,7 @@ export function ListSection({
   if (flush) {
     return (
       <View>
-        {!!title && <DateStrip title={title} {...(right ? { right } : {})} />}
+        {!!title && <DateStrip title={title} accent={accent} {...(right ? { right } : {})} />}
         <View className="border-y border-border bg-card">{list}</View>
       </View>
     );
@@ -258,23 +561,34 @@ export function ListSection({
 }
 
 /** Heading strip over a ledger group on the canvas: `आज • 18 डिसेंबर`, with an optional day total. */
-export function DateStrip({ title, right }: { title: string; right?: string }) {
+export function DateStrip({ title, right, accent }: { title: string; right?: string; accent?: boolean }) {
+  // `accent`: the trip feed's solid orange strip with white text, so each day starts clearly.
+  const ink = accent ? palette.card : palette.subtle;
   return (
-    <View accessibilityRole="header" className="flex-row items-center gap-2 bg-background px-4 py-2">
-      <CabinText medium numberOfLines={1} style={{ fontSize: 13 }} className="flex-1 text-subtle">
+    <View
+      accessibilityRole="header"
+      className={`flex-row items-center gap-2 px-4 ${accent ? "min-h-11 bg-primary py-2" : "bg-background py-2"}`}
+    >
+      <CabinText
+        medium={!accent}
+        strong={accent}
+        numberOfLines={1}
+        style={{ fontSize: accent ? 14 : 13, color: ink }}
+        className="flex-1"
+      >
         {title}
       </CabinText>
       {!!right &&
         (right.includes("₹") ? (
           <Money
             value={right}
-            size={13}
+            size={accent ? 14 : 13}
             weight="SemiBold"
-            color={palette.secondary}
-            symbol={palette.subtle}
+            color={accent ? palette.card : palette.secondary}
+            symbol={accent ? palette.card : palette.subtle}
           />
         ) : (
-          <CabinText numberOfLines={1} style={{ fontSize: 13 }} className="text-subtle">
+          <CabinText strong={accent} numberOfLines={1} style={{ fontSize: accent ? 14 : 13, color: ink }}>
             {right}
           </CabinText>
         ))}
@@ -282,110 +596,189 @@ export function DateStrip({ title, right }: { title: string; right?: string }) {
   );
 }
 
-// Status tones carry a dot; `neutral` (material) and `info` (payment mode) are plain labels.
+// Each status tone has its own icon, so a tag reads even where colour is hard to see in sunlight.
 const tagClass = {
-  success: { box: "border-success/25 bg-success-soft", dot: "bg-success", ink: palette.green },
-  warning: { box: "border-warning/25 bg-warning-soft", dot: "bg-warning", ink: palette.amber },
-  danger: { box: "border-destructive/25 bg-destructive-soft", dot: "bg-destructive", ink: palette.red },
-  muted: { box: "border-border bg-muted", dot: "bg-faint", ink: palette.secondary },
-  neutral: { box: "border-border bg-muted", dot: "", ink: palette.secondary },
-  info: { box: "border-info/20 bg-info-soft", dot: "", ink: palette.blue },
-} as const;
+  success: { box: "border-success/30 bg-success-soft", icon: "check-circle", ink: palette.green },
+  warning: { box: "border-warning/30 bg-warning-soft", icon: "clock", ink: palette.amber },
+  danger: { box: "border-destructive/30 bg-destructive-soft", icon: "alert-circle", ink: palette.red },
+  muted: { box: "border-input bg-muted", icon: undefined, ink: palette.secondary },
+  neutral: { box: "border-input bg-muted", icon: undefined, ink: palette.secondary },
+  info: { box: "border-info/25 bg-info-soft", icon: undefined, ink: palette.blue },
+} as const satisfies Record<string, { box: string; icon: IconName | undefined; ink: string }>;
 export type TagTone = keyof typeof tagClass;
+export type TagData = { title: string; tone: TagTone; icon?: IconName };
 
 /**
- * Compact tag on a soft tint with a thin tinted border: status (रोख, उधार, थकीत, दर नाही) with a 6 px
- * dot, or a plain material (`neutral`) or payment-mode (`info`) label.
+ * Compact tag: soft tint, a thin border of the same colour and an icon (✓ settled, clock udhar, ! overdue,
+ * tag for no rate), then the word. `icon` overrides the tone's own.
  */
-export function Tag({ title, tone }: { title: string; tone: TagTone }) {
+export function Tag({ title, tone, icon }: TagData) {
   const c = tagClass[tone];
+  const glyph = icon ?? c.icon;
   return (
-    <View className={`flex-row items-center gap-1 rounded-md border px-1.5 ${c.box}`}>
-      {!!c.dot && <View className={`size-1.5 rounded-full ${c.dot}`} />}
-      <CabinText medium numberOfLines={1} style={{ fontSize: 12, color: c.ink }}>
+    <View
+      className={`h-6 flex-row items-center gap-1 rounded-md border pr-2 ${glyph ? "pl-1.5" : "pl-2"} ${c.box}`}
+    >
+      {!!glyph && <InkIcon name={glyph} size={14} color={c.ink} />}
+      <CabinText medium numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, color: c.ink }}>
         {title}
       </CabinText>
     </View>
   );
 }
 
+/** The payment-mode tag on a trip: udhar amber with a clock, part-paid blue, paid green with a tick. */
+export function modeTag(mode: string, t: (key: string) => string): TagData {
+  if (mode === "credit") return { title: t("payment.credit"), tone: "warning" };
+  if (mode === "partial") return { title: t("payment.partial"), tone: "info", icon: "circle-half" };
+  return { title: t(`payment.${mode}`), tone: "success" };
+}
+
+/** A customer's round monogram in one of a few tints picked from the name, so the same customer keeps a colour. */
+export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
+  const tint = palette.avatars[avatarIndex(name, palette.avatars.length)] ?? palette.avatars[0];
+  return (
+    <View
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: tint?.fill }}
+      className="items-center justify-center"
+    >
+      <CabinText medium style={{ fontSize: size * 0.34, color: tint?.ink }}>
+        {monogram(name)}
+      </CabinText>
+    </View>
+  );
+}
+
 /**
- * A trip: customer on top, vehicle · material · qty and time · challan under it; the amount and its
- * payment pill on the right. `amount` null with money shown means the trip has no rate yet.
+ * A trip in a feed, read like an email list: monogram, customer and the time (in a grey chip); material
+ * and quantity with the amount coloured by status; the vehicle number in black and the status tags.
+ * `attention` (udhar, no rate) makes the name bolder and adds an orange dot, like an unread mail.
  */
 export function TripListItem({
   title,
-  detail,
-  meta,
+  time,
+  material,
+  vehicle,
+  balance,
   amount,
+  tone,
   tags,
+  attention,
   ended,
   expanded,
   onPress,
   children,
 }: {
   title: string;
-  detail: string;
-  meta?: string;
+  time?: string;
+  /** `२० mm खडी · 6 ब्रास` (several items joined). */
+  material: string;
+  /** Formatted number plate, or the "customer's vehicle" words. */
+  vehicle: string;
+  /** What is still due on this trip: `बाकी ₹5,000`. */
+  balance?: string;
   /** Formatted amount; null = no rate yet; undefined = money hidden. */
   amount?: string | null;
-  tags: { title: string; tone: TagTone }[];
+  tone?: MoneyTone;
+  tags: TagData[];
+  attention?: boolean;
   ended?: boolean;
   expanded?: boolean;
   onPress?: () => void;
   children?: ReactNode;
 }) {
+  const ink = ended ? palette.subtle : palette.text;
   return (
-    <View className={`gap-2 ${expanded ? "bg-primary-soft/40" : ""}`}>
+    <View className={expanded ? "bg-primary-soft/40" : undefined}>
       <Pressable
         accessibilityRole={onPress ? "button" : undefined}
         accessibilityState={onPress ? { expanded } : undefined}
         disabled={!onPress}
         onPress={onPress}
-        className="flex-row items-center gap-3 px-4 py-3 active:bg-muted"
+        className="flex-row gap-3 px-4 py-3 active:bg-muted"
       >
+        {attention && !ended && (
+          <View className="absolute top-[30px] left-[6px] size-1.5 rounded-full bg-primary" />
+        )}
+        <Avatar name={title} />
         <View className="min-w-0 flex-1 gap-0.5">
-          <CabinText
-            strong
-            numberOfLines={expanded ? undefined : 1}
-            className={ended ? "line-through" : undefined}
-            style={{ fontSize: 15.5, lineHeight: 22, color: ended ? palette.subtle : palette.text }}
-          >
-            {title}
-          </CabinText>
-          <CabinText
-            numberOfLines={expanded ? undefined : 2}
-            style={{ fontSize: 12.5, lineHeight: 18, color: palette.subtle }}
-          >
-            {withFigures(detail, 12.5)}
-          </CabinText>
-          {!!meta && (
-            <CabinText numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, color: palette.faint }}>
-              {withFigures(meta, 12.5)}
+          <View className="flex-row items-center gap-2">
+            <CabinText
+              strong
+              numberOfLines={expanded ? undefined : 1}
+              className={`min-w-0 flex-1 ${ended ? "line-through" : ""}`}
+              style={{
+                fontSize: 15.5,
+                lineHeight: 22,
+                color: ink,
+                ...(attention && !ended ? { fontFamily: "CabinNotoBold" } : {}),
+              }}
+            >
+              {title}
             </CabinText>
-          )}
-        </View>
-        <View className="max-w-[45%] items-end gap-1">
-          {!!amount && (
-            <Money
-              value={amount}
-              size={16}
-              lineHeight={22}
-              strike={ended}
-              color={ended ? palette.subtle : palette.text}
-            />
-          )}
-          {tags.map((tag) => (
-            <Tag key={tag.title} title={tag.title} tone={tag.tone} />
-          ))}
+            {!!time && (
+              <View className="h-[22px] flex-row items-center gap-1 rounded-md bg-muted px-1.5">
+                <InkIcon name="clock" size={13} color={palette.subtle} />
+                <CabinText style={{ ...num(12.5, "SemiBold", 18), color: palette.text }}>{time}</CabinText>
+              </View>
+            )}
+          </View>
+          <View className="flex-row items-center gap-2">
+            <CabinText
+              numberOfLines={expanded ? undefined : 1}
+              className="min-w-0 flex-1"
+              style={{ fontSize: 14, lineHeight: 21, color: palette.secondary }}
+            >
+              {withFigures(material, 14)}
+            </CabinText>
+            {amount !== undefined &&
+              (amount === null ? (
+                <CabinText style={{ ...num(16, "Medium", 22), color: palette.faint }}>{NO_RATE}</CabinText>
+              ) : (
+                <Money
+                  value={amount}
+                  size={16}
+                  lineHeight={22}
+                  strike={ended}
+                  color={ended ? palette.subtle : tone ? moneyInk[tone] : palette.text}
+                />
+              ))}
+          </View>
+          <View className="mt-0.5 flex-row items-center gap-2">
+            <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
+              <InkIcon name="truck" size={16} color={palette.subtle} />
+              <CabinText
+                numberOfLines={1}
+                style={{ ...num(14, "SemiBold", 20), color: ink, letterSpacing: 0.3 }}
+              >
+                {vehicle}
+              </CabinText>
+              {!!balance && (
+                <CabinText
+                  numberOfLines={1}
+                  className="shrink"
+                  style={{ fontSize: 12.5, color: palette.red }}
+                >
+                  {withFigures(`· ${balance}`, 12.5)}
+                </CabinText>
+              )}
+            </View>
+            {tags.map((tag) => (
+              <Tag key={tag.title} {...tag} />
+            ))}
+          </View>
         </View>
       </Pressable>
       {/* Callers pass `{open && …}` children; drop false/null so a collapsed row gets no empty strip. */}
-      {Children.toArray(children).length > 0 && <View className="px-4 pb-3.5">{children}</View>}
+      {Children.toArray(children).length > 0 && (
+        <View className="gap-2 px-4 pb-3.5 pl-[72px]">{children}</View>
+      )}
     </View>
   );
 }
 
+/** Where a trip with no rate would show its amount. */
+const NO_RATE = "—";
 type MoneyTone = "success" | "warning" | "danger";
 const moneyInk = { success: palette.green, warning: palette.amber, danger: palette.red } as const;
 
@@ -738,41 +1131,41 @@ export function StickyFormFooter({
   );
 }
 
-const balanceFill = {
-  success: "bg-success-soft",
-  warning: "bg-warning-soft",
-  danger: "bg-destructive-soft",
-} as const;
-
 /**
- * A customer at the top of their page: monogram, name and contact, an edit button, the balance on a
- * tinted band (red overdue, amber due, green settled) and the contact buttons under it.
+ * A customer at the top of their page: square monogram, name and phone, an edit button; two fact boxes
+ * (last trip, trips in the range); the balance under a hairline (red overdue, amber due, green advance)
+ * with its badge; and the contact buttons, equal width.
  */
 export function PartyCard({
   name,
   detail,
   edit,
+  facts,
   balance,
   children,
 }: {
   name: string;
   detail: string;
   edit?: { label: string; onPress: () => void };
-  balance?: { label: string; amount: string; hint?: string; tone: MoneyTone };
+  facts?: { label: string; value: string }[];
+  balance?: { label: string; amount: string; hint?: string; badge?: string; tone: MoneyTone };
   /** The contact buttons, side by side. */
   children?: ReactNode;
 }) {
+  const tint = palette.avatars[avatarIndex(name, palette.avatars.length)] ?? palette.avatars[0];
   return (
-    // A crisp dark-grey hairline, so the card reads as one piece in sunlight.
-    <Panel className="gap-3.5 p-4" style={{ borderColor: palette.faint }}>
+    <Panel className="gap-3.5 p-4">
       <View className="flex-row items-center gap-3">
-        <View className="size-12 items-center justify-center rounded-full bg-primary-soft">
-          <CabinText medium style={{ fontSize: 17, color: palette.brand }}>
+        <View
+          style={{ backgroundColor: tint?.fill }}
+          className="size-12 items-center justify-center rounded-[14px] border border-border"
+        >
+          <CabinText medium style={{ fontSize: 17, color: tint?.ink }}>
             {monogram(name)}
           </CabinText>
         </View>
         <View className="min-w-0 flex-1">
-          <CabinText strong numberOfLines={1} style={{ fontSize: 19, lineHeight: 27, color: palette.text }}>
+          <CabinText strong numberOfLines={1} style={{ fontSize: 17, lineHeight: 24, color: palette.text }}>
             {name}
           </CabinText>
           {!!detail && (
@@ -787,28 +1180,49 @@ export function PartyCard({
             accessibilityLabel={edit.label}
             onPress={edit.onPress}
             hitSlop={4}
-            className="size-11 items-center justify-center rounded-xl border border-faint bg-card active:bg-muted"
+            className="size-10 items-center justify-center rounded-xl border border-input bg-card active:bg-muted"
           >
-            <Icon name="edit-2" size={20} />
+            <Icon name="edit-2" size={19} />
           </Pressable>
         )}
       </View>
+      {!!facts?.length && (
+        <View className="flex-row gap-2.5">
+          {facts.map((f) => (
+            <View key={f.label} className="min-w-0 flex-1 gap-0.5 rounded-xl bg-muted px-3 py-2.5">
+              <CabinText numberOfLines={1} style={{ fontSize: 12, lineHeight: 17, color: palette.subtle }}>
+                {f.label}
+              </CabinText>
+              <CabinText
+                medium
+                numberOfLines={1}
+                style={{ fontSize: 14, lineHeight: 20, color: palette.text }}
+              >
+                {withFigures(f.value, 14)}
+              </CabinText>
+            </View>
+          ))}
+        </View>
+      )}
       {balance && (
-        <View className={`flex-row items-center gap-3 rounded-xl px-4 py-3 ${balanceFill[balance.tone]}`}>
+        <View className="flex-row items-center gap-3 border-t border-border pt-3">
           <View className="min-w-0 flex-1">
-            <CabinText medium style={{ fontSize: 14, color: moneyInk[balance.tone] }}>
+            <CabinText medium style={{ fontSize: 13, color: palette.subtle }}>
               {balance.label}
             </CabinText>
+            <Money value={balance.amount} size={24} lineHeight={30} color={moneyInk[balance.tone]} />
             {!!balance.hint && (
-              <CabinText
-                numberOfLines={2}
-                style={{ fontSize: 12.5, lineHeight: 18, color: palette.secondary }}
-              >
+              <CabinText numberOfLines={2} style={{ fontSize: 12.5, lineHeight: 18, color: palette.subtle }}>
                 {withFigures(balance.hint, 12.5)}
               </CabinText>
             )}
           </View>
-          <Money value={balance.amount} size={28} lineHeight={36} color={moneyInk[balance.tone]} />
+          {!!balance.badge && (
+            <Tag
+              title={balance.badge}
+              tone={balance.tone === "danger" ? "danger" : balance.tone === "warning" ? "warning" : "success"}
+            />
+          )}
         </View>
       )}
       {!!children && <View className="flex-row gap-2.5">{children}</View>}

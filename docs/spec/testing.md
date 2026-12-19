@@ -155,6 +155,24 @@ Pure decisions behind the cabin screens are unit tested; the screens themselves 
 - [x] Messages that tell staff to "contact the owner" tell the owner what to do instead; a save while locked or signed out says so rather than showing "Sign in" as an error — `apps/mobile/test/mobile-fixes.test.ts`
 - [x] Trip catalog and Home's trip list are read again only when the engine reports a change or the plant or language changes, not on every render — _typecheck only_
 
+
+## Mobile UI refresh (approved components, Dec 19)
+
+Design reference: the approved round 2–4 mockups. Rules in `apps/mobile/CLAUDE.md`.
+
+- [x] Customer monograms keep one tint per name (case and outer spaces ignored) and spread names over the tints — `apps/mobile/test/ui-blocks.test.ts`
+- [x] Pixel 10 Pro emulator, Marathi, demo account _(look only; nothing saved)_:
+  - Borders: hairlines one shade darker (#E2E5EA).
+  - Trip feed: orange date strip with white day total; email-style rows (tinted monogram, time chip, material · qty, bold amount coloured by status, black plate, icon tags, orange dot for udhar / no rate).
+  - Owner Home: one split card with trips and brass only; जमा / खर्च side by side and डिझेल full width, each with today's figure.
+  - अधिक: page cards with one-line hints.
+  - Customer page: card with last-trip and range facts, बाकी under a hairline with the overdue badge.
+  - Lists: segmented tabs with counts; trip ⋯ menu with a header and icon rows (red Bin last).
+  - Payment method: tiles, with a dashed photo tile.
+  - Date sheet: preset chips, From / To boxes, calendar with round ends joined by a soft band, Cancel and "लागू करा · N दिवस".
+  - Trip saved sheet: green tick, challan number, summary card, a print status line only when auto-print is on, बदल करा (opens the edit sheet) and नवीन ट्रिप.
+- [x] Reason chips and other two-line buttons keep their second word on Android (the label fills the button row); calendar end circles stay round — checked on the emulator
+- [ ] Device check: trip saved sheet with a paired printer goes "प्रिंट होत आहे…" → "प्रिंट झाली"; Maestro `trip-print.yaml` and `steps/save-offline-trip.yaml` updated for the sheet (`cabin-saved-new`, back closes it) — _needs a phone and a printer; not run against the live demo, which must not get test trips_
 ## Cabin home redesign
 
 The Android cabin now matches the web demo look: a home page, bottom tabs, a full-screen trip entry and a first-launch language chooser. The screens are covered by typecheck and need a pass on a real phone (noted in italics).

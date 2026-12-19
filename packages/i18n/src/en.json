@@ -2001,5 +2001,15 @@
   "tripChange.field.gate.method": "Gate payment mode",
   "tripChange.field.gate.amount": "Gate payment",
   "cabin.attention.reason_not_given": "Changed without a reason",
-  "web.attn.code.reason_not_given": "Changed without a reason (older app)"
+  "web.attn.code.reason_not_given": "Changed without a reason (older app)",
+  "cabin.more.hint.sign": "Sign a challan with a photo",
+  "cabin.more.hint.cash": "Money in, paid out, handover, expenses",
+  "cabin.more.hint.diesel": "Diesel for trucks and machines",
+  "cabin.more.hint.royalty": "Boulder loads and royalty",
+  "cabin.more.hint.materials": "Materials and rates",
+  "cabin.more.hint.vehicles": "Vehicles and capacity",
+  "cabin.more.hint.settings": "Printer, language, PIN",
+  "mobile.range.from": "From",
+  "mobile.range.to": "To",
+  "mobile.apply": "Apply"
 }

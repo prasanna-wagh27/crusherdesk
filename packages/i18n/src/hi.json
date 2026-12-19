@@ -2001,5 +2001,15 @@
   "tripChange.field.gate.method": "गेट भुगतान का तरीका",
   "tripChange.field.gate.amount": "गेट भुगतान",
   "cabin.attention.reason_not_given": "बिना कारण बदलाव",
-  "web.attn.code.reason_not_given": "बिना कारण बदलाव (पुराना ऐप)"
+  "web.attn.code.reason_not_given": "बिना कारण बदलाव (पुराना ऐप)",
+  "cabin.more.hint.sign": "चालान पर साइन की फ़ोटो जोड़ें",
+  "cabin.more.hint.cash": "जमा, अदा, सौंपना और खर्च",
+  "cabin.more.hint.diesel": "गाड़ियों और मशीनों का डीज़ल",
+  "cabin.more.hint.royalty": "बोल्डर आवक और रॉयल्टी",
+  "cabin.more.hint.materials": "माल और दर",
+  "cabin.more.hint.vehicles": "गाड़ियाँ और क्षमता",
+  "cabin.more.hint.settings": "प्रिंटर, भाषा, पिन",
+  "mobile.range.from": "से",
+  "mobile.range.to": "तक",
+  "mobile.apply": "लागू करें"
 }

@@ -32,7 +32,13 @@ import { activity, dispatches } from "../core/activity.ts";
 import { backTarget, forRole, royaltyPage, shouldAutoPrint, signOutPrompt } from "../core/cabin-ui.ts";
 import { catalog, rates } from "../core/catalog.ts";
 import { cabinEngine, type Engine, type EngineState, plantsFrom } from "../core/engine.ts";
-import { dashboardViewer, type FuelDraft, todayTrips } from "../core/operations.ts";
+import {
+  cabinEditItems,
+  canEndTrip,
+  dashboardViewer,
+  type FuelDraft,
+  todayTrips,
+} from "../core/operations.ts";
 import {
   checkPin,
   createPin,
@@ -69,7 +75,9 @@ import {
   SavedReceipt,
   SettingsScreen,
   SupportScreen,
+  TripSaved,
 } from "./settings.tsx";
+import { TripEditSheet } from "./trip-change.tsx";
 import { TripScreen } from "./trip-screen.tsx";
 
 type Page =
@@ -152,6 +160,9 @@ export function Workspace({
   const [signingOut, setSigningOut] = useState(false);
   const [pickPlant, setPickPlant] = useState(false);
   const [receiptId, setReceiptId] = useState<string>();
+  /** The trip just saved (its sheet is open), whether it went to the printer, and an edit in progress. */
+  const [saved, setSaved] = useState<{ id: string; print: boolean }>();
+  const [editTrip, setEditTrip] = useState<string>();
   const [confirmation, setConfirmation] = useState<{
     message: string;
     number?: string;
@@ -492,6 +503,7 @@ export function Workspace({
               ? `web.entity.${route}`
               : `cabin.page.${route}`,
       ),
+      detail: t(`cabin.more.hint.${route}`),
       selected: page === route,
       onPress: () => go(route),
     }));
@@ -703,13 +715,11 @@ export function Workspace({
                   onReceipt={(receipt) => {
                     // Saving always finishes the trip. Printing is a separate device opt-in.
                     setFailedPrint(false);
-                    finishEntry(
-                      t("cabin.saved"),
-                      undefined,
-                      receipt.slip.challanNo ?? t("cabin.numberPending"),
-                    );
-                    if (shouldAutoPrint(pref.current, printOnline, !!receipt.slip.challanNo))
-                      makePrint(receipt);
+                    if (!engine?.active || denying.current) return;
+                    go("home");
+                    const print = shouldAutoPrint(pref.current, printOnline, !!receipt.slip.challanNo);
+                    setSaved({ id: receipt.id, print });
+                    if (print) makePrint(receipt);
                   }}
                 />
               )}
@@ -917,6 +927,38 @@ export function Workspace({
               )}
             </>
           )}
+          {saved && !locked && !editTrip && (
+            <SavedSheet
+              t={t}
+              db={db}
+              session={session}
+              id={saved.id}
+              print={saved.print ? (failedPrint && !job ? "failed" : "sent") : undefined}
+              showMoney={!hideMoney}
+              onEdit={() => setEditTrip(saved.id)}
+              onNew={() => {
+                setSaved(undefined);
+                go("trip");
+              }}
+              onRetry={makePrint}
+              onClose={() => setSaved(undefined)}
+            />
+          )}
+          {editTrip && plant && engine && (
+            <TripEditSheet
+              t={t}
+              session={session}
+              id={editTrip}
+              plantId={plant.id}
+              onClose={() => setEditTrip(undefined)}
+              onSaved={() => {
+                setEditTrip(undefined);
+                setSaved(undefined);
+                engine.update();
+                void engine.tick();
+              }}
+            />
+          )}
           {receiptId && !locked && (
             <ReceiptSheet
               t={t}
@@ -1031,6 +1073,41 @@ export function Workspace({
         </CabinSheet>
       )}
     </View>
+  );
+}
+
+/** The sheet right after a trip is saved; Edit only while the trip can still be changed from this phone. */
+function SavedSheet({
+  db,
+  session,
+  id,
+  print,
+  onEdit,
+  onRetry,
+  ...props
+}: Omit<Parameters<typeof TripSaved>[0], "receipt" | "print" | "onRetry" | "onEdit"> & {
+  db: LocalDatabase;
+  session: CabinSession;
+  id: string;
+  /** "sent": the challan went to the printer; printed once the receipt says so. */
+  print?: "sent" | "failed";
+  onEdit: () => void;
+  onRetry: (receipt: Receipt) => void;
+}) {
+  const receipt = receiptOf(db, id);
+  if (!receipt) return null;
+  const row = readLocalRow(db, "trips", id);
+  const editable = !!row && canEndTrip(session, row) && cabinEditItems(db, id).length > 0;
+  return (
+    <TripSaved
+      {...props}
+      receipt={receipt}
+      {...(print
+        ? { print: print === "failed" ? "failed" : receipt.status === "printed" ? "printed" : "printing" }
+        : {})}
+      {...(editable ? { onEdit } : {})}
+      onRetry={() => onRetry(receipt)}
+    />
   );
 }
 

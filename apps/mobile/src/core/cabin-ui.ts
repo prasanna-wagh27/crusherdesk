@@ -143,6 +143,13 @@ export function stepQty(value: number, delta: number): number {
  * Monogram for a list avatar. Devanagari names get one letter ("सुरेश पाटील" → "स"): two read as a
  * word. Latin names get the first letters of two words ("Ganesh Traders" → "GT").
  */
+/** Which of `count` avatar tints a name gets: the same name always lands on the same tint. */
+export function avatarIndex(name: string, count: number): number {
+  let hash = 0;
+  for (const ch of name.trim().toLowerCase()) hash = (hash * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return count > 0 ? hash % count : 0;
+}
+
 export function monogram(name: string): string {
   const [first = "", second = ""] = name
     .trim()

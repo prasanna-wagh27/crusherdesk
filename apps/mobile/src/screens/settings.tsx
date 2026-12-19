@@ -1,4 +1,4 @@
-import { formatISTTime, translator } from "@crusherdesk/i18n";
+import { formatISTTime, formatPaise, formatQuantity, translator } from "@crusherdesk/i18n";
 import { formatReg, newId } from "@crusherdesk/shared";
 import { type ReactNode, useEffect, useState } from "react";
 import { Linking, Pressable, StyleSheet, View } from "react-native";
@@ -9,13 +9,18 @@ import {
   scanNeedsLocation,
   stopDiscovery,
 } from "../adapters/platform.android.ts";
+import { Avatar, modeTag, Tag } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinCard,
+  CabinSheet,
   CabinText,
   Icon,
   type IconName,
+  Money,
+  num,
   palette,
+  Spinner,
   type T,
 } from "../components/cabin.tsx";
 import { Toggle } from "../components/controls.tsx";
@@ -23,6 +28,7 @@ import {
   Badge,
   Choices,
   FormField,
+  IconTile,
   kit,
   Notice,
   type NoticeTone,
@@ -31,6 +37,7 @@ import {
   Section,
   Segmented,
 } from "../components/kit.tsx";
+import { raised } from "../components/ui/primitives.tsx";
 import { supportWhen } from "../core/background.ts";
 import { appVersionLabel } from "../core/cabin-ui.ts";
 import type { Engine, plantsFrom } from "../core/engine.ts";
@@ -278,7 +285,17 @@ export function PrinterSetup({
   );
 }
 
-export type MoreItem = { id: string; title: string; testID: string; selected: boolean; onPress: () => void };
+export type MoreItem = {
+  id: string;
+  title: string;
+  /** One line under the title: what the page is for. */
+  detail?: string;
+  /** Something waiting there (signatures to add): an orange count. */
+  count?: number;
+  testID: string;
+  selected: boolean;
+  onPress: () => void;
+};
 
 const menuIcons: Record<string, IconName> = {
   sign: "edit-3",
@@ -290,9 +307,10 @@ const menuIcons: Record<string, IconName> = {
   settings: "settings",
   support: "help-circle",
 };
+/** The pages under अधिक, each its own white card: tinted icon tile, title and one line, a count, a chevron. */
 export function MorePages({ items, settings }: { items: MoreItem[]; settings?: MoreItem }) {
   return (
-    <View>
+    <View className="gap-2.5">
       {(settings ? [...items, settings] : items).map((item) => (
         <Pressable
           key={item.id}
@@ -300,19 +318,159 @@ export function MorePages({ items, settings }: { items: MoreItem[]; settings?: M
           accessibilityRole="button"
           accessibilityState={{ selected: item.selected }}
           onPress={item.onPress}
-          android_ripple={{ color: palette.brandSoft }}
-          style={[styles.menuRow, item.selected && { backgroundColor: palette.brandSoft }]}
+          style={raised}
+          className={`min-h-[72px] flex-row items-center gap-3 rounded-2xl border bg-card p-3 active:bg-muted ${item.selected ? "border-primary-border bg-primary-soft" : "border-border"}`}
         >
-          <View style={styles.menuIcon}>
-            <Icon name={menuIcons[item.id] ?? "grid"} size={20} color={palette.brand} />
+          <View className="size-12 items-center justify-center rounded-[14px] border border-primary-border/60 bg-primary-soft">
+            <Icon name={menuIcons[item.id] ?? "grid"} size={22} color={palette.brandInk} />
           </View>
-          <CabinText strong style={kit.grow}>
-            {item.title}
-          </CabinText>
-          <Icon name="chevron-right" color={palette.secondary} size={19} />
+          <View className="min-w-0 flex-1">
+            <CabinText strong numberOfLines={1} style={{ fontSize: 16, lineHeight: 23 }}>
+              {item.title}
+            </CabinText>
+            {!!item.detail && (
+              <CabinText numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, color: palette.subtle }}>
+                {item.detail}
+              </CabinText>
+            )}
+          </View>
+          {!!item.count && (
+            <View className="h-[22px] min-w-[22px] items-center justify-center rounded-md bg-primary px-1.5">
+              <CabinText style={{ ...num(12.5, "Bold", 16), color: palette.card }}>
+                {String(item.count)}
+              </CabinText>
+            </View>
+          )}
+          <View className="size-7 items-center justify-center rounded-full bg-muted">
+            <Icon name="chevron-right" color={palette.secondary} size={16} />
+          </View>
         </Pressable>
       ))}
     </View>
+  );
+}
+
+export type SavedPrint = "printing" | "printed" | "failed";
+
+/**
+ * Right after a trip is saved: a green tick, the challan number, the trip in one card, and only two
+ * buttons, Edit and New trip. With auto-print on, a line says the challan is printing, then printed.
+ */
+export function TripSaved({
+  t,
+  receipt,
+  print,
+  showMoney,
+  onEdit,
+  onNew,
+  onRetry,
+  onClose,
+}: {
+  t: T;
+  receipt: Receipt;
+  /** Undefined when the phone does not print after a trip. */
+  print?: SavedPrint;
+  showMoney: boolean;
+  onEdit?: () => void;
+  onNew: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const slip = receipt.slip;
+  const total = slip.totalPaise ?? null;
+  const line = [
+    ...slip.items.map((i) => `${i.materialName} · ${formatQuantity(i.qtyMilli)} ${t(`units.${i.unit}`)}`),
+    slip.vehicleReg ? formatReg(slip.vehicleReg) : t("challan.customerVehicle"),
+  ].join(" · ");
+  return (
+    <CabinSheet
+      t={t}
+      icon="check"
+      success
+      title={t("cabin.saved")}
+      onClose={onClose}
+      footer={
+        <View className="flex-row gap-2.5 px-4 pt-1 pb-3">
+          {onEdit && (
+            <CabinButton
+              testID="cabin-saved-edit"
+              tone="secondary"
+              icon="edit-2"
+              title={t("common.edit")}
+              onPress={onEdit}
+              style={kit.grow}
+            />
+          )}
+          <CabinButton
+            testID="cabin-saved-new"
+            tone="primary"
+            icon="plus"
+            title={t("trip.title")}
+            onPress={onNew}
+            style={kit.grow}
+          />
+        </View>
+      }
+    >
+      <CabinText
+        testID="cabin-saved-number"
+        className="-mt-1 text-center"
+        style={{ ...num(15, "SemiBold", 20), color: palette.subtle }}
+      >
+        {slip.challanNo ?? t("cabin.numberPending")}
+      </CabinText>
+      <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-background p-3">
+        <Avatar name={slip.partyName || "—"} size={40} />
+        <View className="min-w-0 flex-1">
+          <CabinText strong numberOfLines={1} style={{ fontSize: 15.5 }}>
+            {slip.partyName || t("challan.customerVehicle")}
+          </CabinText>
+          <CabinText numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: palette.subtle }}>
+            {line}
+          </CabinText>
+        </View>
+        {showMoney && (
+          <View className="items-end gap-1">
+            {total !== null && <Money value={formatPaise(total)} size={16} lineHeight={22} />}
+            {!!slip.payMode && <Tag {...modeTag(slip.payMode, t)} />}
+          </View>
+        )}
+      </View>
+      {print && (
+        <View
+          accessibilityLiveRegion="polite"
+          className="min-h-11 flex-row items-center justify-center gap-2"
+        >
+          {print === "printing" ? (
+            <Spinner size={18} />
+          ) : (
+            <Icon
+              name={print === "printed" ? "check-circle" : "alert-circle"}
+              size={19}
+              color={print === "printed" ? palette.green : palette.red}
+            />
+          )}
+          <CabinText
+            medium
+            style={{
+              color:
+                print === "printed" ? palette.green : print === "failed" ? palette.red : palette.secondary,
+            }}
+          >
+            {t(
+              print === "printing"
+                ? "cabin.printing"
+                : print === "printed"
+                  ? "cabin.printed"
+                  : "cabin.notPrinted",
+            )}
+          </CabinText>
+          {print === "failed" && (
+            <CabinButton ghost height={40} title={t("cabin.retryPrint")} onPress={onRetry} />
+          )}
+        </View>
+      )}
+    </CabinSheet>
   );
 }
 
@@ -522,24 +680,6 @@ export function SupportScreen({
 const styles = StyleSheet.create({
   label: { fontSize: 14, color: palette.secondary },
   version: { fontSize: 13, color: palette.secondary, textAlign: "center", paddingVertical: 8 },
-  menuRow: {
-    minHeight: 66,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    flexDirection: "row",
-    gap: 14,
-    alignItems: "center",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.border,
-  },
-  menuIcon: {
-    borderRadius: 12,
-    width: 40,
-    height: 40,
-    backgroundColor: palette.brandSoft,
-    justifyContent: "center",
-    alignItems: "center",
-  },
   receipt: { gap: 10 },
   receiptCard: { padding: 16, gap: 4, alignItems: "center" },
   challan: { fontSize: 28, lineHeight: 38 },
@@ -577,6 +717,7 @@ export function FeatureSettings({
       {changeBoulder && (
         <Row
           first
+          left={<IconTile icon="package" size={40} />}
           title={<CabinText strong>{t("cabin.boulderIntake")}</CabinText>}
           right={
             <Toggle
@@ -598,6 +739,7 @@ export function FeatureSettings({
       {failed && <Notice tone="danger" text={t("web.error.network")} />}
       <Row
         first={!changeBoulder}
+        left={<IconTile icon="printer" size={40} />}
         title={<CabinText strong>{t("mobile.cabin.autoPrint")}</CabinText>}
         detail={t("mobile.cabin.autoHint")}
         right={

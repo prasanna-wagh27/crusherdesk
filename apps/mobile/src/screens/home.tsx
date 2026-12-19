@@ -1,9 +1,9 @@
 import { formatQuantity } from "@crusherdesk/i18n";
 import { formatReg } from "@crusherdesk/shared";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { KpiSplit } from "../components/blocks.tsx";
 import { CabinButton, CabinCard, CabinText, palette, type T } from "../components/cabin.tsx";
 import { Trend, Volume } from "../components/dispatch.tsx";
-import { Stat, StatGrid } from "../components/kit.tsx";
 import type { activity } from "../core/activity.ts";
 import { type todayTrips, tripCounts } from "../core/operations.ts";
 import type { Receipt } from "../core/trip.ts";
@@ -41,30 +41,29 @@ export function HomeScreen({
         </CabinText>
         <CabinText style={styles.sub}>{subtitle}</CabinText>
       </View>
-      <StatGrid>
-        <Stat icon="truck" testID="cabin-home-trips" label={t("cabin.page.today")} value={live} />
-        {printer ? (
-          <Stat
-            icon="printer"
-            label={t("cabin.notPrinted")}
-            value={unprinted}
-            tone={unprinted > 0 ? "warning" : undefined}
-          />
-        ) : (
-          <Stat
-            icon="layers"
-            label={t("dashboard.brassSold")}
-            value={formatQuantity(
+      <KpiSplit
+        items={[
+          {
+            icon: "truck",
+            testID: "cabin-home-trips",
+            label: t("cabin.page.today"),
+            value: live,
+            ...(printer && unprinted > 0 ? { note: `${t("cabin.notPrinted")} ${unprinted}` } : {}),
+          },
+          {
+            icon: "layers",
+            label: t("dashboard.brassSold"),
+            value: formatQuantity(
               entries.reduce(
                 (n, e) =>
                   n +
                   (e.receipt?.slip.items.reduce((a, i) => a + (i.unit === "brass" ? i.qtyMilli : 0), 0) ?? 0),
                 0,
               ),
-            )}
-          />
-        )}
-      </StatGrid>
+            ),
+          },
+        ]}
+      />
       {week && (
         <>
           <Trend summary={week} t={t} priced={false} language={language} />

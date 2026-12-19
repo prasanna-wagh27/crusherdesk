@@ -1,6 +1,7 @@
 import { translate } from "@crusherdesk/i18n";
 import { describe, expect, it } from "vitest";
 import {
+  avatarIndex,
   cashTone,
   figureRuns,
   monogram,
@@ -82,6 +83,22 @@ describe("monogram", () => {
     expect(monogram("ganesh traders ltd")).toBe("GT");
     expect(monogram("Raju")).toBe("R");
     expect(monogram("")).toBe("");
+  });
+});
+
+describe("avatar tint", () => {
+  it("gives a name the same tint every time, ignoring case and outer spaces", () => {
+    expect(avatarIndex("Manoj crusher", 5)).toBe(avatarIndex("  manoj CRUSHER ", 5));
+    for (const name of ["सुरेश पाटील", "ओम crusher", "ABc", ""]) {
+      const i = avatarIndex(name, 5);
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(i).toBeLessThan(5);
+    }
+    expect(avatarIndex("x", 0)).toBe(0);
+  });
+  it("spreads different names over the tints", () => {
+    const names = ["Manoj", "Ajay", "ओम", "पुणे", "ABc", "Ganesh", "Raju", "सुरेश"];
+    expect(new Set(names.map((n) => avatarIndex(n, 5))).size).toBeGreaterThan(2);
   });
 });
 

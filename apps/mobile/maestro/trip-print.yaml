@@ -25,13 +25,13 @@ name: Four-step Marathi trip and print under 30 seconds
 - assertVisible: "ट्रिप सेव्ह झाली"
 - assertVisible:
     id: cabin-saved-number
+# The saved sheet follows the print: "प्रिंट होत आहे…", then "प्रिंट झाली".
 - assertVisible:
-    id: cabin-home-confirmation
-- assertVisible:
-    id: cabin-nav-trip
-- tapOn:
-    id: cabin-nav-today
+    id: cabin-saved-new
 - extendedWaitUntil:
     visible: "प्रिंट झाली"
     timeout: 30000
+- back
+- assertVisible:
+    id: cabin-nav-trip
 - assertTrue: ${Date.now() - output.tripStartedAt < 30000}

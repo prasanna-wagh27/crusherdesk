@@ -1,6 +1,5 @@
-import { Component, type ReactNode } from "react";
+import { Component, type ReactNode, useEffect } from "react";
 import {
-  ActivityIndicator,
   Image,
   KeyboardAvoidingView,
   Modal,
@@ -13,6 +12,13 @@ import {
   View,
   type ViewProps,
 } from "react-native";
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { figureRuns, syncPill } from "../core/cabin-ui.ts";
 import type { EngineState } from "../core/engine.ts";
@@ -29,7 +35,7 @@ export const palette = {
   background: "#F5F6F8",
   card: "#FFFFFF",
   muted: "#F3F4F6",
-  border: "#ECEEF2",
+  border: "#E2E5EA",
   /** Control outlines and the off switch track (the `input` token). */
   input: "#E5E7EB",
   text: "#111827",
@@ -40,6 +46,8 @@ export const palette = {
   brand: "#F76A15",
   brandPressed: "#DC580B",
   brandSoft: "#FFF3EB",
+  /** The picked choice tile: a whisper of orange under its orange border. */
+  brandTint: "#FFFAF6",
   brandBorder: "#FDBA8C",
   /** Orange for text on white (links, ghost buttons, active tab labels). */
   brandInk: "#D45208",
@@ -48,14 +56,26 @@ export const palette = {
   disabledText: "#9CA3AF",
   green: "#15803D",
   greenSoft: "#ECFDF5",
+  /** Text on the green जमा card. */
+  greenDeep: "#166534",
   red: "#DC2626",
   redSoft: "#FEF2F2",
+  /** Text on the red खर्च card. */
+  redDeep: "#991B1B",
   amber: "#B45309",
   amberSoft: "#FFFBEB",
   blue: "#1D4ED8",
   blueSoft: "#EFF6FF",
   purple: "#374151",
   purpleSoft: "#F3F4F6",
+  /** Customer monograms: tints that never read as a money status (no green, amber or red). */
+  avatars: [
+    { fill: "#FFF3EB", ink: "#D45208" },
+    { fill: "#EFF6FF", ink: "#1D4ED8" },
+    { fill: "#F5F3FF", ink: "#6D28D9" },
+    { fill: "#F0FDFA", ink: "#0F766E" },
+    { fill: "#FDF2F8", ink: "#BE185D" },
+  ],
 };
 
 type NumWeight = "Regular" | "Medium" | "SemiBold" | "Bold";
@@ -275,11 +295,7 @@ export function CabinButton({
       style={[{ minHeight: height }, icon && styles.iconPad, style]}
     >
       <View style={[styles.buttonLine, icon && styles.iconGap]}>
-        {loading ? (
-          <ActivityIndicator color={filled ? "#FFFFFF" : palette.brand} />
-        ) : (
-          icon && <Icon name={icon} size={20} color={ink} />
-        )}
+        {loading ? <Spinner size={18} white={filled} /> : icon && <Icon name={icon} size={20} color={ink} />}
         <CabinText
           strong={filled}
           medium={!filled}
@@ -615,6 +631,32 @@ export function CloseButton({ label, onPress }: { label: string; onPress: () => 
 }
 
 /** Full-area spinner with an optional line under it, for anything that loads in the background. */
+/** The app's loader: an orange arc turning on a grey ring (white on a solid button). */
+export function Spinner({ size = 44, white }: { size?: number; white?: boolean }) {
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.value = withRepeat(withTiming(1, { duration: 800, easing: Easing.linear }), -1);
+  }, [turn]);
+  const spin = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value * 360}deg` }] }));
+  const width = Math.max(2, Math.round(size / 11));
+  return (
+    <Animated.View
+      accessibilityRole="progressbar"
+      style={[
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: width,
+          borderColor: white ? "rgba(255,255,255,0.35)" : palette.border,
+          borderTopColor: white ? palette.card : palette.brand,
+        },
+        spin,
+      ]}
+    />
+  );
+}
+
 export function Loading({ text }: { text?: string }) {
   return (
     <View
@@ -622,7 +664,7 @@ export function Loading({ text }: { text?: string }) {
       accessibilityRole="progressbar"
       accessibilityLabel={text}
     >
-      <ActivityIndicator size="large" colorClassName="accent-primary" />
+      <Spinner />
       {!!text && <Text className="text-center font-sans text-base text-muted-foreground">{text}</Text>}
     </View>
   );
@@ -636,6 +678,7 @@ export function CabinSheet({
   onClose,
   icon,
   danger,
+  success,
   children,
 }: {
   title: string;
@@ -650,6 +693,8 @@ export function CabinSheet({
   icon?: IconName;
   /** Red icon circle, for questions that remove something. */
   danger?: boolean;
+  /** Green icon circle in a soft halo: something went through (trip saved). */
+  success?: boolean;
   children: ReactNode;
 }) {
   const padding = useWindowPadding();
@@ -680,10 +725,17 @@ export function CabinSheet({
           >
             {icon ? (
               <View className="items-center gap-3 px-6 pt-7 pb-2">
-                <View
-                  className={`size-16 items-center justify-center rounded-full ${danger ? "bg-destructive-soft" : "bg-primary-soft"}`}
-                >
-                  <Icon name={icon} size={30} color={danger ? palette.red : palette.brand} />
+                <View className={`rounded-full p-2 ${success ? "bg-success-soft/60" : ""}`}>
+                  <View
+                    className={`size-16 items-center justify-center rounded-full ${success ? "bg-success" : danger ? "bg-destructive-soft" : "bg-primary-soft"}`}
+                  >
+                    <Icon
+                      name={icon}
+                      size={30}
+                      weight={success ? "bold" : "regular"}
+                      color={success ? palette.card : danger ? palette.red : palette.brand}
+                    />
+                  </View>
                 </View>
                 <Text
                   accessibilityRole="header"
@@ -746,7 +798,8 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     flexShrink: 0,
   },
-  shrink: { flexShrink: 1, minWidth: "35%" },
+  // Fill the row: a label measured to its exact width can wrap on Android and lose its second word.
+  shrink: { flexGrow: 1, flexShrink: 1, minWidth: "35%" },
   label: { flexShrink: 1 },
   // Icon buttons: 12 left, 20 icon, 6 gap (4 plus the label's 2 px inset), 16 right.
   iconPad: { paddingLeft: 12, paddingRight: 16 },
