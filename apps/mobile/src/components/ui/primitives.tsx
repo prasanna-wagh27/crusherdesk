@@ -36,12 +36,13 @@ export const shadow = {
   overlay: { boxShadow: "0px 12px 32px rgba(9, 9, 11, 0.16)" },
 } as const;
 
-const buttonVariants = cva("min-h-[50px] items-center justify-center rounded-xl border px-4", {
+// 1dp border, not the hairline: on a 3x screen a hairline outline was invisible on white.
+const buttonVariants = cva("min-h-[50px] items-center justify-center rounded-xl border-[1px] px-4", {
   variants: {
     variant: {
       // One action colour: success and warning buttons are orange too; only delete-type actions are red.
       primary: "border-primary bg-primary",
-      // Outline / utility: white with a #E5E7EB line, clearly tappable, never confused with disabled.
+      // Outline / utility: white with a #D0D5DD line, clearly tappable, never confused with disabled.
       secondary: "border-input bg-card",
       /** Second action next to a primary one: soft orange tint, thin orange border, orange text. */
       soft: "border-primary-border bg-primary-soft",

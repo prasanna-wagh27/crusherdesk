@@ -2,22 +2,25 @@ import { formatIST, formatPaise, formatQuantity } from "@crusherdesk/i18n";
 import { addDays, businessDateIST, can, canEditCustomer, formatReg } from "@crusherdesk/shared";
 import { readLocalRow } from "@crusherdesk/sync";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BackHandler, Linking, Pressable, StyleSheet, View } from "react-native";
+import { BackHandler, Linking, StyleSheet, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import { PickerSheet } from "../components/app.tsx";
 import {
-  Avatar,
   FilterPillBar,
+  IconButton,
   KpiSplit,
+  LedgerEntry,
   ListSection,
   type MenuItem,
   MenuList,
   MoneyActions,
   modeTag,
   PartyCard,
+  PartyRow,
   PhotoTile,
   RefreshPill,
+  SettingsGroup,
   Tag,
   type TagData,
   TripListItem,
@@ -27,6 +30,7 @@ import {
   CabinCard,
   CabinSheet,
   CabinText,
+  type IconName,
   Loading,
   Money,
   palette,
@@ -38,19 +42,15 @@ import { Search, Trend, Volume } from "../components/dispatch.tsx";
 import {
   Badge,
   Choices,
-  DateBand,
   FormField,
   IconTile,
   kit,
   Notice,
   type NoticeTone,
   Page,
-  Plate,
   Row,
   Section,
   Segmented,
-  Stat,
-  StatGrid,
 } from "../components/kit.tsx";
 import {
   activity,
@@ -226,6 +226,7 @@ export function TodayScreen({
           id: key,
           title: items.get(filters[key] ?? "") ?? t(`trips.${key}`),
           active: !!filters[key],
+          icon: FILTER_ICON[key],
           onPress: () => setPicker(key),
         }))}
         clear={{
@@ -477,6 +478,13 @@ export function TodayScreen({
     </Page>
   );
 }
+
+const FILTER_ICON: Record<string, IconName> = {
+  customer: "user",
+  material: "package",
+  payment: "wallet",
+  status: "check-circle",
+};
 
 /** The trip's ⋯ menu: Edit, Cancel, Return load (live trips) and Move to Bin (red, last). */
 function TripMenu({
@@ -1042,15 +1050,20 @@ export function OperatorPasswords({
   const { busy, notice, run } = useOperation(t);
   return (
     <>
-      <CabinButton
-        icon="key"
-        title={t("web.admin.resetPassword")}
-        selected={shown}
-        disabled={busy && !shown}
-        onPress={() => {
-          setShown(!shown);
-          if (!shown) run(async () => setOperators(await plantOperators(session, unlocked)));
-        }}
+      <SettingsGroup
+        items={[
+          {
+            id: "operators",
+            icon: "key",
+            title: t("web.admin.resetPassword"),
+            open: shown,
+            disabled: busy && !shown,
+            onPress: () => {
+              setShown(!shown);
+              if (!shown) run(async () => setOperators(await plantOperators(session, unlocked)));
+            },
+          },
+        ]}
       />
       {shown && (
         <>
@@ -1250,49 +1263,56 @@ export function CustomerShare({
         key="customers"
         title={t("mobile.cabin.details")}
         right={
-          <CabinButton
-            ghost
-            icon="refresh-cw"
-            title={t("cabin.refresh")}
-            onPress={() => {
-              setParty(undefined);
-              reload(refresh + 1);
-            }}
-          />
+          <View style={styles.headerActions}>
+            <IconButton
+              icon="refresh-cw"
+              label={t("cabin.refresh")}
+              onPress={() => {
+                setParty(undefined);
+                reload(refresh + 1);
+              }}
+            />
+            <CabinButton
+              tone="soft"
+              icon="user-plus"
+              height={44}
+              lines={1}
+              title={t("Add customer")}
+              onPress={() => setEditing(true)}
+            />
+          </View>
         }
       >
         {editor}
-        <CabinButton
-          tone="primary"
-          icon="user-plus"
-          height={58}
-          title={t("Add customer")}
-          onPress={() => setEditing(true)}
-        />
         {showBalances && (
-          <StatGrid>
-            <Stat
-              icon="users"
-              label={t("To collect")}
-              value={formatPaise(due.reduce((n, c) => n + balance(c.id), 0))}
-              sub={t("dashboard.customersOwe", { n: due.length })}
-            />
-            <Stat
-              icon="clock"
-              tone="warning"
-              label={t("Overdue")}
-              value={formatPaise(late.reduce((n, c) => n + balance(c.id), 0))}
-              sub={t("dashboard.customersOwe", { n: late.length })}
-            />
-          </StatGrid>
+          <KpiSplit
+            items={[
+              {
+                icon: "users",
+                label: t("To collect"),
+                value: formatPaise(due.reduce((n, c) => n + balance(c.id), 0)),
+                tone: "warning",
+                note: t("dashboard.customersOwe", { n: due.length }),
+              },
+              {
+                icon: "clock",
+                label: t("Overdue"),
+                value: formatPaise(late.reduce((n, c) => n + balance(c.id), 0)),
+                ...(late.length ? { tone: "danger" as const } : {}),
+                note: t("dashboard.customersOwe", { n: late.length }),
+              },
+            ]}
+          />
         )}
         {retry}
         {money && !dues && !failure && <Loading text={t("cabin.working")} />}
         {!showBalances && (
-          <StatGrid>
-            <Stat icon="users" label={t("nav.customers")} value={customers.length} />
-            <Stat icon="truck" label={t("trips.week")} value={t("common.trips", { n: summary.trips.size })} />
-          </StatGrid>
+          <KpiSplit
+            items={[
+              { icon: "users", label: t("nav.customers"), value: customers.length },
+              { icon: "truck", label: t("trips.week"), value: summary.trips.size },
+            ]}
+          />
         )}
         <Search label={t("trip.searchCustomer")} value={search} set={setSearch} />
         {showBalances && (
@@ -1306,57 +1326,52 @@ export function CustomerShare({
             onChange={setGroup}
           />
         )}
-        <Section>
-          {!visible.length && <CabinText style={kit.muted}>{t("common.noResults")}</CabinText>}
-          {visible.slice(0, limit).map((c, i) => (
-            <Pressable
-              key={c.id}
-              accessibilityRole="button"
-              onPress={() => {
-                setParty(c.id);
-                setContactError(false);
-                setTab(undefined);
-                setFeedback("");
-                setFailure("");
-                setLedger(undefined);
-              }}
-            >
-              <Row
-                first={!i}
-                left={<Avatar name={c.name} size={40} />}
-                title={c.name}
-                detail={[
-                  c.phone,
-                  c.address,
-                  ...Array.from(
-                    summary.customerQty.get(c.id) ?? [],
-                    ([unit, qty]) => `${formatQuantity(qty)} ${t(`units.${unit}`)}`,
-                  ),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                right={
-                  <View style={styles.owedBox}>
-                    {available && balance(c.id) !== 0 && (
-                      <CabinText strong>{customerBalance(t, balance(c.id))}</CabinText>
-                    )}
-                    <CabinText style={kit.muted}>
-                      {t("common.trips", { n: summary.customers.get(c.id)?.size ?? 0 })}
-                    </CabinText>
-                    {overdue(c.id) > 0 ? (
-                      <CabinText style={styles.owed}>
-                        {t("dashboard.overdueDays", { n: overdue(c.id) })}
-                      </CabinText>
-                    ) : null}
-                  </View>
-                }
-              />
-            </Pressable>
-          ))}
-          {visible.length > limit && (
-            <CabinButton title={t("nav.more")} onPress={() => setLimit(limit + 40)} />
-          )}
-        </Section>
+        {!visible.length && <Notice text={t("common.noResults")} />}
+        <View className="-mx-4">
+          <ListSection flush>
+            {visible.slice(0, limit).map((c) => {
+              const owed = available ? balance(c.id) : 0;
+              const late = overdue(c.id);
+              return (
+                <PartyRow
+                  key={c.id}
+                  name={c.name}
+                  detail={[
+                    c.address || c.phone,
+                    t("common.trips", { n: summary.customers.get(c.id)?.size ?? 0 }),
+                    ...Array.from(
+                      summary.customerQty.get(c.id) ?? [],
+                      ([unit, qty]) => `${formatQuantity(qty)} ${t(`units.${unit}`)}`,
+                    ),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  {...(owed
+                    ? {
+                        // The amount alone in Inter; "ॲडव्हान्स" goes in a tag (Inter has no Devanagari).
+                        amount: formatPaise(Math.abs(owed)),
+                        tone: owed < 0 ? "success" : late > 0 ? "danger" : "warning",
+                      }
+                    : {})}
+                  {...(owed < 0
+                    ? { tag: { title: t("{amount} advance", { amount: "" }).trim(), tone: "success" } }
+                    : owed > 0 && late > 0
+                      ? { tag: { title: t("dashboard.overdueDays", { n: late }), tone: "danger" } }
+                      : {})}
+                  onPress={() => {
+                    setParty(c.id);
+                    setContactError(false);
+                    setTab(undefined);
+                    setFeedback("");
+                    setFailure("");
+                    setLedger(undefined);
+                  }}
+                />
+              );
+            })}
+          </ListSection>
+        </View>
+        {visible.length > limit && <CabinButton title={t("nav.more")} onPress={() => setLimit(limit + 40)} />}
       </Page>
     );
   const report = money && ledger?.party.id === current.id && !rangeError ? ledger : undefined;
@@ -1379,6 +1394,11 @@ export function CustomerShare({
   const tab = customerTab(hasLedgerMoney, trips.length, pricedRows.length, selectedTab);
   const rows = report?.rows.filter((r) => matchesLedgerTab(tab, r)).reverse() ?? [];
   const balanceText = (amount: number) => customerBalance(t, amount);
+  /** `बाकी ₹62,000` or `ॲडव्हान्स ₹5,000`: the word first, so the amount alone goes to Inter. */
+  const balanceLine = (paise: number) =>
+    paise < 0
+      ? `${t("{amount} advance", { amount: "" }).trim()} ${formatPaise(-paise)}`
+      : `${t("challan.balanceDue")} ${formatPaise(paise)}`;
   return (
     <Page
       key={current.id}
@@ -1484,27 +1504,24 @@ export function CustomerShare({
       {!money &&
         !rangeError &&
         byDate([...summary.trips.entries()], ([, g]) => g.rows[0]?.date ?? "").map((group) => (
-          <View key={group.date} style={styles.group}>
-            <DateBand
+          <View key={group.date} className="-mx-4">
+            <ListSection
+              flush
               title={group.date ? dayLabel(group.date, today, t) : "—"}
               right={t("common.trips", { n: group.rows.length })}
-            />
-            <Section>
-              {group.rows.map(([id, g], i) => (
-                <Row
+            >
+              {group.rows.map(([id, g]) => (
+                <LedgerEntry
                   key={id}
-                  first={!i}
-                  left={<IconTile icon="truck" size={38} />}
-                  title={<Plate reg={g.rows[0]?.vehicle || "—"} />}
-                  detail={[
-                    ...g.rows.map((l) => `${l.material} ${formatQuantity(l.qty)} ${t(`units.${l.unit}`)}`),
-                    g.rows[0]?.ref,
-                  ]
-                    .filter(Boolean)
+                  icon={{ name: "truck", tone: "brand" }}
+                  title={g.rows[0]?.vehicle || "—"}
+                  detail={g.rows
+                    .map((l) => `${l.material} · ${formatQuantity(l.qty)} ${t(`units.${l.unit}`)}`)
                     .join(" · ")}
+                  time={g.rows[0]?.ref}
                 />
               ))}
-            </Section>
+            </ListSection>
           </View>
         ))}
       {money && (
@@ -1513,21 +1530,27 @@ export function CustomerShare({
           {!failure && !rangeError && !report && <Loading text={t("cabin.working")} />}
           {report && (
             <>
-              <Row
-                first
-                title={t("common.trips", { n: trips.length })}
-                detail={[
-                  rangeLabel(report.from, report.to, t),
-                  pricedRows.length && pricedRows.length < trips.length ? t("mobile.partial") : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
-                right={
-                  pricedRows.length ? (
-                    <Money value={formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0))} size={16} />
-                  ) : undefined
-                }
-              />
+              <Section>
+                <Row
+                  first
+                  left={<IconTile icon="truck" tone="brand" size={40} />}
+                  title={t("common.trips", { n: trips.length })}
+                  detail={[
+                    rangeLabel(report.from, report.to, t),
+                    pricedRows.length && pricedRows.length < trips.length ? t("mobile.partial") : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  right={
+                    pricedRows.length ? (
+                      <Money
+                        value={formatPaise(pricedRows.reduce((n, r) => n + r.debit_paise, 0))}
+                        size={18}
+                      />
+                    ) : undefined
+                  }
+                />
+              </Section>
               {hasLedgerMoney ? (
                 <Segmented
                   options={["Statement", "nav.trips", "web.entity.payments", "cabin.credits"].map((id) => ({
@@ -1539,87 +1562,62 @@ export function CustomerShare({
                 />
               ) : null}
               {tab === "Statement" && hasLedgerMoney && (
-                <Section>
-                  <Row
-                    first
-                    left={<IconTile icon="flag" tone="red" size={38} />}
-                    title={t("Closing balance")}
-                    right={<CabinText strong>{balanceText(report.closing_paise)}</CabinText>}
-                  />
-                </Section>
+                <BalanceLine label={t("Closing balance")} text={balanceText(report.closing_paise)} />
               )}
               {!rows.length && <Notice text={t("web.ledger.noEntries")} />}
               {byDate(rows, (r) => r.business_date).map((group) => {
                 const dayTrips = group.rows.filter((r) => r.source_type === "trip");
                 return (
-                  <View key={group.date} style={styles.group}>
-                    <DateBand
+                  <View key={group.date} className="-mx-4">
+                    <ListSection
+                      flush
                       title={dayLabel(group.date, today, t)}
-                      right={dayTrips.length ? t("common.trips", { n: dayTrips.length }) : undefined}
-                    />
-                    <Section>
-                      {group.rows.map((r, i) => {
+                      {...(dayTrips.length ? { right: t("common.trips", { n: dayTrips.length }) } : {})}
+                    >
+                      {group.rows.map((r) => {
                         const trip = summary.trips.get(r.source_id);
                         const isTrip = r.source_type === "trip";
                         const paid = r.credit_paise > 0;
+                        const plate = isTrip ? trip?.rows[0]?.vehicle : undefined;
+                        const noMoney = isTrip && !r.debit_paise && !r.credit_paise && trip?.value !== 0;
                         return (
-                          <Row
+                          <LedgerEntry
                             key={r.source_type + r.source_id}
-                            first={!i}
-                            left={
-                              <IconTile
-                                icon={isTrip ? "truck" : paid ? "arrow-down-circle" : "file-text"}
-                                tone={isTrip ? "brand" : paid ? "green" : "blue"}
-                                size={38}
-                              />
+                            icon={
+                              isTrip
+                                ? { name: "truck", tone: "brand" }
+                                : paid
+                                  ? { name: "arrow-down-left", tone: "green" }
+                                  : { name: "file-text", tone: "blue" }
                             }
-                            title={
-                              isTrip && trip?.rows[0]?.vehicle ? (
-                                <Plate reg={trip.rows[0].vehicle} />
-                              ) : (
-                                (r.challan_no ?? t(`web.ledger.source.${r.source_type}`))
-                              )
-                            }
+                            title={plate || r.challan_no || t(`web.ledger.source.${r.source_type}`)}
                             detail={[
                               ...(trip?.rows.map(
-                                (l) => `${l.material} ${formatQuantity(l.qty)} ${t(`units.${l.unit}`)}`,
+                                (l) => `${l.material} · ${formatQuantity(l.qty)} ${t(`units.${l.unit}`)}`,
                               ) ?? []),
-                              isTrip && trip?.rows[0]?.vehicle ? r.challan_no : undefined,
-                              r.method && t(`payment.${r.method}`),
+                              !isTrip && r.method ? t(`payment.${r.method}`) : "",
                             ]
                               .filter(Boolean)
                               .join(" · ")}
-                            right={
-                              isTrip && !r.debit_paise && !r.credit_paise && trip?.value !== 0 ? undefined : (
-                                <View style={styles.owedBox}>
-                                  <Money
-                                    value={
-                                      (paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)
-                                    }
-                                    size={16}
-                                  />
-                                  {tab === "Statement" && hasLedgerMoney && (
-                                    <CabinText style={kit.muted}>{balanceText(r.balance_paise)}</CabinText>
-                                  )}
-                                </View>
-                              )
+                            time={plate ? (r.challan_no ?? undefined) : undefined}
+                            amount={
+                              noMoney
+                                ? undefined
+                                : (paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)
+                            }
+                            tone={paid ? "success" : undefined}
+                            balance={
+                              tab === "Statement" && hasLedgerMoney ? balanceLine(r.balance_paise) : undefined
                             }
                           />
                         );
                       })}
-                    </Section>
+                    </ListSection>
                   </View>
                 );
               })}
               {tab === "Statement" && hasLedgerMoney && (
-                <Section>
-                  <Row
-                    first
-                    left={<IconTile icon="flag" tone="blue" size={38} />}
-                    title={t("Opening balance")}
-                    right={<CabinText strong>{balanceText(report.opening_paise)}</CabinText>}
-                  />
-                </Section>
+                <BalanceLine label={t("Opening balance")} text={balanceText(report.opening_paise)} />
               )}
             </>
           )}
@@ -1661,11 +1659,30 @@ export function CustomerShare({
   );
 }
 
+/** The statement's closing or opening balance: a grey label and the amount, on one white line. */
+function BalanceLine({ label, text }: { label: string; text: string }) {
+  return (
+    <Section>
+      <Row
+        first
+        left={<IconTile icon="flag" tone="grey" size={40} />}
+        title={label}
+        right={
+          <CabinText strong style={{ fontSize: 16 }}>
+            {withFigures(text, 16)}
+          </CabinText>
+        }
+      />
+    </Section>
+  );
+}
+
 function customerBalance(t: T, paise: number) {
   return paise < 0 ? t("{amount} advance", { amount: formatPaise(-paise) }) : formatPaise(paise);
 }
 
 const styles = StyleSheet.create({
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
   filters: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginVertical: -6 },
   detail: { fontSize: 16 },
   more: { minWidth: 110 },

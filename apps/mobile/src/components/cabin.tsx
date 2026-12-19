@@ -37,7 +37,7 @@ export const palette = {
   muted: "#F3F4F6",
   border: "#E2E5EA",
   /** Control outlines and the off switch track (the `input` token). */
-  input: "#E5E7EB",
+  input: "#D0D5DD",
   text: "#111827",
   secondary: "#374151",
   subtle: "#6B7280",
@@ -56,12 +56,8 @@ export const palette = {
   disabledText: "#9CA3AF",
   green: "#15803D",
   greenSoft: "#ECFDF5",
-  /** Text on the green जमा card. */
-  greenDeep: "#166534",
   red: "#DC2626",
   redSoft: "#FEF2F2",
-  /** Text on the red खर्च card. */
-  redDeep: "#991B1B",
   amber: "#B45309",
   amberSoft: "#FFFBEB",
   blue: "#1D4ED8",
@@ -197,6 +193,7 @@ export const tones = {
   amber: [palette.secondary, palette.muted],
   blue: [palette.secondary, palette.muted],
   purple: [palette.secondary, palette.muted],
+  grey: [palette.secondary, palette.muted],
 } as const;
 export type ToneName = keyof typeof tones;
 export type T = (key: string, vars?: Record<string, string | number>) => string;
@@ -300,7 +297,6 @@ export function CabinButton({
           strong={filled}
           medium={!filled}
           numberOfLines={lines}
-          textBreakStrategy="simple"
           // With an icon the label sits right after it; a centred, min-width label left a gap between them.
           style={[icon ? styles.label : styles.shrink, { fontSize: 15.5, paddingHorizontal: 2, color: ink }]}
           className={icon ? undefined : "text-center"}
@@ -416,7 +412,7 @@ export function StatusPill({
       accessibilityRole="button"
       onPress={onPress}
       hitSlop={8}
-      className="h-8 shrink flex-row items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 active:bg-muted"
+      className="h-8 shrink flex-row items-center gap-1.5 rounded-lg border-[1px] border-border bg-card px-2.5 active:bg-muted"
     >
       <View
         className={`size-1.5 rounded-full ${bad ? "bg-destructive" : good ? "bg-success" : "bg-muted-foreground"}`}

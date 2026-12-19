@@ -19,8 +19,10 @@ import {
   type GestureResponderEvent,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
   useWindowDimensions,
@@ -189,7 +191,10 @@ export function useDropdownPress() {
   return (open: () => void) => (event: GestureResponderEvent) => {
     if (!anchor) return open();
     event.currentTarget.measureInWindow((left, top, width, height) => {
-      anchor.current = width > 0 && height > 0 ? { top, bottom: top + height, left, width } : null;
+      // Android measures from under the status bar but the menu's modal is drawn from the top of the screen;
+      // without the shift the menu opened a status bar's height too high, over its own chip.
+      const y = top + (Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) : 0);
+      anchor.current = width > 0 && height > 0 ? { top: y, bottom: y + height, left, width } : null;
       open();
     });
   };
@@ -282,7 +287,7 @@ export function SelectBox({
           ? "border border-border bg-disabled px-[16.5px]"
           : open || highlight
             ? "border-[1.5px] border-primary bg-card px-4"
-            : "border border-border bg-card px-[16.5px] active:bg-muted"
+            : "border-[1px] border-input bg-card px-[16.5px] active:bg-muted"
       }`}
     >
       {icon && <Icon name={icon} size={18} tone={value ? "primary" : "faint"} />}
@@ -617,10 +622,11 @@ export function NumberInput({
 }) {
   const [focused, setFocused] = useState(false);
   return (
-    // Always a 1.5px border (transparent at rest) so focusing does not shift the layout.
+    // Always a 1.5px border so focusing does not shift the layout: grey at rest, orange with a halo typing.
     <View
-      className={`h-16 flex-row items-center rounded-xl border-[1.5px] px-4 ${
-        focused ? "border-primary bg-primary-soft" : "border-transparent bg-muted"
+      style={focused ? focusRing : shadow.field}
+      className={`h-16 flex-row items-center rounded-xl border-[1.5px] bg-card px-4 ${
+        focused ? "border-primary" : "border-input"
       }`}
     >
       <TextInput

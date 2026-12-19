@@ -9,7 +9,7 @@ import {
   scanNeedsLocation,
   stopDiscovery,
 } from "../adapters/platform.android.ts";
-import { Avatar, modeTag, Tag } from "../components/blocks.tsx";
+import { Avatar, modeTag, SettingsGroup, Tag } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinCard,
@@ -113,18 +113,39 @@ export function SettingsScreen({
       </Section>
       {features}
       {rates}
-      <CabinButton
-        icon="printer"
-        title={t("cabin.settings.printer")}
-        onPress={() => setExpanded(!expanded)}
+      <SettingsGroup
+        items={[
+          {
+            id: "printer",
+            icon: "printer",
+            title: t("cabin.settings.printer"),
+            open: expanded,
+            onPress: () => setExpanded(!expanded),
+          },
+        ]}
       />
       {expanded && printer}
       {operators}
-      <Section title={t("cabin.settings.help")}>
-        <CabinButton title={t("cabin.page.support")} onPress={support} />
-        {changePin && <CabinButton title={t("cabin.pinChange")} onPress={changePin} />}
-        {signOut && <CabinButton title={t("cabin.signOut")} onPress={signOut} />}
-      </Section>
+      <SettingsGroup
+        title={t("cabin.settings.help")}
+        items={[
+          { id: "support", icon: "help-circle", title: t("cabin.page.support"), onPress: support },
+          ...(changePin
+            ? [{ id: "pin", icon: "key" as const, title: t("cabin.pinChange"), onPress: changePin }]
+            : []),
+          ...(signOut
+            ? [
+                {
+                  id: "out",
+                  icon: "log-out" as const,
+                  title: t("cabin.signOut"),
+                  danger: true,
+                  onPress: signOut,
+                },
+              ]
+            : []),
+        ]}
+      />
       <CabinText testID="cabin-app-version" style={styles.version}>
         {appVersionLabel(t)}
       </CabinText>
@@ -717,7 +738,7 @@ export function FeatureSettings({
       {changeBoulder && (
         <Row
           first
-          left={<IconTile icon="package" size={40} />}
+          left={<IconTile icon="package" tone="grey" size={40} />}
           title={<CabinText strong>{t("cabin.boulderIntake")}</CabinText>}
           right={
             <Toggle
@@ -739,7 +760,7 @@ export function FeatureSettings({
       {failed && <Notice tone="danger" text={t("web.error.network")} />}
       <Row
         first={!changeBoulder}
-        left={<IconTile icon="printer" size={40} />}
+        left={<IconTile icon="printer" tone="grey" size={40} />}
         title={<CabinText strong>{t("mobile.cabin.autoPrint")}</CabinText>}
         detail={t("mobile.cabin.autoHint")}
         right={

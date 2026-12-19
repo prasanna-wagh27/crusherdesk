@@ -4,7 +4,7 @@ import { trustedNow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, StyleSheet, type TextInput, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
-import { Button, NumberInput } from "../components/app.tsx";
+import { NumberInput } from "../components/app.tsx";
 import { ChoiceTiles } from "../components/blocks.tsx";
 import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
 import {
@@ -226,17 +226,7 @@ function CashForm({
   return (
     <Page
       title={t(`register.${kind}`)}
-      right={
-        close && (
-          <Button
-            variant="outline"
-            className="border-primary-border bg-primary-soft px-3"
-            title={t("common.back")}
-            icon="arrow-left"
-            onPress={close}
-          />
-        )
-      }
+      {...(close ? { back: { label: t("common.back"), onPress: close } } : {})}
       footer={
         <>
           {notice}
@@ -461,7 +451,7 @@ function DieselForm({
   return (
     <Page
       title={t("mobile.cabin.fuel")}
-      right={<CabinButton ghost icon="arrow-left" title={t("common.back")} onPress={close} />}
+      {...(close ? { back: { label: t("common.back"), onPress: close } } : {})}
       footer={
         <>
           {notice}

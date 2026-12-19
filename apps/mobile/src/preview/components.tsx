@@ -461,10 +461,10 @@ function Docs({ place }: { place: Place }) {
       >
         <Stage>
           <State label="Primary" half>
-            <CabinButton tone="primary" icon="check" title="जतन करा" onPress={none} />
+            <CabinButton tone="primary" icon="check" title="सेव्ह करा" onPress={none} />
           </State>
           <State label="Soft secondary" half>
-            <CabinButton tone="soft" icon="printer" title="जतन + प्रिंट" onPress={none} />
+            <CabinButton tone="soft" icon="printer" title="सेव्ह + प्रिंट" onPress={none} />
           </State>
           <State label="Outline / utility" half>
             <CabinButton icon="share-2" title="शेअर करा" onPress={none} />
@@ -476,10 +476,10 @@ function Docs({ place }: { place: Place }) {
             <CabinButton ghost icon="plus" title="नवीन ग्राहक" onPress={none} />
           </State>
           <State label="Loading" half>
-            <CabinButton tone="primary" loading title="जतन होत आहे" onPress={none} />
+            <CabinButton tone="primary" loading title="सेव्ह होत आहे" onPress={none} />
           </State>
           <State label="Disabled" half>
-            <CabinButton tone="primary" disabled title="जतन करा" onPress={none} />
+            <CabinButton tone="primary" disabled title="सेव्ह करा" onPress={none} />
           </State>
         </Stage>
       </Section>
@@ -611,7 +611,7 @@ function Docs({ place }: { place: Place }) {
           </State>
           <State label="Switch" half>
             <Panel className="px-4">
-              <SwitchRow label="जतन होताच प्रिंट" value={print} onChange={setPrint} />
+              <SwitchRow label="सेव्ह होताच प्रिंट" value={print} onChange={setPrint} />
               <View className="border-t border-border" />
               <SwitchRow label="रक्कम लपवा" value={false} onChange={none} disabled />
             </Panel>
@@ -783,8 +783,8 @@ function Docs({ place }: { place: Place }) {
           <State label="Toast" half>
             <CabinButton
               icon="check-circle"
-              title="जतन झाले दाखवा"
-              onPress={() => toast({ text: "ट्रिप जतन झाली", tone: "success" })}
+              title="सेव्ह झाले दाखवा"
+              onPress={() => toast({ text: "ट्रिप सेव्ह झाली", tone: "success" })}
             />
           </State>
           <State label="Snackbar" half>
@@ -1326,7 +1326,7 @@ function NewTripScreen({ onClose }: { onClose: () => void }) {
   const rateLine = `दर • ${rupees(RATE)} / ब्रास`;
   const qtyLine = `${brass} ब्रास`;
   const save = (print: boolean) => {
-    toast({ text: print ? "ट्रिप जतन झाली, प्रिंट होत आहे" : "ट्रिप जतन झाली", tone: "success" });
+    toast({ text: print ? "ट्रिप सेव्ह झाली, प्रिंट होत आहे" : "ट्रिप सेव्ह झाली", tone: "success" });
     onClose();
   };
   return (
@@ -1400,7 +1400,7 @@ function NewTripScreen({ onClose }: { onClose: () => void }) {
         <CabinButton
           tone="soft"
           icon="printer"
-          title="जतन + प्रिंट"
+          title="सेव्ह + प्रिंट"
           disabled={!brass}
           onPress={() => save(true)}
           style={{ flex: 1 }}
@@ -1408,7 +1408,7 @@ function NewTripScreen({ onClose }: { onClose: () => void }) {
         <CabinButton
           tone="primary"
           icon="check"
-          title="जतन करा"
+          title="सेव्ह करा"
           disabled={!brass}
           onPress={() => save(false)}
           style={{ flex: 1 }}

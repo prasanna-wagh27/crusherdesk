@@ -188,7 +188,7 @@ export function TextField({
               ? "border-[1.5px] border-destructive bg-destructive-soft px-4"
               : focused
                 ? "border-[1.5px] border-primary bg-card px-4"
-                : "border border-border bg-card px-[16.5px]"
+                : "border-[1px] border-input bg-card px-[16.5px]"
         }`}
       >
         {icon && <Icon name={icon} tone={error ? "destructive" : focused ? "primary" : "faint"} />}
@@ -516,7 +516,7 @@ const toastIcon: Record<ToastTone, IconName> = {
 };
 const ToastContext = createContext<(toast: ToastInput) => void>(() => {});
 
-/** `const toast = useToast(); toast({ text: "जतन झाले", tone: "success" })`. Needs a ToastHost above. */
+/** `const toast = useToast(); toast({ text: "सेव्ह झाले", tone: "success" })`. Needs a ToastHost above. */
 export const useToast = () => useContext(ToastContext);
 
 /**
@@ -806,8 +806,8 @@ export function DataTable<R>({
       {shown.length ? (
         <ListSection flush title={countText(shown.length, hits.length)}>
           {shown.map((r) => {
-            const { key, title, avatar, ...item } = row(r);
-            return <PartyRow key={key} name={title} initials={avatar} {...item} />;
+            const { key, title, avatar: _avatar, ...item } = row(r);
+            return <PartyRow key={key} name={title} {...item} />;
           })}
         </ListSection>
       ) : (

@@ -6,7 +6,7 @@
  *
  * Surfaces: the canvas is `background` (#F5F6F8) behind feeds and dashboards; list rows, entry cards,
  * forms, sheets and the bars are pure white `card`, separated by `border` (#ECEEF2) hairlines.
- * Controls outline with `input` (#E5E7EB). `muted` (#F3F4F6) is the neutral tag fill, inner dividers,
+ * Controls outline with `input` (#D0D5DD, 1dp). `muted` (#F3F4F6) is the neutral tag fill, inner dividers,
  * press highlight and the disabled fill.
  * Orange: primary buttons, the FAB, focus and active navigation; `primary-soft` (#FFF3EB) for tinted
  * secondary buttons and badges; `accent-foreground` (#D45208) for orange text on white.
@@ -26,7 +26,7 @@
       --subtle: 107 114 128;
       --faint: 156 163 175;
       --border: 226 229 234;
-      --input: 229 231 235;
+      --input: 208 213 221;
       --ring: 247 106 21;
       --primary: 247 106 21;
       --primary-pressed: 220 88 11;
@@ -63,7 +63,7 @@
       --subtle: 107 114 128;
       --faint: 156 163 175;
       --border: 226 229 234;
-      --input: 229 231 235;
+      --input: 208 213 221;
       --ring: 247 106 21;
       --primary: 247 106 21;
       --primary-pressed: 220 88 11;

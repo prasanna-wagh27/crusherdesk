@@ -22,7 +22,7 @@ import { pendingCount } from "@crusherdesk/sync";
 import { useRef, useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ListSection, Panel, Tag } from "../components/blocks.tsx";
+import { ListSection, Panel, SettingsGroup, Tag } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinSheet,
@@ -33,8 +33,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
-import { Choices, FormField, IconTile, kit, Notice, Page, Row, Segmented } from "../components/kit.tsx";
-import { raised } from "../components/ui/primitives.tsx";
+import { Choices, FormField, kit, Notice, Page, Row, Segmented } from "../components/kit.tsx";
 import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
 import { dayLabel } from "../core/dates.ts";
@@ -293,21 +292,9 @@ export function RateEditor(props: Props & { plant: Plant }) {
   return (
     <>
       {/* One button on the page; the rates themselves open on their own screen. */}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setOpen(true)}
-        className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 active:bg-muted"
-        style={raised}
-      >
-        <IconTile icon="tag" size={44} />
-        <View className="min-w-0 flex-1">
-          <CabinText strong style={{ fontSize: 16.5 }}>
-            {title}
-          </CabinText>
-          <CabinText style={{ fontSize: 14, color: palette.subtle }}>{summary}</CabinText>
-        </View>
-        <Icon name="chevron-right" size={22} color={palette.subtle} />
-      </Pressable>
+      <SettingsGroup
+        items={[{ id: "rates", icon: "tag", title, detail: summary, onPress: () => setOpen(true) }]}
+      />
       <Modal
         visible={open}
         animationType="slide"

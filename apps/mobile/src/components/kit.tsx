@@ -14,7 +14,7 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { Icon as ThemeIcon } from "./app.tsx";
+import { focusRing, Icon as ThemeIcon } from "./app.tsx";
 import { KpiCard, KpiGrid, Panel, QuickActionGrid } from "./blocks.tsx";
 import {
   CabinButton,
@@ -197,8 +197,7 @@ export function Segmented({
             <CabinText
               strong={on}
               numberOfLines={2}
-              // Android's default line breaking under-measures Devanagari next to an icon and drops line 2.
-              textBreakStrategy="simple"
+              // No textBreakStrategy="simple": after a re-render Android drew "मशीन" as "मशी" with it.
               style={{ fontSize: 14 }}
               className={`shrink text-center ${
                 o.disabled
@@ -309,25 +308,30 @@ export function FormField({
   big?: boolean;
   style?: ViewProps["style"];
 }) {
+  const [focused, setFocused] = useState(false);
   return (
     <View style={style} className="gap-1.5">
-      <CabinText medium className="text-sm text-muted-foreground">
+      <CabinText medium style={{ fontSize: 13 }} className="text-muted-foreground">
         {label}
       </CabinText>
       <TextInput
         testID={testID}
         value={value}
         onChangeText={set}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
         accessibilityLabel={label}
         placeholder={placeholder}
-        placeholderTextColorClassName="accent-muted-foreground"
+        placeholderTextColorClassName="accent-faint"
         cursorColorClassName="accent-primary"
         maxLength={max}
         keyboardType={keyboard}
         autoCapitalize={caps ? "characters" : "sentences"}
-        className={`rounded-xl border border-input bg-card px-3 text-foreground focus:border-primary ${
-          big ? "min-h-16 font-strong text-2xl" : "min-h-14 font-sans text-base"
-        }`}
+        // Same box as TextField: a 1dp grey line at rest, 1.5px orange with a halo while typing.
+        style={focused ? focusRing : shadow.field}
+        className={`rounded-xl bg-card text-foreground ${
+          focused ? "border-[1.5px] border-primary px-4" : "border-[1px] border-input px-[16.5px]"
+        } ${big ? "min-h-14 font-strong text-2xl" : "min-h-12 font-sans text-[15px]"}`}
       />
     </View>
   );

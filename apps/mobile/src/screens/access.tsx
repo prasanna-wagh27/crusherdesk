@@ -209,7 +209,7 @@ export function LoginScreen({
                   editable={!sent}
                   accessibilityLabel={t("cabin.loginId")}
                   placeholder={t("cabin.loginId")}
-                  placeholderTextColor={palette.secondary}
+                  placeholderTextColor={palette.faint}
                   keyboardType={mode === "otp" ? "phone-pad" : "default"}
                   autoComplete={mode === "otp" ? "tel" : "username"}
                   autoCapitalize="none"
@@ -223,7 +223,7 @@ export function LoginScreen({
                     onChangeText={setPassword}
                     accessibilityLabel={t("cabin.password")}
                     placeholder={t("cabin.password")}
-                    placeholderTextColor={palette.secondary}
+                    placeholderTextColor={palette.faint}
                     secureTextEntry
                     autoCapitalize="none"
                     style={styles.input}
@@ -240,7 +240,7 @@ export function LoginScreen({
                       onChangeText={(v) => setOtpCode(v.replace(/\D/g, "").slice(0, 6))}
                       accessibilityLabel={t("login.otp")}
                       placeholder={t("login.otp")}
-                      placeholderTextColor={palette.secondary}
+                      placeholderTextColor={palette.faint}
                       keyboardType="number-pad"
                       textContentType="oneTimeCode"
                       autoComplete="sms-otp"
@@ -567,8 +567,8 @@ const styles = StyleSheet.create({
   otp: { textAlign: "center", fontSize: 26, letterSpacing: 10 },
   input: {
     minHeight: 56,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: palette.border,
+    borderWidth: 1,
+    borderColor: palette.input,
     borderRadius: 12,
     paddingHorizontal: 14,
     color: palette.text,

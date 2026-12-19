@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   datePresets,
@@ -11,11 +11,12 @@ import {
   shortDate,
   weekday,
 } from "../core/dates.ts";
-import { CabinButton, CabinSheet, CabinText, Icon, num, palette, type T, withFigures } from "./cabin.tsx";
+import { CabinButton, CabinSheet, CabinText, Icon, palette, type T, withFigures } from "./cabin.tsx";
+import { Segmented } from "./kit.tsx";
 
 /**
- * Period tabs: आज / 7 दिवस / 30 दिवस as a big figure over a small unit, the dates under each, and
- * इतर (other dates) opening the calendar. The picked tab is orange on soft orange.
+ * Period tabs: आज / 7 दिवस / 30 दिवस / इतर as one segmented control (one line each, nothing cut), and the
+ * picked dates on one line under it; tapping that line or इतर opens the calendar.
  */
 export function RangeField({
   t,
@@ -38,72 +39,39 @@ export function RangeField({
   const presets = datePresets(today);
   const tab = (id: string) => presets.find((p) => p.id === id) ?? { id, from: today, to: today };
   const tabs = [
-    { ...tab("today"), big: t("mobile.today"), small: "" },
-    { ...tab("week"), big: "7", small: t("mobile.range.days") },
-    { ...tab("last30"), big: "30", small: t("mobile.range.days") },
+    { ...tab("today"), title: t("mobile.today") },
+    { ...tab("week"), title: `7 ${t("mobile.range.days")}` },
+    { ...tab("last30"), title: `30 ${t("mobile.range.days")}` },
   ];
-  const custom = !tabs.some((p) => p.from === from && p.to === to);
-  const cell = (key: string, on: boolean, press: () => void, top: ReactNode, sub: string, first: boolean) => (
-    <Pressable
-      key={key}
-      accessibilityRole="tab"
-      accessibilityState={{ selected: on }}
-      disabled={disabled}
-      onPress={press}
-      className={`min-h-[68px] flex-1 items-center justify-center gap-0.5 px-1 py-2 ${first ? "" : "border-l border-border"} ${on ? "bg-primary-soft" : "active:bg-muted"}`}
-    >
-      {top}
-      <CabinText
-        numberOfLines={1}
-        style={{ fontSize: 11.5, lineHeight: 16, color: on ? palette.brandInk : palette.subtle }}
-      >
-        {withFigures(sub, 11.5)}
-      </CabinText>
-    </Pressable>
-  );
+  const picked = tabs.find((p) => p.from === from && p.to === to)?.id ?? "other";
   return (
-    <View
-      className="flex-row overflow-hidden rounded-2xl border border-border bg-card"
-      style={disabled && { opacity: 0.55 }}
-    >
-      {tabs.map((p, i) => {
-        const on = p.from === from && p.to === to;
-        const ink = on ? palette.brand : palette.text;
-        return cell(
-          p.id,
-          on,
-          () => pick(p.from, p.to),
-          <View className="flex-row items-baseline gap-1">
-            {/^\d+$/.test(p.big) ? (
-              <CabinText style={[num(22, "Bold", 28), { color: ink }]}>{p.big}</CabinText>
-            ) : (
-              <CabinText strong style={{ fontSize: 17, lineHeight: 28, color: ink }}>
-                {p.big}
-              </CabinText>
-            )}
-            {!!p.small && (
-              <CabinText style={{ fontSize: 12.5, color: on ? palette.brandInk : palette.subtle }}>
-                {p.small}
-              </CabinText>
-            )}
-          </View>,
-          p.from === p.to ? shortDate(p.from, t) : rangeLabel(p.from, p.to, t),
-          i === 0,
-        );
-      })}
-      {cell(
-        "other",
-        custom,
-        onPress,
-        <View className="h-7 flex-row items-center gap-1">
-          <Icon name="calendar" size={18} color={custom ? palette.brand : palette.text} />
-          <CabinText strong style={{ fontSize: 15, color: custom ? palette.brand : palette.text }}>
-            {t("mobile.range.other")}
-          </CabinText>
-        </View>,
-        custom ? rangeLabel(from, to, t) : t("cabin.customDates"),
-        false,
-      )}
+    <View className="gap-2" style={disabled && { opacity: 0.55 }}>
+      <Segmented
+        options={[
+          ...tabs.map((p) => ({ id: p.id, title: p.title, disabled })),
+          { id: "other", title: t("mobile.range.other"), icon: "calendar" as const, disabled },
+        ]}
+        value={picked}
+        onChange={(id) => {
+          const p = tabs.find((x) => x.id === id);
+          if (p) pick(p.from, p.to);
+          else onPress();
+        }}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("cabin.customDates")}
+        disabled={disabled}
+        onPress={onPress}
+        hitSlop={6}
+        className="flex-row items-center gap-2 self-start rounded-lg px-1 py-1 active:bg-muted"
+      >
+        <Icon name="calendar" size={16} color={palette.subtle} />
+        <CabinText medium style={{ fontSize: 13.5, color: palette.secondary }}>
+          {withFigures(from === to ? dayLabel(from, today, t) : rangeLabel(from, to, t), 13.5)}
+        </CabinText>
+        <Icon name="chevron-down" size={14} color={palette.faint} />
+      </Pressable>
     </View>
   );
 }

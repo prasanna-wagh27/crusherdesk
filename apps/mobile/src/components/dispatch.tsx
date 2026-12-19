@@ -130,7 +130,18 @@ export function Trend({
               key={d.date}
               style={s.column}
             >
-              {!sales && <CabinText style={s.tick}>{d.count || "·"}</CabinText>}
+              {!sales && (
+                <CabinText
+                  strong={i === 6}
+                  style={[
+                    s.tick,
+                    !d.count && { color: palette.faint },
+                    i === 6 && { color: palette.brandInk },
+                  ]}
+                >
+                  {d.count}
+                </CabinText>
+              )}
               <View
                 style={[
                   s.bar,

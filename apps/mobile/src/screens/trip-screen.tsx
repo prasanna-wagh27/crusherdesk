@@ -91,7 +91,7 @@ function NewVehicleSheet({
         placeholder={t("web.master.field.reg_no")}
         value={plate}
         onChangeText={setPlate}
-        className="min-h-14 rounded-xl border border-primary px-4 font-sans text-lg text-foreground"
+        className="min-h-14 rounded-xl border-[1.5px] border-primary bg-card px-4 font-sans text-lg text-foreground"
       />
       <Text className="font-sans text-sm text-muted-foreground">{t("mobile.add.typePlate")}</Text>
       {reg.length === 4 && matches.length > 0 && (
@@ -873,7 +873,7 @@ export function TripScreen({
                 )}
                 {draft.freightBasis === "per_ton_km" && (
                   <TextInput
-                    className="font-sans min-h-14 rounded-lg border border-border px-3 text-foreground"
+                    className="font-sans min-h-12 rounded-xl border-[1px] border-input bg-card px-4 text-[15px] text-foreground"
                     keyboardType="decimal-pad"
                     accessibilityLabel={t("web.trips.distance")}
                     placeholder={t("web.trips.distance")}
@@ -1071,7 +1071,7 @@ function Extras({
                 accessibilityLabel={t("web.ops.find")}
                 placeholder={t("web.ops.find")}
                 placeholderTextColorClassName="accent-muted-foreground"
-                className="min-h-14 rounded-xl border border-input bg-card px-4 font-sans text-base text-foreground"
+                className="min-h-14 rounded-xl border-[1px] border-input bg-card px-4 font-sans text-base text-foreground"
               />
               <ListGroup>
                 {materials
