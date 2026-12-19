@@ -201,8 +201,8 @@ export function PrinterSetup({
         ? "warning"
         : "danger";
   return (
+    // No title: it opens under the "प्रिंटर" settings row, which already names it.
     <Section
-      title={t("cabin.settings.printer")}
       right={
         prefs.address && (
           <Badge

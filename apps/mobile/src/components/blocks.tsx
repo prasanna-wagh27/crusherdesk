@@ -493,35 +493,6 @@ export function QuickActionGrid({ actions }: { actions: QuickAction[] }) {
   );
 }
 
-/** Refresh icon and its word in one compact pill (56 px with hitSlop). */
-export function RefreshPill({
-  title,
-  busy,
-  onPress,
-}: {
-  title: string;
-  busy?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: busy, busy }}
-      disabled={busy}
-      onPress={onPress}
-      hitSlop={6}
-      className={`h-11 flex-row items-center gap-1.5 rounded-xl border-[1px] border-input px-3.5 ${
-        busy ? "bg-disabled" : "bg-card active:bg-muted"
-      }`}
-    >
-      <Icon name="refresh-cw" size={16} tone={busy ? "disabled-foreground" : "primary"} />
-      <CabinText medium className={`text-sm ${busy ? "text-disabled-foreground" : "text-accent-foreground"}`}>
-        {title}
-      </CabinText>
-    </Pressable>
-  );
-}
-
 export type FilterPill = { id: string; title: string; active: boolean; onPress: () => void; icon?: IconName };
 
 /** Filters as one scrolling row of compact rectangular chips; one with a choice turns near-black. */

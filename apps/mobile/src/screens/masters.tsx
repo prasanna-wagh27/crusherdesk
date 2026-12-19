@@ -22,7 +22,7 @@ import { pendingCount } from "@crusherdesk/sync";
 import { useRef, useState } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ListSection, Panel, SettingsGroup, Tag } from "../components/blocks.tsx";
+import { IconButton, ListSection, Panel, SettingsGroup, Tag } from "../components/blocks.tsx";
 import {
   CabinButton,
   CabinSheet,
@@ -33,6 +33,7 @@ import {
   palette,
   type T,
 } from "../components/cabin.tsx";
+import { Search } from "../components/dispatch.tsx";
 import { Choices, FormField, kit, Notice, Page, Row, Segmented } from "../components/kit.tsx";
 import { phoneNumber } from "../core/activity.ts";
 import { rates } from "../core/catalog.ts";
@@ -507,20 +508,8 @@ function EditRow({
       right={
         <View style={kit.pair}>
           {amount !== undefined && <Money value={amount} size={16} />}
-          {edit && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`${t("common.edit")} ${title}`}
-              onPress={edit}
-              hitSlop={4}
-              className="min-h-11 flex-row items-center gap-1.5 rounded-lg border border-primary-border bg-primary-soft px-3 active:bg-muted"
-            >
-              <Icon name="edit-2" size={15} color={palette.brand} />
-              <CabinText medium className="text-sm text-accent-foreground">
-                {t("common.edit")}
-              </CabinText>
-            </Pressable>
-          )}
+          {/* The outlined pencil, as on the customer card: a worded button lost "करा" on Android. */}
+          {edit && <IconButton icon="edit-2" label={`${t("common.edit")} ${title}`} onPress={edit} />}
         </View>
       }
     />
@@ -701,7 +690,7 @@ export function VehicleList(props: Props) {
         <CabinButton tone="primary" icon="plus" title={t("mobile.add.vehicle")} onPress={() => edit("new")} />
       }
     >
-      {all.length > 0 && <FormField label={t("common.search")} value={query} set={setQuery} caps max={20} />}
+      {all.length > 0 && <Search label={t("mobile.vehicles.search")} value={query} set={setQuery} />}
       {list.length ? (
         <ListSection>
           {list.map((v) => (

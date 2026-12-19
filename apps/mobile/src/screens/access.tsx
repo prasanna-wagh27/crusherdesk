@@ -1,15 +1,7 @@
 import type { Language } from "@crusherdesk/i18n";
 import { operatorLanguage } from "@crusherdesk/i18n";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  TextInput,
-  View,
-} from "react-native";
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { vault } from "../adapters/platform.android.ts";
 import {
@@ -20,6 +12,7 @@ import {
   CabinText,
   Icon,
   palette,
+  Spinner,
   type T,
 } from "../components/cabin.tsx";
 import { Notice } from "../components/kit.tsx";
@@ -466,7 +459,9 @@ export function PinScreen({
     <SafeAreaView style={styles.background}>
       <View style={styles.pin}>
         <View style={styles.pinHead}>
-          <BrandMark size={20} />
+          <View style={styles.pinBrand}>
+            <BrandMark size={20} />
+          </View>
           <CabinText strong accessibilityRole="header" style={[styles.title, styles.center]}>
             {t(!setup ? (title ?? "cabin.pinUnlock") : first === null ? "cabin.pinSet" : "cabin.pinConfirm")}
           </CabinText>
@@ -480,7 +475,7 @@ export function PinScreen({
         <View style={styles.pinMessage}>
           {busy && (
             <View style={styles.checking} accessibilityRole="progressbar">
-              <ActivityIndicator color={palette.brand} />
+              <Spinner size={22} />
               <CabinText style={styles.muted}>{t(slow ? "cabin.pinChecking" : "cabin.working")}</CabinText>
             </View>
           )}
@@ -588,7 +583,8 @@ const styles = StyleSheet.create({
     padding: 16,
     justifyContent: "center",
   },
-  pinHead: { alignItems: "center", gap: 6, marginBottom: 6 },
+  pinHead: { alignItems: "center", gap: 6, marginBottom: 10 },
+  pinBrand: { marginBottom: 18 },
   dots: { flexDirection: "row", justifyContent: "center", gap: 14 },
   pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: palette.secondary },
   pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },

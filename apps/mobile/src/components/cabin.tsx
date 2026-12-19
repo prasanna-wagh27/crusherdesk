@@ -245,7 +245,7 @@ export function CabinButton({
   style,
   label,
   height = 50,
-  lines = 2,
+  lines,
   testID,
   ghost,
   loading,
@@ -296,7 +296,10 @@ export function CabinButton({
         <CabinText
           strong={filled}
           medium={!filled}
-          numberOfLines={lines}
+          // An icon button's label sizes its own box, and Android draws such a label a little wider than
+          // it measures it: allowed two lines, it put the last word on a hidden second line ("+ दिलेली
+          // रक्कम" drawn as "+ दिलेली"). One line, unless more are asked for.
+          numberOfLines={lines ?? (icon ? 1 : 2)}
           // With an icon the label sits right after it; a centred, min-width label left a gap between them.
           style={[icon ? styles.label : styles.shrink, { fontSize: 15.5, paddingHorizontal: 2, color: ink }]}
           className={icon ? undefined : "text-center"}
@@ -350,25 +353,27 @@ export function BigNumericPad({
         <View key={first} style={styles.keyRow}>
           {keys.slice(first, first + 3).map((key) =>
             key === "." && !decimal ? (
-              <View key={key} className="h-14 flex-1" />
+              <View key={key} className="h-16 flex-1" />
             ) : (
-              <Button
+              // Borderless soft keys, as on a phone dialer; backspace sits on the plain background.
+              <Pressable
                 key={key}
                 testID={`cabin-key-${key}`}
-                className="h-14 flex-1 px-0 active:bg-border"
+                accessibilityRole="button"
+                className={`h-16 flex-1 items-center justify-center rounded-2xl ${
+                  key === "⌫" ? "active:bg-muted" : "bg-muted active:bg-border"
+                }`}
                 accessibilityLabel={
                   key === "⌫" ? t("cabin.backspace") : key === "." ? t("cabin.decimal") : key
                 }
                 onPress={() => onKey(key)}
               >
                 {key === "⌫" ? (
-                  <Icon name="delete" size={26} />
+                  <Icon name="delete" size={28} />
                 ) : (
-                  <CabinText strong style={styles.digit}>
-                    {key}
-                  </CabinText>
+                  <CabinText style={styles.digit}>{key}</CabinText>
                 )}
-              </Button>
+              </Pressable>
             ),
           )}
         </View>
@@ -774,9 +779,9 @@ const styles = StyleSheet.create({
   strike: { textDecorationLine: "line-through" },
   chipRow: { flexGrow: 0, flexShrink: 0, minHeight: 56 },
   chips: { alignItems: "center", gap: 5, paddingHorizontal: 2 },
-  keypad: { flexShrink: 0, gap: 3 },
-  keyRow: { flexDirection: "row", gap: 4 },
-  digit: { fontSize: 24, lineHeight: 32 },
+  keypad: { flexShrink: 0, gap: 10 },
+  keyRow: { flexDirection: "row", gap: 10 },
+  digit: { ...num(28, "SemiBold", 36), color: palette.text },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   logo: {
     width: 30,

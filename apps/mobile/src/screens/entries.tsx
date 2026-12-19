@@ -585,21 +585,20 @@ function DieselForm({
           onPress={() => update("meterChanged", !draft.meterChanged)}
         />
       </Section>
-      <View style={kit.pair}>
+      {/* Stacked, not side by side: "+ ड्रायव्हर आणि पावती" did not fit half the width at large text. */}
+      <View className="gap-2.5">
         <CabinButton
           testID="cabin-diesel-amount-chip"
           icon={open === "amount" ? "minus" : "plus"}
           title={t("cabin.diesel.amount")}
           selected={open === "amount"}
           onPress={() => setOpen(open === "amount" ? "" : "amount")}
-          style={kit.grow}
         />
         <CabinButton
           icon={open === "more" ? "minus" : "plus"}
           title={t("cabin.diesel.more")}
           selected={open === "more"}
           onPress={() => setOpen(open === "more" ? "" : "more")}
-          style={kit.grow}
         />
       </View>
       {open === "amount" && (

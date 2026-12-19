@@ -178,6 +178,8 @@ export function Segmented({
     >
       {options.map((o) => {
         const on = o.id === value;
+        // Spaces part the inline icon and count from the words.
+        const label = `${o.icon ? "  " : ""}${o.title}${o.count !== undefined ? "  " : ""}`;
         return (
           <Pressable
             key={o.id}
@@ -189,17 +191,20 @@ export function Segmented({
             // 42 px pill inside the 4 px track: the slop brings the touch area to 48 px.
             hitSlop={{ top: 3, bottom: 3 }}
             style={on ? shadow.segment : undefined}
-            className={`min-h-[42px] flex-1 flex-row items-center justify-center gap-1.5 rounded-[10px] px-1.5 ${
+            className={`min-h-[42px] flex-1 items-center justify-center rounded-[10px] px-1.5 py-1 ${
               on ? "bg-card" : ""
             }`}
           >
-            {o.icon && <ThemeIcon name={o.icon} size={17} tone={on ? "foreground" : "muted-foreground"} />}
+            {/*
+              One full-width centred text with the icon and count inline: its width comes from the pill,
+              not from measuring itself. A label sized by its own measurement next to an icon lost words
+              on Android ("मशीन" drawn as "मशी", "मागील 7 दिवस" as "मागील") after a re-render.
+            */}
             <CabinText
               strong={on}
               numberOfLines={2}
-              // No textBreakStrategy="simple": after a re-render Android drew "मशीन" as "मशी" with it.
-              style={{ fontSize: 14 }}
-              className={`shrink text-center ${
+              style={{ fontSize: 14, lineHeight: 20 }}
+              className={`w-full text-center ${
                 o.disabled
                   ? "text-disabled-foreground"
                   : on
@@ -209,17 +214,23 @@ export function Segmented({
                     : "text-muted-foreground"
               }`}
             >
-              {o.title}
+              {o.icon && (
+                <View style={{ width: 17, height: 17, transform: [{ translateY: 3.5 }] }}>
+                  <ThemeIcon name={o.icon} size={17} tone={on ? "foreground" : "muted-foreground"} />
+                </View>
+              )}
+              {label}
+              {o.count !== undefined && (
+                <View
+                  style={{ transform: [{ translateY: 4 }] }}
+                  className={`h-5 min-w-5 items-center justify-center rounded-md px-1 ${on ? "bg-primary" : "bg-foreground/10"}`}
+                >
+                  <CabinText style={{ ...num(12, "Bold", 15), color: on ? palette.card : palette.secondary }}>
+                    {String(o.count)}
+                  </CabinText>
+                </View>
+              )}
             </CabinText>
-            {o.count !== undefined && (
-              <View
-                className={`h-5 min-w-5 items-center justify-center rounded-md px-1 ${on ? "bg-primary" : "bg-foreground/10"}`}
-              >
-                <CabinText style={{ ...num(12, "Bold", 15), color: on ? palette.card : palette.secondary }}>
-                  {String(o.count)}
-                </CabinText>
-              </View>
-            )}
           </Pressable>
         );
       })}

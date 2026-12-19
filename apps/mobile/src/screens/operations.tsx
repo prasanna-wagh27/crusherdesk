@@ -19,7 +19,6 @@ import {
   PartyCard,
   PartyRow,
   PhotoTile,
-  RefreshPill,
   SettingsGroup,
   Tag,
   type TagData,
@@ -826,7 +825,12 @@ export function OwnerScreen({
       title={t("nav.dashboard")}
       subtitle={`${today} · ${placeName}`}
       right={
-        <RefreshPill title={t("cabin.refresh")} busy={busy} onPress={() => loader.current(selectedPlant)} />
+        <IconButton
+          icon="refresh-cw"
+          label={t("cabin.refresh")}
+          disabled={busy}
+          onPress={() => loader.current(selectedPlant)}
+        />
       }
     >
       {plants.length > 2 && (
@@ -1069,16 +1073,20 @@ export function OperatorPasswords({
         <>
           {!target && notice}
           {operators?.length === 0 && <Notice tone="secondary" text={t("common.none")} />}
-          <Choices
-            t={t}
-            limit={20}
-            options={(operators ?? []).map((o) => ({ id: o.id, title: o.name }))}
-            value={undefined}
-            onChange={(id) => {
-              setTarget(operators?.find((o) => o.id === id));
-              setPassword(undefined);
-            }}
-          />
+          {/* The operators as grouped rows (was a lone outlined button per name). Same flow: tap one to reset. */}
+          {!!operators?.length && (
+            <SettingsGroup
+              items={operators.map((o) => ({
+                id: o.id,
+                icon: "user" as const,
+                title: o.name,
+                onPress: () => {
+                  setTarget(o);
+                  setPassword(undefined);
+                },
+              }))}
+            />
+          )}
         </>
       )}
       {target && (

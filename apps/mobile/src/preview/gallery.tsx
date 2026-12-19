@@ -7,11 +7,11 @@ import { View } from "react-native";
 import {
   CashEntryRow,
   FilterPillBar,
+  IconButton,
   KpiCard,
   KpiGrid,
   ListSection,
   QuickActionGrid,
-  RefreshPill,
   TripListItem,
 } from "../components/blocks.tsx";
 import { TabBar } from "../components/cabin.tsx";
@@ -26,7 +26,7 @@ export function Gallery() {
       <Page
         title={t("nav.dashboard")}
         subtitle="गुरु, 17 डिसें · Pune"
-        right={<RefreshPill title={t("cabin.refresh")} onPress={none} />}
+        right={<IconButton icon="refresh-cw" label={t("cabin.refresh")} onPress={none} />}
       >
         <KpiGrid>
           <KpiCard icon="truck" label={t("dashboard.tripsToday")} value={18} />

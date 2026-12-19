@@ -205,6 +205,7 @@
   "trip.plant": "Plant",
   "trip.vehicle": "Vehicle",
   "trip.selectVehicle": "Select vehicle",
+  "mobile.vehicles.search": "Search vehicle number",
   "trip.searchVehicle": "Search vehicle number or driver",
   "trip.recentVehicles": "Recent vehicles",
   "trip.allVehicles": "All vehicles",
