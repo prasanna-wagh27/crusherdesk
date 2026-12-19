@@ -60,6 +60,28 @@ export async function seedSuperAdmin(
   return { created: true, id, otpauth: otpauthUri(input.email.toLowerCase(), secret) };
 }
 
+/**
+ * Drizzle wraps the driver error: err.message is only "Failed query: ...", the real Postgres
+ * error (code, message) is in err.cause. Print the whole chain, and hint on the common case.
+ */
+export function reportError(err: unknown): void {
+  console.error(err instanceof Error ? err.message : err);
+  let missingTables = false;
+  for (let cause = err instanceof Error ? err.cause : undefined; cause; ) {
+    console.error("caused by:", cause);
+    if (cause instanceof Error) {
+      const code = (cause as { code?: unknown }).code;
+      if (code !== undefined) console.error(`  code: ${String(code)}`);
+      console.error(`  message: ${cause.message}`);
+      if (code === "42P01") missingTables = true;
+      cause = cause.cause;
+    } else break;
+  }
+  if (missingTables) {
+    console.error("Tables not found - run database migrations against this DATABASE_URL first.");
+  }
+}
+
 if (import.meta.main) {
   const argv = process.argv.slice(2);
   const { values } = parseArgs({
@@ -88,7 +110,7 @@ if (import.meta.main) {
       console.log(`super admin already exists: ${r.id} (unchanged)`);
     }
   } catch (err) {
-    console.error(err instanceof Error ? err.message : err);
+    reportError(err);
     process.exitCode = 1;
   } finally {
     await close();
