@@ -690,7 +690,7 @@ export function VehicleList(props: Props) {
         <CabinButton tone="primary" icon="plus" title={t("mobile.add.vehicle")} onPress={() => edit("new")} />
       }
     >
-      {all.length > 0 && <Search label={t("mobile.vehicles.search")} value={query} set={setQuery} />}
+      {all.length > 0 && <Search t={t} label={t("mobile.vehicles.search")} value={query} set={setQuery} />}
       {list.length ? (
         <ListSection>
           {list.map((v) => (

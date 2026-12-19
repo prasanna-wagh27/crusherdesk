@@ -36,6 +36,7 @@ import {
   type T,
   withFigures,
 } from "../components/cabin.tsx";
+import { Tabs } from "../components/controls.tsx";
 import { RangeField, RangeSheet } from "../components/dates.tsx";
 import { Search, Trend, Volume } from "../components/dispatch.tsx";
 import {
@@ -206,20 +207,18 @@ export function TodayScreen({
     >
       <Segmented
         value={range}
-        options={(
-          [
-            ["today", "sun"],
-            ["yesterday", "history"],
-            ["week", "calendar"],
-          ] as const
-        ).map(([id, icon]) => ({ id, icon, title: t(`trips.${id}`) }))}
+        // Worded like every other period picker ("7 दिवस", no icons): "मागील 7 दिवस" took two lines.
+        options={(["today", "yesterday", "week"] as const).map((id) => ({
+          id,
+          title: id === "week" ? `7 ${t("mobile.range.days")}` : t(`trips.${id}`),
+        }))}
         onChange={(id) => {
           setRange(id);
           setExpanded(undefined);
           setLimit(40);
         }}
       />
-      <Search label={t("trips.search")} value={query} set={setQuery} />
+      <Search t={t} label={t("trips.search")} value={query} set={setQuery} />
       <FilterPillBar
         pills={Object.entries(options).map(([key, items]) => ({
           id: key,
@@ -461,7 +460,8 @@ export function TodayScreen({
           {notice}
           <CabinButton
             tone="danger"
-            title={t("cabin.confirm")}
+            // Says what it does ("ट्रिप रद्द करा"), not a bare "पक्के करा".
+            title={t(target.kind === "cancel" ? "cabin.cancelTrip" : "cabin.returnLoad")}
             disabled={busy || !reason.trim()}
             onPress={() =>
               run(async () => {
@@ -815,9 +815,9 @@ export function OwnerScreen({
   const minus = (paise: number) => `− ${formatPaise(paise)}`;
   const money = d
     ? ([
-        ["cabin.owner.cashIn", d.cash_paise, palette.text],
-        ["cabin.owner.upiIn", d.upi_paise, palette.text],
-        ["cabin.owner.cheques", d.other_paise, palette.secondary],
+        ["cabin.owner.cashIn", d.cash_paise],
+        ["cabin.owner.upiIn", d.upi_paise],
+        ["cabin.owner.cheques", d.other_paise],
       ] as const)
     : [];
   return (
@@ -887,19 +887,15 @@ export function OwnerScreen({
                   {t("cabin.owner.money")}
                 </CabinText>
               </View>
-              {money.map(([label, value, dot]) => (
+              {money.map(([label, value]) => (
                 <View key={label} style={styles.moneyRow}>
-                  <View style={[styles.dot, { backgroundColor: dot }]} />
                   <CabinText style={kit.grow}>{t(label)}</CabinText>
                   <Money value={formatPaise(value)} size={16} />
                 </View>
               ))}
               <View style={styles.moneyRow}>
-                <View style={styles.dot} />
                 <CabinText style={kit.grow}>{t("cabin.cash.expense")}</CabinText>
-                <CabinText strong style={styles.owed}>
-                  {minus(d.expenses_paise)}
-                </CabinText>
+                <Money value={minus(d.expenses_paise)} size={16} color={palette.red} />
               </View>
               <View style={styles.moneyTotal}>
                 <CabinText strong style={kit.grow}>
@@ -910,7 +906,6 @@ export function OwnerScreen({
               {/* Cash in hand comes from the cash book (all days, all cash moves), so it stands apart from today's sum. */}
               {data.cash && (
                 <View style={styles.moneyRow}>
-                  <View style={styles.dot} />
                   <View style={kit.grow}>
                     <CabinText>{t("dashboard.cashInHand")}</CabinText>
                     <CabinText style={kit.muted}>{t("cabin.owner.cashBookNote")}</CabinText>
@@ -963,11 +958,10 @@ export function OwnerScreen({
                   first={i === 0}
                   title={row.party_name}
                   right={
+                    // As on the customer list: the amount in red and the days as a danger tag.
                     <View style={styles.owedBox}>
-                      <Money value={formatPaise(row.balance_paise)} size={16} />
-                      <CabinText strong style={[styles.overdue, { color: palette.secondary }]}>
-                        {t("dashboard.overdueDays", { n: row.overdue_days })}
-                      </CabinText>
+                      <Money value={formatPaise(row.balance_paise)} size={16} color={palette.red} />
+                      <Tag tone="danger" title={t("dashboard.overdueDays", { n: row.overdue_days })} />
                     </View>
                   }
                 />
@@ -1103,6 +1097,9 @@ export function OperatorPasswords({
           <CabinText strong style={styles.detail}>
             {target.name}
           </CabinText>
+          {!password && (
+            <CabinText className="text-sm text-subtle">{t("mobile.operator.resetHint")}</CabinText>
+          )}
           {notice}
           {password ? (
             <View style={styles.readout}>
@@ -1113,7 +1110,7 @@ export function OperatorPasswords({
           ) : (
             <CabinButton
               tone="primary"
-              title={t("web.admin.resetPassword")}
+              title={t("mobile.operator.reset")}
               disabled={busy}
               onPress={() =>
                 run(async () => {
@@ -1269,7 +1266,7 @@ export function CustomerShare({
     return (
       <Page
         key="customers"
-        title={t("mobile.cabin.details")}
+        title={t("nav.customers")}
         right={
           <View style={styles.headerActions}>
             <IconButton
@@ -1307,7 +1304,7 @@ export function CustomerShare({
                 label: t("Overdue"),
                 value: formatPaise(late.reduce((n, c) => n + balance(c.id), 0)),
                 ...(late.length ? { tone: "danger" as const } : {}),
-                note: t("dashboard.customersOwe", { n: late.length }),
+                note: t("mobile.customersLate", { n: late.length }),
               },
             ]}
           />
@@ -1322,7 +1319,7 @@ export function CustomerShare({
             ]}
           />
         )}
-        <Search label={t("trip.searchCustomer")} value={search} set={setSearch} />
+        <Search t={t} label={t("trip.searchCustomer")} value={search} set={setSearch} />
         {showBalances && (
           <Segmented
             options={["common.all", "Owe money", "Overdue"].map((id, i) => ({
@@ -1365,7 +1362,10 @@ export function CustomerShare({
                     ? { tag: { title: t("{amount} advance", { amount: "" }).trim(), tone: "success" } }
                     : owed > 0 && late > 0
                       ? { tag: { title: t("dashboard.overdueDays", { n: late }), tone: "danger" } }
-                      : {})}
+                      : available && owed === 0
+                        ? // Nothing owed either way: a settled tag rather than an empty right side.
+                          { tag: { title: t("Settled"), tone: "success" } }
+                        : {})}
                   onPress={() => {
                     setParty(c.id);
                     setContactError(false);
@@ -1543,12 +1543,10 @@ export function CustomerShare({
                   first
                   left={<IconTile icon="truck" tone="brand" size={40} />}
                   title={t("common.trips", { n: trips.length })}
-                  detail={[
-                    rangeLabel(report.from, report.to, t),
-                    pricedRows.length && pricedRows.length < trips.length ? t("mobile.partial") : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
+                  // The range is on the period picker above; only say when the total is partial.
+                  {...(pricedRows.length && pricedRows.length < trips.length
+                    ? { detail: t("mobile.partial") }
+                    : {})}
                   right={
                     pricedRows.length ? (
                       <Money
@@ -1559,15 +1557,18 @@ export function CustomerShare({
                   }
                 />
               </Section>
+              {/* Underlined tabs, edge to edge: a second grey track read as another period picker. */}
               {hasLedgerMoney ? (
-                <Segmented
-                  options={["Statement", "nav.trips", "web.entity.payments", "cabin.credits"].map((id) => ({
-                    id,
-                    title: t(id),
-                  }))}
-                  value={tab}
-                  onChange={setTab}
-                />
+                <View className="-mx-4">
+                  <Tabs
+                    tabs={["Statement", "nav.trips", "web.entity.payments", "cabin.credits"].map((id) => ({
+                      id,
+                      title: t(id),
+                    }))}
+                    value={tab}
+                    onChange={setTab}
+                  />
+                </View>
               ) : null}
               {tab === "Statement" && hasLedgerMoney && (
                 <BalanceLine label={t("Closing balance")} text={balanceText(report.closing_paise)} />
@@ -1608,11 +1609,9 @@ export function CustomerShare({
                               .filter(Boolean)
                               .join(" · ")}
                             time={plate ? (r.challan_no ?? undefined) : undefined}
-                            amount={
-                              noMoney
-                                ? undefined
-                                : (paid ? "− " : "+ ") + formatPaise(r.credit_paise || r.debit_paise)
-                            }
+                            // No +/−: "− ₹15,000" in green for money received read backwards. Green and
+                            // the incoming-arrow tile mark a payment; a trip stays black.
+                            amount={noMoney ? undefined : formatPaise(r.credit_paise || r.debit_paise)}
                             tone={paid ? "success" : undefined}
                             balance={
                               tab === "Statement" && hasLedgerMoney ? balanceLine(r.balance_paise) : undefined
@@ -1705,28 +1704,26 @@ const styles = StyleSheet.create({
   },
   amount: { fontSize: 34, lineHeight: 42 },
   net: { fontSize: 22, lineHeight: 30 },
-  owed: { color: palette.text },
-  owedBox: { alignItems: "flex-end" },
-  overdue: { fontSize: 13 },
+  owedBox: { alignItems: "flex-end", gap: 4 },
   money: { overflow: "hidden" },
-  moneyHead: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 6 },
+  moneyHead: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 6 },
   moneyTitle: { fontSize: 17 },
   moneyRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     minHeight: 48,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: palette.border,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
   moneyTotal: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     minHeight: 56,
-    paddingHorizontal: 14,
+    paddingHorizontal: 16,
     backgroundColor: palette.brandSoft,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: palette.border,

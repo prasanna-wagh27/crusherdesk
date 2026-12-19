@@ -456,7 +456,7 @@ export function PinScreen({
   }, [busy]);
   const shown = !busy && (mismatch || error);
   return (
-    <SafeAreaView style={styles.background}>
+    <SafeAreaView style={[styles.background, styles.canvas]}>
       <View style={styles.pin}>
         <View style={styles.pinHead}>
           <View style={styles.pinBrand}>
@@ -583,10 +583,11 @@ const styles = StyleSheet.create({
     padding: 16,
     justifyContent: "center",
   },
+  canvas: { backgroundColor: palette.background },
   pinHead: { alignItems: "center", gap: 6, marginBottom: 10 },
   pinBrand: { marginBottom: 18 },
-  dots: { flexDirection: "row", justifyContent: "center", gap: 14 },
-  pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: palette.secondary },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 16 },
+  pinDot: { width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: palette.faint },
   pinDotOn: { backgroundColor: palette.brand, borderColor: palette.brand },
   pinMessage: { minHeight: 32, justifyContent: "center" },
   checking: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },

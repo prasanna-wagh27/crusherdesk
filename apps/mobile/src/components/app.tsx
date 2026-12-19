@@ -600,6 +600,20 @@ export function Check({
   );
 }
 
+// Figures in Inter Bold (as `num()` in cabin.tsx, which imports this file); the ₹ at 0.82em in palette.subtle.
+const figure = {
+  fontFamily: "InterBold",
+  fontSize: 24,
+  letterSpacing: -0.6,
+  includeFontPadding: false,
+} as const;
+const rupeeSign = {
+  fontFamily: "InterSemiBold",
+  fontSize: 20,
+  color: "#6B7280",
+  includeFontPadding: false,
+} as const;
+
 /** A number box that opens the phone's own number keyboard. */
 export function NumberInput({
   value,
@@ -621,14 +635,17 @@ export function NumberInput({
   testID?: string;
 }) {
   const [focused, setFocused] = useState(false);
+  // Rupees read as a grey ₹ before the figure; other units (ब्रास, L) follow it.
+  const rupee = unit === "₹";
   return (
-    // Always a 1.5px border so focusing does not shift the layout: grey at rest, orange with a halo typing.
+    // 1px grey at rest, 1.5px orange with a halo while typing; the padding gives back the half pixel.
     <View
       style={focused ? focusRing : shadow.field}
-      className={`h-16 flex-row items-center rounded-xl border-[1.5px] bg-card px-4 ${
-        focused ? "border-primary" : "border-input"
+      className={`h-16 flex-row items-center gap-1.5 rounded-xl bg-card ${
+        focused ? "border-[1.5px] border-primary px-4" : "border-[1px] border-input px-[16.5px]"
       }`}
     >
+      {rupee && <Text style={rupeeSign}>₹</Text>}
       <TextInput
         value={value}
         ref={inputRef}
@@ -639,10 +656,12 @@ export function NumberInput({
         keyboardType={decimals ? "decimal-pad" : "number-pad"}
         placeholder={placeholder}
         testID={testID}
-        placeholderTextColorClassName="accent-muted-foreground"
-        className="h-full min-w-0 flex-1 text-2xl font-strong text-foreground"
+        // A faint "0", so an empty box does not read as a typed zero.
+        placeholderTextColorClassName="accent-faint"
+        style={figure}
+        className="h-full min-w-0 flex-1 text-foreground"
       />
-      {!!unit && <Text className="font-sans text-base text-muted-foreground">{unit}</Text>}
+      {!!unit && !rupee && <Text className="font-sans text-base text-muted-foreground">{unit}</Text>}
     </View>
   );
 }

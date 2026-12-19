@@ -24,7 +24,7 @@ import {
   SelectBox,
 } from "../components/app.tsx";
 import { FormStepCard, StickyFormFooter } from "../components/blocks.tsx";
-import { CabinSheet, type T } from "../components/cabin.tsx";
+import { CabinButton, CabinSheet, Money, type T } from "../components/cabin.tsx";
 import { saleValue } from "../core/activity.ts";
 import type { CapturePurpose } from "../core/capture.ts";
 import type { catalog } from "../core/catalog.ts";
@@ -450,16 +450,17 @@ export function TripScreen({
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>
-                {!!amount && <Text className="text-xl font-strong text-foreground">{amount}</Text>}
+                {!!amount && <Money value={amount} size={20} />}
               </View>
             )}
-            <Button
+            <CabinButton
+              tone="primary"
               title={t(busy ? "cabin.working" : "cabin.save")}
               icon="check"
               testID="cabin-trip-submit"
               onPress={submit}
               disabled={!canSave || busy}
-              className="min-h-14"
+              height={56}
             />
           </StickyFormFooter>
         }
@@ -483,9 +484,9 @@ export function TripScreen({
               open={sheet === "vehicle"}
               onPress={() => open("vehicle")}
             />
-            <Button
-              variant="outline"
-              className="border-primary-border"
+            {/* Shared cabin buttons: orange-soft for adding, white outline for the other choice. */}
+            <CabinButton
+              tone="soft"
               icon="plus"
               title={t("mobile.add.vehicle")}
               testID="cabin-new-vehicle"
@@ -506,8 +507,8 @@ export function TripScreen({
                 </ChipRow>
               </>
             )}
-            <Button
-              variant="soft"
+            <CabinButton
+              tone="secondary"
               icon="user"
               testID="cabin-customer-vehicle"
               title={t("mobile.trip.customerVehicle")}

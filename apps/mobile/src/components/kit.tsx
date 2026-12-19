@@ -339,16 +339,19 @@ export function FormField({
         keyboardType={keyboard}
         autoCapitalize={caps ? "characters" : "sentences"}
         // Same box as TextField: a 1dp grey line at rest, 1.5px orange with a halo while typing.
-        style={focused ? focusRing : shadow.field}
+        // Big boxes hold figures (litres, km, amounts): Inter, as every number in the app.
+        style={[focused ? focusRing : shadow.field, big && bigFigure]}
         className={`rounded-xl bg-card text-foreground ${
           focused ? "border-[1.5px] border-primary px-4" : "border-[1px] border-input px-[16.5px]"
-        } ${big ? "min-h-14 font-strong text-2xl" : "min-h-12 font-sans text-[15px]"}`}
+        } ${big ? "min-h-14" : "min-h-12 font-sans text-[15px]"}`}
       />
     </View>
   );
 }
 
 export type NoticeTone = "success" | "danger" | "warning" | "secondary";
+const bigFigure = num(22, "SemiBold", 28);
+
 const noticeClass: Record<NoticeTone, { box: string; text: string }> = {
   success: { box: "border-success/30 bg-success/10", text: "text-success" },
   danger: { box: "border-destructive/30 bg-destructive/10", text: "text-destructive" },

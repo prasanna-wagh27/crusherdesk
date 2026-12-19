@@ -173,6 +173,17 @@ Design reference: the approved round 2–4 mockups. Rules in `apps/mobile/CLAUDE
   - Trip saved sheet: green tick, challan number, summary card, a print status line only when auto-print is on, बदल करा (opens the edit sheet) and नवीन ट्रिप.
 - [x] Reason chips and other two-line buttons keep their second word on Android (the label fills the button row); calendar end circles stay round — checked on the emulator
 - [ ] Device check: trip saved sheet with a paired printer goes "प्रिंट होत आहे…" → "प्रिंट झाली"; Maestro `trip-print.yaml` and `steps/save-offline-trip.yaml` updated for the sheet (`cabin-saved-new`, back closes it) — _needs a phone and a printer; not run against the live demo, which must not get test trips_
+- [x] Sweep at Android font scale 1.15, Pixel 10 Pro emulator, Marathi, demo account _(look only; nothing saved)_:
+  - No cut words after toggling tabs and filters: period tabs (`मागील 7 दिवस` wraps whole instead of losing `दिवस`), diesel गाडी / मशीन, filter chips, tags, MoneyActions, `+ दिलेली रक्कम` and `+ ड्रायव्हर आणि पावती` (now stacked full width).
+  - Every input, select and outline button has a visible 1 dp #D0D5DD outline; focused fields turn orange with the halo (cancel-trip reason, customer sheet, diesel litres, cash amount, vehicle search).
+  - Filter dropdowns open under their chip (status-bar offset on Android).
+  - Home: one 3-column जमा / खर्च / डिझेल card; refresh is a 44 px icon button, as on Customers.
+  - Customers: KPI split (to collect / overdue), edge-to-edge rows with balance and tag; customer page ledger rows with tinted icons.
+  - Cash and diesel registers: white header with + नवी नोंद, tabs, range presets, totals card, day groups.
+  - Settings: grouped rows (printer and operator reset as disclosures, the printer panel without a repeated title, operators as rows that open the reset sheet); materials and vehicles with outlined pencil buttons and a vehicle search field.
+  - PIN: as approved mockup 05: 64 px white keys with a light outline, Inter digits, orange-soft press, on the grey canvas; spinner while checking.
+  - All "जतन" labels read "सेव्ह".
+- [x] Sync pill offline with nothing pending still says it waits for the internet (unchanged by design) — `apps/mobile/test/screens.test.ts`
 ## Cabin home redesign
 
 The Android cabin now matches the web demo look: a home page, bottom tabs, a full-screen trip entry and a first-launch language chooser. The screens are covered by typecheck and need a pass on a real phone (noted in italics).

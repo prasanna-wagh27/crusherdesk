@@ -355,13 +355,17 @@ export function BigNumericPad({
             key === "." && !decimal ? (
               <View key={key} className="h-16 flex-1" />
             ) : (
-              // Borderless soft keys, as on a phone dialer; backspace sits on the plain background.
+              // As approved (mockup 05): 64 px white keys with a light outline and a soft orange press;
+              // backspace sits on the plain background.
               <Pressable
                 key={key}
                 testID={`cabin-key-${key}`}
                 accessibilityRole="button"
+                style={key === "⌫" ? undefined : shadow.field}
                 className={`h-16 flex-1 items-center justify-center rounded-2xl ${
-                  key === "⌫" ? "active:bg-muted" : "bg-muted active:bg-border"
+                  key === "⌫"
+                    ? "active:bg-muted"
+                    : "border-[1px] border-border bg-card active:border-primary-border active:bg-primary-soft"
                 }`}
                 accessibilityLabel={
                   key === "⌫" ? t("cabin.backspace") : key === "." ? t("cabin.decimal") : key
@@ -748,7 +752,7 @@ export function CabinSheet({
             ) : (
               <>
                 <View className="items-center pt-2">
-                  <View className="h-1 w-10 rounded-full bg-border" />
+                  <View className="h-1 w-10 rounded-full bg-input" />
                 </View>
                 <View className="min-h-14 flex-row items-center justify-between gap-2 pr-1.5 pl-4">
                   <Text
@@ -781,7 +785,7 @@ const styles = StyleSheet.create({
   chips: { alignItems: "center", gap: 5, paddingHorizontal: 2 },
   keypad: { flexShrink: 0, gap: 10 },
   keyRow: { flexDirection: "row", gap: 10 },
-  digit: { ...num(28, "SemiBold", 36), color: palette.text },
+  digit: { ...num(26, "Medium", 34), color: palette.text },
   brand: { flexDirection: "row", alignItems: "center", gap: 8 },
   logo: {
     width: 30,

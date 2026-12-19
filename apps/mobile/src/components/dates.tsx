@@ -49,7 +49,8 @@ export function RangeField({
       <Segmented
         options={[
           ...tabs.map((p) => ({ id: p.id, title: p.title, disabled })),
-          { id: "other", title: t("mobile.range.other"), icon: "calendar" as const, disabled },
+          // No icon: it sat a few px low beside the words, and the date line below has the calendar.
+          { id: "other", title: t("mobile.range.other"), disabled },
         ]}
         value={picked}
         onChange={(id) => {
@@ -137,7 +138,7 @@ export function RangeSheet({
               accessibilityState={{ checked: on }}
               onPress={() => setRange({ from: p.from, to: p.to })}
               hitSlop={{ top: 4, bottom: 4 }}
-              className={`h-10 justify-center rounded-lg border px-3.5 ${on ? "border-inverse bg-inverse" : "border-input bg-card"}`}
+              className={`h-10 justify-center rounded-lg border-[1px] px-3.5 ${on ? "border-inverse bg-inverse" : "border-input bg-card"}`}
             >
               <CabinText
                 medium
@@ -157,7 +158,7 @@ export function RangeSheet({
             <View
               key={label}
               style={active ? { borderColor: palette.brand, borderWidth: 1.5 } : undefined}
-              className={`min-w-0 flex-1 rounded-xl px-3 py-2 ${active ? "bg-card" : "border border-input bg-card"}`}
+              className={`min-w-0 flex-1 rounded-xl px-3 py-2 ${active ? "bg-card" : "border-[1px] border-input bg-card"}`}
             >
               <CabinText style={{ fontSize: 12, lineHeight: 17, color: palette.subtle }}>
                 {t(label)}
@@ -188,6 +189,7 @@ export function RangeSheet({
           </CabinText>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={t("mobile.trip.next")}
             accessibilityState={{ disabled: !canNext }}
             disabled={!canNext}
             onPress={() => setView(nextMonth)}

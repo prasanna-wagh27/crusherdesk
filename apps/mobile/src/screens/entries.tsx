@@ -4,7 +4,7 @@ import { trustedNow } from "@crusherdesk/sync";
 import { useEffect, useRef, useState } from "react";
 import { BackHandler, StyleSheet, type TextInput, View } from "react-native";
 import { CabinCamera } from "../adapters/camera.android.tsx";
-import { NumberInput } from "../components/app.tsx";
+import { Check, NumberInput } from "../components/app.tsx";
 import { ChoiceTiles } from "../components/blocks.tsx";
 import { CabinButton, CabinSheet, CabinText, type IconName, type ToneName } from "../components/cabin.tsx";
 import {
@@ -554,7 +554,7 @@ function DieselForm({
           }}
         />
       )}
-      <Section title={t("cabin.diesel.litres")} icon="droplet" tone="purple">
+      <Section title={t("mobile.diesel.filled")} icon="droplet" tone="purple">
         <View style={kit.pair}>
           <FormField
             testID="cabin-diesel-litres"
@@ -577,12 +577,11 @@ function DieselForm({
             style={kit.grow}
           />
         </View>
-        <CabinButton
-          icon={draft.meterChanged ? "check-square" : "square"}
-          ghost
-          title={t("cabin.diesel.meterChanged")}
-          selected={!!draft.meterChanged}
-          onPress={() => update("meterChanged", !draft.meterChanged)}
+        {/* The shared tick box, not a centred orange ghost button. */}
+        <Check
+          label={t("cabin.diesel.meterChanged")}
+          value={!!draft.meterChanged}
+          onChange={(v) => update("meterChanged", v)}
         />
       </Section>
       {/* Stacked, not side by side: "+ ड्रायव्हर आणि पावती" did not fit half the width at large text. */}

@@ -146,6 +146,7 @@ export function Register({
               pick={(a, b) => range([a, b])}
             />
             <Search
+              t={t}
               label={t(diesel ? "register.findFuel" : "register.findCash")}
               value={search}
               set={setSearch}

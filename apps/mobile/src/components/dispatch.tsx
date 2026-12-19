@@ -5,14 +5,25 @@ import { CabinText, Icon, Money, palette, type T } from "./cabin.tsx";
 import { kit, Section } from "./kit.tsx";
 
 type Summary = ReturnType<typeof activity>;
-export function Search({ label, value, set }: { label: string; value: string; set: (s: string) => void }) {
+export function Search({
+  t,
+  label,
+  value,
+  set,
+}: {
+  t: T;
+  label: string;
+  value: string;
+  set: (s: string) => void;
+}) {
   return (
     <View style={s.search}>
       <Icon name="search" color={palette.secondary} size={21} />
       <TextInput
         accessibilityLabel={label}
         placeholder={label}
-        placeholderTextColor={palette.secondary}
+        // Subtle grey, so the hint does not read as typed text.
+        placeholderTextColor={palette.subtle}
         value={value}
         onChangeText={set}
         style={s.input}
@@ -22,7 +33,7 @@ export function Search({ label, value, set }: { label: string; value: string; se
       {!!value && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={label}
+          accessibilityLabel={t("mobile.search.clear")}
           onPress={() => set("")}
           hitSlop={4}
           style={s.clear}
@@ -37,8 +48,10 @@ export function Volume({ t, summary, customer = false }: { t: T; summary: Summar
   const materials = [...summary.materials].sort((a, b) => b.qty - a.qty);
   const units = new Set(materials.map((m) => m.unit));
   const [only] = units;
-  // One total in the header when everything is in the same unit; brass and tonnes never add up.
-  const total = units.size === 1 && only ? materials.reduce((n, m) => n + m.qty, 0) : null;
+  // One total in the header when several materials share a unit (brass and tonnes never add up); with a
+  // single material its own row already says it.
+  const total =
+    units.size === 1 && only && materials.length > 1 ? materials.reduce((n, m) => n + m.qty, 0) : null;
   const most = (unit: string) => Math.max(1, ...materials.filter((m) => m.unit === unit).map((m) => m.qty));
   return (
     <Section
@@ -136,7 +149,7 @@ export function Trend({
                   style={[
                     s.tick,
                     !d.count && { color: palette.faint },
-                    i === 6 && { color: palette.brandInk },
+                    i === 6 && { color: palette.brandInk, fontFamily: "InterBold" },
                   ]}
                 >
                   {d.count}
@@ -171,7 +184,7 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "white",
+    backgroundColor: palette.card,
     borderRadius: 16,
     paddingLeft: 16,
     paddingRight: 6,
@@ -181,7 +194,7 @@ const s = StyleSheet.create({
   columns: { flexDirection: "row", alignItems: "flex-end", gap: 5 },
   column: { flex: 1, alignItems: "center", gap: 4 },
   bar: { width: "75%", borderTopLeftRadius: 6, borderTopRightRadius: 6 },
-  tick: { fontSize: 12, color: palette.secondary },
+  tick: { fontFamily: "InterMedium", fontSize: 12, lineHeight: 16, color: palette.secondary },
   material: { paddingVertical: 10, gap: 2 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.border },
   line: { flexDirection: "row", alignItems: "center", gap: 12 },

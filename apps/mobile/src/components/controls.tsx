@@ -71,7 +71,7 @@ export function Stepper({
   useEffect(() => {
     setText((typed) => (Number(typed) === value ? typed : value ? String(value) : ""));
   }, [value]);
-  const box = "size-14 items-center justify-center rounded-xl border";
+  const box = "size-14 items-center justify-center rounded-xl border-[1px]";
   return (
     <View className="gap-2">
       <CabinText medium style={{ fontSize: 13 }} className="text-muted-foreground">
@@ -90,7 +90,7 @@ export function Stepper({
         </Pressable>
         <View
           style={[smooth, shadow.field]}
-          className="h-14 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border border-input bg-card"
+          className="h-14 flex-1 flex-row items-center justify-center gap-1.5 rounded-xl border-[1px] border-input bg-card"
         >
           <TextInput
             testID={testID}

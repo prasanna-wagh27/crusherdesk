@@ -1202,10 +1202,7 @@ export function FormStepCard({
         <View
           className={`size-8 items-center justify-center rounded-lg ${current ? "bg-primary" : "bg-muted"}`}
         >
-          <CabinText
-            medium
-            className={`text-sm ${current ? "text-primary-foreground" : "text-muted-foreground"}`}
-          >
+          <CabinText style={{ ...num(14, "SemiBold", 18), color: current ? palette.card : palette.subtle }}>
             {n}
           </CabinText>
         </View>
