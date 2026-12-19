@@ -131,7 +131,8 @@ export function CashScreen(props: CashProps) {
   const kinds = cashKinds(session, plant.id);
   const [choice, setChoice] = useState(entry);
   const kind = choice && kinds.includes(choice) ? choice : kinds[0];
-  const form = useEntryForm();
+  // Opened from a Home action (जमा, खर्च): straight to the form; back shows that kind's list.
+  const form = useEntryForm(!!entry);
   if (!kind)
     return (
       <Page title={t("cabin.page.cash")}>

@@ -7,6 +7,7 @@ import { CabinCamera } from "../adapters/camera.android.tsx";
 import { shareCustomerPdf } from "../adapters/platform.android.ts";
 import { PickerSheet } from "../components/app.tsx";
 import {
+  Avatar,
   FilterPillBar,
   KpiSplit,
   ListSection,
@@ -1322,13 +1323,7 @@ export function CustomerShare({
             >
               <Row
                 first={!i}
-                left={
-                  <IconTile
-                    icon="user"
-                    tone={overdue(c.id) > 0 ? "red" : available && balance(c.id) > 0 ? "amber" : "green"}
-                    size={40}
-                  />
-                }
+                left={<Avatar name={c.name} size={40} />}
                 title={c.name}
                 detail={[
                   c.phone,

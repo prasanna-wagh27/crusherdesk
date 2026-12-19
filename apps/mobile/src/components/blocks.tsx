@@ -749,7 +749,13 @@ export function TripListItem({
               <InkIcon name="truck" size={16} color={palette.subtle} />
               <CabinText
                 numberOfLines={1}
-                style={{ ...num(14, "SemiBold", 20), color: ink, letterSpacing: 0.3 }}
+                medium
+                // A plate in Inter; the "customer's vehicle" words stay in Noto (Inter has no Devanagari).
+                style={
+                  DEVANAGARI.test(vehicle)
+                    ? { fontSize: 14, lineHeight: 20, color: ink }
+                    : { ...num(14, "SemiBold", 20), color: ink, letterSpacing: 0.3 }
+                }
               >
                 {vehicle}
               </CabinText>
@@ -777,6 +783,7 @@ export function TripListItem({
   );
 }
 
+const DEVANAGARI = /[\u0900-\u097F]/;
 /** Where a trip with no rate would show its amount. */
 const NO_RATE = "—";
 type MoneyTone = "success" | "warning" | "danger";

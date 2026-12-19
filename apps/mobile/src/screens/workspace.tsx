@@ -321,6 +321,10 @@ export function Workspace({
     if (action === "expense" || action === "in" || action === "out" || action === "handover") {
       go("cash");
       setCashEntry(action);
+    } else if (action === "diesel") {
+      // The Home डिझेल card's + starts an entry, like जमा and खर्च.
+      go("diesel");
+      setDieselFill({});
     } else go(action);
   }
 
@@ -933,7 +937,7 @@ export function Workspace({
               db={db}
               session={session}
               id={saved.id}
-              print={saved.print ? (failedPrint && !job ? "failed" : "sent") : undefined}
+              print={saved.print ? (job ? "printing" : failedPrint ? "failed" : "idle") : undefined}
               showMoney={!hideMoney}
               onEdit={() => setEditTrip(saved.id)}
               onNew={() => {
@@ -944,7 +948,7 @@ export function Workspace({
               onClose={() => setSaved(undefined)}
             />
           )}
-          {editTrip && plant && engine && (
+          {editTrip && !locked && plant && engine && (
             <TripEditSheet
               t={t}
               session={session}
@@ -1089,8 +1093,8 @@ function SavedSheet({
   db: LocalDatabase;
   session: CabinSession;
   id: string;
-  /** "sent": the challan went to the printer; printed once the receipt says so. */
-  print?: "sent" | "failed";
+  /** The print job right after saving; "idle" with the slip still unprinted means it never went (retry). */
+  print?: "printing" | "failed" | "idle";
   onEdit: () => void;
   onRetry: (receipt: Receipt) => void;
 }) {
@@ -1103,7 +1107,7 @@ function SavedSheet({
       {...props}
       receipt={receipt}
       {...(print
-        ? { print: print === "failed" ? "failed" : receipt.status === "printed" ? "printed" : "printing" }
+        ? { print: print === "idle" ? (receipt.status === "printed" ? "printed" : "failed") : print }
         : {})}
       {...(editable ? { onEdit } : {})}
       onRetry={() => onRetry(receipt)}

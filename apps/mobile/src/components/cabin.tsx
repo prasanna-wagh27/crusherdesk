@@ -545,7 +545,7 @@ export function ScreenShell({
           <Image source={LOGO_IMAGE} style={styles.logo} />
           <View className="flex-1">
             <View className="flex-row items-center gap-1">
-              <Text numberOfLines={1} className="shrink font-mid text-[15px] leading-6 text-foreground">
+              <Text numberOfLines={1} className="shrink grow font-mid text-[15px] leading-6 text-foreground">
                 {place ? place.plant : "CrusherDesk"}
               </Text>
               {!!place?.onSwitch && <Glyph name="chevron-down" size={18} tone="muted-foreground" />}
